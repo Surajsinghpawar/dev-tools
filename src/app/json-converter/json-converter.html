@@ -1,0 +1,64 @@
+<div class="teams-app">
+
+  <div class="top-bar">
+    <mat-icon class="app-icon">data_object</mat-icon>
+    <span class="app-title">JSON Key Converter</span>
+  </div>
+
+  <div class="page">
+
+    <mat-card class="upload-card">
+
+      <div class="section-label">Upload File</div>
+
+      <div
+        class="drop-zone"
+        [class.dragging]="isDragging()"
+        (dragover)="onDragOver($event)"
+        (dragleave)="onDragLeave()"
+        (drop)="onDrop($event)"
+        (click)="fileInput.click()">
+
+        <mat-icon>upload_file</mat-icon>
+        <div class="drop-text">Drag & drop your JSON file here</div>
+        <div class="drop-subtitle">or click to browse</div>
+
+        <input
+          #fileInput
+          type="file"
+          accept=".json"
+          hidden
+          (change)="onFileSelected($event)" />
+      </div>
+
+      <div class="actions">
+        <button
+          class="teams-btn"
+          [disabled]="!convertedJson()"
+          (click)="download()">
+          <mat-icon>download</mat-icon>
+          Download
+        </button>
+      </div>
+
+    </mat-card>
+
+    <div
+      class="json-container"
+      *ngIf="originalJson()">
+
+      <mat-card class="json-card">
+        <div class="json-title">Original JSON</div>
+        <pre>{{ originalJson() }}</pre>
+      </mat-card>
+
+      <mat-card class="json-card">
+        <div class="json-title">Converted JSON</div>
+        <pre>{{ convertedJson() }}</pre>
+      </mat-card>
+
+    </div>
+
+  </div>
+
+</div>

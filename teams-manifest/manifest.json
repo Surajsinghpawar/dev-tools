@@ -1,0 +1,38 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/teams/v1.17/MicrosoftTeams.schema.json",
+  "manifestVersion": "1.17",
+  "version": "1.0.0",
+  "id": "f534e9e9-cae5-40cd-a611-f22c4271ef5b",
+  "name": {
+    "short": "JSON Key Converter",
+    "full": "JSON Key Converter"
+  },
+  "description": {
+    "short": "Convert JSON keys to PascalCase",
+    "full": "Upload a JSON file and convert all property names to PascalCase instantly."
+  },
+  "developer": {
+    "name": "Johnson Controls",
+    "websiteUrl": "https://REPLACE_WITH_YOUR_URL",
+    "privacyUrl": "https://REPLACE_WITH_YOUR_URL",
+    "termsOfUseUrl": "https://REPLACE_WITH_YOUR_URL"
+  },
+  "icons": {
+    "color": "color.png",
+    "outline": "outline.png"
+  },
+  "accentColor": "#6264A7",
+  "staticTabs": [
+    {
+      "entityId": "jsonConverter",
+      "name": "JSON Key Converter",
+      "contentUrl": "https://REPLACE_WITH_YOUR_URL",
+      "websiteUrl": "https://REPLACE_WITH_YOUR_URL",
+      "scopes": ["personal"]
+    }
+  ],
+  "permissions": ["identity"],
+  "validDomains": [
+    "REPLACE_WITH_YOUR_DOMAIN"
+  ]
+}
