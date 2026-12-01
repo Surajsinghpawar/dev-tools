@@ -43,18 +43,30 @@
 
     </mat-card>
 
-    <div
-      class="json-container"
-      *ngIf="originalJson()">
+    <div class="json-container">
 
       <mat-card class="json-card">
-        <div class="json-title">Original JSON</div>
-        <pre>{{ originalJson() }}</pre>
+        <div class="json-title">
+          Original JSON
+          <span class="json-hint">click to edit or paste</span>
+        </div>
+        <pre
+          contenteditable="true"
+          class="editable"
+          [class.has-error]="pasteError()"
+          (input)="onEditInput($event)"
+          (paste)="onEditInput($event)"
+          [attr.data-placeholder]="'Paste or type JSON here...'">{{ originalJson() }}</pre>
+        <div class="paste-error" *ngIf="pasteError()">{{ pasteError() }}</div>
       </mat-card>
 
       <mat-card class="json-card">
         <div class="json-title">Converted JSON</div>
-        <pre>{{ convertedJson() }}</pre>
+        <pre *ngIf="convertedJson()">{{ convertedJson() }}</pre>
+        <div class="empty-state" *ngIf="!convertedJson()">
+          <mat-icon>arrow_back</mat-icon>
+          <span>Paste or upload JSON to see result</span>
+        </div>
       </mat-card>
 
     </div>

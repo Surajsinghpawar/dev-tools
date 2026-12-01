@@ -17,7 +17,7 @@ import { MatIconModule } from '@angular/material/icon';
 export class JsonConverter {
 
   readonly isDragging = signal(false);
-
+  readonly pasteError = signal('');
   readonly originalJson = signal('');
 
   readonly jsonContent = signal<any>(null);
@@ -36,6 +36,25 @@ export class JsonConverter {
       2
     );
   });
+
+  onEditInput(event: Event): void {
+    const el = event.target as HTMLElement;
+    const value = el.innerText;
+    if (!value.trim()) {
+      this.originalJson.set('');
+      this.jsonContent.set(null);
+      this.pasteError.set('');
+      return;
+    }
+    try {
+      this.jsonContent.set(JSON.parse(value));
+      this.originalJson.set(value);
+      this.pasteError.set('');
+    } catch {
+      this.pasteError.set('Invalid JSON — please check your input.');
+      this.jsonContent.set(null);
+    }
+  }
 
   onDragOver(event: DragEvent): void {
     event.preventDefault();
