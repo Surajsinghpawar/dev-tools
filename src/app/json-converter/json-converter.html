@@ -1,111 +1,100 @@
-<div class="teams-app">
+<div class="page">
 
-  <div class="top-bar">
-    <mat-icon class="app-icon">data_object</mat-icon>
-    <span class="app-title">JSON Key Converter</span>
-  </div>
+  <mat-card class="upload-card">
+    <div class="section-label">Upload File</div>
+    <div
+      class="drop-zone"
+      [class.dragging]="isDragging()"
+      (dragover)="onDragOver($event)"
+      (dragleave)="onDragLeave()"
+      (drop)="onDrop($event)"
+      (click)="fileInput.click()">
+      <mat-icon>upload_file</mat-icon>
+      <div class="drop-text">Drag & drop your JSON file here</div>
+      <div class="drop-subtitle">or click to browse</div>
+      <input #fileInput type="file" accept=".json" hidden (change)="onFileSelected($event)" />
+    </div>
 
-  <div class="page">
-
-    <mat-card class="upload-card">
-
-      <div class="section-label">Upload File</div>
-
-      <div
-        class="drop-zone"
-        [class.dragging]="isDragging()"
-        (dragover)="onDragOver($event)"
-        (dragleave)="onDragLeave()"
-        (drop)="onDrop($event)"
-        (click)="fileInput.click()">
-
-        <mat-icon>upload_file</mat-icon>
-        <div class="drop-text">Drag & drop your JSON file here</div>
-        <div class="drop-subtitle">or click to browse</div>
-
-        <input
-          #fileInput
-          type="file"
-          accept=".json"
-          hidden
-          (change)="onFileSelected($event)" />
-      </div>
-
-      <div class="actions">
-        <button
-          class="teams-btn"
-          [disabled]="!convertedJson()"
-          (click)="download()">
-          <mat-icon>download</mat-icon>
-          Download
-        </button>
-      </div>
-
-    </mat-card>
-
-    <div class="json-container">
-
-      <mat-card class="json-card">
-        <div class="json-title">
-          Original JSON
-          <span class="json-hint">click to edit or paste</span>
-          @if (originalJson()) {
-            <div class="btn-group">
-              <button class="copy-btn" (click)="copy('original')">
-                <mat-icon>{{ copiedOriginal() ? 'check' : 'content_copy' }}</mat-icon>
-                {{ copiedOriginal() ? 'Copied' : 'Copy' }}
-              </button>
-              <button class="copy-btn" (click)="copyMinified('original')">
-                <mat-icon>{{ copiedOriginalMinified() ? 'check' : 'compress' }}</mat-icon>
-                {{ copiedOriginalMinified() ? 'Copied' : 'Copy Minified' }}
-              </button>
-              <button class="copy-btn" (click)="formatJson()">
-                <mat-icon>format_align_left</mat-icon>
-                Format
-              </button>
-            </div>
-          }
-        </div>
-        <pre
-          #editablePre
-          contenteditable="true"
-          class="editable"
-          [class.has-error]="pasteError()"
-          (input)="onEditInput($event)"
-          (paste)="onEditInput($event)"
-          [attr.data-placeholder]="'Paste or type JSON here...'">{{ originalJson() }}</pre>
-        @if (pasteError()) {
-          <div class="paste-error">{{ pasteError() }}</div>
+    <div class="toolbar">
+      <div class="case-modes">
+        <span class="section-label" style="margin:0">Key Case:</span>
+        @for (m of caseModes; track m.value) {
+          <button
+            class="mode-btn"
+            [class.active]="caseMode() === m.value"
+            (click)="caseMode.set(m.value)">
+            {{ m.label }}
+          </button>
         }
-      </mat-card>
+      </div>
+      <button class="teams-btn" [disabled]="!convertedJson()" (click)="download()">
+        <mat-icon>download</mat-icon>
+        Download
+      </button>
+    </div>
+  </mat-card>
 
-      <mat-card class="json-card">
-        <div class="json-title">
-          Converted JSON
-          @if (convertedJson()) {
-            <div class="btn-group">
-              <button class="copy-btn" (click)="copy('converted')">
-                <mat-icon>{{ copiedConverted() ? 'check' : 'content_copy' }}</mat-icon>
-                {{ copiedConverted() ? 'Copied' : 'Copy' }}
-              </button>
-              <button class="copy-btn" (click)="copyMinified('converted')">
-                <mat-icon>{{ copiedMinified() ? 'check' : 'compress' }}</mat-icon>
-                {{ copiedMinified() ? 'Copied' : 'Copy Minified' }}
-              </button>
-            </div>
-          }
-        </div>
-        @if (convertedJson()) {
-          <pre>{{ convertedJson() }}</pre>
-        } @else {
-          <div class="empty-state">
-            <mat-icon>arrow_back</mat-icon>
-            <span>Paste or upload JSON to see result</span>
+  <div class="json-container">
+
+    <mat-card class="json-card">
+      <div class="json-title">
+        Original JSON
+        <span class="json-hint">click to edit or paste</span>
+        @if (originalJson()) {
+          <div class="btn-group">
+            <button class="copy-btn" (click)="copy('original')">
+              <mat-icon>{{ copiedOriginal() ? 'check' : 'content_copy' }}</mat-icon>
+              {{ copiedOriginal() ? 'Copied' : 'Copy' }}
+            </button>
+            <button class="copy-btn" (click)="copyMinified('original')">
+              <mat-icon>{{ copiedOriginalMinified() ? 'check' : 'compress' }}</mat-icon>
+              {{ copiedOriginalMinified() ? 'Copied' : 'Copy Minified' }}
+            </button>
+            <button class="copy-btn" (click)="formatJson()">
+              <mat-icon>format_align_left</mat-icon>
+              Format
+            </button>
           </div>
         }
-      </mat-card>
+      </div>
+      <pre
+        #editablePre
+        contenteditable="true"
+        class="editable"
+        [class.has-error]="pasteError()"
+        (input)="onEditInput($event)"
+        (paste)="onEditInput($event)"
+        [attr.data-placeholder]="'Paste or type JSON here...'">{{ originalJson() }}</pre>
+      @if (pasteError()) {
+        <div class="paste-error">{{ pasteError() }}</div>
+      }
+    </mat-card>
 
-    </div>
+    <mat-card class="json-card">
+      <div class="json-title">
+        Converted JSON
+        @if (convertedJson()) {
+          <div class="btn-group">
+            <button class="copy-btn" (click)="copy('converted')">
+              <mat-icon>{{ copiedConverted() ? 'check' : 'content_copy' }}</mat-icon>
+              {{ copiedConverted() ? 'Copied' : 'Copy' }}
+            </button>
+            <button class="copy-btn" (click)="copyMinified('converted')">
+              <mat-icon>{{ copiedMinified() ? 'check' : 'compress' }}</mat-icon>
+              {{ copiedMinified() ? 'Copied' : 'Copy Minified' }}
+            </button>
+          </div>
+        }
+      </div>
+      @if (convertedJson()) {
+        <pre>{{ convertedJson() }}</pre>
+      } @else {
+        <div class="empty-state">
+          <mat-icon>arrow_back</mat-icon>
+          <span>Paste or upload JSON to see result</span>
+        </div>
+      }
+    </mat-card>
 
   </div>
 

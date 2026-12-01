@@ -1,0 +1,109 @@
+<div class="page">
+
+  <div class="input-row">
+
+    <mat-card class="json-card">
+      <div class="json-title">
+        <span>JSON Data</span>
+        <div class="pane-status">
+          @if (jsonRaw() && !jsonError()) {
+            <span class="badge valid"><mat-icon>check</mat-icon>Valid JSON</span>
+          }
+          @if (jsonError()) {
+            <span class="badge invalid"><mat-icon>error_outline</mat-icon>Invalid JSON</span>
+          }
+        </div>
+        <div class="btn-group">
+          @if (jsonRaw()) {
+            <button class="copy-btn" (click)="clear('json')">
+              <mat-icon>close</mat-icon> Clear
+            </button>
+          }
+        </div>
+      </div>
+      <pre
+        #dataPre
+        contenteditable="true"
+        class="editable"
+        [class.has-error]="!!jsonError()"
+        [class.has-success]="jsonRaw() && !jsonError()"
+        (input)="onInput('json', $event)"
+        (paste)="onInput('json', $event)"
+        [attr.data-placeholder]="'Paste JSON data here...'"></pre>
+      @if (jsonError()) {
+        <div class="error-bar">
+          <mat-icon>error_outline</mat-icon>
+          {{ jsonError() }}
+        </div>
+      }
+    </mat-card>
+
+    <mat-card class="json-card">
+      <div class="json-title">
+        <span>JSON Schema</span>
+        <div class="pane-status">
+          @if (schemaRaw() && !schemaError()) {
+            <span class="badge valid"><mat-icon>check</mat-icon>Valid JSON</span>
+          }
+          @if (schemaError()) {
+            <span class="badge invalid"><mat-icon>error_outline</mat-icon>Invalid JSON</span>
+          }
+        </div>
+        <div class="btn-group">
+          @if (schemaRaw()) {
+            <button class="copy-btn" (click)="clear('schema')">
+              <mat-icon>close</mat-icon> Clear
+            </button>
+          }
+        </div>
+      </div>
+      <pre
+        #schemaPre
+        contenteditable="true"
+        class="editable"
+        [class.has-error]="!!schemaError()"
+        [class.has-success]="schemaRaw() && !schemaError()"
+        (input)="onInput('schema', $event)"
+        (paste)="onInput('schema', $event)"
+        [attr.data-placeholder]="'Paste JSON Schema here...'"></pre>
+      @if (schemaError()) {
+        <div class="error-bar">
+          <mat-icon>error_outline</mat-icon>
+          {{ schemaError() }}
+        </div>
+      }
+    </mat-card>
+
+  </div>
+
+  <div class="actions">
+    <button class="ghost-btn" (click)="loadExample()">
+      <mat-icon>lightbulb</mat-icon>
+      Load Example
+    </button>
+    <button class="teams-btn" [disabled]="!canValidate()" (click)="validate()">
+      <mat-icon>rule</mat-icon>
+      Validate
+    </button>
+  </div>
+
+  @if (result()) {
+    <mat-card class="result-card" [class.valid]="result()!.valid" [class.invalid]="!result()!.valid">
+      <div class="result-header">
+        <mat-icon>{{ result()!.valid ? 'check_circle' : 'cancel' }}</mat-icon>
+        <span>{{ result()!.valid ? 'Valid — JSON matches the schema' : result()!.errors.length + ' error(s) found' }}</span>
+      </div>
+      @if (!result()!.valid) {
+        <ul class="error-list">
+          @for (err of result()!.errors; track err) {
+            <li>
+              <mat-icon>chevron_right</mat-icon>
+              {{ err }}
+            </li>
+          }
+        </ul>
+      }
+    </mat-card>
+  }
+
+</div>

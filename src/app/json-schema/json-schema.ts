@@ -1,0 +1,170 @@
+import { Component, ElementRef, signal, ViewChild, ViewChildren, QueryList } from '@angular/core';
+import { MatCardModule } from '@angular/material/card';
+import { MatIconModule } from '@angular/material/icon';
+
+interface ValidationResult {
+  valid: boolean;
+  errors: string[];
+}
+
+const EXAMPLE_DATA = `{
+  "name": "John Doe",
+  "age": 30,
+  "email": "john@example.com",
+  "role": "admin",
+  "address": {
+    "city": "Chicago",
+    "zip": "60601"
+  },
+  "tags": ["angular", "typescript"]
+}`;
+
+const EXAMPLE_SCHEMA = `{
+  "type": "object",
+  "required": ["name", "age", "email"],
+  "properties": {
+    "name": { "type": "string", "minLength": 2 },
+    "age": { "type": "number", "minimum": 0, "maximum": 120 },
+    "email": { "type": "string" },
+    "role": { "type": "string", "enum": ["admin", "user", "guest"] },
+    "address": {
+      "type": "object",
+      "properties": {
+        "city": { "type": "string" },
+        "zip": { "type": "string" }
+      }
+    },
+    "tags": {
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  }
+}`;
+
+@Component({
+  selector: 'app-json-schema',
+  imports: [MatCardModule, MatIconModule],
+  standalone: true,
+  templateUrl: './json-schema.html',
+  styleUrl: './json-schema.scss'
+})
+export class JsonSchema {
+  @ViewChild('dataPre') dataPre!: ElementRef<HTMLElement>;
+  @ViewChild('schemaPre') schemaPre!: ElementRef<HTMLElement>;
+
+  readonly jsonRaw = signal('');
+  readonly schemaRaw = signal('');
+  readonly jsonError = signal('');
+  readonly schemaError = signal('');
+  readonly result = signal<ValidationResult | null>(null);
+
+  readonly canValidate = () =>
+    !!this.jsonRaw().trim() && !!this.schemaRaw().trim() &&
+    !this.jsonError() && !this.schemaError();
+
+  onInput(side: 'json' | 'schema', event: Event): void {
+    const val = (event.target as HTMLElement).innerText;
+    this.result.set(null);
+
+    if (side === 'json') {
+      this.jsonRaw.set(val);
+      if (!val.trim()) { this.jsonError.set(''); return; }
+      try { JSON.parse(val); this.jsonError.set(''); }
+      catch (e: any) { this.jsonError.set(e.message); }
+    } else {
+      this.schemaRaw.set(val);
+      if (!val.trim()) { this.schemaError.set(''); return; }
+      try { JSON.parse(val); this.schemaError.set(''); }
+      catch (e: any) { this.schemaError.set(e.message); }
+    }
+  }
+
+  clear(side: 'json' | 'schema'): void {
+    if (side === 'json') {
+      this.jsonRaw.set('');
+      this.jsonError.set('');
+      this.dataPre.nativeElement.innerText = '';
+    } else {
+      this.schemaRaw.set('');
+      this.schemaError.set('');
+      this.schemaPre.nativeElement.innerText = '';
+    }
+    this.result.set(null);
+  }
+
+  loadExample(): void {
+    this.jsonRaw.set(EXAMPLE_DATA);
+    this.schemaRaw.set(EXAMPLE_SCHEMA);
+    this.jsonError.set('');
+    this.schemaError.set('');
+    this.dataPre.nativeElement.innerText = EXAMPLE_DATA;
+    this.schemaPre.nativeElement.innerText = EXAMPLE_SCHEMA;
+    this.result.set(null);
+  }
+
+  validate(): void {
+    try {
+      const json = JSON.parse(this.jsonRaw());
+      const schema = JSON.parse(this.schemaRaw());
+      const errors = this.validateAgainstSchema(json, schema, '$');
+      this.result.set({ valid: errors.length === 0, errors });
+    } catch (e: any) {
+      this.result.set({ valid: false, errors: [`Parse error: ${e.message}`] });
+    }
+  }
+
+  private validateAgainstSchema(data: any, schema: any, path: string): string[] {
+    const errors: string[] = [];
+
+    if (schema.type) {
+      const types = Array.isArray(schema.type) ? schema.type : [schema.type];
+      const actualType = data === null ? 'null' : Array.isArray(data) ? 'array' : typeof data;
+      if (!types.includes(actualType)) {
+        errors.push(`${path}: expected type "${types.join(' | ')}", got "${actualType}"`);
+        return errors;
+      }
+    }
+
+    if (schema.required && typeof data === 'object' && data !== null) {
+      for (const req of schema.required) {
+        if (!Object.prototype.hasOwnProperty.call(data, req)) {
+          errors.push(`${path}: missing required property "${req}"`);
+        }
+      }
+    }
+
+    if (schema.properties && typeof data === 'object' && data !== null) {
+      for (const [key, subSchema] of Object.entries(schema.properties)) {
+        if (Object.prototype.hasOwnProperty.call(data, key)) {
+          errors.push(...this.validateAgainstSchema(data[key], subSchema, `${path}.${key}`));
+        }
+      }
+    }
+
+    if (schema.items && Array.isArray(data)) {
+      data.forEach((item, i) =>
+        errors.push(...this.validateAgainstSchema(item, schema.items, `${path}[${i}]`))
+      );
+    }
+
+    if (schema.minimum !== undefined && typeof data === 'number' && data < schema.minimum)
+      errors.push(`${path}: ${data} is less than minimum ${schema.minimum}`);
+
+    if (schema.maximum !== undefined && typeof data === 'number' && data > schema.maximum)
+      errors.push(`${path}: ${data} exceeds maximum ${schema.maximum}`);
+
+    if (schema.minLength !== undefined && typeof data === 'string' && data.length < schema.minLength)
+      errors.push(`${path}: length ${data.length} is less than minLength ${schema.minLength}`);
+
+    if (schema.maxLength !== undefined && typeof data === 'string' && data.length > schema.maxLength)
+      errors.push(`${path}: length ${data.length} exceeds maxLength ${schema.maxLength}`);
+
+    if (schema.enum !== undefined && !schema.enum.includes(data))
+      errors.push(`${path}: must be one of [${schema.enum.map((v: any) => JSON.stringify(v)).join(', ')}]`);
+
+    if (schema.pattern !== undefined && typeof data === 'string' && !new RegExp(schema.pattern).test(data))
+      errors.push(`${path}: does not match pattern "${schema.pattern}"`);
+
+    return errors;
+  }
+}

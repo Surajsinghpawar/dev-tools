@@ -1,3 +1,19 @@
-<app-json-converter></app-json-converter>
+<div class="shell">
+  <div class="top-bar">
+    <mat-icon class="app-icon">data_object</mat-icon>
+    <span class="app-title">JSON Dev Tools</span>
+  </div>
 
-<router-outlet />
+  <nav class="tab-nav">
+    @for (tab of tabs; track tab.path) {
+      <a class="tab" [routerLink]="tab.path" routerLinkActive="active">
+        <mat-icon>{{ tab.icon }}</mat-icon>
+        {{ tab.label }}
+      </a>
+    }
+  </nav>
+
+  <div class="outlet">
+    <router-outlet />
+  </div>
+</div>

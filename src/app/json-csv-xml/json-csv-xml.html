@@ -1,0 +1,48 @@
+<div class="page">
+
+  <mat-card class="options-card">
+    <div class="mode-group">
+      @for (m of modes; track m.value) {
+        <button class="mode-btn" [class.active]="mode() === m.value" (click)="setMode(m.value)">
+          {{ m.label }}
+        </button>
+      }
+    </div>
+  </mat-card>
+
+  <div class="json-container">
+
+    <mat-card class="json-card">
+      <div class="json-title">{{ inputLabel() }}</div>
+      <pre
+        contenteditable="true"
+        class="editable"
+        [class.has-error]="parseError()"
+        (input)="onInput($event)"
+        (paste)="onPaste($event)"
+        [attr.data-placeholder]="'Paste input here...'"></pre>
+      @if (parseError()) { <div class="error-bar">{{ parseError() }}</div> }
+    </mat-card>
+
+    <mat-card class="json-card">
+      <div class="json-title">
+        {{ outputLabel() }}
+        @if (output()) {
+          <button class="copy-btn" (click)="copy()">
+            <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+            {{ copied() ? 'Copied' : 'Copy' }}
+          </button>
+        }
+      </div>
+      @if (output()) {
+        <pre>{{ output() }}</pre>
+      } @else {
+        <div class="empty-state">
+          <mat-icon>swap_horiz</mat-icon>
+          <span>Paste input to convert</span>
+        </div>
+      }
+    </mat-card>
+
+  </div>
+</div>

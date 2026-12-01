@@ -1,0 +1,90 @@
+$purple: #6264a7;
+$purple-hover: #5558a0;
+$purple-light: #f0f0fa;
+$bg: #e8ebf0;
+$border: #dde1e7;
+$text-muted: #8b8fa8;
+$font: 'Segoe UI', system-ui, -apple-system, sans-serif;
+
+:host {
+  display: block;
+  font-family: $font;
+}
+
+.shell {
+  min-height: 100vh;
+  background: $bg;
+  display: flex;
+  flex-direction: column;
+}
+
+.top-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 24px;
+  height: 44px;
+  background: #1f1f2e;
+  border-bottom: 2px solid $purple;
+  flex-shrink: 0;
+
+  .app-icon {
+    font-size: 18px;
+    height: 18px;
+    width: 18px;
+    color: $purple;
+  }
+
+  .app-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: #e8e8f0;
+    letter-spacing: 0.2px;
+  }
+}
+
+.tab-nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 16px;
+  background: #16162a;
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+  flex-shrink: 0;
+  overflow-x: auto;
+
+  .tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 14px;
+    font-family: $font;
+    font-size: 12px;
+    font-weight: 500;
+    color: #9090b0;
+    text-decoration: none;
+    border-bottom: 2px solid transparent;
+    white-space: nowrap;
+    transition: color 0.15s, border-color 0.15s;
+
+    mat-icon {
+      font-size: 15px;
+      height: 15px;
+      width: 15px;
+    }
+
+    &:hover {
+      color: #c8c8e8;
+    }
+
+    &.active {
+      color: #fff;
+      border-bottom-color: $purple;
+    }
+  }
+}
+
+.outlet {
+  flex: 1;
+  overflow: auto;
+}

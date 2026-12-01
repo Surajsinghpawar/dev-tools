@@ -1,0 +1,34 @@
+@use '../../shared' as s;
+
+:host { display: block; font-family: s.$font; }
+.page { @include s.page-layout(); }
+.json-container { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.json-card { @include s.card(); }
+.json-title { @include s.card-title(); flex-wrap: wrap; gap: 8px; }
+
+.inputs-wrap {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.name-input {
+  padding: 2px 8px;
+  border: 1px solid s.$border;
+  border-radius: 4px;
+  font-family: s.$font;
+  font-size: 12px;
+  width: 90px;
+  outline: none;
+  &.wide { width: 140px; }
+  &:focus { border-color: s.$purple; }
+}
+
+pre {
+  @include s.code-pre(560px);
+  &.editable { @include s.editable-pre(); }
+}
+
+.error-bar { padding: 8px 16px; font-size: 12px; color: #c4314b; background: #fff0f2; }
+.copy-btn { @include s.copy-btn(); margin-left: auto; }
+.empty-state { @include s.empty-state(560px); }

@@ -1,0 +1,67 @@
+<div class="page">
+
+  <div class="stats-bar">
+    @if (diff().length) {
+      <span class="stat added"><mat-icon>add</mat-icon>{{ stats().added }} added</span>
+      <span class="stat removed"><mat-icon>remove</mat-icon>{{ stats().removed }} removed</span>
+      <span class="stat changed"><mat-icon>edit</mat-icon>{{ stats().changed }} changed</span>
+      <span class="stat same"><mat-icon>check</mat-icon>{{ stats().same }} same</span>
+    }
+  </div>
+
+  <div class="input-row">
+    <mat-card class="json-card">
+      <div class="json-title">JSON A (Left)</div>
+      <pre
+        contenteditable="true"
+        class="editable"
+        [class.has-error]="leftError()"
+        (input)="onInput('left', $event)"
+        (paste)="onInput('left', $event)"
+        [attr.data-placeholder]="'Paste first JSON here...'"></pre>
+      @if (leftError()) { <div class="error-bar">{{ leftError() }}</div> }
+    </mat-card>
+
+    <mat-card class="json-card">
+      <div class="json-title">JSON B (Right)</div>
+      <pre
+        contenteditable="true"
+        class="editable"
+        [class.has-error]="rightError()"
+        (input)="onInput('right', $event)"
+        (paste)="onInput('right', $event)"
+        [attr.data-placeholder]="'Paste second JSON here...'"></pre>
+      @if (rightError()) { <div class="error-bar">{{ rightError() }}</div> }
+    </mat-card>
+  </div>
+
+  @if (diff().length) {
+    <mat-card class="result-card">
+      <div class="json-title">Diff Result</div>
+      <div class="diff-table">
+        <div class="diff-header">
+          <span>Key Path</span>
+          <span>JSON A</span>
+          <span>JSON B</span>
+        </div>
+        @for (line of diff(); track line.key) {
+          @if (line.type !== 'same') {
+            <div class="diff-row {{ line.type }}">
+              <span class="diff-key">{{ line.key }}</span>
+              <span class="diff-val left">{{ line.left ?? '—' }}</span>
+              <span class="diff-val right">{{ line.right ?? '—' }}</span>
+            </div>
+          }
+        }
+      </div>
+    </mat-card>
+  } @else if (leftRaw() && rightRaw() && !leftError() && !rightError()) {
+    <mat-card class="result-card">
+      <div class="no-diff">
+        <mat-icon>check_circle</mat-icon>
+        <span>No differences found — JSONs are identical</span>
+      </div>
+    </mat-card>
+  }
+
+</div>

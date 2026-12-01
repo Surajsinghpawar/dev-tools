@@ -1,0 +1,55 @@
+<div class="page">
+
+  <mat-card class="options-card">
+    <div class="options-row">
+      <div class="mode-group">
+        <button class="mode-btn" [class.active]="mode() === 'flatten'" (click)="setMode('flatten')">
+          <mat-icon>compress</mat-icon> Flatten
+        </button>
+        <button class="mode-btn" [class.active]="mode() === 'unflatten'" (click)="setMode('unflatten')">
+          <mat-icon>unfold_more</mat-icon> Unflatten
+        </button>
+      </div>
+      <label class="sep-label">
+        Separator:
+        <input class="sep-input" [value]="separator()" (input)="onSepInput($event)" maxlength="3" />
+      </label>
+    </div>
+  </mat-card>
+
+  <div class="json-container">
+
+    <mat-card class="json-card">
+      <div class="json-title">Input JSON</div>
+      <pre
+        contenteditable="true"
+        class="editable"
+        [class.has-error]="parseError()"
+        (input)="onInput($event)"
+        (paste)="onPaste($event)"
+        [attr.data-placeholder]="'Paste JSON here...'"></pre>
+      @if (parseError()) { <div class="error-bar">{{ parseError() }}</div> }
+    </mat-card>
+
+    <mat-card class="json-card">
+      <div class="json-title">
+        {{ mode() === 'flatten' ? 'Flattened' : 'Unflattened' }} JSON
+        @if (output()) {
+          <button class="copy-btn" (click)="copy()">
+            <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+            {{ copied() ? 'Copied' : 'Copy' }}
+          </button>
+        }
+      </div>
+      @if (output()) {
+        <pre>{{ output() }}</pre>
+      } @else {
+        <div class="empty-state">
+          <mat-icon>arrow_back</mat-icon>
+          <span>Paste JSON to {{ mode() }} it</span>
+        </div>
+      }
+    </mat-card>
+
+  </div>
+</div>

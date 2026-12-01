@@ -3,12 +3,11 @@ import { MatCardModule } from '@angular/material/card';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 
+type CaseMode = 'pascal' | 'camel' | 'snake' | 'upper_snake';
+
 @Component({
   selector: 'app-json-converter',
-  imports: [
-    MatCardModule,
-    MatButtonModule,
-    MatIconModule],
+  imports: [MatCardModule, MatButtonModule, MatIconModule],
   standalone: true,
   templateUrl: './json-converter.html',
   styleUrl: './json-converter.scss'
@@ -18,22 +17,20 @@ export class JsonConverter {
   readonly isDragging = signal(false);
   readonly pasteError = signal('');
   readonly originalJson = signal('');
-
   readonly jsonContent = signal<any>(null);
+  readonly caseMode = signal<CaseMode>('pascal');
+
+  readonly caseModes: { value: CaseMode; label: string }[] = [
+    { value: 'pascal',     label: 'PascalCase' },
+    { value: 'camel',      label: 'camelCase' },
+    { value: 'snake',      label: 'snake_case' },
+    { value: 'upper_snake', label: 'UPPER_SNAKE' },
+  ];
 
   readonly convertedJson = computed(() => {
-
     const json = this.jsonContent();
-
-    if (!json) {
-      return '';
-    }
-
-    return JSON.stringify(
-      this.capitalizeJsonKeys(json),
-      null,
-      2
-    );
+    if (!json) return '';
+    return JSON.stringify(this.convertKeys(json, this.caseMode()), null, 2);
   });
 
   @ViewChild('editablePre') editablePre!: ElementRef<HTMLElement>;
@@ -52,7 +49,9 @@ export class JsonConverter {
   }
 
   async copyMinified(type: 'original' | 'converted'): Promise<void> {
-    const json = type === 'original' ? JSON.parse(this.originalJson()) : this.capitalizeJsonKeys(this.jsonContent());
+    const json = type === 'original'
+      ? JSON.parse(this.originalJson())
+      : this.convertKeys(this.jsonContent(), this.caseMode());
     await navigator.clipboard.writeText(JSON.stringify(json));
     const sig = type === 'original' ? this.copiedOriginalMinified : this.copiedMinified;
     sig.set(true);
@@ -84,14 +83,8 @@ export class JsonConverter {
     }
   }
 
-  onDragOver(event: DragEvent): void {
-    event.preventDefault();
-    this.isDragging.set(true);
-  }
-
-  onDragLeave(): void {
-    this.isDragging.set(false);
-  }
+  onDragOver(event: DragEvent): void { event.preventDefault(); this.isDragging.set(true); }
+  onDragLeave(): void { this.isDragging.set(false); }
 
   onDrop(event: DragEvent): void {
     event.preventDefault();
@@ -101,13 +94,8 @@ export class JsonConverter {
   }
 
   onFileSelected(event: Event): void {
-
     const input = event.target as HTMLInputElement;
-
-    if (!input.files?.length) {
-      return;
-    }
-
+    if (!input.files?.length) return;
     this.readFile(input.files[0]);
   }
 
@@ -128,57 +116,46 @@ export class JsonConverter {
   }
 
   download(): void {
-
-    const blob = new Blob(
-      [this.convertedJson()],
-      { type: 'application/json' }
-    );
-
-    const link =
-      document.createElement('a');
-
-    link.href =
-      URL.createObjectURL(blob);
-
-    link.download =
-      'converted.json';
-
+    const blob = new Blob([this.convertedJson()], { type: 'application/json' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = 'converted.json';
     link.click();
-
     URL.revokeObjectURL(link.href);
   }
 
-  private capitalizeJsonKeys(
-    obj: any
-  ): any {
-
-    if (Array.isArray(obj)) {
-      return obj.map(x =>
-        this.capitalizeJsonKeys(x)
-      );
-    }
-
-    if (
-      obj &&
-      typeof obj === 'object'
-    ) {
-
+  private convertKeys(obj: any, mode: CaseMode): any {
+    if (Array.isArray(obj)) return obj.map(x => this.convertKeys(x, mode));
+    if (obj && typeof obj === 'object') {
       const result: any = {};
-
-      Object.entries(obj)
-        .forEach(([key, value]) => {
-
-          const newKey =
-            key.charAt(0).toUpperCase() +
-            key.slice(1);
-
-          result[newKey] =
-            this.capitalizeJsonKeys(value);
-        });
-
+      for (const [key, value] of Object.entries(obj)) {
+        result[this.transformKey(key, mode)] = this.convertKeys(value, mode);
+      }
       return result;
     }
-
     return obj;
+  }
+
+  private transformKey(key: string, mode: CaseMode): string {
+    // Split on underscores, hyphens, spaces, and camelCase boundaries
+    const words = key
+      .replace(/([a-z])([A-Z])/g, '$1 $2')
+      .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+      .split(/[\s_\-]+/)
+      .filter(Boolean);
+
+    switch (mode) {
+      case 'pascal':
+        return words.map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join('');
+      case 'camel':
+        return words.map((w, i) => i === 0
+          ? w.toLowerCase()
+          : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()
+        ).join('');
+      case 'snake':
+        return words.map(w => w.toLowerCase()).join('_');
+      case 'upper_snake':
+        return words.map(w => w.toUpperCase()).join('_');
+    }
   }
 }

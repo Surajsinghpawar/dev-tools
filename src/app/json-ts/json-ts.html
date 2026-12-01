@@ -1,0 +1,43 @@
+<div class="page">
+  <div class="json-container">
+
+    <mat-card class="json-card">
+      <div class="json-title">
+        JSON Input
+        <div class="name-input-wrap">
+          <span class="name-label">Root name:</span>
+          <input class="name-input" [value]="rootName()" (input)="onNameInput($event)" />
+        </div>
+      </div>
+      <pre
+        contenteditable="true"
+        class="editable"
+        [class.has-error]="parseError()"
+        (input)="onInput($event)"
+        (paste)="onPaste($event)"
+        [attr.data-placeholder]="'Paste JSON here...'"></pre>
+      @if (parseError()) { <div class="error-bar">{{ parseError() }}</div> }
+    </mat-card>
+
+    <mat-card class="json-card">
+      <div class="json-title">
+        TypeScript Interfaces
+        @if (output()) {
+          <button class="copy-btn" (click)="copy()">
+            <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+            {{ copied() ? 'Copied' : 'Copy' }}
+          </button>
+        }
+      </div>
+      @if (output()) {
+        <pre>{{ output() }}</pre>
+      } @else {
+        <div class="empty-state">
+          <mat-icon>arrow_back</mat-icon>
+          <span>Paste JSON to generate TypeScript interfaces</span>
+        </div>
+      }
+    </mat-card>
+
+  </div>
+</div>
