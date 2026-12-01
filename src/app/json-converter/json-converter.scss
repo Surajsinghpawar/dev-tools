@@ -210,11 +210,17 @@ $font: 'Segoe UI', system-ui, -apple-system, sans-serif;
   opacity: 0.8;
 }
 
+.btn-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
 .copy-btn {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  margin-left: auto;
   padding: 3px 10px;
   background: none;
   border: 1px solid $border;

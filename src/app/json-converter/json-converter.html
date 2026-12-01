@@ -50,13 +50,24 @@
           Original JSON
           <span class="json-hint">click to edit or paste</span>
           @if (originalJson()) {
-            <button class="copy-btn" (click)="copy('original')">
-              <mat-icon>{{ copiedOriginal() ? 'check' : 'content_copy' }}</mat-icon>
-              {{ copiedOriginal() ? 'Copied' : 'Copy' }}
-            </button>
+            <div class="btn-group">
+              <button class="copy-btn" (click)="copy('original')">
+                <mat-icon>{{ copiedOriginal() ? 'check' : 'content_copy' }}</mat-icon>
+                {{ copiedOriginal() ? 'Copied' : 'Copy' }}
+              </button>
+              <button class="copy-btn" (click)="copyMinified('original')">
+                <mat-icon>{{ copiedOriginalMinified() ? 'check' : 'compress' }}</mat-icon>
+                {{ copiedOriginalMinified() ? 'Copied' : 'Copy Minified' }}
+              </button>
+              <button class="copy-btn" (click)="formatJson()">
+                <mat-icon>format_align_left</mat-icon>
+                Format
+              </button>
+            </div>
           }
         </div>
         <pre
+          #editablePre
           contenteditable="true"
           class="editable"
           [class.has-error]="pasteError()"
@@ -72,10 +83,16 @@
         <div class="json-title">
           Converted JSON
           @if (convertedJson()) {
-            <button class="copy-btn" (click)="copy('converted')">
-              <mat-icon>{{ copiedConverted() ? 'check' : 'content_copy' }}</mat-icon>
-              {{ copiedConverted() ? 'Copied' : 'Copy' }}
-            </button>
+            <div class="btn-group">
+              <button class="copy-btn" (click)="copy('converted')">
+                <mat-icon>{{ copiedConverted() ? 'check' : 'content_copy' }}</mat-icon>
+                {{ copiedConverted() ? 'Copied' : 'Copy' }}
+              </button>
+              <button class="copy-btn" (click)="copyMinified('converted')">
+                <mat-icon>{{ copiedMinified() ? 'check' : 'compress' }}</mat-icon>
+                {{ copiedMinified() ? 'Copied' : 'Copy Minified' }}
+              </button>
+            </div>
           }
         </div>
         @if (convertedJson()) {

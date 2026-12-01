@@ -1,4 +1,4 @@
-import { Component, computed, signal } from '@angular/core';
+import { Component, computed, ElementRef, signal, ViewChild } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -36,19 +36,33 @@ export class JsonConverter {
     );
   });
 
+  @ViewChild('editablePre') editablePre!: ElementRef<HTMLElement>;
+
   readonly copiedOriginal = signal(false);
   readonly copiedConverted = signal(false);
+  readonly copiedOriginalMinified = signal(false);
+  readonly copiedMinified = signal(false);
 
   async copy(type: 'original' | 'converted'): Promise<void> {
     const text = type === 'original' ? this.originalJson() : this.convertedJson();
     await navigator.clipboard.writeText(text);
-    if (type === 'original') {
-      this.copiedOriginal.set(true);
-      setTimeout(() => this.copiedOriginal.set(false), 2000);
-    } else {
-      this.copiedConverted.set(true);
-      setTimeout(() => this.copiedConverted.set(false), 2000);
-    }
+    const sig = type === 'original' ? this.copiedOriginal : this.copiedConverted;
+    sig.set(true);
+    setTimeout(() => sig.set(false), 2000);
+  }
+
+  async copyMinified(type: 'original' | 'converted'): Promise<void> {
+    const json = type === 'original' ? JSON.parse(this.originalJson()) : this.capitalizeJsonKeys(this.jsonContent());
+    await navigator.clipboard.writeText(JSON.stringify(json));
+    const sig = type === 'original' ? this.copiedOriginalMinified : this.copiedMinified;
+    sig.set(true);
+    setTimeout(() => sig.set(false), 2000);
+  }
+
+  formatJson(): void {
+    const formatted = JSON.stringify(this.jsonContent(), null, 2);
+    this.originalJson.set(formatted);
+    this.editablePre.nativeElement.innerText = formatted;
   }
 
   onEditInput(event: Event): void {
