@@ -13,9 +13,9 @@
   },
   "developer": {
     "name": "Johnson Controls",
-    "websiteUrl": "https://REPLACE_WITH_YOUR_URL",
-    "privacyUrl": "https://REPLACE_WITH_YOUR_URL",
-    "termsOfUseUrl": "https://REPLACE_WITH_YOUR_URL"
+    "websiteUrl": "https://surajsinghpawar.github.io/json-key-converter/",
+    "privacyUrl": "https://surajsinghpawar.github.io/json-key-converter/",
+    "termsOfUseUrl": "https://surajsinghpawar.github.io/json-key-converter/"
   },
   "icons": {
     "color": "color.png",
@@ -26,13 +26,13 @@
     {
       "entityId": "jsonConverter",
       "name": "JSON Key Converter",
-      "contentUrl": "https://REPLACE_WITH_YOUR_URL",
-      "websiteUrl": "https://REPLACE_WITH_YOUR_URL",
+      "contentUrl": "https://surajsinghpawar.github.io/json-key-converter/",
+      "websiteUrl": "https://surajsinghpawar.github.io/json-key-converter/",
       "scopes": ["personal"]
     }
   ],
   "permissions": ["identity"],
   "validDomains": [
-    "REPLACE_WITH_YOUR_DOMAIN"
+    "surajsinghpawar.github.io"
   ]
 }

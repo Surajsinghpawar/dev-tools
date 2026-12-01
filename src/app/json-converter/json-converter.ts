@@ -1,4 +1,3 @@
-import { CommonModule } from '@angular/common';
 import { Component, computed, signal } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatButtonModule } from '@angular/material/button';
@@ -6,7 +5,7 @@ import { MatIconModule } from '@angular/material/icon';
 
 @Component({
   selector: 'app-json-converter',
-  imports: [CommonModule,
+  imports: [
     MatCardModule,
     MatButtonModule,
     MatIconModule],
@@ -36,6 +35,21 @@ export class JsonConverter {
       2
     );
   });
+
+  readonly copiedOriginal = signal(false);
+  readonly copiedConverted = signal(false);
+
+  async copy(type: 'original' | 'converted'): Promise<void> {
+    const text = type === 'original' ? this.originalJson() : this.convertedJson();
+    await navigator.clipboard.writeText(text);
+    if (type === 'original') {
+      this.copiedOriginal.set(true);
+      setTimeout(() => this.copiedOriginal.set(false), 2000);
+    } else {
+      this.copiedConverted.set(true);
+      setTimeout(() => this.copiedConverted.set(false), 2000);
+    }
+  }
 
   onEditInput(event: Event): void {
     const el = event.target as HTMLElement;

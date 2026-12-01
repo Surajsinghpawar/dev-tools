@@ -49,6 +49,12 @@
         <div class="json-title">
           Original JSON
           <span class="json-hint">click to edit or paste</span>
+          @if (originalJson()) {
+            <button class="copy-btn" (click)="copy('original')">
+              <mat-icon>{{ copiedOriginal() ? 'check' : 'content_copy' }}</mat-icon>
+              {{ copiedOriginal() ? 'Copied' : 'Copy' }}
+            </button>
+          }
         </div>
         <pre
           contenteditable="true"
@@ -57,16 +63,29 @@
           (input)="onEditInput($event)"
           (paste)="onEditInput($event)"
           [attr.data-placeholder]="'Paste or type JSON here...'">{{ originalJson() }}</pre>
-        <div class="paste-error" *ngIf="pasteError()">{{ pasteError() }}</div>
+        @if (pasteError()) {
+          <div class="paste-error">{{ pasteError() }}</div>
+        }
       </mat-card>
 
       <mat-card class="json-card">
-        <div class="json-title">Converted JSON</div>
-        <pre *ngIf="convertedJson()">{{ convertedJson() }}</pre>
-        <div class="empty-state" *ngIf="!convertedJson()">
-          <mat-icon>arrow_back</mat-icon>
-          <span>Paste or upload JSON to see result</span>
+        <div class="json-title">
+          Converted JSON
+          @if (convertedJson()) {
+            <button class="copy-btn" (click)="copy('converted')">
+              <mat-icon>{{ copiedConverted() ? 'check' : 'content_copy' }}</mat-icon>
+              {{ copiedConverted() ? 'Copied' : 'Copy' }}
+            </button>
+          }
         </div>
+        @if (convertedJson()) {
+          <pre>{{ convertedJson() }}</pre>
+        } @else {
+          <div class="empty-state">
+            <mat-icon>arrow_back</mat-icon>
+            <span>Paste or upload JSON to see result</span>
+          </div>
+        }
       </mat-card>
 
     </div>
