@@ -4,6 +4,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
 import { SyntaxHighlightInputDirective } from '../syntax-highlight/syntax-highlight-input.directive';
+import { copyToClipboard } from '../shared/clipboard';
 
 type CaseMode = 'pascal' | 'camel' | 'snake' | 'upper_snake';
 
@@ -20,6 +21,7 @@ export class JsonConverter {
   readonly pasteError = signal('');
   readonly originalJson = signal('');
   readonly jsonContent = signal<any>(null);
+  readonly hasParsed = signal(false);
   readonly caseMode = signal<CaseMode>('pascal');
 
   readonly caseModes: { value: CaseMode; label: string }[] = [
@@ -31,11 +33,11 @@ export class JsonConverter {
 
   readonly convertedJson = computed(() => {
     const json = this.jsonContent();
-    if (!json) return '';
+    if (!this.hasParsed() && json === null) return '';
     return JSON.stringify(this.convertKeys(json, this.caseMode()), null, 2);
   });
 
-  @ViewChild('editablePre') editablePre!: ElementRef<HTMLElement>;
+  @ViewChild('editablePre') editablePre?: ElementRef<HTMLElement>;
 
   readonly copiedOriginal = signal(false);
   readonly copiedConverted = signal(false);
@@ -44,23 +46,35 @@ export class JsonConverter {
 
   async copy(type: 'original' | 'converted'): Promise<void> {
     const text = type === 'original' ? this.originalJson() : this.convertedJson();
-    await navigator.clipboard.writeText(text);
-    const sig = type === 'original' ? this.copiedOriginal : this.copiedConverted;
-    sig.set(true);
-    setTimeout(() => sig.set(false), 2000);
+    if (await copyToClipboard(text)) {
+      const sig = type === 'original' ? this.copiedOriginal : this.copiedConverted;
+      sig.set(true);
+      setTimeout(() => sig.set(false), 2000);
+    }
   }
 
   async copyMinified(type: 'original' | 'converted'): Promise<void> {
-    const json = type === 'original'
-      ? JSON.parse(this.originalJson())
-      : this.convertKeys(this.jsonContent(), this.caseMode());
-    await navigator.clipboard.writeText(JSON.stringify(json));
-    const sig = type === 'original' ? this.copiedOriginalMinified : this.copiedMinified;
-    sig.set(true);
-    setTimeout(() => sig.set(false), 2000);
+    try {
+      let json: unknown;
+      if (type === 'original') {
+        if (!this.originalJson().trim()) return;
+        json = JSON.parse(this.originalJson());
+      } else {
+        if (!this.hasParsed() && this.jsonContent() === null) return;
+        json = this.convertKeys(this.jsonContent(), this.caseMode());
+      }
+      if (await copyToClipboard(JSON.stringify(json))) {
+        const sig = type === 'original' ? this.copiedOriginalMinified : this.copiedMinified;
+        sig.set(true);
+        setTimeout(() => sig.set(false), 2000);
+      }
+    } catch {
+      this.pasteError.set('Cannot minify invalid JSON.');
+    }
   }
 
   formatJson(): void {
+    if ((!this.hasParsed() && this.jsonContent() === null) || !this.editablePre?.nativeElement) return;
     const formatted = JSON.stringify(this.jsonContent(), null, 2);
     this.originalJson.set(formatted);
     this.editablePre.nativeElement.innerText = formatted;
@@ -72,16 +86,19 @@ export class JsonConverter {
     if (!value.trim()) {
       this.originalJson.set('');
       this.jsonContent.set(null);
+      this.hasParsed.set(false);
       this.pasteError.set('');
       return;
     }
     try {
       this.jsonContent.set(JSON.parse(value));
+      this.hasParsed.set(true);
       this.originalJson.set(value);
       this.pasteError.set('');
     } catch {
       this.pasteError.set('Invalid JSON — please check your input.');
       this.jsonContent.set(null);
+      this.hasParsed.set(false);
     }
   }
 
@@ -106,12 +123,19 @@ export class JsonConverter {
     reader.onload = () => {
       try {
         const content = reader.result as string;
+        const parsed = JSON.parse(content);
         this.originalJson.set(content);
-        this.jsonContent.set(JSON.parse(content));
+        this.jsonContent.set(parsed);
+        this.hasParsed.set(true);
+        this.pasteError.set('');
+        if (this.editablePre?.nativeElement) {
+          this.editablePre.nativeElement.innerText = content;
+        }
       } catch {
-        alert('Invalid JSON');
+        this.pasteError.set('Invalid JSON file — please check your input.');
         this.originalJson.set('');
         this.jsonContent.set(null);
+        this.hasParsed.set(false);
       }
     };
     reader.readAsText(file);

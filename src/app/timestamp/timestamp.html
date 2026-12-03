@@ -1,0 +1,162 @@
+<div class="page">
+  <mat-card class="now-card">
+    <div class="now-header">
+      <div class="now-title">
+        <mat-icon>schedule</mat-icon>
+        <span>Current Unix Epoch</span>
+      </div>
+      <div class="now-actions">
+        <button class="pill-btn" (click)="togglePause()">
+          <mat-icon>{{ paused() ? 'play_arrow' : 'pause' }}</mat-icon>
+          {{ paused() ? 'Resume' : 'Live' }}
+        </button>
+        <button class="pill-btn primary" (click)="useNow()">
+          <mat-icon>sync</mat-icon> Fill Inputs with Now
+        </button>
+      </div>
+    </div>
+
+    <div class="now-grid">
+      <div class="metric-box">
+        <span class="metric-label">Unix Seconds</span>
+        <div class="metric-value-row">
+          <code>{{ nowSeconds() }}</code>
+          <button class="mini-copy" (click)="copyValue('now-s', nowSeconds())">
+            <mat-icon>{{ copiedKey() === 'now-s' ? 'check' : 'content_copy' }}</mat-icon>
+          </button>
+        </div>
+      </div>
+      <div class="metric-box">
+        <span class="metric-label">Unix Milliseconds</span>
+        <div class="metric-value-row">
+          <code>{{ nowMs() }}</code>
+          <button class="mini-copy" (click)="copyValue('now-ms', nowMs())">
+            <mat-icon>{{ copiedKey() === 'now-ms' ? 'check' : 'content_copy' }}</mat-icon>
+          </button>
+        </div>
+      </div>
+      <div class="metric-box">
+        <span class="metric-label">ISO 8601 (UTC)</span>
+        <div class="metric-value-row">
+          <code>{{ nowIso() }}</code>
+          <button class="mini-copy" (click)="copyValue('now-iso', nowIso())">
+            <mat-icon>{{ copiedKey() === 'now-iso' ? 'check' : 'content_copy' }}</mat-icon>
+          </button>
+        </div>
+      </div>
+    </div>
+  </mat-card>
+
+  <div class="io-row">
+    <mat-card class="tool-card">
+      <div class="card-title">Timestamp → Date</div>
+      <div class="card-body">
+        <div class="field-group">
+          <input
+            type="text"
+            class="mono-input"
+            [value]="tsInput()"
+            placeholder="e.g. 1735689600 or 1735689600000"
+            (input)="onTsInput($event)" />
+          <div class="unit-group">
+            @for (u of units; track u.value) {
+              <button class="unit-btn" [class.active]="unit() === u.value" (click)="setUnit(u.value)">
+                {{ u.label }}
+              </button>
+            }
+          </div>
+        </div>
+
+        @if (tsError()) {
+          <div class="error-bar">{{ tsError() }}</div>
+        } @else if (tsResult(); as r) {
+          <div class="result-rows">
+            <div class="res-row">
+              <span class="res-key">Detected / Unit</span>
+              <span class="res-val">{{ r.detectedUnit.toUpperCase() }}</span>
+            </div>
+            <div class="res-row">
+              <span class="res-key">ISO 8601 (UTC)</span>
+              <code class="res-val">{{ r.isoUtc }}</code>
+              <button class="mini-copy" (click)="copyValue('ts-iso', r.isoUtc)">
+                <mat-icon>{{ copiedKey() === 'ts-iso' ? 'check' : 'content_copy' }}</mat-icon>
+              </button>
+            </div>
+            <div class="res-row">
+              <span class="res-key">UTC String</span>
+              <code class="res-val">{{ r.utcString }}</code>
+              <button class="mini-copy" (click)="copyValue('ts-utc', r.utcString)">
+                <mat-icon>{{ copiedKey() === 'ts-utc' ? 'check' : 'content_copy' }}</mat-icon>
+              </button>
+            </div>
+            <div class="res-row">
+              <span class="res-key">Local Time</span>
+              <code class="res-val">{{ r.localString }}</code>
+              <button class="mini-copy" (click)="copyValue('ts-local', r.localString)">
+                <mat-icon>{{ copiedKey() === 'ts-local' ? 'check' : 'content_copy' }}</mat-icon>
+              </button>
+            </div>
+            <div class="res-row">
+              <span class="res-key">Relative</span>
+              <span class="res-val rel-badge">{{ r.relative }}</span>
+            </div>
+          </div>
+        }
+      </div>
+    </mat-card>
+
+    <mat-card class="tool-card">
+      <div class="card-title">Date / ISO String → Timestamp</div>
+      <div class="card-body">
+        <div class="field-group">
+          <input
+            type="text"
+            class="mono-input"
+            [value]="dateInput()"
+            placeholder="e.g. 2026-01-15T10:30:00Z or Jan 15 2026"
+            (input)="onDateInput($event)" />
+          <label class="picker-row">
+            <span>Or pick local date &amp; time:</span>
+            <input type="datetime-local" step="1" class="mono-input picker" [value]="localDateTimeValue()" (change)="onDatePickerChange($event)" />
+          </label>
+        </div>
+
+        @if (dateError()) {
+          <div class="error-bar">{{ dateError() }}</div>
+        } @else if (dateResult(); as r) {
+          <div class="result-rows">
+            <div class="res-row">
+              <span class="res-key">Unix Seconds (s)</span>
+              <code class="res-val">{{ r.epochSeconds }}</code>
+              <button class="mini-copy" (click)="copyValue('d-s', r.epochSeconds)">
+                <mat-icon>{{ copiedKey() === 'd-s' ? 'check' : 'content_copy' }}</mat-icon>
+              </button>
+            </div>
+            <div class="res-row">
+              <span class="res-key">Unix Milliseconds (ms)</span>
+              <code class="res-val">{{ r.epochMs }}</code>
+              <button class="mini-copy" (click)="copyValue('d-ms', r.epochMs)">
+                <mat-icon>{{ copiedKey() === 'd-ms' ? 'check' : 'content_copy' }}</mat-icon>
+              </button>
+            </div>
+            <div class="res-row">
+              <span class="res-key">ISO 8601 (UTC)</span>
+              <code class="res-val">{{ r.isoUtc }}</code>
+              <button class="mini-copy" (click)="copyValue('d-iso', r.isoUtc)">
+                <mat-icon>{{ copiedKey() === 'd-iso' ? 'check' : 'content_copy' }}</mat-icon>
+              </button>
+            </div>
+            <div class="res-row">
+              <span class="res-key">Local Time</span>
+              <code class="res-val">{{ r.localString }}</code>
+            </div>
+            <div class="res-row">
+              <span class="res-key">Relative</span>
+              <span class="res-val rel-badge">{{ r.relative }}</span>
+            </div>
+          </div>
+        }
+      </div>
+    </mat-card>
+  </div>
+</div>

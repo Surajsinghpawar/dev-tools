@@ -18,6 +18,14 @@ $font: 'Segoe UI', system-ui, -apple-system, sans-serif;
   display: flex;
   flex-direction: column;
   gap: 20px;
+  box-sizing: border-box;
+}
+
+@media (max-width: 760px) {
+  .page {
+    padding: 16px 12px;
+    gap: 14px;
+  }
 }
 
 .upload-card {
@@ -106,20 +114,26 @@ $font: 'Segoe UI', system-ui, -apple-system, sans-serif;
   mat-icon { font-size: 17px; height: 17px; width: 17px; }
 
   &:hover:not(:disabled) { background: $purple-hover; box-shadow: 0 2px 8px rgba(98,100,167,0.35); }
-  &:disabled { background: #c7c9d4; cursor: not-allowed; }
+  &:disabled { background: var(--app-disabled, #c7c9d4); cursor: not-allowed; }
 }
 
 .json-container {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 20px;
 }
 
+@media (max-width: 860px) {
+  .json-container { grid-template-columns: minmax(0, 1fr); }
+}
+
 .json-card {
+  background: $surface !important;
   border-radius: 12px !important;
   border: none !important;
   box-shadow: 0 2px 8px rgba(0,0,0,0.08), 0 0 0 1px rgba(0,0,0,0.04) !important;
   overflow: hidden;
+  min-width: 0;
 }
 
 .json-title {
@@ -203,12 +217,13 @@ $font: 'Segoe UI', system-ui, -apple-system, sans-serif;
 pre {
   margin: 0;
   padding: 18px;
-  background: #16161e;
-  color: #c9d1d9;
+  background: var(--app-code-bg, #16161e);
+  color: var(--app-code-fg, #c9d1d9);
   font-size: 12.5px;
   line-height: 1.65;
   height: 560px;
   overflow: auto;
+  box-sizing: border-box;
   font-family: 'Cascadia Code', 'Consolas', monospace;
 
   &.editable {
@@ -217,7 +232,7 @@ pre {
     white-space: pre-wrap;
     word-break: break-all;
 
-    &:empty::before { content: attr(data-placeholder); color: #555; pointer-events: none; }
+    &:empty::before { content: attr(data-placeholder); color: var(--app-placeholder, #555); pointer-events: none; }
     &:focus { box-shadow: inset 0 0 0 2px $purple; }
     &.has-error { box-shadow: inset 0 0 0 2px var(--app-error); }
   }

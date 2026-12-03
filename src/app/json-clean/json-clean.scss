@@ -40,7 +40,7 @@
   }
 }
 
-.json-container { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.json-container { @include s.two-col-grid(); }
 .json-card { @include s.card(); }
 .json-title { @include s.card-title(); }
 

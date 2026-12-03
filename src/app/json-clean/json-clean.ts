@@ -3,6 +3,7 @@ import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
 import { SyntaxHighlightInputDirective } from '../syntax-highlight/syntax-highlight-input.directive';
+import { copyToClipboard } from '../shared/clipboard';
 
 @Component({
   selector: 'app-json-clean',
@@ -21,6 +22,7 @@ export class JsonClean {
   readonly removeEmptyObjects = signal(true);
 
   private jsonContent: any = null;
+  private hasParsed = false;
 
   onInput(event: Event): void {
     setTimeout(() => this.process((event.target as HTMLElement).innerText));
@@ -35,13 +37,14 @@ export class JsonClean {
 
   toggleOption(opt: 'removeNulls' | 'removeEmptyStrings' | 'removeEmptyArrays' | 'removeEmptyObjects'): void {
     this[opt].set(!this[opt]());
-    if (this.jsonContent) this.generate();
+    if (this.hasParsed) this.generate();
   }
 
   async copy(): Promise<void> {
-    await navigator.clipboard.writeText(this.output());
-    this.copied.set(true);
-    setTimeout(() => this.copied.set(false), 2000);
+    if (await copyToClipboard(this.output())) {
+      this.copied.set(true);
+      setTimeout(() => this.copied.set(false), 2000);
+    }
   }
 
   private process(raw: string): void {
@@ -49,16 +52,19 @@ export class JsonClean {
       this.parseError.set('');
       this.output.set('');
       this.jsonContent = null;
+      this.hasParsed = false;
       return;
     }
     try {
       this.jsonContent = JSON.parse(raw);
+      this.hasParsed = true;
       this.parseError.set('');
       this.generate();
     } catch {
       this.parseError.set('Invalid JSON — please check your input.');
       this.output.set('');
       this.jsonContent = null;
+      this.hasParsed = false;
     }
   }
 

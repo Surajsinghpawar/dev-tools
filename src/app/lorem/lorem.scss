@@ -3,11 +3,11 @@
 .page { @include s.page-layout(); }
 .options-card, .text-card { @include s.card(); }
 .options-card { padding: 12px 16px !important; }
-.options-row { display: flex; align-items: center; gap: 16px; }
-.mode-group { display: flex; gap: 8px; }
+.options-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
+.mode-group { display: flex; flex-wrap: wrap; gap: 8px; }
 .mode-btn { @include s.teams-btn(); background: s.$surface-2; color: s.$text-muted; &.active { background: s.$purple; color: #fff; } }
 .count-label { display: flex; align-items: center; gap: 8px; margin-left: auto; font-size: 12px; color: s.$text-muted; }
-.count-input { width: 64px; padding: 7px; border: 1px solid s.$border; border-radius: 6px; }
+.count-input { @include s.text-input(); width: 72px; padding: 7px; font-size: 13px; }
 .generate-btn { @include s.teams-btn(); }
 .card-title { @include s.card-title(); }
 .copy-btn { @include s.copy-btn(); margin-left: auto; }

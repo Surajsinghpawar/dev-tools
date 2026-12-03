@@ -1,6 +1,30 @@
 import { Component, signal } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
+import { copyToClipboard } from '../shared/clipboard';
+
+export function encodeBase64(text: string, urlSafe = false): string {
+  const bytes = new TextEncoder().encode(text);
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  const encoded = btoa(binary);
+  return urlSafe ? encoded.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') : encoded;
+}
+
+export function decodeBase64(raw: string): string {
+  const cleaned = raw.trim().replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/');
+  const padLen = (4 - (cleaned.length % 4)) % 4;
+  const padded = cleaned + '='.repeat(padLen);
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+}
 
 @Component({
   selector: 'app-base64',
@@ -11,6 +35,7 @@ import { MatIconModule } from '@angular/material/icon';
 })
 export class Base64Tool {
   readonly mode = signal<'encode' | 'decode'>('encode');
+  readonly urlSafe = signal(false);
   readonly input = signal('');
   readonly output = signal('');
   readonly error = signal('');
@@ -26,10 +51,16 @@ export class Base64Tool {
     this.process();
   }
 
+  toggleUrlSafe(): void {
+    this.urlSafe.set(!this.urlSafe());
+    this.process();
+  }
+
   async copy(): Promise<void> {
-    await navigator.clipboard.writeText(this.output());
-    this.copied.set(true);
-    setTimeout(() => this.copied.set(false), 2000);
+    if (await copyToClipboard(this.output())) {
+      this.copied.set(true);
+      setTimeout(() => this.copied.set(false), 2000);
+    }
   }
 
   private process(): void {
@@ -37,9 +68,9 @@ export class Base64Tool {
     if (!val.trim()) { this.output.set(''); this.error.set(''); return; }
     try {
       if (this.mode() === 'encode') {
-        this.output.set(btoa(unescape(encodeURIComponent(val))));
+        this.output.set(encodeBase64(val, this.urlSafe()));
       } else {
-        this.output.set(decodeURIComponent(escape(atob(val))));
+        this.output.set(decodeBase64(val));
       }
       this.error.set('');
     } catch {

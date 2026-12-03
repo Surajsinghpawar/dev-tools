@@ -1,0 +1,61 @@
+<div class="page">
+  <mat-card class="options-card">
+    <div class="mode-group">
+      <button class="mode-btn" [class.active]="mode() === 'yaml-to-json'" (click)="setMode('yaml-to-json')">
+        YAML → JSON
+      </button>
+      <button class="mode-btn" [class.active]="mode() === 'json-to-yaml'" (click)="setMode('json-to-yaml')">
+        JSON → YAML
+      </button>
+    </div>
+
+    <div class="action-group">
+      <button class="action-btn" (click)="loadExample()">
+        <mat-icon>auto_fix_high</mat-icon> Example
+      </button>
+      <button class="action-btn" [disabled]="!output()" (click)="swap()">
+        <mat-icon>swap_horiz</mat-icon> Swap
+      </button>
+    </div>
+  </mat-card>
+
+  <div class="io-row">
+    <mat-card class="io-card">
+      <div class="card-title">{{ inputLabel() }}</div>
+      <textarea
+        class="code-textarea"
+        spellcheck="false"
+        [value]="input()"
+        [class.has-error]="error()"
+        [placeholder]="mode() === 'yaml-to-json' ? 'Paste YAML here...' : 'Paste JSON here...'"
+        (input)="onInput($event)"></textarea>
+      @if (error()) {
+        <div class="error-bar">{{ error() }}</div>
+      }
+    </mat-card>
+
+    <mat-card class="io-card">
+      <div class="card-title">
+        {{ outputLabel() }}
+        @if (output()) {
+          <button class="copy-btn" (click)="copy()">
+            <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+            {{ copied() ? 'Copied' : 'Copy' }}
+          </button>
+        }
+      </div>
+      @if (output()) {
+        @if (mode() === 'yaml-to-json') {
+          <pre>@for (part of output() | syntaxHighlight:'json'; track $index) {<span [class]="'json-' + part.type">{{ part.text }}</span>}</pre>
+        } @else {
+          <pre>{{ output() }}</pre>
+        }
+      } @else {
+        <div class="empty-state">
+          <mat-icon>swap_vert</mat-icon>
+          <span>Paste {{ mode() === 'yaml-to-json' ? 'YAML' : 'JSON' }} to convert</span>
+        </div>
+      }
+    </mat-card>
+  </div>
+</div>

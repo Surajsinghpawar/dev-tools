@@ -3,7 +3,7 @@
 :host { display: block; font-family: s.$font; }
 .page { @include s.page-layout(); }
 
-.input-row { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.input-row { @include s.two-col-grid(); }
 
 .json-card, .result-card { @include s.card(); }
 

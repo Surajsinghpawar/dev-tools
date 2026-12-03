@@ -1,0 +1,224 @@
+import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { MatCardModule } from '@angular/material/card';
+import { MatIconModule } from '@angular/material/icon';
+import { copyToClipboard } from '../shared/clipboard';
+
+export type TimestampUnit = 'auto' | 's' | 'ms' | 'us' | 'ns';
+
+export interface ParsedTimestamp {
+  detectedUnit: 's' | 'ms' | 'us' | 'ns';
+  epochSeconds: number;
+  epochMs: number;
+  isoUtc: string;
+  utcString: string;
+  localString: string;
+  relative: string;
+}
+
+export function detectTimestampUnit(rawValue: number): 's' | 'ms' | 'us' | 'ns' {
+  const abs = Math.abs(rawValue);
+  if (abs < 1e11) return 's';
+  if (abs < 1e14) return 'ms';
+  if (abs < 1e17) return 'us';
+  return 'ns';
+}
+
+export function formatRelativeTime(targetMs: number, nowMs = Date.now()): string {
+  const diffSec = Math.round((targetMs - nowMs) / 1000);
+  const abs = Math.abs(diffSec);
+  if (abs < 5) return 'just now';
+  const suffix = diffSec < 0 ? 'ago' : 'from now';
+  if (abs < 60) return `${abs} second${abs === 1 ? '' : 's'} ${suffix}`;
+  const mins = Math.floor(abs / 60);
+  if (mins < 60) return `${mins} minute${mins === 1 ? '' : 's'} ${suffix}`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs} hour${hrs === 1 ? '' : 's'} ${suffix}`;
+  const days = Math.floor(hrs / 24);
+  if (days < 30) return `${days} day${days === 1 ? '' : 's'} ${suffix}`;
+  const months = Math.floor(days / 30);
+  if (months < 12) return `${months} month${months === 1 ? '' : 's'} ${suffix}`;
+  const years = Math.floor(days / 365);
+  return `${years} year${years === 1 ? '' : 's'} ${suffix}`;
+}
+
+export function parseTimestampInput(raw: string, unit: TimestampUnit = 'auto', nowMs = Date.now()): ParsedTimestamp {
+  const trimmed = raw.trim();
+  const num = Number(trimmed);
+  if (!trimmed || !Number.isFinite(num)) {
+    throw new Error('Enter a valid numeric timestamp');
+  }
+  const detectedUnit = unit === 'auto' ? detectTimestampUnit(num) : unit;
+  let ms = num;
+  if (detectedUnit === 's') ms = num * 1000;
+  else if (detectedUnit === 'us') ms = num / 1000;
+  else if (detectedUnit === 'ns') ms = num / 1_000_000;
+
+  const date = new Date(ms);
+  if (Number.isNaN(date.getTime())) {
+    throw new Error('Timestamp is out of valid JS Date range');
+  }
+  return {
+    detectedUnit,
+    epochSeconds: Math.trunc(ms / 1000),
+    epochMs: Math.trunc(ms),
+    isoUtc: date.toISOString(),
+    utcString: date.toUTCString(),
+    localString: date.toLocaleString(),
+    relative: formatRelativeTime(ms, nowMs),
+  };
+}
+
+export function parseDateStringInput(raw: string, nowMs = Date.now()): ParsedTimestamp {
+  const trimmed = raw.trim();
+  if (!trimmed) throw new Error('Enter an ISO / date string');
+  const ms = Date.parse(trimmed);
+  if (Number.isNaN(ms)) {
+    throw new Error('Unrecognized date format (try YYYY-MM-DD HH:mm:ss or ISO 8601)');
+  }
+  const date = new Date(ms);
+  return {
+    detectedUnit: 'ms',
+    epochSeconds: Math.trunc(ms / 1000),
+    epochMs: Math.trunc(ms),
+    isoUtc: date.toISOString(),
+    utcString: date.toUTCString(),
+    localString: date.toLocaleString(),
+    relative: formatRelativeTime(ms, nowMs),
+  };
+}
+
+function toLocalInputValue(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+}
+
+@Component({
+  selector: 'app-timestamp',
+  imports: [MatCardModule, MatIconModule],
+  standalone: true,
+  templateUrl: './timestamp.html',
+  styleUrl: './timestamp.scss'
+})
+export class TimestampTool {
+  readonly nowMs = signal(Date.now());
+  readonly paused = signal(false);
+
+  readonly tsInput = signal(String(Math.floor(Date.now() / 1000)));
+  readonly unit = signal<TimestampUnit>('auto');
+  readonly tsResult = signal<ParsedTimestamp | null>(parseTimestampInput(String(Math.floor(Date.now() / 1000))));
+  readonly tsError = signal('');
+
+  readonly dateInput = signal(new Date().toISOString());
+  readonly dateResult = signal<ParsedTimestamp | null>(parseDateStringInput(new Date().toISOString()));
+  readonly dateError = signal('');
+
+  readonly copiedKey = signal('');
+
+  readonly units: { value: TimestampUnit; label: string }[] = [
+    { value: 'auto', label: 'Auto' },
+    { value: 's',    label: 'Seconds (s)' },
+    { value: 'ms',   label: 'Millis (ms)' },
+    { value: 'us',   label: 'Micros (µs)' },
+    { value: 'ns',   label: 'Nanos (ns)' },
+  ];
+
+  constructor() {
+    const destroyRef = inject(DestroyRef);
+    const id = setInterval(() => {
+      if (!this.paused()) this.nowMs.set(Date.now());
+    }, 1000);
+    destroyRef.onDestroy(() => clearInterval(id));
+  }
+
+  nowSeconds(): number {
+    return Math.floor(this.nowMs() / 1000);
+  }
+
+  nowIso(): string {
+    return new Date(this.nowMs()).toISOString();
+  }
+
+  togglePause(): void {
+    this.paused.set(!this.paused());
+  }
+
+  useNow(): void {
+    const now = Date.now();
+    this.nowMs.set(now);
+    const secStr = String(Math.floor(now / 1000));
+    const isoStr = new Date(now).toISOString();
+    this.tsInput.set(secStr);
+    this.dateInput.set(isoStr);
+    this.convertTimestamp();
+    this.convertDate();
+  }
+
+  onTsInput(e: Event): void {
+    this.tsInput.set((e.target as HTMLInputElement).value);
+    this.convertTimestamp();
+  }
+
+  setUnit(u: TimestampUnit): void {
+    this.unit.set(u);
+    this.convertTimestamp();
+  }
+
+  onDateInput(e: Event): void {
+    this.dateInput.set((e.target as HTMLInputElement).value);
+    this.convertDate();
+  }
+
+  onDatePickerChange(e: Event): void {
+    const val = (e.target as HTMLInputElement).value;
+    if (!val) return;
+    const d = new Date(val);
+    if (!Number.isNaN(d.getTime())) {
+      this.dateInput.set(d.toISOString());
+      this.convertDate();
+    }
+  }
+
+  localDateTimeValue(): string {
+    const res = this.dateResult();
+    return res ? toLocalInputValue(new Date(res.epochMs)) : toLocalInputValue(new Date());
+  }
+
+  async copyValue(key: string, value: string | number): Promise<void> {
+    if (await copyToClipboard(String(value))) {
+      this.copiedKey.set(key);
+      setTimeout(() => this.copiedKey.set(''), 1800);
+    }
+  }
+
+  private convertTimestamp(): void {
+    const raw = this.tsInput();
+    if (!raw.trim()) {
+      this.tsResult.set(null);
+      this.tsError.set('');
+      return;
+    }
+    try {
+      this.tsResult.set(parseTimestampInput(raw, this.unit(), this.nowMs()));
+      this.tsError.set('');
+    } catch (e: unknown) {
+      this.tsError.set(e instanceof Error ? e.message : 'Invalid timestamp');
+      this.tsResult.set(null);
+    }
+  }
+
+  private convertDate(): void {
+    const raw = this.dateInput();
+    if (!raw.trim()) {
+      this.dateResult.set(null);
+      this.dateError.set('');
+      return;
+    }
+    try {
+      this.dateResult.set(parseDateStringInput(raw, this.nowMs()));
+      this.dateError.set('');
+    } catch (e: unknown) {
+      this.dateError.set(e instanceof Error ? e.message : 'Invalid date');
+      this.dateResult.set(null);
+    }
+  }
+}

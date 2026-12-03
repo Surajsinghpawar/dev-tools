@@ -3,7 +3,7 @@
 :host { display: block; font-family: s.$font; }
 .page { @include s.page-layout(); }
 
-.layout { display: grid; grid-template-columns: 1fr 2fr; gap: 20px; align-items: start; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 20px; align-items: start; @media (max-width: 900px) { grid-template-columns: minmax(0, 1fr); } }
 
 .input-card { @include s.card(); }
 .card-title { @include s.card-title(); }
@@ -21,14 +21,17 @@
   outline: none;
   resize: none;
   box-sizing: border-box;
-  &::placeholder { color: #555; }
+  &::placeholder { color: var(--app-placeholder, #555); }
   &:focus { box-shadow: inset 0 0 0 2px s.$purple; }
 }
 
 .cases-grid {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
+
+  @media (max-width: 1080px) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  @media (max-width: 600px) { grid-template-columns: minmax(0, 1fr); }
 }
 
 .case-card {
@@ -66,5 +69,5 @@
   word-break: break-all;
   min-height: 44px;
 
-  &.empty { color: #444; font-style: italic; }
+  &.empty { color: var(--app-placeholder, #555); font-style: italic; }
 }

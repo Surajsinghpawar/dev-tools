@@ -15,6 +15,7 @@
     <mat-card class="json-card">
       <div class="json-title">{{ inputLabel() }}</div>
       <pre
+        #inputPre
         contenteditable="true"
         class="editable"
         [appSyntaxHighlightInput]="mode() === 'json-to-csv' || mode() === 'json-to-xml' ? 'json' : null"

@@ -2,7 +2,7 @@
 
 :host { display: block; font-family: s.$font; }
 .page { @include s.page-layout(); }
-.json-container { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.json-container { @include s.two-col-grid(); }
 .json-card { @include s.card(); }
 .json-title { @include s.card-title(); flex-wrap: wrap; gap: 8px; }
 
@@ -13,15 +13,10 @@
 }
 
 .name-input {
-  padding: 2px 8px;
-  border: 1px solid s.$border;
-  border-radius: 4px;
-  font-family: s.$font;
-  font-size: 12px;
+  @include s.text-input();
   width: 90px;
-  outline: none;
+  font-size: 12px;
   &.wide { width: 140px; }
-  &:focus { border-color: s.$purple; }
 }
 
 pre {

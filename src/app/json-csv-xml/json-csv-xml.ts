@@ -1,10 +1,137 @@
-import { Component, computed, signal } from '@angular/core';
+import { Component, computed, ElementRef, signal, ViewChild } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
 import { SyntaxHighlightInputDirective } from '../syntax-highlight/syntax-highlight-input.directive';
+import { copyToClipboard } from '../shared/clipboard';
 
 type ConvertMode = 'json-to-csv' | 'csv-to-json' | 'json-to-xml' | 'xml-to-json';
+
+function escapeCsvCell(value: unknown): string {
+  const s = value === null || value === undefined
+    ? ''
+    : typeof value === 'object' ? JSON.stringify(value) : String(value);
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+export function jsonToCsv(raw: string): string {
+  const json = JSON.parse(raw);
+  const arr: any[] = Array.isArray(json) ? json : [json];
+  if (!arr.length) return '';
+
+  const headerSet = new Set<string>();
+  for (const row of arr) {
+    if (row && typeof row === 'object' && !Array.isArray(row)) {
+      for (const k of Object.keys(row)) headerSet.add(k);
+    }
+  }
+  const headers = Array.from(headerSet);
+  if (!headers.length) {
+    return ['value', ...arr.map(item => escapeCsvCell(item))].join('\n');
+  }
+
+  const rows = arr.map(row =>
+    headers.map(h => (row && typeof row === 'object' ? escapeCsvCell(row[h]) : '')).join(',')
+  );
+  return [headers.map(h => escapeCsvCell(h)).join(','), ...rows].join('\n');
+}
+
+/** RFC-4180 compliant CSV parser supporting CRLF, escaped quotes, and quoted newlines. */
+export function parseCsvRows(raw: string): string[][] {
+  const input = raw.replace(/\r\n?/g, '\n');
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < input.length; i++) {
+    const ch = input[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (input[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        field += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      row.push(field);
+      field = '';
+    } else if (ch === '\n') {
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = '';
+    } else {
+      field += ch;
+    }
+  }
+  row.push(field);
+  rows.push(row);
+
+  while (rows.length > 0 && rows[rows.length - 1].length === 1 && rows[rows.length - 1][0] === '') {
+    rows.pop();
+  }
+  return rows;
+}
+
+export function csvToJson(raw: string): string {
+  const rows = parseCsvRows(raw.trim());
+  if (!rows.length) return '[]';
+  const headers = rows[0].map(h => h.trim());
+  const result = rows.slice(1).map(values => {
+    const obj: Record<string, string> = {};
+    headers.forEach((h, i) => {
+      if (h !== '__proto__' && h !== 'constructor' && h !== 'prototype') {
+        obj[h] = values[i]?.trim() ?? '';
+      }
+    });
+    return obj;
+  });
+  return JSON.stringify(result, null, 2);
+}
+
+function sanitizeXmlTag(tag: string): string {
+  const cleaned = tag.replace(/[^A-Za-z0-9_.\-:]/g, '_');
+  if (!cleaned) return 'item';
+  return /^[A-Za-z_:]/.test(cleaned) ? cleaned : `_${cleaned}`;
+}
+
+function escapeXml(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function objToXml(obj: unknown, tag: string, depth: number): string {
+  const indent = '  '.repeat(depth);
+  const safeTag = sanitizeXmlTag(tag);
+  if (Array.isArray(obj)) {
+    if (depth === 0) {
+      if (!obj.length) return `${indent}<${safeTag} />`;
+      const items = obj.map(item => objToXml(item, 'item', depth + 1)).join('\n');
+      return `${indent}<${safeTag}>\n${items}\n${indent}</${safeTag}>`;
+    }
+    return obj.map(item => objToXml(item, safeTag, depth)).join('\n');
+  }
+  if (obj === null || typeof obj !== 'object') {
+    return `${indent}<${safeTag}>${escapeXml(String(obj ?? ''))}</${safeTag}>`;
+  }
+  const entries = Object.entries(obj as Record<string, unknown>);
+  if (!entries.length) return `${indent}<${safeTag} />`;
+  const children = entries
+    .map(([k, v]) => objToXml(v, k, depth + 1))
+    .join('\n');
+  return `${indent}<${safeTag}>\n${children}\n${indent}</${safeTag}>`;
+}
+
+export function jsonToXml(raw: string): string {
+  const json = JSON.parse(raw);
+  return `<?xml version="1.0" encoding="UTF-8"?>\n${objToXml(json, 'root', 0)}`;
+}
 
 @Component({
   selector: 'app-json-csv-xml',
@@ -18,6 +145,8 @@ export class JsonCsvXml {
   readonly parseError = signal('');
   readonly output = signal('');
   readonly copied = signal(false);
+
+  @ViewChild('inputPre') inputPre?: ElementRef<HTMLElement>;
 
   readonly modes: { value: ConvertMode; label: string }[] = [
     { value: 'json-to-csv', label: 'JSON → CSV' },
@@ -65,12 +194,16 @@ export class JsonCsvXml {
     this.output.set('');
     this.parseError.set('');
     this.inputRaw = '';
+    if (this.inputPre?.nativeElement) {
+      this.inputPre.nativeElement.innerText = '';
+    }
   }
 
   async copy(): Promise<void> {
-    await navigator.clipboard.writeText(this.output());
-    this.copied.set(true);
-    setTimeout(() => this.copied.set(false), 2000);
+    if (await copyToClipboard(this.output())) {
+      this.copied.set(true);
+      setTimeout(() => this.copied.set(false), 2000);
+    }
   }
 
   private generate(): void {
@@ -79,9 +212,9 @@ export class JsonCsvXml {
     try {
       let result = '';
       switch (this.mode()) {
-        case 'json-to-csv': result = this.jsonToCsv(raw); break;
-        case 'csv-to-json': result = this.csvToJson(raw); break;
-        case 'json-to-xml': result = this.jsonToXml(raw); break;
+        case 'json-to-csv': result = jsonToCsv(raw); break;
+        case 'csv-to-json': result = csvToJson(raw); break;
+        case 'json-to-xml': result = jsonToXml(raw); break;
         case 'xml-to-json': result = this.xmlToJson(raw); break;
       }
       this.output.set(result);
@@ -90,75 +223,6 @@ export class JsonCsvXml {
       this.parseError.set(e.message ?? 'Conversion error');
       this.output.set('');
     }
-  }
-
-  private jsonToCsv(raw: string): string {
-    const json = JSON.parse(raw);
-    const arr = Array.isArray(json) ? json : [json];
-    if (!arr.length) return '';
-    const headers = Object.keys(arr[0]);
-    const rows = arr.map((row: any) =>
-      headers.map(h => {
-        const v = row[h] ?? '';
-        const s = typeof v === 'object' ? JSON.stringify(v) : String(v);
-        return s.includes(',') || s.includes('"') || s.includes('\n')
-          ? `"${s.replace(/"/g, '""')}"` : s;
-      }).join(',')
-    );
-    return [headers.join(','), ...rows].join('\n');
-  }
-
-  private csvToJson(raw: string): string {
-    const lines = raw.trim().split('\n');
-    const headers = lines[0].split(',').map(h => h.trim());
-    const result = lines.slice(1).map(line => {
-      const values = this.parseCsvLine(line);
-      const obj: any = {};
-      headers.forEach((h, i) => { obj[h] = values[i]?.trim() ?? ''; });
-      return obj;
-    });
-    return JSON.stringify(result, null, 2);
-  }
-
-  private parseCsvLine(line: string): string[] {
-    const result: string[] = [];
-    let current = '';
-    let inQuotes = false;
-    for (let i = 0; i < line.length; i++) {
-      if (line[i] === '"') {
-        if (inQuotes && line[i + 1] === '"') { current += '"'; i++; }
-        else inQuotes = !inQuotes;
-      } else if (line[i] === ',' && !inQuotes) {
-        result.push(current); current = '';
-      } else {
-        current += line[i];
-      }
-    }
-    result.push(current);
-    return result;
-  }
-
-  private jsonToXml(raw: string): string {
-    const json = JSON.parse(raw);
-    return `<?xml version="1.0" encoding="UTF-8"?>\n${this.objToXml(json, 'root', 0)}`;
-  }
-
-  private objToXml(obj: any, tag: string, depth: number): string {
-    const indent = '  '.repeat(depth);
-    if (Array.isArray(obj)) {
-      return obj.map(item => this.objToXml(item, tag, depth)).join('\n');
-    }
-    if (obj === null || typeof obj !== 'object') {
-      return `${indent}<${tag}>${this.escapeXml(String(obj ?? ''))}</${tag}>`;
-    }
-    const children = Object.entries(obj)
-      .map(([k, v]) => this.objToXml(v, k, depth + 1))
-      .join('\n');
-    return `${indent}<${tag}>\n${children}\n${indent}</${tag}>`;
-  }
-
-  private escapeXml(s: string): string {
-    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
   private xmlToJson(raw: string): string {
@@ -173,7 +237,7 @@ export class JsonCsvXml {
     const result: any = {};
     for (const child of Array.from(node.children)) {
       const val = this.nodeToObj(child);
-      if (result[child.tagName] !== undefined) {
+      if (Object.hasOwn(result, child.tagName)) {
         if (!Array.isArray(result[child.tagName])) result[child.tagName] = [result[child.tagName]];
         result[child.tagName].push(val);
       } else {

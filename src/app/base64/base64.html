@@ -8,6 +8,9 @@
         <mat-icon>lock_open</mat-icon> Decode
       </button>
     </div>
+    <button class="mode-btn" [class.active]="urlSafe()" (click)="toggleUrlSafe()">
+      <mat-icon>link</mat-icon> URL-safe (- / _)
+    </button>
   </mat-card>
 
   <div class="io-row">

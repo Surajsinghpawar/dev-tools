@@ -3,6 +3,110 @@ import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
 import { SyntaxHighlightInputDirective } from '../syntax-highlight/syntax-highlight-input.directive';
+import { copyToClipboard } from '../shared/clipboard';
+
+function toPascalIdent(str: string, fallback = 'Item'): string {
+  const cleaned = str
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/[^A-Za-z0-9_$\s\-]/g, ' ')
+    .split(/[\s_\-]+/)
+    .filter(Boolean)
+    .map(w => w.charAt(0).toUpperCase() + w.slice(1))
+    .join('');
+  if (!cleaned) return fallback;
+  return /^[A-Za-z_$]/.test(cleaned) ? cleaned : `_${cleaned}`;
+}
+
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+/** Generates deduplicated TypeScript interfaces with union & optional field inference. */
+export function generateTypeScript(json: unknown, rootName = 'Root'): string {
+  const interfaces: string[] = [];
+  const usedNames = new Set<string>();
+
+  const claimName = (desired: string): string => {
+    let candidate = toPascalIdent(desired, 'Model');
+    if (!usedNames.has(candidate)) {
+      usedNames.add(candidate);
+      return candidate;
+    }
+    let idx = 2;
+    while (usedNames.has(`${candidate}${idx}`)) idx++;
+    const unique = `${candidate}${idx}`;
+    usedNames.add(unique);
+    return unique;
+  };
+
+  const buildMergedInterface = (objects: Record<string, unknown>[], desiredName: string): string => {
+    const name = claimName(desiredName);
+    const keyCounts = new Map<string, number>();
+    const keyValues = new Map<string, unknown[]>();
+    for (const obj of objects) {
+      for (const [k, v] of Object.entries(obj)) {
+        keyCounts.set(k, (keyCounts.get(k) ?? 0) + 1);
+        const list = keyValues.get(k);
+        if (list) list.push(v);
+        else keyValues.set(k, [v]);
+      }
+    }
+
+    const lines: string[] = [`export interface ${name} {`];
+    for (const [key, values] of keyValues.entries()) {
+      const optional = (keyCounts.get(key) ?? 0) < objects.length ? '?' : '';
+      const propKey = /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(key) ? key : JSON.stringify(key);
+      const tsType = inferUnionType(values, toPascalIdent(key));
+      lines.push(`  ${propKey}${optional}: ${tsType};`);
+    }
+    lines.push('}');
+    interfaces.push(lines.join('\n'));
+    return name;
+  };
+
+  const inferUnionType = (values: unknown[], keyName: string): string => {
+    const objectItems: Record<string, unknown>[] = [];
+    const primitives = new Set<string>();
+    const nestedArrayItems: unknown[] = [];
+    let hasArray = false;
+
+    for (const v of values) {
+      if (v === null) primitives.add('null');
+      else if (Array.isArray(v)) {
+        hasArray = true;
+        nestedArrayItems.push(...v);
+      } else if (isPlainObject(v)) {
+        objectItems.push(v);
+      } else {
+        primitives.add(typeof v);
+      }
+    }
+
+    const parts: string[] = [...primitives];
+    if (objectItems.length > 0) {
+      parts.push(buildMergedInterface(objectItems, keyName));
+    }
+    if (hasArray) {
+      if (nestedArrayItems.length === 0) {
+        parts.push('unknown[]');
+      } else {
+        const inner = inferUnionType(nestedArrayItems, `${keyName}Item`);
+        parts.push(inner.includes(' | ') ? `(${inner})[]` : `${inner}[]`);
+      }
+    }
+    return parts.length ? parts.join(' | ') : 'unknown';
+  };
+
+  const safeRoot = toPascalIdent(rootName || 'Root', 'Root');
+  if (isPlainObject(json)) {
+    buildMergedInterface([json], safeRoot);
+    return interfaces.join('\n\n');
+  }
+
+  const rootType = inferUnionType([json], `${safeRoot}Item`);
+  interfaces.push(`export type ${safeRoot} = ${rootType};`);
+  return interfaces.join('\n\n');
+}
 
 @Component({
   selector: 'app-json-ts',
@@ -19,10 +123,10 @@ export class JsonTs {
   readonly output = signal('');
   readonly copied = signal(false);
 
-  private jsonContent: any = null;
+  private jsonContent: unknown = null;
+  private hasParsed = false;
 
   onInput(event: Event): void {
-    // For paste events, read after a tick so DOM is updated
     const el = event.target as HTMLElement;
     setTimeout(() => this.process(el.innerText));
   }
@@ -36,13 +140,14 @@ export class JsonTs {
 
   onNameInput(event: Event): void {
     this.rootName.set((event.target as HTMLInputElement).value);
-    if (this.jsonContent) this.generate();
+    if (this.hasParsed) this.generate();
   }
 
   async copy(): Promise<void> {
-    await navigator.clipboard.writeText(this.output());
-    this.copied.set(true);
-    setTimeout(() => this.copied.set(false), 2000);
+    if (await copyToClipboard(this.output())) {
+      this.copied.set(true);
+      setTimeout(() => this.copied.set(false), 2000);
+    }
   }
 
   private process(raw: string): void {
@@ -50,57 +155,23 @@ export class JsonTs {
       this.parseError.set('');
       this.output.set('');
       this.jsonContent = null;
+      this.hasParsed = false;
       return;
     }
     try {
       this.jsonContent = JSON.parse(raw);
+      this.hasParsed = true;
       this.parseError.set('');
       this.generate();
     } catch {
       this.parseError.set('Invalid JSON — please check your input.');
       this.output.set('');
       this.jsonContent = null;
+      this.hasParsed = false;
     }
   }
 
   private generate(): void {
-    const interfaces: string[] = [];
-    this.buildInterface(this.jsonContent, this.rootName() || 'Root', interfaces);
-    this.output.set(interfaces.join('\n\n'));
-  }
-
-  private buildInterface(obj: any, name: string, interfaces: string[]): void {
-    if (typeof obj !== 'object' || obj === null || Array.isArray(obj)) return;
-
-    const lines: string[] = [`export interface ${name} {`];
-    for (const [key, value] of Object.entries(obj)) {
-      const tsType = this.inferType(value, this.toPascal(key), interfaces);
-      lines.push(`  ${key}: ${tsType};`);
-    }
-    lines.push('}');
-    // unshift so nested interfaces appear before the parent
-    interfaces.unshift(lines.join('\n'));
-  }
-
-  private inferType(value: any, keyName: string, interfaces: string[]): string {
-    if (value === null) return 'null';
-    if (Array.isArray(value)) {
-      if (value.length === 0) return 'any[]';
-      const itemType = this.inferType(value[0], `${keyName}Item`, interfaces);
-      return `${itemType}[]`;
-    }
-    if (typeof value === 'object') {
-      this.buildInterface(value, keyName, interfaces);
-      return keyName;
-    }
-    return typeof value;
-  }
-
-  private toPascal(str: string): string {
-    return str
-      .replace(/([a-z])([A-Z])/g, '$1 $2')
-      .split(/[\s_\-]+/)
-      .map(w => w.charAt(0).toUpperCase() + w.slice(1))
-      .join('');
+    this.output.set(generateTypeScript(this.jsonContent, this.rootName() || 'Root'));
   }
 }

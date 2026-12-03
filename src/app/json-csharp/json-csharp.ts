@@ -3,6 +3,127 @@ import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
 import { SyntaxHighlightInputDirective } from '../syntax-highlight/syntax-highlight-input.directive';
+import { copyToClipboard } from '../shared/clipboard';
+
+function toCSharpIdent(str: string, fallback = 'Property'): string {
+  const cleaned = str
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/[^A-Za-z0-9_\s\-]/g, ' ')
+    .split(/[\s_\-]+/)
+    .filter(Boolean)
+    .map(w => w.charAt(0).toUpperCase() + w.slice(1))
+    .join('');
+  if (!cleaned) return fallback;
+  return /^[A-Za-z_]/.test(cleaned) ? cleaned : `_${cleaned}`;
+}
+
+function isPlainObj(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+/** Generates deduplicated C# POCO classes inspecting all array items. */
+export function generateCSharp(json: unknown, rootName = 'Root', namespace = ''): string {
+  const classes: string[] = [];
+  const usedNames = new Set<string>();
+
+  const claimName = (desired: string): string => {
+    const base = toCSharpIdent(desired, 'Model');
+    if (!usedNames.has(base)) {
+      usedNames.add(base);
+      return base;
+    }
+    let idx = 2;
+    while (usedNames.has(`${base}${idx}`)) idx++;
+    const unique = `${base}${idx}`;
+    usedNames.add(unique);
+    return unique;
+  };
+
+  const buildMergedClass = (objects: Record<string, unknown>[], desiredName: string): string => {
+    const name = claimName(desiredName);
+    const keyCounts = new Map<string, number>();
+    const keyValues = new Map<string, unknown[]>();
+    for (const obj of objects) {
+      for (const [k, v] of Object.entries(obj)) {
+        keyCounts.set(k, (keyCounts.get(k) ?? 0) + 1);
+        const list = keyValues.get(k);
+        if (list) list.push(v);
+        else keyValues.set(k, [v]);
+      }
+    }
+
+    const lines: string[] = [`public class ${name}`, '{'];
+    const usedProps = new Set<string>();
+    for (const [key, values] of keyValues.entries()) {
+      let propName = toCSharpIdent(key, 'Property');
+      if (propName === name || usedProps.has(propName)) {
+        let suffix = 2;
+        while (propName === name || usedProps.has(`${propName}${suffix}`)) suffix++;
+        propName = `${propName}${suffix}`;
+      }
+      usedProps.add(propName);
+
+      const csType = inferCSharpType(values, propName);
+      const missingInSome = (keyCounts.get(key) ?? 0) < objects.length;
+      const finalType = missingInSome && !csType.endsWith('?') ? `${csType}?` : csType;
+      lines.push(`    public ${finalType} ${propName} { get; set; }`);
+    }
+    lines.push('}');
+    classes.push(lines.join('\n'));
+    return name;
+  };
+
+  const inferCSharpType = (values: unknown[], keyName: string): string => {
+    const objectItems: Record<string, unknown>[] = [];
+    const nestedArrayItems: unknown[] = [];
+    let hasNull = false;
+    let hasArray = false;
+    const primitives = new Set<string>();
+
+    for (const v of values) {
+      if (v === null) hasNull = true;
+      else if (Array.isArray(v)) {
+        hasArray = true;
+        nestedArrayItems.push(...v);
+      } else if (isPlainObj(v)) {
+        objectItems.push(v);
+      } else if (typeof v === 'string') primitives.add('string');
+      else if (typeof v === 'boolean') primitives.add('bool');
+      else if (typeof v === 'number') primitives.add(Number.isInteger(v) ? 'int' : 'double');
+      else primitives.add('object');
+    }
+
+    if (primitives.has('int') && primitives.has('double')) {
+      primitives.delete('int');
+    }
+
+    const candidates: string[] = [...primitives];
+    if (objectItems.length > 0) candidates.push(buildMergedClass(objectItems, keyName));
+    if (hasArray) {
+      const inner = nestedArrayItems.length > 0
+        ? inferCSharpType(nestedArrayItems, `${keyName}Item`)
+        : 'object';
+      candidates.push(`List<${inner}>`);
+    }
+
+    if (candidates.length === 0) return 'object?';
+    const baseType = candidates.length === 1 ? candidates[0] : 'object';
+    return hasNull && !baseType.endsWith('?') ? `${baseType}?` : baseType;
+  };
+
+  const safeRoot = toCSharpIdent(rootName || 'Root', 'Root');
+  if (isPlainObj(json)) {
+    buildMergedClass([json], safeRoot);
+  } else {
+    const rootType = inferCSharpType([json], safeRoot);
+    if (!classes.length) {
+      classes.push(`// Top-level JSON type: ${rootType}`);
+    }
+  }
+
+  const body = classes.join('\n\n');
+  return namespace ? `namespace ${namespace};\n\n${body}` : body;
+}
 
 @Component({
   selector: 'app-json-csharp',
@@ -20,7 +141,8 @@ export class JsonCsharp {
   readonly output = signal('');
   readonly copied = signal(false);
 
-  private jsonContent: any = null;
+  private jsonContent: unknown = null;
+  private hasParsed = false;
 
   onInput(event: Event): void {
     const el = event.target as HTMLElement;
@@ -36,18 +158,19 @@ export class JsonCsharp {
 
   onNameInput(event: Event): void {
     this.rootName.set((event.target as HTMLInputElement).value);
-    if (this.jsonContent) this.generate();
+    if (this.hasParsed) this.generate();
   }
 
   onNsInput(event: Event): void {
     this.namespace.set((event.target as HTMLInputElement).value);
-    if (this.jsonContent) this.generate();
+    if (this.hasParsed) this.generate();
   }
 
   async copy(): Promise<void> {
-    await navigator.clipboard.writeText(this.output());
-    this.copied.set(true);
-    setTimeout(() => this.copied.set(false), 2000);
+    if (await copyToClipboard(this.output())) {
+      this.copied.set(true);
+      setTimeout(() => this.copied.set(false), 2000);
+    }
   }
 
   private process(raw: string): void {
@@ -55,64 +178,23 @@ export class JsonCsharp {
       this.parseError.set('');
       this.output.set('');
       this.jsonContent = null;
+      this.hasParsed = false;
       return;
     }
     try {
       this.jsonContent = JSON.parse(raw);
+      this.hasParsed = true;
       this.parseError.set('');
       this.generate();
     } catch {
       this.parseError.set('Invalid JSON — please check your input.');
       this.output.set('');
       this.jsonContent = null;
+      this.hasParsed = false;
     }
   }
 
   private generate(): void {
-    const classes: string[] = [];
-    this.buildClass(this.jsonContent, this.rootName() || 'Root', classes);
-    const ns = this.namespace();
-    const body = classes.join('\n\n');
-    this.output.set(ns ? `namespace ${ns};\n\n${body}` : body);
-  }
-
-  private buildClass(obj: any, name: string, classes: string[]): void {
-    if (typeof obj !== 'object' || obj === null || Array.isArray(obj)) return;
-
-    const lines: string[] = [`public class ${name}`, '{'];
-    for (const [key, value] of Object.entries(obj)) {
-      const propName = this.toPascal(key);
-      const csType = this.inferType(value, propName, classes);
-      lines.push(`    public ${csType} ${propName} { get; set; }`);
-    }
-    lines.push('}');
-    classes.unshift(lines.join('\n'));
-  }
-
-  private inferType(value: any, keyName: string, classes: string[]): string {
-    if (value === null) return 'object?';
-    if (Array.isArray(value)) {
-      if (value.length === 0) return 'List<object>';
-      const itemType = this.inferType(value[0], `${keyName}Item`, classes);
-      return `List<${itemType}>`;
-    }
-    if (typeof value === 'object') {
-      this.buildClass(value, keyName, classes);
-      return keyName;
-    }
-    switch (typeof value) {
-      case 'string':  return 'string';
-      case 'number':  return Number.isInteger(value) ? 'int' : 'double';
-      case 'boolean': return 'bool';
-      default:        return 'object';
-    }
-  }
-
-  private toPascal(str: string): string {
-    return str
-      .replace(/([a-z])([A-Z])/g, '$1 $2')
-      .split(/[\s_\-]+/)
-      .map(w => w.charAt(0).toUpperCase() + w.slice(1))
-      .join('');
+    this.output.set(generateCSharp(this.jsonContent, this.rootName() || 'Root', this.namespace()));
   }
 }

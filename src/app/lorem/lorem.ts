@@ -1,6 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
+import { copyToClipboard } from '../shared/clipboard';
 
 @Component({
   selector: 'app-lorem-ipsum',
@@ -18,12 +19,16 @@ export class LoremIpsum {
   private readonly words = 'lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore magna aliqua enim ad minim veniam quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur'.split(' ');
 
   setType(type: 'chars' | 'words' | 'sentences' | 'paragraphs'): void { this.type.set(type); this.generate(); }
-  setCount(event: Event): void { this.count.set(Math.max(1, Math.min(1000, Number((event.target as HTMLInputElement).value) || 1))); }
+  setCount(event: Event): void {
+    this.count.set(Math.max(1, Math.min(1000, Number((event.target as HTMLInputElement).value) || 1)));
+    this.generate();
+  }
 
   generate(): void {
     const count = this.count();
-    if(this.type() === 'chars') {
-      this.output.set(this.makeWords(count));
+    if (this.type() === 'chars') {
+      const approxWords = Math.max(1, Math.ceil(count / 3));
+      this.output.set(this.makeWords(approxWords).slice(0, count));
     } else if (this.type() === 'words') {
       this.output.set(this.makeWords(count));
     } else if (this.type() === 'sentences') {
@@ -34,14 +39,15 @@ export class LoremIpsum {
   }
 
   async copy(): Promise<void> {
-    await navigator.clipboard.writeText(this.output());
-    this.copied.set(true);
-    setTimeout(() => this.copied.set(false), 2000);
+    if (await copyToClipboard(this.output())) {
+      this.copied.set(true);
+      setTimeout(() => this.copied.set(false), 2000);
+    }
   }
 
   private makeWords(count: number): string {
     const result = Array.from({ length: count }, () => this.words[Math.floor(Math.random() * this.words.length)]);
     if (result.length) result[0] = result[0].charAt(0).toUpperCase() + result[0].slice(1);
-    return this.type() === 'chars' ? result.join(' ').substring(0, count) : result.join(' ');
+    return result.join(' ');
   }
 }

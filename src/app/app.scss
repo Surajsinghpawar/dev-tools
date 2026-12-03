@@ -33,8 +33,8 @@ $font: 'Segoe UI', system-ui, -apple-system, sans-serif;
   background: #1f1f2e;
 
   .app-icon { width: 18px; height: 18px; color: $purple; font-size: 18px; }
-  .app-title { color: #e8e8f0; font-size: 13px; font-weight: 600; letter-spacing: 0.2px; }
-  .line-number-toggle { margin-left: auto; color: #d7d7ec; }
+  .app-title { margin-right: auto; color: #e8e8f0; font-size: 13px; font-weight: 600; letter-spacing: 0.2px; }
+  .line-number-toggle { color: #d7d7ec; }
   .line-number-toggle.enabled { background: rgba(98,100,167,0.42); color: #fff; }
   .theme-toggle { color: #d7d7ec; }
   .theme-toggle:hover { background: rgba(255,255,255,0.08); }
@@ -191,7 +191,6 @@ $font: 'Segoe UI', system-ui, -apple-system, sans-serif;
 @media (max-width: 760px) {
   .top-bar { padding: 0 12px; }
   .nav-toggle { display: inline-flex; }
-  .line-number-toggle { margin-left: auto !important; }
   .workspace { position: relative; display: block; }
   .sidebar {
     position: fixed;

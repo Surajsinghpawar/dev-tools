@@ -51,18 +51,13 @@
 }
 
 .sep-input {
-  width: 40px;
-  padding: 4px 8px;
-  border: 1px solid s.$border;
-  border-radius: 4px;
+  @include s.text-input();
+  width: 44px;
   font-family: s.$code-font;
-  font-size: 13px;
   text-align: center;
-  outline: none;
-  &:focus { border-color: s.$purple; }
 }
 
-.json-container { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+.json-container { @include s.two-col-grid(); }
 .json-card { @include s.card(); }
 .json-title { @include s.card-title(); }
 

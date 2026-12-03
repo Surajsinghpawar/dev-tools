@@ -1,0 +1,91 @@
+<div class="page">
+  <mat-card class="options-card">
+    <div class="mode-group">
+      <button class="mode-btn" [class.active]="mode() === 'query-to-json'" (click)="setMode('query-to-json')">
+        Query / URL → JSON
+      </button>
+      <button class="mode-btn" [class.active]="mode() === 'json-to-query'" (click)="setMode('json-to-query')">
+        JSON → Query
+      </button>
+    </div>
+
+    @if (mode() === 'json-to-query') {
+      <label class="base-label">
+        Base URL
+        <input
+          type="text"
+          class="base-input"
+          [value]="baseUrl()"
+          placeholder="https://example.com/path (optional)"
+          (input)="onBaseUrlInput($event)" />
+      </label>
+    }
+
+    <button class="action-btn" (click)="loadExample()">
+      <mat-icon>auto_fix_high</mat-icon> Example
+    </button>
+  </mat-card>
+
+  <div class="io-row">
+    <mat-card class="io-card">
+      <div class="card-title">{{ inputLabel() }}</div>
+      <textarea
+        class="code-textarea"
+        spellcheck="false"
+        [value]="input()"
+        [class.has-error]="error()"
+        [placeholder]="mode() === 'query-to-json' ? 'Paste URL or ?foo=bar&tag=a&tag=b...' : 'Paste JSON object here...'"
+        (input)="onInput($event)"></textarea>
+      @if (error()) {
+        <div class="error-bar">{{ error() }}</div>
+      }
+    </mat-card>
+
+    <mat-card class="io-card">
+      <div class="card-title">
+        {{ outputLabel() }}
+        @if (output()) {
+          <button class="copy-btn" (click)="copy()">
+            <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+            {{ copied() ? 'Copied' : 'Copy' }}
+          </button>
+        }
+      </div>
+      @if (output()) {
+        @if (mode() === 'query-to-json') {
+          <pre class="compact-pre">@for (part of output() | syntaxHighlight:'json'; track $index) {<span [class]="'json-' + part.type">{{ part.text }}</span>}</pre>
+        } @else {
+          <pre class="compact-pre">{{ output() }}</pre>
+        }
+      } @else {
+        <div class="empty-state">
+          <mat-icon>manage_search</mat-icon>
+          <span>Paste a URL, query string, or JSON object</span>
+        </div>
+      }
+    </mat-card>
+  </div>
+
+  @if (entries().length) {
+    <mat-card class="io-card">
+      <div class="card-title">
+        Parsed Parameters ({{ entries().length }})
+        @if (detectedBaseUrl()) {
+          <span class="base-pill">{{ detectedBaseUrl() }}</span>
+        }
+      </div>
+      <div class="params-table">
+        <div class="params-header">
+          <span>Key</span>
+          <span>Decoded Value</span>
+        </div>
+        @for (entry of entries(); track $index) {
+          <div class="params-row">
+            <span class="param-key">{{ entry.key }}</span>
+            <span class="param-val">{{ entry.value }}</span>
+          </div>
+        }
+      </div>
+    </mat-card>
+  }
+</div>

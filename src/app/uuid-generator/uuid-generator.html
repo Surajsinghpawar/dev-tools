@@ -1,0 +1,64 @@
+<div class="page">
+  <mat-card class="options-card">
+    <div class="mode-group">
+      @for (f of formats; track f.value) {
+        <button class="mode-btn" [class.active]="format() === f.value" (click)="setFormat(f.value)">
+          {{ f.label }}
+        </button>
+      }
+    </div>
+
+    <div class="controls-row">
+      <label class="ctrl-label">
+        Count
+        <input type="number" class="num-input" min="1" max="50" [value]="count()" (input)="setCount($event)" />
+      </label>
+
+      @if (format() === 'uuid') {
+        <button class="toggle-btn" [class.active]="hyphens()" (click)="toggleHyphens()">Hyphens</button>
+      }
+
+      @if (format() === 'uuid' || format() === 'ulid' || format() === 'hex') {
+        <button class="toggle-btn" [class.active]="uppercase()" (click)="toggleUppercase()">Uppercase</button>
+      }
+
+      @if (format() === 'hex' || format() === 'base64url' || format() === 'alnum') {
+        <div class="len-group">
+          <span class="ctrl-label">{{ format() === 'alnum' ? 'Chars' : 'Bytes' }}:</span>
+          @for (len of byteOptions; track len) {
+            <button class="len-btn" [class.active]="byteLength() === len" (click)="setByteLength(len)">{{ len }}</button>
+          }
+        </div>
+      }
+
+      <button class="gen-btn" (click)="generate()">
+        <mat-icon>refresh</mat-icon> Regenerate
+      </button>
+    </div>
+  </mat-card>
+
+  <mat-card class="list-card">
+    <div class="card-title">
+      <span>Generated Output ({{ items().length }})</span>
+      @if (items().length) {
+        <button class="copy-btn" (click)="copyAll()">
+          <mat-icon>{{ copiedIndex() === 'all' ? 'check' : 'content_copy' }}</mat-icon>
+          {{ copiedIndex() === 'all' ? 'Copied All' : 'Copy All' }}
+        </button>
+      }
+    </div>
+
+    <div class="items-list">
+      @for (item of items(); track $index) {
+        <div class="item-row">
+          <span class="item-idx">{{ $index + 1 }}</span>
+          <code class="item-val">{{ item }}</code>
+          <button class="mini-copy" (click)="copyOne($index)">
+            <mat-icon>{{ copiedIndex() === $index ? 'check' : 'content_copy' }}</mat-icon>
+            {{ copiedIndex() === $index ? 'Copied' : 'Copy' }}
+          </button>
+        </div>
+      }
+    </div>
+  </mat-card>
+</div>

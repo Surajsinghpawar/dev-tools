@@ -1,0 +1,126 @@
+@use '../../_shared' as s;
+
+:host { display: block; font-family: s.$font; }
+.page { @include s.page-layout(); }
+
+.options-card, .list-card { @include s.card(); }
+.card-title { @include s.card-title(); }
+.copy-btn { @include s.copy-btn(); margin-left: auto; }
+
+.options-card {
+  padding: 14px 18px !important;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mode-group, .controls-row, .len-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.controls-row { justify-content: space-between; }
+
+.mode-btn, .toggle-btn, .len-btn {
+  padding: 6px 13px;
+  border-radius: 6px;
+  border: 1px solid s.$border;
+  background: s.$surface;
+  color: s.$text-muted;
+  font-family: s.$font;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s;
+
+  &:hover { border-color: s.$purple; color: s.$purple; }
+  &.active { background: s.$purple; color: #fff; border-color: s.$purple; }
+}
+
+.len-btn { padding: 4px 10px; font-size: 12px; }
+
+.ctrl-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: s.$text-muted;
+}
+
+.num-input {
+  @include s.text-input();
+  width: 68px;
+  text-align: center;
+  font-family: s.$code-font;
+}
+
+.gen-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  padding: 7px 16px;
+  border: none;
+  border-radius: 6px;
+  background: s.$purple;
+  color: #fff;
+  font-family: s.$font;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+
+  mat-icon { font-size: 16px; width: 16px; height: 16px; }
+  &:hover { background: var(--app-purple-hover); }
+}
+
+.items-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.item-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 18px;
+  border-bottom: 1px solid s.$border;
+
+  &:last-child { border-bottom: none; }
+  &:hover { background: s.$surface-2; }
+}
+
+.item-idx {
+  width: 24px;
+  font-size: 11px;
+  color: s.$text-muted;
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.item-val {
+  flex: 1;
+  font-family: s.$code-font;
+  font-size: 13px;
+  color: s.$text;
+  word-break: break-all;
+}
+
+.mini-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border-radius: 5px;
+  border: 1px solid s.$border;
+  background: s.$surface;
+  color: s.$text-muted;
+  font-family: s.$font;
+  font-size: 11px;
+  cursor: pointer;
+  flex-shrink: 0;
+
+  mat-icon { font-size: 14px; width: 14px; height: 14px; }
+  &:hover { border-color: s.$purple; color: s.$purple; }
+}

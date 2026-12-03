@@ -30,8 +30,10 @@ export class App implements OnInit {
     { path: 'ts',        icon: 'code',              label: 'JSON → TS' },
     { path: 'csharp',    icon: 'terminal',          label: 'JSON → C#' },
     { path: 'clean',     icon: 'cleaning_services', label: 'Clean JSON' },
-    { path: 'flatten',   icon: 'unfold_more',       label: 'Flatten' },
-    { path: 'csv-xml',   icon: 'swap_horiz',        label: 'CSV / XML' },
+    { path: 'flatten',      icon: 'unfold_more',       label: 'Flatten' },
+    { path: 'csv-xml',      icon: 'swap_horiz',        label: 'CSV / XML' },
+    { path: 'yaml',         icon: 'swap_vert',         label: 'YAML ↔ JSON' },
+    { path: 'query-string', icon: 'manage_search',     label: 'Query ↔ JSON' },
   ];
 
   readonly textTabs = [
@@ -44,7 +46,10 @@ export class App implements OnInit {
     { path: 'regex',                  icon: 'search',               label: 'Regex Tester' },
     { path: 'hash',                   icon: 'tag',                  label: 'Hash Generator' },
     { path: 'lorem',                  icon: 'article',              label: 'Lorem Ipsum' },
-    { path: 'line-transformer',       icon: 'transform',              label: 'Line Transformer' },
+    { path: 'line-transformer',       icon: 'transform',            label: 'Line Transformer' },
+    { path: 'timestamp',              icon: 'schedule',             label: 'Timestamp' },
+    { path: 'uuid',                   icon: 'key',                  label: 'UUID / Token' },
+    { path: 'html-entities',          icon: 'code_blocks',          label: 'HTML Entities' },
   ];
 
   readonly shareTabs = [

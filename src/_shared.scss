@@ -46,6 +46,7 @@ $code-font: 'Cascadia Code', 'Consolas', monospace;
 @mixin code-pre($height: 500px) {
   margin: 0;
   padding: 18px;
+  box-sizing: border-box;
   background: $code-bg;
   color: $code-fg;
   font-size: 12.5px;
@@ -97,11 +98,42 @@ $code-font: 'Cascadia Code', 'Consolas', monospace;
 
 @mixin page-layout {
   max-width: 1200px;
+  width: 100%;
+  box-sizing: border-box;
   margin: 0 auto;
   padding: 28px 24px;
   display: flex;
   flex-direction: column;
   gap: 20px;
+
+  @media (max-width: 760px) {
+    padding: 16px 12px;
+    gap: 14px;
+  }
+}
+
+@mixin two-col-grid($gap: 20px) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: $gap;
+
+  @media (max-width: 860px) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+}
+
+@mixin text-input {
+  box-sizing: border-box;
+  border: 1px solid $border;
+  border-radius: 6px;
+  background: $surface-2;
+  color: $text;
+  font-family: $font;
+  outline: none;
+
+  &::placeholder { color: var(--app-placeholder, #555); }
+  &:focus { border-color: $purple; }
 }
 
 @mixin empty-state($height: 500px) {

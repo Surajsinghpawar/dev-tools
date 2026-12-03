@@ -42,6 +42,93 @@ const EXAMPLE_SCHEMA = `{
   }
 }`;
 
+function deepEqual(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (typeof a !== typeof b || a === null || b === null || typeof a !== 'object') return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((v, i) => deepEqual(v, b[i]));
+  }
+  const objA = a as Record<string, unknown>;
+  const objB = b as Record<string, unknown>;
+  const keysA = Object.keys(objA);
+  const keysB = Object.keys(objB);
+  if (keysA.length !== keysB.length) return false;
+  return keysA.every(k => Object.hasOwn(objB, k) && deepEqual(objA[k], objB[k]));
+}
+
+function matchesSchemaType(data: unknown, expected: string): boolean {
+  if (expected === 'null') return data === null;
+  if (expected === 'array') return Array.isArray(data);
+  if (expected === 'object') return typeof data === 'object' && data !== null && !Array.isArray(data);
+  if (expected === 'integer') return typeof data === 'number' && Number.isInteger(data);
+  if (expected === 'number') return typeof data === 'number' && Number.isFinite(data);
+  return typeof data === expected;
+}
+
+export function validateAgainstSchema(data: any, schema: any, path = '$'): string[] {
+  const errors: string[] = [];
+  if (!schema || typeof schema !== 'object') return errors;
+
+  if (schema.type) {
+    const types: string[] = Array.isArray(schema.type) ? schema.type : [schema.type];
+    const actualType = data === null ? 'null' : Array.isArray(data) ? 'array' : typeof data;
+    if (!types.some(t => matchesSchemaType(data, t))) {
+      errors.push(`${path}: expected type "${types.join(' | ')}", got "${actualType}"`);
+      return errors;
+    }
+  }
+
+  if (Array.isArray(schema.required) && typeof data === 'object' && data !== null && !Array.isArray(data)) {
+    for (const req of schema.required) {
+      if (!Object.hasOwn(data, req)) {
+        errors.push(`${path}: missing required property "${req}"`);
+      }
+    }
+  }
+
+  if (schema.properties && typeof data === 'object' && data !== null && !Array.isArray(data)) {
+    for (const [key, subSchema] of Object.entries(schema.properties)) {
+      if (Object.hasOwn(data, key)) {
+        errors.push(...validateAgainstSchema(data[key], subSchema, `${path}.${key}`));
+      }
+    }
+  }
+
+  if (schema.items && Array.isArray(data)) {
+    data.forEach((item, i) =>
+      errors.push(...validateAgainstSchema(item, schema.items, `${path}[${i}]`))
+    );
+  }
+
+  if (schema.minimum !== undefined && typeof data === 'number' && data < schema.minimum)
+    errors.push(`${path}: ${data} is less than minimum ${schema.minimum}`);
+
+  if (schema.maximum !== undefined && typeof data === 'number' && data > schema.maximum)
+    errors.push(`${path}: ${data} exceeds maximum ${schema.maximum}`);
+
+  if (schema.minLength !== undefined && typeof data === 'string' && data.length < schema.minLength)
+    errors.push(`${path}: length ${data.length} is less than minLength ${schema.minLength}`);
+
+  if (schema.maxLength !== undefined && typeof data === 'string' && data.length > schema.maxLength)
+    errors.push(`${path}: length ${data.length} exceeds maxLength ${schema.maxLength}`);
+
+  if (Array.isArray(schema.enum) && !schema.enum.some((v: unknown) => deepEqual(v, data)))
+    errors.push(`${path}: must be one of [${schema.enum.map((v: any) => JSON.stringify(v)).join(', ')}]`);
+
+  if (schema.pattern !== undefined && typeof data === 'string') {
+    try {
+      if (!new RegExp(schema.pattern).test(data)) {
+        errors.push(`${path}: does not match pattern "${schema.pattern}"`);
+      }
+    } catch (e: any) {
+      errors.push(`${path}: invalid schema pattern "${schema.pattern}" (${e?.message ?? 'invalid regex'})`);
+    }
+  }
+
+  return errors;
+}
+
 @Component({
   selector: 'app-json-schema',
   imports: [MatCardModule, MatIconModule, SyntaxHighlightInputDirective],
@@ -107,65 +194,10 @@ export class JsonSchema {
     try {
       const json = JSON.parse(this.jsonRaw());
       const schema = JSON.parse(this.schemaRaw());
-      const errors = this.validateAgainstSchema(json, schema, '$');
+      const errors = validateAgainstSchema(json, schema, '$');
       this.result.set({ valid: errors.length === 0, errors });
     } catch (e: any) {
       this.result.set({ valid: false, errors: [`Parse error: ${e.message}`] });
     }
-  }
-
-  private validateAgainstSchema(data: any, schema: any, path: string): string[] {
-    const errors: string[] = [];
-
-    if (schema.type) {
-      const types = Array.isArray(schema.type) ? schema.type : [schema.type];
-      const actualType = data === null ? 'null' : Array.isArray(data) ? 'array' : typeof data;
-      if (!types.includes(actualType)) {
-        errors.push(`${path}: expected type "${types.join(' | ')}", got "${actualType}"`);
-        return errors;
-      }
-    }
-
-    if (schema.required && typeof data === 'object' && data !== null) {
-      for (const req of schema.required) {
-        if (!Object.prototype.hasOwnProperty.call(data, req)) {
-          errors.push(`${path}: missing required property "${req}"`);
-        }
-      }
-    }
-
-    if (schema.properties && typeof data === 'object' && data !== null) {
-      for (const [key, subSchema] of Object.entries(schema.properties)) {
-        if (Object.prototype.hasOwnProperty.call(data, key)) {
-          errors.push(...this.validateAgainstSchema(data[key], subSchema, `${path}.${key}`));
-        }
-      }
-    }
-
-    if (schema.items && Array.isArray(data)) {
-      data.forEach((item, i) =>
-        errors.push(...this.validateAgainstSchema(item, schema.items, `${path}[${i}]`))
-      );
-    }
-
-    if (schema.minimum !== undefined && typeof data === 'number' && data < schema.minimum)
-      errors.push(`${path}: ${data} is less than minimum ${schema.minimum}`);
-
-    if (schema.maximum !== undefined && typeof data === 'number' && data > schema.maximum)
-      errors.push(`${path}: ${data} exceeds maximum ${schema.maximum}`);
-
-    if (schema.minLength !== undefined && typeof data === 'string' && data.length < schema.minLength)
-      errors.push(`${path}: length ${data.length} is less than minLength ${schema.minLength}`);
-
-    if (schema.maxLength !== undefined && typeof data === 'string' && data.length > schema.maxLength)
-      errors.push(`${path}: length ${data.length} exceeds maxLength ${schema.maxLength}`);
-
-    if (schema.enum !== undefined && !schema.enum.includes(data))
-      errors.push(`${path}: must be one of [${schema.enum.map((v: any) => JSON.stringify(v)).join(', ')}]`);
-
-    if (schema.pattern !== undefined && typeof data === 'string' && !new RegExp(schema.pattern).test(data))
-      errors.push(`${path}: does not match pattern "${schema.pattern}"`);
-
-    return errors;
   }
 }

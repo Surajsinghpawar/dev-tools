@@ -1,6 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
+import { copyToClipboard } from '../shared/clipboard';
 
 type CaseType = 'upper' | 'lower' | 'title' | 'sentence' | 'camel' | 'pascal' | 'snake' | 'kebab' | 'constant';
 
@@ -36,7 +37,10 @@ export class TextCase {
       case 'upper':    return text.toUpperCase();
       case 'lower':    return text.toLowerCase();
       case 'title':    return text.replace(/\w\S*/g, w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase());
-      case 'sentence': return text.charAt(0).toUpperCase() + text.slice(1).toLowerCase();
+      case 'sentence':
+        return text
+          .toLowerCase()
+          .replace(/(^\s*[a-z])|([.!?]\s+[a-z])/g, m => m.toUpperCase());
       case 'camel':    return this.toWords(text).map((w, i) => i === 0 ? w.toLowerCase() : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join('');
       case 'pascal':   return this.toWords(text).map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join('');
       case 'snake':    return this.toWords(text).map(w => w.toLowerCase()).join('_');
@@ -46,9 +50,10 @@ export class TextCase {
   }
 
   async copy(type: CaseType): Promise<void> {
-    await navigator.clipboard.writeText(this.convert(type));
-    this.copied.set(type);
-    setTimeout(() => this.copied.set(null), 2000);
+    if (await copyToClipboard(this.convert(type))) {
+      this.copied.set(type);
+      setTimeout(() => this.copied.set(null), 2000);
+    }
   }
 
   private toWords(text: string): string[] {
