@@ -3,7 +3,6 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } fro
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { MatMenuModule } from '@angular/material/menu';
-import * as microsoftTeams from '@microsoft/teams-js';
 import { filter } from 'rxjs';
 import { LineNumberManagerDirective } from './line-numbers/line-number-manager.directive';
 import { LineNumberSettings } from './line-numbers/line-number-settings';
@@ -90,8 +89,13 @@ export class App implements OnInit {
     if (typeof window !== 'undefined') {
       this.setTheme(window.localStorage.getItem('dev-tools-theme') === 'dark', false);
     }
-    try {
-      await microsoftTeams.app.initialize();
-    } catch { }
+    if (typeof window !== 'undefined' && window.parent !== window) {
+      try {
+        const microsoftTeams = await import('@microsoft/teams-js');
+        await microsoftTeams.app.initialize();
+      } catch (error) {
+        console.warn('Teams SDK initialization failed.', error);
+      }
+    }
   }
 }

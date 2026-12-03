@@ -1,39 +1,22 @@
 import { Routes } from '@angular/router';
-import { JsonConverter } from './json-converter/json-converter';
-import { JsonDiff } from './json-diff/json-diff';
-import { JsonSchema } from './json-schema/json-schema';
-import { JsonTs } from './json-ts/json-ts';
-import { JsonCsharp } from './json-csharp/json-csharp';
-import { JsonClean } from './json-clean/json-clean';
-import { JsonFlatten } from './json-flatten/json-flatten';
-import { JsonCsvXml } from './json-csv-xml/json-csv-xml';
-import { TextDiff } from './text-diff/text-diff';
-import { TextCase } from './text-case/text-case';
-import { TextFormat } from './text-format/text-format';
-import { Base64Tool } from './base64/base64';
-import { UrlEncode } from './url-encode/url-encode';
-import { JwtDecoder } from './jwt/jwt';
-import { RegexTester } from './regex/regex';
-import { HashGenerator } from './hash/hash';
-import { LoremIpsum } from './lorem/lorem';
 
 export const routes: Routes = [
   { path: '', redirectTo: 'converter', pathMatch: 'full' },
-  { path: 'converter', component: JsonConverter },
-  { path: 'diff',      component: JsonDiff },
-  { path: 'schema',    component: JsonSchema },
-  { path: 'ts',        component: JsonTs },
-  { path: 'csharp',    component: JsonCsharp },
-  { path: 'clean',     component: JsonClean },
-  { path: 'flatten',   component: JsonFlatten },
-  { path: 'csv-xml',   component: JsonCsvXml },
-  { path: 'text-diff', component: TextDiff },
-  { path: 'text-case', component: TextCase },
-  { path: 'text-format', component: TextFormat },
-  { path: 'base64',    component: Base64Tool },
-  { path: 'url-encode', component: UrlEncode },
-  { path: 'jwt',       component: JwtDecoder },
-  { path: 'regex',     component: RegexTester },
-  { path: 'hash',      component: HashGenerator },
-  { path: 'lorem',     component: LoremIpsum },
+  { path: 'converter', loadComponent: () => import('./json-converter/json-converter').then(m => m.JsonConverter) },
+  { path: 'diff',      loadComponent: () => import('./json-diff/json-diff').then(m => m.JsonDiff) },
+  { path: 'schema',    loadComponent: () => import('./json-schema/json-schema').then(m => m.JsonSchema) },
+  { path: 'ts',         loadComponent: () => import('./json-ts/json-ts').then(m => m.JsonTs) },
+  { path: 'csharp',    loadComponent: () => import('./json-csharp/json-csharp').then(m => m.JsonCsharp) },
+  { path: 'clean',     loadComponent: () => import('./json-clean/json-clean').then(m => m.JsonClean) },
+  { path: 'flatten',   loadComponent: () => import('./json-flatten/json-flatten').then(m => m.JsonFlatten) },
+  { path: 'csv-xml',   loadComponent: () => import('./json-csv-xml/json-csv-xml').then(m => m.JsonCsvXml) },
+  { path: 'text-diff', loadComponent: () => import('./text-diff/text-diff').then(m => m.TextDiff) },
+  { path: 'text-case', loadComponent: () => import('./text-case/text-case').then(m => m.TextCase) },
+  { path: 'text-format', loadComponent: () => import('./text-format/text-format').then(m => m.TextFormat) },
+  { path: 'base64',    loadComponent: () => import('./base64/base64').then(m => m.Base64Tool) },
+  { path: 'url-encode', loadComponent: () => import('./url-encode/url-encode').then(m => m.UrlEncode) },
+  { path: 'jwt',       loadComponent: () => import('./jwt/jwt').then(m => m.JwtDecoder) },
+  { path: 'regex',     loadComponent: () => import('./regex/regex').then(m => m.RegexTester) },
+  { path: 'hash',      loadComponent: () => import('./hash/hash').then(m => m.HashGenerator) },
+  { path: 'lorem',     loadComponent: () => import('./lorem/lorem').then(m => m.LoremIpsum) },
 ];
