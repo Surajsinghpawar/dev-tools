@@ -27,6 +27,11 @@
               {
                 "glob": "**/*",
                 "input": "public"
+              },
+              {
+                "glob": "zstd.wasm",
+                "input": "node_modules/@bokuweb/zstd-wasm/dist/web",
+                "output": "assets"
               }
             ],
             "styles": ["src/styles.scss"]

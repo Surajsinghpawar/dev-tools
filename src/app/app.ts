@@ -19,6 +19,7 @@ export class App implements OnInit {
   readonly sidebarCollapsed = signal(false);
   readonly jsonExpanded = signal(true);
   readonly textExpanded = signal(true);
+  readonly shareExpanded = signal(true);
   private readonly router = inject(Router);
   private readonly lineNumberSettings = inject(LineNumberSettings);
 
@@ -46,11 +47,16 @@ export class App implements OnInit {
     { path: 'line-transformer',       icon: 'transform',              label: 'Line Transformer' },
   ];
 
+  readonly shareTabs = [
+    { path: 'optical-share', icon: 'light_mode', label: 'Optical Share' },
+  ];
+
   private readonly currentPath = signal(this.pathFromUrl(this.router.url));
   readonly activeJsonTool = computed(() => this.jsonTabs.find(tab => tab.path === this.currentPath())?.label ?? 'Choose a tool');
   readonly activeTextTool = computed(() => this.textTabs.find(tab => tab.path === this.currentPath())?.label ?? 'Choose a tool');
   readonly activeGroup = computed(() => this.jsonTabs.some(tab => tab.path === this.currentPath()) ? 'json' :
-    this.textTabs.some(tab => tab.path === this.currentPath()) ? 'text' : '');
+    this.textTabs.some(tab => tab.path === this.currentPath()) ? 'text' :
+      this.shareTabs.some(tab => tab.path === this.currentPath()) ? 'share' : '');
   readonly canToggleLineNumbers = computed(() =>
     this.jsonTabs.some(tab => tab.path === this.currentPath()) ||
     this.textTabs.some(tab => tab.path === this.currentPath())
@@ -97,6 +103,10 @@ export class App implements OnInit {
 
   toggleTextExpanded(): void {
     this.textExpanded.update(expanded => !expanded);
+  }
+
+  toggleShareExpanded(): void {
+    this.shareExpanded.update(expanded => !expanded);
   }
 
   private setTheme(isDark: boolean, persist: boolean): void {

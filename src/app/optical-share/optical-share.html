@@ -1,0 +1,194 @@
+<div class="share-page">
+  <header class="page-header">
+    <div class="eyebrow"><mat-icon>offline_bolt</mat-icon> DEVICE-TO-DEVICE · NO NETWORK</div>
+    <h1>Optical Share</h1>
+    <p>Move files between nearby screens using light. No internet, cables, or accounts.</p>
+  </header>
+
+  <div class="availability-note">
+    <mat-icon>info</mat-icon>
+    <span><strong>Keep both screens visible and steady.</strong> Match the passphrase on both devices. The receiver verifies the encrypted file before offering it for download.</span>
+  </div>
+
+  @if (errorMessage() || receiver.errorMessage()) {
+    <div class="error-note" role="alert">
+      <mat-icon>error_outline</mat-icon>
+      <span>{{ errorMessage() || receiver.errorMessage() }}</span>
+    </div>
+  }
+
+  <div class="transfer-grid">
+    <section class="transfer-card send-card" aria-labelledby="send-heading">
+      <div class="card-heading">
+        <span class="step-number">01</span>
+        <span class="card-icon"><mat-icon>north_east</mat-icon></span>
+        <div>
+          <h2 id="send-heading">Send a file</h2>
+          <p>Choose a file to prepare for optical transfer.</p>
+        </div>
+      </div>
+
+      @if (selectedFile(); as file) {
+        <div class="file-selected">
+          <mat-icon>description</mat-icon>
+          <div class="file-details">
+            <strong>{{ file.name }}</strong>
+            <span>{{ formatBytes(file.size) }}</span>
+          </div>
+          <button type="button" class="icon-button" aria-label="Remove selected file" (click)="clearFile()">
+            <mat-icon>close</mat-icon>
+          </button>
+        </div>
+      } @else {
+        <label class="drop-zone" [class.dragging]="isDragging()"
+          (dragover)="$event.preventDefault(); setDragging(true)"
+          (dragleave)="setDragging(false)"
+          (drop)="onFileDropped($event)">
+          <input type="file" (change)="onFileSelected($event)" aria-label="Choose a file to send">
+          <span class="upload-icon"><mat-icon>upload_file</mat-icon></span>
+          <strong>Drop a file here</strong>
+          <span>or <span class="browse-link">browse your device</span></span>
+          <small>Maximum file size: 100 MB</small>
+        </label>
+      }
+
+      <label class="field-label" for="send-passphrase">Shared passphrase</label>
+      <input id="send-passphrase" class="passphrase-input" type="password" autocomplete="new-password"
+        minlength="12" [value]="senderPassphrase()" (input)="onSenderPassphraseInput($event)"
+        placeholder="At least 12 characters">
+      <p class="field-hint">Use the same passphrase on the receiving device. It is never stored.</p>
+
+      @if (sender.status() === 'idle' || sender.status() === 'error') {
+        <button type="button" class="primary-button" [disabled]="!selectedFile() || senderPassphrase().length < 12"
+          (click)="prepareTransfer()">
+          <mat-icon>lock</mat-icon> Prepare encrypted transfer
+        </button>
+      } @else if (sender.status() === 'preparing') {
+        <div class="status-line"><mat-icon class="spin">sync</mat-icon> {{ sender.phase() }}</div>
+      } @else if (sender.status() === 'ready' || sender.status() === 'stopped' || sender.status() === 'sending') {
+        <div #senderDisplay class="sender-display" [class.fullscreen-display]="sending()">
+          <canvas #transmitCanvas aria-label="Animated optical transfer frame"></canvas>
+          @if (!sending()) {
+            <div class="display-placeholder"><mat-icon>light_mode</mat-icon><span>Optical frame preview</span></div>
+          }
+          @if (sending()) {
+            <div class="display-stop">
+              <span>Align the receiving camera with this screen</span>
+              <button type="button" class="primary-button secondary-button" (click)="stopTransmission()">
+                <mat-icon>stop</mat-icon> Stop sending
+              </button>
+            </div>
+          }
+        </div>
+        @if (sender.status() !== 'sending') {
+          <button type="button" class="primary-button" (click)="startTransmission()">
+            <mat-icon>play_arrow</mat-icon> Start optical display
+          </button>
+        }
+        <div class="progress-track"><span [style.width.%]="sender.progress() * 100"></span></div>
+        <div class="stats-row">
+          <span>{{ sender.sourcePacketsSent() }} / {{ sender.manifest()?.sourcePacketCount }} source packets</span>
+          <span>{{ sender.framesSent() }} frames · @if (sender.progress() >= 1) { fountain repair active } @else { {{ formatDuration(sender.estimatedSecondsRemaining()) }} remaining }</span>
+        </div>
+      }
+
+      <div class="card-footer">
+        <span><mat-icon>lock</mat-icon> AES-256-GCM encrypted</span>
+        <span><mat-icon>visibility</mat-icon> Display at 30 frames/second</span>
+      </div>
+    </section>
+
+    <section class="transfer-card receive-card" aria-labelledby="receive-heading">
+      <div class="card-heading">
+        <span class="step-number">02</span>
+        <span class="card-icon"><mat-icon>south_west</mat-icon></span>
+        <div>
+          <h2 id="receive-heading">Receive a file</h2>
+          <p>Scan the sender’s animated optical frames.</p>
+        </div>
+      </div>
+
+      <label class="field-label" for="receive-passphrase">Shared passphrase</label>
+      <input id="receive-passphrase" class="passphrase-input" type="password" autocomplete="current-password"
+        minlength="12" [value]="receiverPassphrase()" (input)="onReceiverPassphraseInput($event)"
+        placeholder="Enter the sender’s passphrase">
+
+      <div class="camera-preview" [class.camera-active]="cameraActive()">
+        <video #cameraVideo autoplay playsinline muted [hidden]="!cameraActive()"></video>
+        @if (!cameraActive()) {
+          <div class="camera-placeholder">
+            <mat-icon>photo_camera</mat-icon>
+            <span>Camera preview appears here</span>
+          </div>
+        }
+        @if (cameraActive()) {
+          <span class="camera-badge"><span></span> LIVE PREVIEW</span>
+        }
+      </div>
+      @if (cameraActive() && cameraFocusHint()) {
+        <p class="field-hint">{{ cameraFocusHint() }}</p>
+      }
+
+      @if (receiver.status() === 'complete') {
+        <div class="success-note" role="status">
+          <mat-icon>verified</mat-icon>
+          <span>{{ receiver.phase() }}</span>
+        </div>
+        <button type="button" class="primary-button" (click)="downloadReceivedFile()">
+          <mat-icon>download</mat-icon> Download {{ receiver.manifest()?.filename }}
+        </button>
+      } @else if (receiver.status() === 'receiving' || receiver.status() === 'decrypting') {
+        <div class="status-line"><mat-icon class="spin">sync</mat-icon> {{ receiver.phase() }}</div>
+        @if (receiver.status() === 'receiving') {
+          <div class="progress-track"><span [style.width.%]="receiver.recoveryPercent()"></span></div>
+          <div class="stats-row">
+            <span>{{ receiver.recoveredPackets() }} / {{ receiver.manifest()?.sourcePacketCount }} recovered</span>
+            <span>{{ receiver.packetsReceived() }} packets accepted · {{ receiver.invalidPackets() }} rejected</span>
+            <span>{{ receiver.framesScanned() }} camera frames · {{ receiver.framesReceived() }} optical frames</span>
+          </div>
+          @if (receiver.missingRanges().length > 0) {
+            <div class="missing-note">
+              Missing source packets:
+              @for (range of receiver.missingRanges().slice(0, 4); track range[0]) {
+                <span>{{ range[0] }}–{{ range[1] }}</span>
+              }
+              @if (receiver.missingRanges().length > 4) { <span>…</span> }
+            </div>
+          }
+          <p class="field-hint">Estimated recovery time: {{ formatDuration(receiver.estimatedSecondsRemaining()) }}</p>
+        }
+        <button type="button" class="primary-button secondary-button" (click)="stopCameraPreview()">
+          <mat-icon>videocam_off</mat-icon> Stop scanning
+        </button>
+      } @else if (cameraActive()) {
+        <div class="status-line"><mat-icon>center_focus_strong</mat-icon> {{ receiver.phase() }}</div>
+        <div class="stats-row">
+          <span>{{ receiver.framesScanned() }} camera frames checked</span>
+          <span>{{ receiver.framesReceived() }} optical frames detected</span>
+          <span>{{ receiver.validPacketsReceived() }} valid packets · {{ receiver.invalidPackets() }} rejected</span>
+        </div>
+        @if (receiver.framesScanned() > 60 && receiver.framesReceived() / receiver.framesScanned() < 0.2) {
+          <p class="field-hint">Only a few frames are being read. Move closer until the full pattern fills most of the preview; keep all four corners visible, hold steady, and avoid glare.</p>
+        }
+        <button type="button" class="primary-button secondary-button" (click)="stopCameraPreview()">
+          <mat-icon>videocam_off</mat-icon> Stop scanning
+        </button>
+      } @else {
+        <button type="button" class="primary-button" [disabled]="receiverPassphrase().length < 12"
+          (click)="startReceiver()">
+          <mat-icon>photo_camera</mat-icon> Start scanning
+        </button>
+      }
+
+      <div class="card-footer">
+        <span><mat-icon>camera_alt</mat-icon> Camera permission required</span>
+        <span><mat-icon>stay_current_portrait</mat-icon> Keep sender in view</span>
+      </div>
+    </section>
+  </div>
+
+  <footer class="privacy-footer">
+    <mat-icon>shield</mat-icon>
+    <p><strong>On-device transfer.</strong> Compression, encryption, and reconstruction run in local browser workers. Camera access requires HTTPS or localhost. Optical transfer speed depends on screen size, camera focus, exposure, and device motion.</p>
+  </footer>
+</div>

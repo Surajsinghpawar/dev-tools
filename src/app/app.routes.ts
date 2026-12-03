@@ -20,4 +20,5 @@ export const routes: Routes = [
   { path: 'hash',      loadComponent: () => import('./hash/hash').then(m => m.HashGenerator) },
   { path: 'lorem',     loadComponent: () => import('./lorem/lorem').then(m => m.LoremIpsum) },
   { path: 'line-transformer',     loadComponent: () => import('./line-transformer/line-transformer').then(m => m.LineTransformerComponent) },
+  { path: 'optical-share', loadComponent: () => import('./optical-share/optical-share').then(m => m.OpticalShare) },
 ];

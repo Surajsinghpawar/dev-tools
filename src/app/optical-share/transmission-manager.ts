@@ -1,0 +1,181 @@
+import { Injectable, computed, signal } from '@angular/core';
+import { FountainEncoder } from './fountain-code';
+import { OPTICAL_HEIGHT, OPTICAL_WIDTH, renderOpticalFrame } from './optical-frame';
+import {
+  PACKET_TYPE_HEADER,
+  PACKET_TYPE_SYMBOL,
+  SYMBOL_SIZE,
+  TransferManifest,
+  encodePacket,
+  splitManifest,
+} from './optical-protocol';
+import { TransferWorkerService } from './transfer-worker.service';
+
+export type SenderStatus = 'idle' | 'preparing' | 'ready' | 'sending' | 'stopped' | 'error';
+
+@Injectable({ providedIn: 'root' })
+export class TransmissionManager {
+  readonly status = signal<SenderStatus>('idle');
+  readonly manifest = signal<TransferManifest | null>(null);
+  readonly phase = signal('');
+  readonly framesSent = signal(0);
+  readonly sourcePacketsSent = signal(0);
+  readonly elapsedMilliseconds = signal(0);
+  readonly errorMessage = signal('');
+  readonly progress = computed(() => {
+    const manifest = this.manifest();
+    return manifest ? Math.min(1, this.sourcePacketsSent() / manifest.sourcePacketCount) : 0;
+  });
+  readonly estimatedSecondsRemaining = computed(() => {
+    const elapsed = this.elapsedMilliseconds() / 1000;
+    const fraction = this.progress();
+    if (elapsed < 1 || fraction <= 0 || fraction >= 1) {
+      return null;
+    }
+    return Math.max(0, Math.ceil(elapsed * (1 - fraction) / fraction));
+  });
+
+  private encrypted: Uint8Array | null = null;
+  private headerPackets: Uint8Array[] = [];
+  private fountain: FountainEncoder | null = null;
+  private animationFrameId: number | null = null;
+  private lastFrameTime = 0;
+  private frameSequence = 0;
+  private dataSequence = 0;
+  private startedAt = 0;
+  private preparationGeneration = 0;
+
+  constructor(private readonly transferWorker: TransferWorkerService) {}
+
+  async prepare(file: File, passphrase: string): Promise<void> {
+    this.stop();
+    this.clearPrepared();
+    const generation = this.preparationGeneration;
+    this.status.set('preparing');
+    this.phase.set('Starting');
+    this.errorMessage.set('');
+    try {
+      const prepared = await this.transferWorker.prepare(file, passphrase, phase => this.phase.set(phase));
+      if (generation !== this.preparationGeneration) {
+        return;
+      }
+      this.encrypted = prepared.encrypted;
+      this.manifest.set(prepared.manifest);
+      this.headerPackets = splitManifest(prepared.manifestBytes).map((payload, sequence) =>
+        encodePacket({
+          version: prepared.manifest.version,
+          type: PACKET_TYPE_HEADER,
+          transmissionId: prepared.manifest.transmissionId,
+          sequence,
+          totalPackets: Math.ceil(prepared.manifestBytes.length / SYMBOL_SIZE),
+          payload,
+        }));
+      this.fountain = new FountainEncoder(
+        prepared.encrypted,
+        prepared.manifest.symbolSize,
+        prepared.manifest.transmissionId,
+      );
+      this.status.set('ready');
+      this.phase.set('Ready to display');
+    } catch (error) {
+      if (generation !== this.preparationGeneration) {
+        return;
+      }
+      this.status.set('error');
+      this.phase.set('');
+      this.errorMessage.set(error instanceof Error ? error.message : 'Unable to prepare this file.');
+      throw error;
+    }
+  }
+
+  start(canvas: HTMLCanvasElement): void {
+    if (!this.encrypted || !this.fountain || !this.manifest()) {
+      throw new Error('Prepare a file before starting the optical display.');
+    }
+    if (this.status() === 'sending') {
+      return;
+    }
+    this.status.set('sending');
+    this.startedAt = performance.now();
+    this.lastFrameTime = 0;
+    const draw = (timestamp: number): void => {
+      if (this.status() !== 'sending') {
+        return;
+      }
+      if (timestamp - this.lastFrameTime >= 1000 / 30) {
+        this.lastFrameTime = timestamp;
+        this.drawNextFrame(canvas);
+        this.framesSent.update(count => count + 1);
+        this.elapsedMilliseconds.set(timestamp - this.startedAt);
+      }
+      this.animationFrameId = requestAnimationFrame(draw);
+    };
+    this.animationFrameId = requestAnimationFrame(draw);
+  }
+
+  stop(): void {
+    if (this.animationFrameId !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(this.animationFrameId);
+      this.animationFrameId = null;
+    }
+    if (this.status() === 'sending') {
+      this.status.set('stopped');
+      this.phase.set('Display paused');
+    }
+  }
+
+  clearPrepared(): void {
+    this.preparationGeneration++;
+    this.transferWorker.cancelPending('prepare');
+    this.stop();
+    this.encrypted = null;
+    this.fountain = null;
+    this.headerPackets = [];
+    this.manifest.set(null);
+    this.framesSent.set(0);
+    this.sourcePacketsSent.set(0);
+    this.elapsedMilliseconds.set(0);
+    this.frameSequence = 0;
+    this.dataSequence = 0;
+    this.phase.set('');
+    if (this.status() === 'preparing') {
+      this.status.set('idle');
+    }
+  }
+
+  dispose(): void {
+    this.clearPrepared();
+    this.status.set('idle');
+  }
+
+  private drawNextFrame(canvas: HTMLCanvasElement): void {
+    const manifest = this.manifest();
+    const fountain = this.fountain;
+    if (!manifest || !fountain) {
+      this.stop();
+      return;
+    }
+
+    let packet: Uint8Array;
+    if (this.frameSequence % 12 === 0) {
+      const headerIndex = Math.floor(this.frameSequence / 12) % this.headerPackets.length;
+      packet = this.headerPackets[headerIndex];
+    } else {
+      const symbol = fountain.encode(this.dataSequence);
+      packet = encodePacket({
+        version: manifest.version,
+        type: PACKET_TYPE_SYMBOL,
+        transmissionId: manifest.transmissionId,
+        sequence: symbol.sequence,
+        totalPackets: manifest.sourcePacketCount,
+        payload: symbol.payload,
+      });
+      if (this.dataSequence < manifest.sourcePacketCount) {
+        this.sourcePacketsSent.update(count => count + 1);
+      }
+      this.dataSequence++;
+    }
+    renderOpticalFrame(canvas, packet, this.frameSequence);
+    this.frameSequence = (this.frameSequence + 1) >>> 0;
+  }
+}

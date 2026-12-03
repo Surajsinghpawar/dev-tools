@@ -95,6 +95,33 @@
             </div>
           }
         </section>
+
+        <section class="sidebar-section">
+          <button type="button" class="sidebar-section-toggle"
+            [class.active-group]="activeGroup() === 'share'"
+            aria-label="Offline Share"
+            title="Offline Share"
+            [attr.aria-expanded]="shareExpanded()"
+            aria-controls="offline-share-links"
+            (click)="toggleShareExpanded()">
+            <mat-icon>offline_bolt</mat-icon>
+            <span>Offline Share</span>
+            <mat-icon class="section-chevron">{{ shareExpanded() ? 'expand_less' : 'expand_more' }}</mat-icon>
+          </button>
+          @if (shareExpanded()) {
+            <div id="offline-share-links" class="nav-items">
+              @for (tab of shareTabs; track tab.path) {
+                <a class="nav-item" [routerLink]="tab.path" routerLinkActive="active"
+                  [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page"
+                  [attr.aria-label]="tab.label" [attr.title]="tab.label"
+                  (click)="closeSidebar()">
+                  <mat-icon>{{ tab.icon }}</mat-icon>
+                  <span>{{ tab.label }}</span>
+                </a>
+              }
+            </div>
+          }
+        </section>
       </nav>
     </aside>
 
