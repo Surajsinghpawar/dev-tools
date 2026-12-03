@@ -24,6 +24,7 @@
       <pre
         contenteditable="true"
         class="editable"
+        appSyntaxHighlightInput="json"
         [class.has-error]="parseError()"
         (input)="onInput($event)"
         (paste)="onPaste($event)"
@@ -42,7 +43,7 @@
         }
       </div>
       @if (output()) {
-        <pre>{{ output() }}</pre>
+        <pre>@for (part of output() | syntaxHighlight:'json'; track $index) {<span [class]="'json-' + part.type">{{ part.text }}</span>}</pre>
       } @else {
         <div class="empty-state">
           <mat-icon>arrow_back</mat-icon>

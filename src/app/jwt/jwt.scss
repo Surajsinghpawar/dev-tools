@@ -25,11 +25,6 @@
 .output-pre { @include s.code-pre(150px); width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; white-space: pre-wrap; overflow-wrap: anywhere; }
 .payload-pre { height: 240px; }
 .json-output { margin: 0; padding: 16px; }
-.json-key { color: #a8d98b; }
-.json-string { color: #8bd5a8; }
-.json-number { color: #79b8ff; }
-.json-boolean, .json-null { color: #ff9a62; }
-.json-punctuation, .json-whitespace { color: #d3d3df; }
 .empty-message { color: s.$text-muted; font-family: s.$font; font-size: 12px; }
 .signature-pre { @include s.code-pre(60px); width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; overflow-x: auto; white-space: pre; color: #67a8ff; }
 .signature-pre:not(.has-signature) { color: s.$text-muted; font-family: s.$font; font-size: 12px; }

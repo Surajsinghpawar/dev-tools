@@ -1,18 +1,12 @@
 import { Component, signal } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
-
-type JsonTokenType = 'key' | 'string' | 'number' | 'boolean' | 'null' | 'punctuation' | 'whitespace';
-
-interface JsonToken {
-  text: string;
-  type: JsonTokenType;
-}
+import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
 
 @Component({
   selector: 'app-jwt-decoder',
   standalone: true,
-  imports: [MatCardModule, MatIconModule],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe],
   templateUrl: './jwt.html',
   styleUrl: './jwt.scss'
 })
@@ -20,8 +14,8 @@ export class JwtDecoder {
   readonly token = signal('');
   readonly tokenSegments = signal({ header: '', payload: '', signature: '' });
   readonly signature = signal('');
-  readonly headerTokens = signal<JsonToken[]>([]);
-  readonly payloadTokens = signal<JsonToken[]>([]);
+  readonly headerJson = signal('');
+  readonly payloadJson = signal('');
   readonly error = signal('');
   readonly previewScrollTop = signal(0);
 
@@ -39,15 +33,15 @@ export class JwtDecoder {
 
   private decode(token: string): void {
     this.signature.set('');
-    this.headerTokens.set([]); this.payloadTokens.set([]);
+    this.headerJson.set(''); this.payloadJson.set('');
     if (!token) { this.error.set(''); return; }
     const parts = token.split('.');
     if (parts.length !== 3) { this.error.set('JWT must contain header, payload, and signature sections'); return; }
     try {
       const header = this.decodeJson(parts[0]);
       const payload = this.decodeJson(parts[1]);
-      this.headerTokens.set(this.tokenizeJson(header));
-      this.payloadTokens.set(this.tokenizeJson(payload));
+      this.headerJson.set(header);
+      this.payloadJson.set(payload);
       this.signature.set(parts[2]);
       this.error.set('');
     } catch {
@@ -61,40 +55,5 @@ export class JwtDecoder {
     const json = decodeURIComponent(Array.from(atob(padded), c =>
       '%' + c.charCodeAt(0).toString(16).padStart(2, '0')).join(''));
     return JSON.stringify(JSON.parse(json), null, 2);
-  }
-
-  private tokenizeJson(json: string): JsonToken[] {
-    const tokenPattern = /"(?:\\.|[^"\\])*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null|[{}[\],:]/g;
-    const tokens: JsonToken[] = [];
-    let lastIndex = 0;
-    let match: RegExpExecArray | null;
-
-    while ((match = tokenPattern.exec(json)) !== null) {
-      if (match.index > lastIndex) {
-        tokens.push({ text: json.slice(lastIndex, match.index), type: 'whitespace' });
-      }
-
-      const value = match[0];
-      let type: JsonTokenType;
-      if (value.startsWith('"')) {
-        type = json.slice(tokenPattern.lastIndex).trimStart().startsWith(':') ? 'key' : 'string';
-      } else if (value === 'true' || value === 'false') {
-        type = 'boolean';
-      } else if (value === 'null') {
-        type = 'null';
-      } else if (/^-?\d/.test(value)) {
-        type = 'number';
-      } else {
-        type = 'punctuation';
-      }
-
-      tokens.push({ text: value, type });
-      lastIndex = tokenPattern.lastIndex;
-    }
-
-    if (lastIndex < json.length) {
-      tokens.push({ text: json.slice(lastIndex), type: 'whitespace' });
-    }
-    return tokens;
   }
 }

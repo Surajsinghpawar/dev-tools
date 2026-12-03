@@ -17,11 +17,11 @@
     <div class="result-column">
       <mat-card class="text-card">
         <div class="card-title"><span class="header-indicator"></span>Header JSON</div>
-        <pre class="output-pre json-output">@if (headerTokens().length) {@for (part of headerTokens(); track $index) {<span class="json-{{ part.type }}">{{ part.text }}</span>}} @else {<span class="empty-message">Header JSON will appear here</span>}</pre>
+        <pre class="output-pre json-output">@if (headerJson()) {@for (part of headerJson() | syntaxHighlight:'json'; track $index) {<span [class]="'json-' + part.type">{{ part.text }}</span>}} @else {<span class="empty-message">Header JSON will appear here</span>}</pre>
       </mat-card>
       <mat-card class="text-card">
         <div class="card-title"><span class="payload-indicator"></span>Payload JSON</div>
-        <pre class="output-pre payload-pre json-output">@if (payloadTokens().length) {@for (part of payloadTokens(); track $index) {<span class="json-{{ part.type }}">{{ part.text }}</span>}} @else {<span class="empty-message">Payload JSON will appear here</span>}</pre>
+        <pre class="output-pre payload-pre json-output">@if (payloadJson()) {@for (part of payloadJson() | syntaxHighlight:'json'; track $index) {<span [class]="'json-' + part.type">{{ part.text }}</span>}} @else {<span class="empty-message">Payload JSON will appear here</span>}</pre>
       </mat-card>
       <mat-card class="text-card">
         <div class="card-title"><span class="signature-indicator"></span>Signature (not verified)</div>

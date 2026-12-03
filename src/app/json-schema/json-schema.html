@@ -25,6 +25,7 @@
         #dataPre
         contenteditable="true"
         class="editable"
+        appSyntaxHighlightInput="json"
         [class.has-error]="!!jsonError()"
         [class.has-success]="jsonRaw() && !jsonError()"
         (input)="onInput('json', $event)"
@@ -61,6 +62,7 @@
         #schemaPre
         contenteditable="true"
         class="editable"
+        appSyntaxHighlightInput="json"
         [class.has-error]="!!schemaError()"
         [class.has-success]="schemaRaw() && !schemaError()"
         (input)="onInput('schema', $event)"

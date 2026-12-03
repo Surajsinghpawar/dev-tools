@@ -15,6 +15,7 @@
       <pre
         contenteditable="true"
         class="editable"
+        appSyntaxHighlightInput="json"
         [class.has-error]="leftError()"
         (input)="onInput('left', $event)"
         (paste)="onInput('left', $event)"
@@ -27,6 +28,7 @@
       <pre
         contenteditable="true"
         class="editable"
+        appSyntaxHighlightInput="json"
         [class.has-error]="rightError()"
         (input)="onInput('right', $event)"
         (paste)="onInput('right', $event)"

@@ -1,10 +1,12 @@
 import { Component, signal } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
+import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
+import { SyntaxHighlightInputDirective } from '../syntax-highlight/syntax-highlight-input.directive';
 
 @Component({
   selector: 'app-json-clean',
-  imports: [MatCardModule, MatIconModule],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective],
   standalone: true,
   templateUrl: './json-clean.html',
   styleUrl: './json-clean.scss'

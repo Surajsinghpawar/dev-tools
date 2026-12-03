@@ -1,6 +1,7 @@
 import { Component, computed, signal } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
+import { SyntaxHighlightInputDirective } from '../syntax-highlight/syntax-highlight-input.directive';
 
 interface DiffLine {
   type: 'added' | 'removed' | 'changed' | 'same';
@@ -11,7 +12,7 @@ interface DiffLine {
 
 @Component({
   selector: 'app-json-diff',
-  imports: [MatCardModule, MatIconModule],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightInputDirective],
   standalone: true,
   templateUrl: './json-diff.html',
   styleUrl: './json-diff.scss'

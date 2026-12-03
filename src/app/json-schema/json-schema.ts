@@ -1,6 +1,7 @@
 import { Component, ElementRef, signal, ViewChild, ViewChildren, QueryList } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
+import { SyntaxHighlightInputDirective } from '../syntax-highlight/syntax-highlight-input.directive';
 
 interface ValidationResult {
   valid: boolean;
@@ -43,7 +44,7 @@ const EXAMPLE_SCHEMA = `{
 
 @Component({
   selector: 'app-json-schema',
-  imports: [MatCardModule, MatIconModule],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightInputDirective],
   standalone: true,
   templateUrl: './json-schema.html',
   styleUrl: './json-schema.scss'

@@ -2,12 +2,14 @@ import { Component, computed, ElementRef, signal, ViewChild } from '@angular/cor
 import { MatCardModule } from '@angular/material/card';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
+import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
+import { SyntaxHighlightInputDirective } from '../syntax-highlight/syntax-highlight-input.directive';
 
 type CaseMode = 'pascal' | 'camel' | 'snake' | 'upper_snake';
 
 @Component({
   selector: 'app-json-converter',
-  imports: [MatCardModule, MatButtonModule, MatIconModule],
+  imports: [MatCardModule, MatButtonModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective],
   standalone: true,
   templateUrl: './json-converter.html',
   styleUrl: './json-converter.scss'

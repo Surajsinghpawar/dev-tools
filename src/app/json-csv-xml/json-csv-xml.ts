@@ -1,12 +1,14 @@
 import { Component, computed, signal } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
+import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
+import { SyntaxHighlightInputDirective } from '../syntax-highlight/syntax-highlight-input.directive';
 
 type ConvertMode = 'json-to-csv' | 'csv-to-json' | 'json-to-xml' | 'xml-to-json';
 
 @Component({
   selector: 'app-json-csv-xml',
-  imports: [MatCardModule, MatIconModule],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective],
   standalone: true,
   templateUrl: './json-csv-xml.html',
   styleUrl: './json-csv-xml.scss'

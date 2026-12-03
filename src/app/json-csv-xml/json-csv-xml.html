@@ -17,6 +17,7 @@
       <pre
         contenteditable="true"
         class="editable"
+        [appSyntaxHighlightInput]="mode() === 'json-to-csv' || mode() === 'json-to-xml' ? 'json' : null"
         [class.has-error]="parseError()"
         (input)="onInput($event)"
         (paste)="onPaste($event)"
@@ -35,7 +36,11 @@
         }
       </div>
       @if (output()) {
-        <pre>{{ output() }}</pre>
+        @if (mode() === 'csv-to-json' || mode() === 'xml-to-json') {
+          <pre>@for (part of output() | syntaxHighlight:'json'; track $index) {<span [class]="'json-' + part.type">{{ part.text }}</span>}</pre>
+        } @else {
+          <pre>{{ output() }}</pre>
+        }
       } @else {
         <div class="empty-state">
           <mat-icon>swap_horiz</mat-icon>

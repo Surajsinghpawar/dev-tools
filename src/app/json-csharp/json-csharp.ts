@@ -1,10 +1,12 @@
 import { Component, ElementRef, signal, ViewChild } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
+import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
+import { SyntaxHighlightInputDirective } from '../syntax-highlight/syntax-highlight-input.directive';
 
 @Component({
   selector: 'app-json-csharp',
-  imports: [MatCardModule, MatIconModule],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective],
   standalone: true,
   templateUrl: './json-csharp.html',
   styleUrl: './json-csharp.scss'
