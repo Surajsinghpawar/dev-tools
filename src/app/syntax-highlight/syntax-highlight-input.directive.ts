@@ -157,8 +157,12 @@ export class SyntaxHighlightInputDirective implements AfterViewInit, OnDestroy {
     this.renderer.setStyle(this.overlay, 'width', `${editorRect.width}px`);
     this.renderer.setStyle(this.overlay, 'height', `${editorRect.height}px`);
     this.renderer.setStyle(this.overlay, 'overflow', 'hidden');
-    this.renderer.setStyle(this.overlay, 'background', computed.background);
-    this.renderer.setStyle(this.overlay, 'color', computed.color);
+    const bgColor = computed.backgroundColor;
+    const isTransparentBg = !bgColor || bgColor === 'transparent' || bgColor === 'rgba(0, 0, 0, 0)';
+    this.renderer.setStyle(this.overlay, 'background', isTransparentBg ? 'var(--app-code-bg, #16161e)' : computed.background);
+    const fgColor = computed.color;
+    const isTransparentFg = !fgColor || fgColor === 'transparent' || fgColor === 'rgba(0, 0, 0, 0)';
+    this.renderer.setStyle(this.overlay, 'color', isTransparentFg ? 'var(--app-code-fg, #c9d1d9)' : fgColor);
     this.renderer.setStyle(this.overlay, 'font', computed.font);
     this.renderer.setStyle(this.overlay, 'line-height', computed.lineHeight);
     this.renderer.setStyle(this.overlay, 'letter-spacing', computed.letterSpacing);

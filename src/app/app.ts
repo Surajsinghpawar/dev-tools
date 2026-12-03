@@ -5,10 +5,11 @@ import { MatButtonModule } from '@angular/material/button';
 import { filter } from 'rxjs';
 import { LineNumberManagerDirective } from './line-numbers/line-number-manager.directive';
 import { LineNumberSettings } from './line-numbers/line-number-settings';
+import { ToolGuideComponent } from './tool-guide/tool-guide';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, MatIconModule, MatButtonModule, LineNumberManagerDirective],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, MatIconModule, MatButtonModule, LineNumberManagerDirective, ToolGuideComponent],
   templateUrl: './app.html',
   styleUrl: './app.scss'
 })
@@ -66,7 +67,7 @@ export class App implements OnInit {
     { path: 'optical-share', icon: 'light_mode', label: 'Optical Share' },
   ];
 
-  private readonly currentPath = signal(this.pathFromUrl(this.router.url));
+  readonly currentPath = signal(this.pathFromUrl(this.router.url) || 'converter');
   readonly activeJsonTool = computed(() => this.jsonTabs.find(tab => tab.path === this.currentPath())?.label ?? 'Choose a tool');
   readonly activeTextTool = computed(() => this.textTabs.find(tab => tab.path === this.currentPath())?.label ?? 'Choose a tool');
   readonly activeGroup = computed(() => this.jsonTabs.some(tab => tab.path === this.currentPath()) ? 'json' :

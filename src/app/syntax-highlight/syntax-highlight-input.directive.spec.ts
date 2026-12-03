@@ -26,6 +26,8 @@ describe('SyntaxHighlightInputDirective', () => {
     expect(overlay.querySelector('.json-key')?.textContent).toBe('"name"');
     expect(overlay.querySelector('.json-string')?.textContent).toBe('"Ada"');
     expect(editor.textContent).toBe('{"name": "Ada"}');
+    expect(overlay.style.background).not.toContain('rgba(0, 0, 0, 0)');
+    expect(overlay.style.background).not.toBe('transparent');
 
     fixture.destroy();
   });

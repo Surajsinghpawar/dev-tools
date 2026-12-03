@@ -1,0 +1,52 @@
+@if (guide(); as g) {
+  <div class="guide-wrap">
+    <section class="guide-card" [class.expanded]="expanded()" aria-label="Tool information">
+      <div class="guide-bar">
+        <div class="guide-heading">
+          <mat-icon class="guide-icon">{{ g.icon }}</mat-icon>
+          <span class="cat-badge">{{ g.category }}</span>
+          <strong class="guide-title">{{ g.title }}</strong>
+          <span class="guide-sep" aria-hidden="true">·</span>
+          <span class="guide-summary">{{ g.summary }}</span>
+        </div>
+
+        <button
+          type="button"
+          class="guide-toggle"
+          [attr.aria-expanded]="expanded()"
+          (click)="toggleExpanded()">
+          <mat-icon>{{ expanded() ? 'expand_less' : 'help_outline' }}</mat-icon>
+          <span>{{ expanded() ? 'Hide Guide' : 'Guide' }}</span>
+        </button>
+      </div>
+
+      @if (expanded()) {
+        <div class="guide-body">
+          <div class="guide-steps">
+            <div class="sub-label">How to use</div>
+            <ol>
+              @for (step of g.howToUse; track $index) {
+                <li>{{ step }}</li>
+              }
+            </ol>
+          </div>
+
+          <div class="guide-meta">
+            <div class="sub-label">Supported / Features</div>
+            <div class="chip-row">
+              @for (item of g.formats; track item) {
+                <span class="feature-chip">{{ item }}</span>
+              }
+            </div>
+            @if (g.tip) {
+              <div class="guide-tip">
+                <mat-icon>tips_and_updates</mat-icon>
+                <span>{{ g.tip }}</span>
+              </div>
+            }
+          </div>
+        </div>
+      }
+    </section>
+  </div>
+}

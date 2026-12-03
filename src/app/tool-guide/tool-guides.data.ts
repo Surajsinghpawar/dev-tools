@@ -1,0 +1,410 @@
+export type ToolCategory = 'JSON Tools' | 'Text Tools' | 'SQL Tools' | 'Offline Share';
+
+export interface ToolGuideInfo {
+  path: string;
+  category: ToolCategory;
+  title: string;
+  icon: string;
+  summary: string;
+  howToUse: string[];
+  formats: string[];
+  tip?: string;
+}
+
+export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
+  converter: {
+    path: 'converter',
+    category: 'JSON Tools',
+    title: 'JSON Key Converter',
+    icon: 'transform',
+    summary: 'Recursively rename all JSON object keys between PascalCase, camelCase, snake_case, and UPPER_SNAKE.',
+    howToUse: [
+      'Select the target key casing above, then paste JSON, drop a .json file, or browse from disk.',
+      'Use Beautify to format messy JSON or Copy Minified for compact payloads.',
+      'Download or copy the transformed JSON directly.'
+    ],
+    formats: ['JSON Input', 'PascalCase', 'camelCase', 'snake_case', 'UPPER_SNAKE', '.json File'],
+    tip: 'Nested objects and arrays of objects are converted recursively while primitive values stay untouched.'
+  },
+  diff: {
+    path: 'diff',
+    category: 'JSON Tools',
+    title: 'JSON Diff',
+    icon: 'difference',
+    summary: 'Compare two JSON documents structurally and inspect added, removed, and changed paths side-by-side.',
+    howToUse: [
+      'Paste the baseline document in Original JSON and the updated document in Modified JSON.',
+      'Review the Diff Table below with color-coded added, removed, and modified keys.',
+      'Toggle Unchanged rows off to focus strictly on differences.'
+    ],
+    formats: ['Structural Path Diff', 'Objects & Arrays', 'Summary Badges'],
+    tip: 'Key ordering differences alone do not create false diffs — comparison is key-path based.'
+  },
+  schema: {
+    path: 'schema',
+    category: 'JSON Tools',
+    title: 'JSON Schema Validator',
+    icon: 'rule',
+    summary: 'Validate a JSON payload against a JSON Schema (types, required fields, ranges, lengths, enums, and regex patterns).',
+    howToUse: [
+      'Paste your JSON payload on the left and your JSON Schema on the right (or click Load Example).',
+      'Click Validate JSON to inspect pass/fail status and exact JSONPath error locations.'
+    ],
+    formats: ['type / integer', 'required', 'properties / items', 'min / max / length', 'enum & pattern'],
+    tip: 'Deep object/array enum comparisons and invalid schema regex patterns are caught and reported safely.'
+  },
+  ts: {
+    path: 'ts',
+    category: 'JSON Tools',
+    title: 'JSON → TypeScript',
+    icon: 'code',
+    summary: 'Generate TypeScript interfaces and union types from any JSON payload, merging properties across array items.',
+    howToUse: [
+      'Set the Root interface name if needed and paste valid JSON on the left.',
+      'Copy the generated interfaces on the right.'
+    ],
+    formats: ['export interface', 'Union Types', 'Optional Keys (?)', 'Quoted Non-Identifier Keys'],
+    tip: 'When array elements have differing fields, missing keys are marked optional automatically.'
+  },
+  csharp: {
+    path: 'csharp',
+    category: 'JSON Tools',
+    title: 'JSON → C# Models',
+    icon: 'terminal',
+    summary: 'Generate C# POCO classes with inferred .NET types (int, double, bool, string, List<T>) and optional namespace.',
+    howToUse: [
+      'Customize the Root class name and Namespace in the toolbar.',
+      'Paste JSON on the left and copy the generated C# classes on the right.'
+    ],
+    formats: ['public class', 'List<T>', 'File-Scoped Namespace', 'Nullable ? Inference'],
+    tip: 'Mixed numeric types (int + double) in an array automatically widen to double.'
+  },
+  clean: {
+    path: 'clean',
+    category: 'JSON Tools',
+    title: 'Clean JSON',
+    icon: 'cleaning_services',
+    summary: 'Recursively strip null values, empty strings, empty arrays, and empty objects from JSON payloads.',
+    howToUse: [
+      'Toggle which empty/null value types should be removed.',
+      'Paste your JSON on the left to inspect and copy the cleaned output.'
+    ],
+    formats: ['Remove nulls', 'Remove ""', 'Remove []', 'Remove {}'],
+    tip: 'Cleaning runs recursively, so an object whose fields all became null will also be pruned when empty-object removal is enabled.'
+  },
+  flatten: {
+    path: 'flatten',
+    category: 'JSON Tools',
+    title: 'JSON Flatten / Unflatten',
+    icon: 'unfold_more',
+    summary: 'Convert deeply nested JSON objects into flat delimiter-separated key maps, or rebuild nested objects.',
+    howToUse: [
+      'Choose Flatten or Unflatten and set your key separator (default is dot ".").',
+      'Paste JSON on the left and copy the flattened or restored object.'
+    ],
+    formats: ['Dot Notation', 'Custom Separator', 'Flatten', 'Unflatten'],
+    tip: 'Arrays are preserved cleanly as leaf values during flatten.'
+  },
+  'csv-xml': {
+    path: 'csv-xml',
+    category: 'JSON Tools',
+    title: 'CSV / XML Converter',
+    icon: 'swap_horiz',
+    summary: 'Convert between JSON ↔ CSV (RFC-4180 multiline quotes) and JSON ↔ XML cleanly in browser.',
+    howToUse: [
+      'Pick one of the four conversion directions in the top bar.',
+      'Paste JSON, CSV, or XML on the left to preview and copy the converted output.'
+    ],
+    formats: ['JSON → CSV', 'CSV → JSON', 'JSON → XML', 'XML → JSON'],
+    tip: 'CSV export collects the union of keys across all objects so sparse rows never lose columns.'
+  },
+  yaml: {
+    path: 'yaml',
+    category: 'JSON Tools',
+    title: 'YAML ↔ JSON Converter',
+    icon: 'swap_vert',
+    summary: 'Convert Kubernetes/Docker/CI YAML configs to JSON or serialize JSON back into clean 2-space YAML.',
+    howToUse: [
+      'Choose YAML → JSON or JSON → YAML (or click Example to test right away).',
+      'Use Swap to feed the converted output straight back into the input for round-trip checks.'
+    ],
+    formats: ['Nested Mappings', 'Lists & Flow []/{}', 'Block Scalars (| / >)', 'Safe Key Quoting'],
+    tip: 'YAML requires spaces for indentation — tabs are flagged with the exact line number.'
+  },
+  'query-string': {
+    path: 'query-string',
+    category: 'JSON Tools',
+    title: 'URL Query ↔ JSON',
+    icon: 'manage_search',
+    summary: 'Parse full URLs or ?query=strings into decoded JSON + parameter tables, or serialize JSON back to URLs.',
+    howToUse: [
+      'Paste any full URL or query string in Query / URL → JSON mode to view decoded JSON and key/value rows.',
+      'Switch to JSON → Query and optionally set a Base URL to encode an object (including repeated array keys).'
+    ],
+    formats: ['Full URL', '?key=val', 'Repeated Keys → Arrays', 'Percent Encoding'],
+    tip: 'Repeated parameters like ?tag=a&tag=b automatically group into JSON arrays.'
+  },
+
+  'text-diff': {
+    path: 'text-diff',
+    category: 'Text Tools',
+    title: 'Text Diff',
+    icon: 'difference',
+    summary: 'Compare two multi-line text blocks with line numbers and added/removed/unchanged line statistics.',
+    howToUse: [
+      'Paste original text on the left and modified text on the right.',
+      'Use Show/Hide Unchanged to focus on edited lines.'
+    ],
+    formats: ['Line-by-Line LCS', 'Added / Removed Counts', 'Large-File Fallback'],
+    tip: 'Identical prefix and suffix lines are trimmed first so large file diffs remain responsive.'
+  },
+  'text-case': {
+    path: 'text-case',
+    category: 'Text Tools',
+    title: 'Text Case Converter',
+    icon: 'text_fields',
+    summary: 'Convert any text into UPPER, lower, Title, Sentence, camelCase, PascalCase, snake_case, kebab-case, and CONSTANT_CASE at once.',
+    howToUse: [
+      'Type or paste text in the input box on the left.',
+      'Click Copy on any of the 9 live-converted cards on the right.'
+    ],
+    formats: ['camelCase', 'PascalCase', 'snake_case', 'kebab-case', 'CONSTANT_CASE', 'Sentence case'],
+    tip: 'Sentence case capitalizes the start of every sentence after ".", "!", or "?".'
+  },
+  'text-format': {
+    path: 'text-format',
+    category: 'Text Tools',
+    title: 'Text Formatter',
+    icon: 'format_list_bulleted',
+    summary: 'Clean, trim, deduplicate, sort, reverse, and number multi-line text lists interactively.',
+    howToUse: [
+      'Paste lines on the left and toggle any combination of formatting rules above.',
+      'Copy the formatted output from the right panel.'
+    ],
+    formats: ['Trim Spaces', 'Remove Blank Lines', 'Deduplicate', 'Sort A–Z / Z–A', 'Number Lines'],
+    tip: 'Great for cleaning copied logs, emails, or config lists before pasting elsewhere.'
+  },
+  base64: {
+    path: 'base64',
+    category: 'Text Tools',
+    title: 'Base64 Encoder / Decoder',
+    icon: 'lock_open',
+    summary: 'UTF-8 safe Base64 encoding and decoding with optional URL-safe (- / _ without padding) mode.',
+    howToUse: [
+      'Switch between Encode and Decode, and toggle URL-safe (- / _) for JWTs or URL tokens.',
+      'Paste plain text or Base64 to convert instantaneously.'
+    ],
+    formats: ['UTF-8 Safe', 'Standard Base64', 'Base64URL (- / _)', 'Unpadded JWT Support'],
+    tip: 'Decode accepts both standard and URL-safe Base64 automatically.'
+  },
+  'url-encode': {
+    path: 'url-encode',
+    category: 'Text Tools',
+    title: 'URL Encode / Decode',
+    icon: 'link',
+    summary: 'Percent-encode or decode text and URI components safely using encodeURIComponent / decodeURIComponent.',
+    howToUse: [
+      'Select Encode or Decode and paste text or percent-encoded strings.',
+      'Copy the resulting encoded parameter or readable text.'
+    ],
+    formats: ['encodeURIComponent', 'decodeURIComponent', 'Malformed Sequence Guard'],
+    tip: 'Ideal for encoding individual query parameter values; use Query ↔ JSON to inspect whole URLs.'
+  },
+  jwt: {
+    path: 'jwt',
+    category: 'Text Tools',
+    title: 'JWT Decoder',
+    icon: 'token',
+    summary: 'Inspect a JSON Web Token header, payload claims, timestamps, and expiration locally in your browser.',
+    howToUse: [
+      'Paste a three-part JWT (header.payload.signature) into the input box.',
+      'Inspect decoded Header and Payload JSON along with human-readable iat/exp claim timestamps.'
+    ],
+    formats: ['HS256 / RS256 Payloads', 'exp / iat Inspection', '100% Client-Side'],
+    tip: 'Tokens stay strictly local in browser memory and are never sent to any server.'
+  },
+  regex: {
+    path: 'regex',
+    category: 'Text Tools',
+    title: 'Regex Tester',
+    icon: 'search',
+    summary: 'Test JavaScript regular expressions with selectable flags (g, i, m, s) and inspect every match and capture group.',
+    howToUse: [
+      'Enter your regex pattern (without outer /slashes/) and toggle g, i, m, or s flags.',
+      'Paste test text below to see highlighted matches, character indices, and captured groups.'
+    ],
+    formats: ['Global (g)', 'Case-Insensitive (i)', 'Multiline (m)', 'DotAll (s)', 'Capture Groups'],
+    tip: 'Turn off the "g" flag when you only want to inspect the very first match.'
+  },
+  hash: {
+    path: 'hash',
+    category: 'Text Tools',
+    title: 'Hash Generator',
+    icon: 'tag',
+    summary: 'Compute cryptographic SHA-256, SHA-384, and SHA-512 hex digests locally via the browser Web Crypto API.',
+    howToUse: [
+      'Pick SHA-256, SHA-384, or SHA-512 and type or paste text.',
+      'Copy the lowercase hexadecimal digest on the right.'
+    ],
+    formats: ['SHA-256', 'SHA-384', 'SHA-512', 'Web Crypto SubtleCrypto'],
+    tip: 'Hashing happens purely on-device using native browser cryptography.'
+  },
+  lorem: {
+    path: 'lorem',
+    category: 'Text Tools',
+    title: 'Lorem Ipsum Generator',
+    icon: 'article',
+    summary: 'Generate placeholder text by exact characters, words, sentences, or paragraphs.',
+    howToUse: [
+      'Choose Characters, Words, Sentences, or Paragraphs and set the count.',
+      'Click Regenerate if you want a fresh variation, then copy.'
+    ],
+    formats: ['Characters', 'Words', 'Sentences', 'Paragraphs'],
+    tip: 'Output updates automatically as you change the count or unit.'
+  },
+  'line-transformer': {
+    path: 'line-transformer',
+    category: 'Text Tools',
+    title: 'Line Transformer',
+    icon: 'transform',
+    summary: 'Add prefixes/suffixes, sort, deduplicate, join, or number every word or every line of text.',
+    howToUse: [
+      'Choose Each Word or Each Line mode and type an optional Prefix and/or Suffix.',
+      'Toggle sorting, blank-line removal, duplicate removal, joining, or line numbering.'
+    ],
+    formats: ['Prefix / Suffix', 'Word or Line Mode', 'Join Lines', 'Sort & Dedupe'],
+    tip: 'Handy for wrapping lists in quotes/brackets or building quick code arrays.'
+  },
+  timestamp: {
+    path: 'timestamp',
+    category: 'Text Tools',
+    title: 'Unix Timestamp Converter',
+    icon: 'schedule',
+    summary: 'Live Unix epoch clock and two-way converter between seconds/ms/µs/ns timestamps and ISO / local dates.',
+    howToUse: [
+      'Paste a Unix epoch number on the left (unit auto-detects or override s/ms/µs/ns).',
+      'Or enter an ISO date / pick a local date-time on the right to get exact Unix seconds and milliseconds.'
+    ],
+    formats: ['Auto s/ms/µs/ns', 'ISO 8601 UTC', 'Local Time', 'Relative Time'],
+    tip: 'Click Fill Inputs with Now to snapshot the live epoch into both converters.'
+  },
+  uuid: {
+    path: 'uuid',
+    category: 'Text Tools',
+    title: 'UUID & Random Token Generator',
+    icon: 'key',
+    summary: 'Batch-generate cryptographically random UUID v4, sortable ULIDs, Hex tokens, Base64URL secrets, and alphanumeric IDs.',
+    howToUse: [
+      'Select ID/token format, set quantity (up to 50), and toggle options like hyphens, casing, or byte length.',
+      'Click Copy on a single row or Copy All.'
+    ],
+    formats: ['UUID v4', 'Sortable ULID', 'Hex Token', 'Base64URL Secret', 'crypto.getRandomValues'],
+    tip: 'All values use browser CSPRNG entropy (crypto.randomUUID / crypto.getRandomValues).'
+  },
+  'html-entities': {
+    path: 'html-entities',
+    category: 'Text Tools',
+    title: 'HTML Entity Encoder / Decoder',
+    icon: 'code_blocks',
+    summary: 'Escape HTML reserved characters (<, >, &, quotes) or decode named, decimal (&#123;), and hex (&#x1F600;) entities safely.',
+    howToUse: [
+      'Choose Encode Entities or Decode Entities and paste raw HTML or escaped text.',
+      'Enable Encode Non-ASCII when you also need Unicode characters converted to numeric entities.'
+    ],
+    formats: ['&lt; &gt; &amp; &quot;', 'Named Entities', 'Decimal &#...', 'Hex &#x...;'],
+    tip: 'Decoding uses pure parser logic without DOM innerHTML injection.'
+  },
+
+  'sql-formatter': {
+    path: 'sql-formatter',
+    category: 'SQL Tools',
+    title: 'SQL Formatter & Minifier',
+    icon: 'format_align_left',
+    summary: 'Beautify or minify SQL (SQL Server default, PostgreSQL, MySQL, SQLite) with syntax highlighting and comment safety.',
+    howToUse: [
+      'Pick your SQL dialect (defaults to SQL Server), Beautify/Minify mode, keyword case, and indentation.',
+      'Paste SQL (or click Example) on the left to inspect and copy formatted syntax-highlighted SQL.'
+    ],
+    formats: ['SQL Server (Default)', 'PostgreSQL', 'MySQL', 'SQLite', 'CTEs & DDL'],
+    tip: 'Minify automatically strips "--" line comments before collapsing whitespace so remaining clauses never get commented out.'
+  },
+  'sql-in': {
+    path: 'sql-in',
+    category: 'SQL Tools',
+    title: 'SQL IN Clause Builder',
+    icon: 'playlist_add_check',
+    summary: 'Turn pasted Excel columns, CSV lists, logs, or JSON arrays into formatted SQL IN (...), NOT IN (...), or VALUES lists.',
+    howToUse: [
+      'Paste raw values separated by newlines, commas, tabs, or as a JSON array on the left.',
+      'Optionally enter a Column name and Chunk limit (e.g. 1000) to split oversized lists into OR groups.'
+    ],
+    formats: ['IN / NOT IN / VALUES', 'Auto Text / Number', 'Deduplicate', 'Chunking (1000 limit)'],
+    tip: 'Duplicate removal and surrounding quote cleanup happen automatically when Deduplicate is active.'
+  },
+  'sql-insert': {
+    path: 'sql-insert',
+    category: 'SQL Tools',
+    title: 'JSON → SQL / DDL',
+    icon: 'table_chart',
+    summary: 'Generate SQL Server, PostgreSQL, MySQL, or SQLite CREATE TABLE DDL, INSERTs, or UPDATEs from JSON data.',
+    howToUse: [
+      'Keep SQL Server selected or switch dialect, enter a table name, and choose CREATE + INSERT, DDL, INSERT, or UPDATE.',
+      'Paste a JSON object or array of rows on the left (or click Example).'
+    ],
+    formats: ['CREATE TABLE DDL', 'Batch / Single INSERT', 'UPDATE by Key', 'SQL Server Default'],
+    tip: 'Nullability and column types (INT, DECIMAL, BIT, DATETIMEOFFSET, NVARCHAR) are inferred across all JSON rows.'
+  },
+  'sql-ddl-model': {
+    path: 'sql-ddl-model',
+    category: 'SQL Tools',
+    title: 'DDL → C# / TypeScript / JSON',
+    icon: 'code',
+    summary: 'Parse a CREATE TABLE statement into C# entity classes, TypeScript interfaces, or realistic sample JSON.',
+    howToUse: [
+      'Select C# Class, TypeScript Interface, or Sample JSON and set a C# namespace if needed.',
+      'Paste a CREATE TABLE statement (or click SQL Server Example) on the left.'
+    ],
+    formats: ['C# Entities', 'TypeScript Interfaces', 'Sample JSON', 'T-SQL [dbo] Ready'],
+    tip: 'Columns without NOT NULL or PRIMARY KEY automatically become nullable (? / | null) in generated models.'
+  },
+  'sql-params': {
+    path: 'sql-params',
+    category: 'SQL Tools',
+    title: 'SQL Parameter Binder',
+    icon: 'tune',
+    summary: 'Substitute @param, :param, $1, and ? placeholders from ORM/API logs into runnable, formatted SQL.',
+    howToUse: [
+      'Paste parameterized SQL in the top-left editor (placeholders highlight in gold).',
+      'Click Scaffold Params or paste JSON object / array / key = value pairs on the top-right to render runnable SQL.'
+    ],
+    formats: ['@param (SQL Server)', ':param (Oracle/PG)', '$1 (PostgreSQL)', '? (MySQL/JDBC)'],
+    tip: 'Placeholders inside quoted string literals or SQL comments are preserved untouched.'
+  },
+  'sql-conn': {
+    path: 'sql-conn',
+    category: 'SQL Tools',
+    title: 'Connection String Generator',
+    icon: 'settings_ethernet',
+    summary: 'Build or reverse-parse database connection strings for SQL Server, PostgreSQL, MySQL, SQLite, Oracle, MongoDB, and Redis.',
+    howToUse: [
+      'Pick a database provider (SQL Server is selected by default) and fill host, port, database, auth, and SSL flags.',
+      'Or paste an existing URI / ADO.NET string at the top and click Parse Into Fields.'
+    ],
+    formats: ['ADO.NET / EF Core', 'ODBC Driver 18', 'JDBC', 'URI / Prisma', 'appsettings.json & .env'],
+    tip: 'Use the eye button to mask or inspect sensitive passwords while configuring TLS and pooling options.'
+  },
+
+  'optical-share': {
+    path: 'optical-share',
+    category: 'Offline Share',
+    title: 'Offline Optical Share',
+    icon: 'light_mode',
+    summary: 'Transfer files completely offline across devices using animated color matrices displayed on screen and scanned via camera.',
+    howToUse: [
+      'On the sender device, choose a file (optional AES passphrase + speed/density presets) and start transmitting.',
+      'On the receiver device, open Optical Share, align the camera with the screen corners, and capture until 100% verified.'
+    ],
+    formats: ['Air-Gapped', 'Reed-Solomon FEC', 'CRC-32 + AES-GCM', 'No Network Required'],
+    tip: 'Maximize screen brightness, avoid glare, and keep the entire bordered frame inside the camera preview.'
+  }
+};

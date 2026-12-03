@@ -121,6 +121,7 @@ html.dark-theme textarea.text-area:not(.token-input) {
 .syntax-input-overlay {
   display: none;
   margin: 0;
+  background: var(--app-code-bg);
   user-select: none;
 }
 
