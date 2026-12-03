@@ -1,0 +1,80 @@
+<div class="page">
+  <mat-card class="options-card">
+    <div class="opt-group">
+      <button class="mode-btn" [class.active]="mode() === 'beautify'" (click)="setMode('beautify')">
+        <mat-icon>format_align_left</mat-icon> Beautify
+      </button>
+      <button class="mode-btn" [class.active]="mode() === 'minify'" (click)="setMode('minify')">
+        <mat-icon>compress</mat-icon> Minify
+      </button>
+    </div>
+
+    <div class="opt-group">
+      <span class="opt-label">Dialect:</span>
+      @for (d of dialects; track d.value) {
+        <button class="pill-btn" [class.active]="dialect() === d.value" (click)="setDialect(d.value)">{{ d.label }}</button>
+      }
+    </div>
+
+    <div class="opt-group">
+      <span class="opt-label">Keywords:</span>
+      <button class="pill-btn" [class.active]="keywordCase() === 'upper'" (click)="setKeywordCase('upper')">UPPER</button>
+      <button class="pill-btn" [class.active]="keywordCase() === 'lower'" (click)="setKeywordCase('lower')">lower</button>
+      <button class="pill-btn" [class.active]="keywordCase() === 'preserve'" (click)="setKeywordCase('preserve')">Keep</button>
+    </div>
+
+    @if (mode() === 'beautify') {
+      <div class="opt-group">
+        <span class="opt-label">Indent:</span>
+        <button class="pill-btn" [class.active]="indent() === '2'" (click)="setIndent('2')">2 sp</button>
+        <button class="pill-btn" [class.active]="indent() === '4'" (click)="setIndent('4')">4 sp</button>
+        <button class="pill-btn" [class.active]="indent() === 'tab'" (click)="setIndent('tab')">Tab</button>
+      </div>
+    }
+
+    <div class="opt-group right">
+      <button class="pill-btn" (click)="loadExample()">
+        <mat-icon>auto_fix_high</mat-icon> Example
+      </button>
+      @if (input()) {
+        <button class="pill-btn" (click)="clear()">
+          <mat-icon>clear</mat-icon> Clear
+        </button>
+      }
+    </div>
+  </mat-card>
+
+  <div class="io-row">
+    <mat-card class="io-card">
+      <div class="card-title">SQL Input</div>
+      <pre
+        #sqlPre
+        contenteditable="true"
+        class="editable"
+        [appSyntaxHighlightInput]="'sql'"
+        (input)="onInput($event)"
+        (paste)="onPaste($event)"
+        [attr.data-placeholder]="'Paste SELECT, INSERT, UPDATE, WITH, or CREATE TABLE SQL...'"></pre>
+    </mat-card>
+
+    <mat-card class="io-card">
+      <div class="card-title">
+        {{ mode() === 'beautify' ? 'Formatted SQL' : 'Minified SQL' }}
+        @if (output()) {
+          <button class="copy-btn" (click)="copy()">
+            <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+            {{ copied() ? 'Copied' : 'Copy' }}
+          </button>
+        }
+      </div>
+      @if (output()) {
+        <pre>@for (part of output() | syntaxHighlight:'sql'; track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
+      } @else {
+        <div class="empty-state">
+          <mat-icon>format_align_left</mat-icon>
+          <span>Paste SQL to format or minify</span>
+        </div>
+      }
+    </mat-card>
+  </div>
+</div>

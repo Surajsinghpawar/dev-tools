@@ -1,8 +1,8 @@
 import { Pipe, PipeTransform } from '@angular/core';
 
-export type SyntaxLanguage = 'json' | 'typescript' | 'csharp';
+export type SyntaxLanguage = 'json' | 'typescript' | 'csharp' | 'sql' | 'connstr';
 export type SyntaxTokenType = 'key' | 'string' | 'number' | 'boolean' | 'null' | 'punctuation' | 'whitespace'
-  | 'keyword' | 'type' | 'property' | 'comment' | 'identifier';
+  | 'keyword' | 'type' | 'property' | 'comment' | 'identifier' | 'param';
 
 export interface SyntaxToken {
   text: string;
@@ -27,6 +27,33 @@ const CSHARP_TYPES = new Set([
   'short', 'void', 'List'
 ]);
 
+const SQL_KEYWORDS = new Set([
+  'SELECT', 'DISTINCT', 'ALL', 'TOP', 'FROM', 'WHERE', 'AND', 'OR', 'NOT',
+  'IN', 'IS', 'AS', 'ON', 'USING', 'JOIN', 'INNER', 'LEFT', 'RIGHT', 'FULL',
+  'OUTER', 'CROSS', 'NATURAL', 'APPLY', 'GROUP', 'BY', 'HAVING', 'ORDER',
+  'ASC', 'DESC', 'NULLS', 'FIRST', 'LAST', 'LIMIT', 'OFFSET', 'FETCH', 'NEXT',
+  'ROWS', 'ONLY', 'UNION', 'INTERSECT', 'EXCEPT', 'INSERT', 'INTO', 'VALUES',
+  'UPDATE', 'SET', 'DELETE', 'MERGE', 'MATCHED', 'RETURNING', 'CONFLICT', 'DO',
+  'NOTHING', 'WITH', 'RECURSIVE', 'CREATE', 'ALTER', 'DROP', 'TRUNCATE',
+  'TABLE', 'VIEW', 'INDEX', 'UNIQUE', 'IF', 'EXISTS', 'PRIMARY', 'KEY',
+  'FOREIGN', 'REFERENCES', 'CHECK', 'DEFAULT', 'CONSTRAINT', 'ADD', 'COLUMN',
+  'CASE', 'WHEN', 'THEN', 'ELSE', 'END', 'CAST', 'OVER', 'PARTITION',
+  'WINDOW', 'BETWEEN', 'LIKE', 'ILIKE', 'SIMILAR', 'TO', 'ESCAPE', 'FOR',
+  'BEGIN', 'COMMIT', 'ROLLBACK', 'TRANSACTION', 'REPLACE', 'EXPLAIN',
+  'ANALYZE', 'CASCADE', 'RESTRICT', 'AUTO_INCREMENT', 'AUTOINCREMENT',
+  'IDENTITY', 'GENERATED', 'ALWAYS', 'GO', 'DECLARE', 'EXEC', 'EXECUTE',
+  'NOLOCK', 'USE', 'DATABASE', 'SCHEMA', 'OUTPUT'
+]);
+
+const SQL_TYPES = new Set([
+  'INT', 'INTEGER', 'BIGINT', 'SMALLINT', 'TINYINT', 'DECIMAL', 'NUMERIC',
+  'FLOAT', 'DOUBLE', 'PRECISION', 'REAL', 'MONEY', 'SMALLMONEY', 'BOOLEAN',
+  'BOOL', 'BIT', 'CHAR', 'NCHAR', 'VARCHAR', 'NVARCHAR', 'TEXT', 'NTEXT',
+  'DATE', 'TIME', 'TIMESTAMP', 'TIMESTAMPTZ', 'DATETIME', 'DATETIME2',
+  'SMALLDATETIME', 'DATETIMEOFFSET', 'UUID', 'UNIQUEIDENTIFIER', 'SERIAL',
+  'BIGSERIAL', 'JSON', 'JSONB', 'XML', 'BLOB', 'BYTEA', 'VARBINARY', 'BINARY'
+]);
+
 @Pipe({
   name: 'syntaxHighlight',
   standalone: true
@@ -35,9 +62,14 @@ export class SyntaxHighlightPipe implements PipeTransform {
   private readonly jsonPattern = /"(?:\\.|[^"\\])*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null|[{}\[\],:]/g;
   private readonly codePattern = /\/\/[^\r\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|[A-Za-z_$][\w$]*|[{}()[\].,:;<>?=|&!+\-*\/%]/g;
 
+  private readonly sqlPattern = /--[^\r\n]*|\/\*[\s\S]*?\*\/|N?'(?:''|\\.|[^'\\])*'|"(?:""|[^"])*"|`(?:``|[^`])*`|\[[^\]]+\]|[@:$][A-Za-z_]\w*|\$\d+|\?(?!\?)|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|[A-Za-z_]\w*|::|->>|#>>|<>|!=|<=|>=|\|\||->|#>|:=|[{}()[\].,:;<>?=|&!+\-*\/%]/g;
+
   transform(source: string | null | undefined, language: SyntaxLanguage = 'json'): SyntaxToken[] {
     if (!source) return [];
-    return language === 'json' ? this.tokenizeJson(source) : this.tokenizeCode(source, language);
+    if (language === 'json') return this.tokenizeJson(source);
+    if (language === 'sql') return this.tokenizeSqlSyntax(source);
+    if (language === 'connstr') return this.tokenizeConnectionString(source);
+    return this.tokenizeCode(source, language);
   }
 
   private tokenizeJson(source: string): SyntaxToken[] {
@@ -74,7 +106,7 @@ export class SyntaxHighlightPipe implements PipeTransform {
     return tokens;
   }
 
-  private tokenizeCode(source: string, language: Exclude<SyntaxLanguage, 'json'>): SyntaxToken[] {
+  private tokenizeCode(source: string, language: 'typescript' | 'csharp'): SyntaxToken[] {
     const tokens: SyntaxToken[] = [];
     let lastIndex = 0;
     let match: RegExpExecArray | null;
@@ -96,11 +128,154 @@ export class SyntaxHighlightPipe implements PipeTransform {
     return tokens;
   }
 
+  private tokenizeSqlSyntax(source: string): SyntaxToken[] {
+    const tokens: SyntaxToken[] = [];
+    let lastIndex = 0;
+    let match: RegExpExecArray | null;
+    this.sqlPattern.lastIndex = 0;
+
+    while ((match = this.sqlPattern.exec(source)) !== null) {
+      if (match.index > lastIndex) {
+        tokens.push({ text: source.slice(lastIndex, match.index), type: 'whitespace' });
+      }
+      const value = match[0];
+      tokens.push({ text: value, type: this.classifySqlToken(value, source, this.sqlPattern.lastIndex) });
+      lastIndex = this.sqlPattern.lastIndex;
+    }
+
+    if (lastIndex < source.length) {
+      tokens.push({ text: source.slice(lastIndex), type: 'whitespace' });
+    }
+    return tokens;
+  }
+
+  private classifySqlToken(value: string, source: string, afterToken: number): SyntaxTokenType {
+    if (value.startsWith('--') || value.startsWith('/*')) return 'comment';
+    if (value.startsWith("'") || (value.startsWith("N'") && value.length >= 2)) return 'string';
+    if (value.startsWith('"') || value.startsWith('`') || (value.startsWith('[') && value.endsWith(']'))) return 'property';
+    if (value.startsWith('@') || value.startsWith('$') || (value.startsWith(':') && value !== '::' && value !== ':=') || value === '?') {
+      return 'param';
+    }
+    if (/^-?\d/.test(value)) return 'number';
+    if (/^(?:UNION|::|->>|#>>|<>|!=|<=|>=|\|\||->|#>|:=|[{}()[\].,:;<>?=|&!+\-*\/%])$/.test(value) && !/^[A-Za-z]/.test(value)) {
+      return 'punctuation';
+    }
+
+    const upper = value.toUpperCase();
+    if (upper === 'TRUE' || upper === 'FALSE') return 'boolean';
+    if (upper === 'NULL') return 'null';
+    if (SQL_KEYWORDS.has(upper)) return 'keyword';
+    if (SQL_TYPES.has(upper)) return 'type';
+    if (/^\s*\(/.test(source.slice(afterToken))) return 'type';
+    return 'identifier';
+  }
+
+  private tokenizeConnectionString(source: string): SyntaxToken[] {
+    const trimmed = source.trim();
+    if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+      return this.tokenizeJson(source);
+    }
+
+    const tokens: SyntaxToken[] = [];
+    const lines = source.split(/(\r?\n)/);
+
+    for (const part of lines) {
+      if (part === '\n' || part === '\r\n' || !part) {
+        if (part) tokens.push({ text: part, type: 'whitespace' });
+        continue;
+      }
+
+      if (part.trimStart().startsWith('#') || part.trimStart().startsWith('//')) {
+        tokens.push({ text: part, type: 'comment' });
+        continue;
+      }
+
+      // Highlight URI / JDBC URLs
+      const schemeMatch = /^(jdbc:[a-z0-9+.:-]+:\/\/|[a-z][a-z0-9+.-]*:\/\/)(.*)$/i.exec(part);
+      if (schemeMatch) {
+        tokens.push({ text: schemeMatch[1], type: 'keyword' });
+        const rest = schemeMatch[2];
+        const qIdx = rest.indexOf('?');
+        const body = qIdx === -1 ? rest : rest.slice(0, qIdx);
+        const query = qIdx === -1 ? '' : rest.slice(qIdx);
+
+        const atIdx = body.lastIndexOf('@');
+        let hostAndPath = body;
+        if (atIdx !== -1) {
+          const auth = body.slice(0, atIdx);
+          const colonIdx = auth.indexOf(':');
+          if (colonIdx !== -1) {
+            tokens.push({ text: auth.slice(0, colonIdx), type: 'property' });
+            tokens.push({ text: ':', type: 'punctuation' });
+            tokens.push({ text: auth.slice(colonIdx + 1), type: 'string' });
+          } else {
+            tokens.push({ text: auth, type: 'property' });
+          }
+          tokens.push({ text: '@', type: 'punctuation' });
+          hostAndPath = body.slice(atIdx + 1);
+        }
+
+        const slashIdx = hostAndPath.indexOf('/');
+        const hostPort = slashIdx === -1 ? hostAndPath : hostAndPath.slice(0, slashIdx);
+        const dbPath = slashIdx === -1 ? '' : hostAndPath.slice(slashIdx);
+        const portIdx = hostPort.lastIndexOf(':');
+        if (portIdx !== -1 && /^\d+$/.test(hostPort.slice(portIdx + 1))) {
+          tokens.push({ text: hostPort.slice(0, portIdx), type: 'type' });
+          tokens.push({ text: ':', type: 'punctuation' });
+          tokens.push({ text: hostPort.slice(portIdx + 1), type: 'number' });
+        } else {
+          tokens.push({ text: hostPort, type: 'type' });
+        }
+        if (dbPath) {
+          tokens.push({ text: dbPath, type: 'string' });
+        }
+
+        if (query) {
+          this.pushDelimitedKvTokens(query, tokens, ['?', '&']);
+        }
+        continue;
+      }
+
+      // Highlight .env VAR=... or Key=Value;... strings
+      this.pushDelimitedKvTokens(part, tokens, [';']);
+    }
+
+    return tokens;
+  }
+
+  private pushDelimitedKvTokens(text: string, tokens: SyntaxToken[], delimiters: string[]): void {
+    const escaped = delimiters.map(d => '\\' + d).join('');
+    const segRe = new RegExp(`([^${escaped}]+)|([${escaped}])`, 'g');
+    let m: RegExpExecArray | null;
+    while ((m = segRe.exec(text)) !== null) {
+      if (m[2]) {
+        tokens.push({ text: m[2], type: 'punctuation' });
+        continue;
+      }
+      const seg = m[1];
+      const eqIdx = seg.indexOf('=');
+      if (eqIdx === -1) {
+        tokens.push({ text: seg, type: 'identifier' });
+        continue;
+      }
+      const key = seg.slice(0, eqIdx);
+      const val = seg.slice(eqIdx + 1);
+      tokens.push({ text: key, type: 'property' });
+      tokens.push({ text: '=', type: 'punctuation' });
+      const valTrim = val.trim();
+      const lowerVal = valTrim.toLowerCase();
+      let valType: SyntaxTokenType = 'string';
+      if (lowerVal === 'true' || lowerVal === 'false') valType = 'boolean';
+      else if (/^-?\d+(\.\d+)?$/.test(valTrim)) valType = 'number';
+      tokens.push({ text: val, type: valType });
+    }
+  }
+
   private classifyCodeToken(
     value: string,
     source: string,
     afterToken: number,
-    language: Exclude<SyntaxLanguage, 'json'>
+    language: 'typescript' | 'csharp'
   ): SyntaxTokenType {
     if (value.startsWith('//') || value.startsWith('/*')) return 'comment';
     if (/^["'`]/.test(value)) return 'string';

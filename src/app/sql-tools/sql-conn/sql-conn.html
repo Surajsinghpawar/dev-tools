@@ -1,0 +1,164 @@
+<div class="page">
+  <mat-card class="options-card">
+    <div class="provider-row">
+      @for (p of providers; track p.value) {
+        <button class="mode-btn" [class.active]="config().provider === p.value" (click)="setProvider(p.value)">
+          {{ p.label }}
+        </button>
+      }
+    </div>
+
+    <div class="parse-row">
+      <input
+        type="text"
+        class="parse-input"
+        [value]="parseInput()"
+        placeholder="Paste an existing connection string or URI to auto-fill fields..."
+        (input)="onParseInput($event)" />
+      <button class="pill-btn" [disabled]="!parseInput().trim()" (click)="applyParse()">
+        <mat-icon>download</mat-icon> Parse Into Fields
+      </button>
+      @if (parseStatus()) {
+        <span class="status-pill">{{ parseStatus() }}</span>
+      }
+    </div>
+  </mat-card>
+
+  <div class="layout-grid">
+    <mat-card class="form-card">
+      <div class="card-title">Connection Settings</div>
+      <div class="form-body">
+        <div class="field-grid">
+          <label class="field">
+            <span>{{ config().provider === 'sqlite' ? 'File Path / :memory:' : 'Host / Server' }}</span>
+            <input type="text" class="text-input" [value]="config().host" (input)="onTextField('host', $event)" />
+          </label>
+
+          @if (config().provider !== 'sqlite' && !config().srv) {
+            <label class="field">
+              <span>Port</span>
+              <input type="text" class="text-input" [value]="config().port" (input)="onTextField('port', $event)" />
+            </label>
+          }
+
+          @if (config().provider !== 'sqlite') {
+            <label class="field">
+              <span>{{ config().provider === 'oracle' ? 'Service Name' : config().provider === 'redis' ? 'DB Index' : 'Database' }}</span>
+              <input type="text" class="text-input" [value]="config().database" (input)="onTextField('database', $event)" />
+            </label>
+          }
+
+          @if (config().provider === 'sqlserver') {
+            <div class="field full">
+              <span>Authentication</span>
+              <div class="btn-group">
+                @for (a of authModes; track a.value) {
+                  <button type="button" class="pill-btn" [class.active]="config().authMode === a.value" (click)="patch({ authMode: a.value })">
+                    {{ a.label }}
+                  </button>
+                }
+              </div>
+            </div>
+          }
+
+          @if (config().provider !== 'sqlite' && (config().provider !== 'sqlserver' || config().authMode !== 'windows')) {
+            <label class="field">
+              <span>Username</span>
+              <input type="text" class="text-input" [value]="config().username" (input)="onTextField('username', $event)" />
+            </label>
+
+            <label class="field">
+              <span>Password</span>
+              <div class="pass-wrap">
+                <input
+                  [type]="showPassword() ? 'text' : 'password'"
+                  class="text-input"
+                  [value]="config().password"
+                  (input)="onTextField('password', $event)" />
+                <button type="button" class="eye-btn" (click)="toggleShowPassword()" [title]="showPassword() ? 'Hide password' : 'Show password'">
+                  <mat-icon>{{ showPassword() ? 'visibility_off' : 'visibility' }}</mat-icon>
+                </button>
+              </div>
+            </label>
+          }
+
+          @if (config().provider !== 'sqlite') {
+            <label class="field">
+              <span>SSL / TLS</span>
+              <select class="text-input" [value]="config().ssl" (change)="onSelectSsl($event)">
+                @for (s of sslOptions; track s.value) {
+                  <option [value]="s.value">{{ s.label }}</option>
+                }
+              </select>
+            </label>
+          }
+
+          <label class="field">
+            <span>Timeout (sec)</span>
+            <input type="text" class="text-input" [value]="config().timeout" (input)="onTextField('timeout', $event)" />
+          </label>
+
+          @if (config().provider === 'sqlserver' || config().provider === 'postgres' || config().provider === 'mongodb') {
+            <label class="field">
+              <span>Application Name</span>
+              <input type="text" class="text-input" [value]="config().appName" placeholder="Optional" (input)="onTextField('appName', $event)" />
+            </label>
+          }
+
+          @if (config().provider === 'sqlserver' || config().provider === 'postgres' || config().provider === 'mysql' || config().provider === 'oracle') {
+            <label class="field">
+              <span>Min / Max Pool</span>
+              <div class="pool-pair">
+                <input type="text" class="text-input" [value]="config().minPool" placeholder="Min" (input)="onTextField('minPool', $event)" />
+                <input type="text" class="text-input" [value]="config().maxPool" placeholder="Max" (input)="onTextField('maxPool', $event)" />
+              </div>
+            </label>
+          }
+
+          <label class="field full">
+            <span>Extra Parameters</span>
+            <input type="text" class="text-input" [value]="config().extraParams" placeholder="e.g. ApplicationIntent=ReadOnly;Command Timeout=60" (input)="onTextField('extraParams', $event)" />
+          </label>
+        </div>
+
+        <div class="toggle-row">
+          @if (config().provider === 'sqlserver' || config().provider === 'mysql') {
+            <button type="button" class="pill-btn" [class.active]="config().trustCert" (click)="toggleBool('trustCert')">
+              Trust Server Certificate
+            </button>
+          }
+          @if (config().provider === 'sqlserver') {
+            <button type="button" class="pill-btn" [class.active]="config().mars" (click)="toggleBool('mars')">
+              MultipleActiveResultSets (MARS)
+            </button>
+          }
+          @if (config().provider === 'mongodb') {
+            <button type="button" class="pill-btn" [class.active]="config().srv" (click)="toggleBool('srv')">
+              SRV Record (mongodb+srv://)
+            </button>
+          }
+          @if (config().provider !== 'mongodb' && config().provider !== 'redis') {
+            <button type="button" class="pill-btn" [class.active]="config().pooling" (click)="toggleBool('pooling')">
+              Connection Pooling
+            </button>
+          }
+        </div>
+      </div>
+    </mat-card>
+
+    <div class="outputs-col">
+      @for (fmt of formats(); track fmt.id) {
+        <mat-card class="out-card">
+          <div class="card-title">
+            <span>{{ fmt.label }}</span>
+            <button class="copy-btn" (click)="copyFormat(fmt.id, fmt.value)">
+              <mat-icon>{{ copiedId() === fmt.id ? 'check' : 'content_copy' }}</mat-icon>
+              {{ copiedId() === fmt.id ? 'Copied' : 'Copy' }}
+            </button>
+          </div>
+          <pre class="conn-pre">@for (part of fmt.value | syntaxHighlight:fmt.syntax; track $index) {<span [class]="(fmt.syntax === 'json' ? 'json-' : 'syntax-') + part.type">{{ part.text }}</span>}</pre>
+        </mat-card>
+      }
+    </div>
+  </div>
+</div>

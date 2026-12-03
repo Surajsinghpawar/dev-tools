@@ -1,0 +1,80 @@
+<div class="page">
+  <mat-card class="options-card">
+    <div class="opt-row">
+      <div class="opt-group">
+        <button class="mode-btn" [class.active]="outputMode() === 'in'" (click)="setOutputMode('in')">IN (...)</button>
+        <button class="mode-btn" [class.active]="outputMode() === 'not-in'" (click)="setOutputMode('not-in')">NOT IN (...)</button>
+        <button class="mode-btn" [class.active]="outputMode() === 'values'" (click)="setOutputMode('values')">VALUES (...)</button>
+      </div>
+
+      <div class="opt-group">
+        <span class="opt-label">Type:</span>
+        <button class="pill-btn" [class.active]="valueMode() === 'auto'" (click)="setValueMode('auto')">Auto</button>
+        <button class="pill-btn" [class.active]="valueMode() === 'string'" (click)="setValueMode('string')">Text ('...')</button>
+        <button class="pill-btn" [class.active]="valueMode() === 'number'" (click)="setValueMode('number')">Number</button>
+      </div>
+
+      <button class="pill-btn right" (click)="loadExample()">
+        <mat-icon>auto_fix_high</mat-icon> Example
+      </button>
+    </div>
+
+    <div class="opt-row">
+      <label class="field-label">
+        Column (optional)
+        <input type="text" class="text-input" [value]="columnName()" placeholder="e.g. o.user_id" (input)="onColumnInput($event)" />
+      </label>
+
+      <label class="field-label">
+        Chunk limit (0 = off)
+        <input type="number" min="0" step="100" class="text-input short" [value]="chunkSize()" (input)="setChunkSize($event)" />
+      </label>
+
+      <button class="pill-btn" [class.active]="deduplicate()" (click)="toggleDeduplicate()">Deduplicate</button>
+      <button class="pill-btn" [class.active]="multiline()" (click)="toggleMultiline()">Multi-line</button>
+    </div>
+  </mat-card>
+
+  <div class="io-row">
+    <mat-card class="io-card">
+      <div class="card-title">
+        Raw Items (newline, comma, tab, or JSON array)
+        @if (stats().totalParsed) {
+          <span class="stat-pill">{{ stats().uniqueCount }} items ({{ stats().duplicatesRemoved }} dupes removed)</span>
+        }
+      </div>
+      <textarea
+        class="code-textarea"
+        spellcheck="false"
+        [value]="input()"
+        placeholder="Paste IDs from Excel, CSV, logs, or JSON array..."
+        (input)="onInput($event)"></textarea>
+      @if (error()) {
+        <div class="error-bar">{{ error() }}</div>
+      }
+    </mat-card>
+
+    <mat-card class="io-card">
+      <div class="card-title">
+        SQL Output
+        @if (stats().chunkCount > 1) {
+          <span class="stat-pill">{{ stats().chunkCount }} chunks</span>
+        }
+        @if (output()) {
+          <button class="copy-btn" (click)="copy()">
+            <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+            {{ copied() ? 'Copied' : 'Copy' }}
+          </button>
+        }
+      </div>
+      @if (output()) {
+        <pre>@for (part of output() | syntaxHighlight:'sql'; track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
+      } @else {
+        <div class="empty-state">
+          <mat-icon>playlist_add_check</mat-icon>
+          <span>Paste values to build an IN clause</span>
+        </div>
+      }
+    </mat-card>
+  </div>
+</div>

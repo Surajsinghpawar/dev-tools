@@ -1,0 +1,83 @@
+<div class="page">
+  <mat-card class="options-card">
+    <div class="opt-group">
+      <span class="opt-label">Dialect:</span>
+      @for (d of dialects; track d.value) {
+        <button class="pill-btn" [class.active]="dialect() === d.value" (click)="setDialect(d.value)">
+          {{ d.label }}
+        </button>
+      }
+    </div>
+
+    <button class="pill-btn" [class.active]="autoFormat()" (click)="toggleFormat()">
+      Format Output
+    </button>
+
+    <div class="opt-group right">
+      @if (detectedParams().length) {
+        <button class="pill-btn" (click)="scaffoldParams()">
+          <mat-icon>data_object</mat-icon> Scaffold Params ({{ detectedParams().length }})
+        </button>
+      }
+      <button class="pill-btn" (click)="loadExample()">
+        <mat-icon>auto_fix_high</mat-icon> Example
+      </button>
+    </div>
+  </mat-card>
+
+  <div class="io-row">
+    <mat-card class="io-card">
+      <div class="card-title">Parameterized SQL (@p, :p, $1, ?)</div>
+      <pre
+        #sqlPre
+        contenteditable="true"
+        class="editable small-pre"
+        [appSyntaxHighlightInput]="'sql'"
+        (input)="onSqlInput($event)"
+        (paste)="onSqlPaste($event)"
+        [attr.data-placeholder]="'Paste SQL with @param, :param, $1, or ? placeholders...'"></pre>
+    </mat-card>
+
+    <mat-card class="io-card">
+      <div class="card-title">Parameters (JSON Object, Array, or key = value)</div>
+      <pre
+        #paramsPre
+        contenteditable="true"
+        class="editable small-pre"
+        [appSyntaxHighlightInput]="paramsLang()"
+        [class.has-error]="error()"
+        (input)="onParamsInput($event)"
+        (paste)="onParamsPaste($event)"
+        [attr.data-placeholder]="'Paste JSON params or key = value lines...'"></pre>
+      @if (error()) {
+        <div class="error-bar">{{ error() }}</div>
+      }
+    </mat-card>
+  </div>
+
+  <mat-card class="io-card">
+    <div class="card-title">
+      Executable SQL Output
+      @if (boundCount()) {
+        <span class="stat-pill">{{ boundCount() }} bound</span>
+      }
+      @if (missingParams().length) {
+        <span class="warn-pill">Unbound: {{ missingParams().join(', ') }}</span>
+      }
+      @if (output()) {
+        <button class="copy-btn" (click)="copy()">
+          <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+          {{ copied() ? 'Copied' : 'Copy' }}
+        </button>
+      }
+    </div>
+    @if (output()) {
+      <pre>@for (part of output() | syntaxHighlight:'sql'; track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
+    } @else {
+      <div class="empty-state">
+        <mat-icon>tune</mat-icon>
+        <span>Paste a parameterized SQL query and parameter values above</span>
+      </div>
+    }
+  </mat-card>
+</div>

@@ -1,0 +1,124 @@
+import { Component, signal } from '@angular/core';
+import { MatCardModule } from '@angular/material/card';
+import { MatIconModule } from '@angular/material/icon';
+import { SyntaxHighlightInputDirective } from '../../syntax-highlight/syntax-highlight-input.directive';
+import { SyntaxHighlightPipe } from '../../syntax-highlight/syntax-highlight.pipe';
+import { copyToClipboard } from '../../shared/clipboard';
+import { generateSqlFromJson, JsonToSqlMode, SqlDialect } from '../sql-tools.util';
+
+const SAMPLE_JSON = JSON.stringify([
+  { id: 1, name: "Alice O'Reilly", email: 'alice@example.com', active: true, score: 98.5, created_at: '2026-01-15T10:30:00Z' },
+  { id: 2, name: 'Bob Smith', email: 'bob@example.com', active: false, score: null, created_at: '2026-02-01T14:00:00Z' },
+], null, 2);
+
+@Component({
+  selector: 'app-sql-insert',
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightInputDirective, SyntaxHighlightPipe],
+  standalone: true,
+  templateUrl: './sql-insert.html',
+  styleUrl: './sql-insert.scss'
+})
+export class SqlInsertTool {
+  readonly mode = signal<JsonToSqlMode>('both');
+  readonly dialect = signal<SqlDialect>('tsql');
+  readonly tableName = signal('users');
+  readonly whereKey = signal('id');
+  readonly batchInsert = signal(true);
+  readonly parseError = signal('');
+  readonly output = signal('');
+  readonly copied = signal(false);
+
+  readonly modes: { value: JsonToSqlMode; label: string }[] = [
+    { value: 'both',   label: 'CREATE + INSERT' },
+    { value: 'ddl',    label: 'CREATE TABLE' },
+    { value: 'insert', label: 'INSERT' },
+    { value: 'update', label: 'UPDATE' },
+  ];
+
+  readonly dialects: { value: SqlDialect; label: string }[] = [
+    { value: 'tsql',     label: 'SQL Server' },
+    { value: 'postgres', label: 'PostgreSQL' },
+    { value: 'mysql',    label: 'MySQL' },
+    { value: 'sqlite',   label: 'SQLite' },
+  ];
+
+  private rawJson = '';
+
+  onInput(e: Event): void {
+    setTimeout(() => {
+      this.rawJson = (e.target as HTMLElement).innerText;
+      this.generate();
+    });
+  }
+
+  onPaste(e: ClipboardEvent): void {
+    e.preventDefault();
+    const text = e.clipboardData?.getData('text/plain') ?? '';
+    document.execCommand('insertText', false, text);
+    setTimeout(() => {
+      this.rawJson = (e.target as HTMLElement).innerText;
+      this.generate();
+    });
+  }
+
+  setMode(mode: JsonToSqlMode): void {
+    this.mode.set(mode);
+    this.generate();
+  }
+
+  setDialect(dialect: SqlDialect): void {
+    this.dialect.set(dialect);
+    this.generate();
+  }
+
+  onTableInput(e: Event): void {
+    this.tableName.set((e.target as HTMLInputElement).value);
+    this.generate();
+  }
+
+  onWhereInput(e: Event): void {
+    this.whereKey.set((e.target as HTMLInputElement).value);
+    this.generate();
+  }
+
+  toggleBatch(): void {
+    this.batchInsert.set(!this.batchInsert());
+    this.generate();
+  }
+
+  loadExample(el: HTMLElement): void {
+    el.innerText = SAMPLE_JSON;
+    this.rawJson = SAMPLE_JSON;
+    this.generate();
+  }
+
+  async copy(): Promise<void> {
+    if (await copyToClipboard(this.output())) {
+      this.copied.set(true);
+      setTimeout(() => this.copied.set(false), 2000);
+    }
+  }
+
+  private generate(): void {
+    if (!this.rawJson.trim()) {
+      this.output.set('');
+      this.parseError.set('');
+      return;
+    }
+    try {
+      this.output.set(
+        generateSqlFromJson(this.rawJson, {
+          dialect: this.dialect(),
+          tableName: this.tableName(),
+          mode: this.mode(),
+          batchInsert: this.batchInsert(),
+          whereKey: this.whereKey(),
+        })
+      );
+      this.parseError.set('');
+    } catch (e: unknown) {
+      this.parseError.set(e instanceof Error ? e.message : 'Invalid JSON');
+      this.output.set('');
+    }
+  }
+}

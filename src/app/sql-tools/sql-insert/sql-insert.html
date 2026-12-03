@@ -1,0 +1,84 @@
+<div class="page">
+  <mat-card class="options-card">
+    <div class="opt-row">
+      <div class="opt-group">
+        @for (m of modes; track m.value) {
+          <button class="mode-btn" [class.active]="mode() === m.value" (click)="setMode(m.value)">
+            {{ m.label }}
+          </button>
+        }
+      </div>
+
+      <div class="opt-group">
+        <span class="opt-label">Dialect:</span>
+        @for (d of dialects; track d.value) {
+          <button class="pill-btn" [class.active]="dialect() === d.value" (click)="setDialect(d.value)">
+            {{ d.label }}
+          </button>
+        }
+      </div>
+
+      <button class="pill-btn right" (click)="loadExample(jsonPre)">
+        <mat-icon>auto_fix_high</mat-icon> Example
+      </button>
+    </div>
+
+    <div class="opt-row">
+      <label class="field-label">
+        Table
+        <input type="text" class="text-input" [value]="tableName()" (input)="onTableInput($event)" />
+      </label>
+
+      @if (mode() === 'insert' || mode() === 'both') {
+        <button class="pill-btn" [class.active]="batchInsert()" (click)="toggleBatch()">
+          Batch VALUES
+        </button>
+      }
+
+      @if (mode() === 'update') {
+        <label class="field-label">
+          WHERE key
+          <input type="text" class="text-input short" [value]="whereKey()" (input)="onWhereInput($event)" />
+        </label>
+      }
+    </div>
+  </mat-card>
+
+  <div class="io-row">
+    <mat-card class="io-card">
+      <div class="card-title">JSON Input (Object or Array)</div>
+      <pre
+        #jsonPre
+        contenteditable="true"
+        class="editable"
+        [appSyntaxHighlightInput]="'json'"
+        [class.has-error]="parseError()"
+        (input)="onInput($event)"
+        (paste)="onPaste($event)"
+        [attr.data-placeholder]="'Paste JSON object or array of rows...'"></pre>
+      @if (parseError()) {
+        <div class="error-bar">{{ parseError() }}</div>
+      }
+    </mat-card>
+
+    <mat-card class="io-card">
+      <div class="card-title">
+        Generated SQL
+        @if (output()) {
+          <button class="copy-btn" (click)="copy()">
+            <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+            {{ copied() ? 'Copied' : 'Copy' }}
+          </button>
+        }
+      </div>
+      @if (output()) {
+        <pre>@for (part of output() | syntaxHighlight:'sql'; track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
+      } @else {
+        <div class="empty-state">
+          <mat-icon>table_chart</mat-icon>
+          <span>Paste JSON rows to generate SQL &amp; DDL</span>
+        </div>
+      }
+    </mat-card>
+  </div>
+</div>

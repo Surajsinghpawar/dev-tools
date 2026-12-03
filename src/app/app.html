@@ -98,6 +98,33 @@
 
         <section class="sidebar-section">
           <button type="button" class="sidebar-section-toggle"
+            [class.active-group]="activeGroup() === 'sql'"
+            aria-label="SQL Tools"
+            title="SQL Tools"
+            [attr.aria-expanded]="sqlExpanded()"
+            aria-controls="sql-tool-links"
+            (click)="toggleSqlExpanded()">
+            <mat-icon>storage</mat-icon>
+            <span>SQL Tools</span>
+            <mat-icon class="section-chevron">{{ sqlExpanded() ? 'expand_less' : 'expand_more' }}</mat-icon>
+          </button>
+          @if (sqlExpanded()) {
+            <div id="sql-tool-links" class="nav-items">
+              @for (tab of sqlTabs; track tab.path) {
+                <a class="nav-item" [routerLink]="tab.path" routerLinkActive="active"
+                  [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page"
+                  [attr.aria-label]="tab.label" [attr.title]="tab.label"
+                  (click)="closeSidebar()">
+                  <mat-icon>{{ tab.icon }}</mat-icon>
+                  <span>{{ tab.label }}</span>
+                </a>
+              }
+            </div>
+          }
+        </section>
+
+        <section class="sidebar-section">
+          <button type="button" class="sidebar-section-toggle"
             [class.active-group]="activeGroup() === 'share'"
             aria-label="Offline Share"
             title="Offline Share"

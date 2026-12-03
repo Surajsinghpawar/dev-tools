@@ -1,0 +1,82 @@
+@use '../../../_shared' as s;
+
+:host { display: block; font-family: s.$font; }
+.page { @include s.page-layout(); }
+
+.options-card {
+  @include s.card();
+  padding: 12px 18px !important;
+  display: flex;
+  flex-direction: row !important;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.opt-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+
+  &.right { margin-left: auto; }
+}
+
+.opt-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: s.$text-muted;
+}
+
+.pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: 1px solid s.$border;
+  background: s.$surface;
+  color: s.$text-muted;
+  font-family: s.$font;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s;
+
+  mat-icon { font-size: 15px; width: 15px; height: 15px; }
+  &:hover { border-color: s.$purple; color: s.$purple; }
+  &.active { background: s.$purple; color: #fff; border-color: s.$purple; }
+}
+
+.io-row { @include s.two-col-grid(); }
+.io-card { @include s.card(); }
+.card-title { @include s.card-title(); }
+.copy-btn { @include s.copy-btn(); margin-left: auto; }
+.empty-state { @include s.empty-state(240px); }
+
+.stat-pill, .warn-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.stat-pill { background: var(--app-success-bg); color: var(--app-success); margin-left: auto; }
+.warn-pill { background: var(--app-warning-bg); color: var(--app-warning); }
+.card-title .stat-pill + .copy-btn,
+.card-title .warn-pill + .copy-btn { margin-left: 8px; }
+
+pre {
+  @include s.code-pre(300px);
+  &.small-pre { height: 280px; }
+  &.editable { @include s.editable-pre(); }
+}
+
+.error-bar {
+  padding: 8px 16px;
+  font-size: 12px;
+  color: var(--app-error);
+  background: var(--app-error-bg);
+}

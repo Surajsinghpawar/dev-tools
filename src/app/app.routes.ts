@@ -25,5 +25,11 @@ export const routes: Routes = [
   { path: 'timestamp',     loadComponent: () => import('./timestamp/timestamp').then(m => m.TimestampTool) },
   { path: 'uuid',          loadComponent: () => import('./uuid-generator/uuid-generator').then(m => m.UuidGenerator) },
   { path: 'html-entities', loadComponent: () => import('./html-entities/html-entities').then(m => m.HtmlEntitiesTool) },
+  { path: 'sql-formatter', loadComponent: () => import('./sql-tools/sql-formatter/sql-formatter').then(m => m.SqlFormatterTool) },
+  { path: 'sql-in',        loadComponent: () => import('./sql-tools/sql-in/sql-in').then(m => m.SqlInBuilder) },
+  { path: 'sql-insert',    loadComponent: () => import('./sql-tools/sql-insert/sql-insert').then(m => m.SqlInsertTool) },
+  { path: 'sql-ddl-model', loadComponent: () => import('./sql-tools/sql-ddl-model/sql-ddl-model').then(m => m.SqlDdlModelTool) },
+  { path: 'sql-params',    loadComponent: () => import('./sql-tools/sql-params/sql-params').then(m => m.SqlParamsTool) },
+  { path: 'sql-conn',      loadComponent: () => import('./sql-tools/sql-conn/sql-conn').then(m => m.SqlConnectionBuilder) },
   { path: 'optical-share', loadComponent: () => import('./optical-share/optical-share').then(m => m.OpticalShare) },
 ];

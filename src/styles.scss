@@ -110,10 +110,11 @@ html.dark-theme textarea.text-area:not(.token-input) {
 .json-key, .syntax-property { color: #a8d98b; }
 .json-string, .syntax-string { color: #8bd5a8; }
 .json-number, .syntax-number { color: #79b8ff; }
-.json-boolean, .json-null { color: #ff9a62; }
+.json-boolean, .json-null, .syntax-boolean, .syntax-null { color: #ff9a62; }
 .json-punctuation, .json-whitespace, .syntax-punctuation, .syntax-whitespace { color: #d3d3df; }
 .syntax-keyword { color: #c792ea; }
 .syntax-type { color: #82aaff; }
+.syntax-param { color: #ffcb6b; }
 .syntax-comment { color: #858ba0; }
 .syntax-identifier { color: var(--app-code-fg); }
 

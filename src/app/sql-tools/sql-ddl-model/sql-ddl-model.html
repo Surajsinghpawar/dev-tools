@@ -1,0 +1,64 @@
+<div class="page">
+  <mat-card class="options-card">
+    <div class="mode-group">
+      @for (t of targets; track t.value) {
+        <button class="mode-btn" [class.active]="target() === t.value" (click)="setTarget(t.value)">
+          {{ t.label }}
+        </button>
+      }
+    </div>
+
+    @if (target() === 'csharp') {
+      <label class="ns-label">
+        Namespace
+        <input type="text" class="ns-input" [value]="namespace()" (input)="onNsInput($event)" />
+      </label>
+    }
+
+    <button class="pill-btn right" (click)="loadExample()">
+      <mat-icon>auto_fix_high</mat-icon> SQL Server Example
+    </button>
+  </mat-card>
+
+  <div class="io-row">
+    <mat-card class="io-card">
+      <div class="card-title">CREATE TABLE DDL Input</div>
+      <pre
+        #ddlPre
+        contenteditable="true"
+        class="editable"
+        [appSyntaxHighlightInput]="'sql'"
+        [class.has-error]="error()"
+        (input)="onInput($event)"
+        (paste)="onPaste($event)"
+        [attr.data-placeholder]="'Paste CREATE TABLE [dbo].[MyTable] (...) here...'"></pre>
+      @if (error()) {
+        <div class="error-bar">{{ error() }}</div>
+      }
+    </mat-card>
+
+    <mat-card class="io-card">
+      <div class="card-title">
+        Generated {{ target() === 'csharp' ? 'C#' : target() === 'typescript' ? 'TypeScript' : 'JSON' }} Output
+        @if (output()) {
+          <button class="copy-btn" (click)="copy()">
+            <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+            {{ copied() ? 'Copied' : 'Copy' }}
+          </button>
+        }
+      </div>
+      @if (output()) {
+        @if (target() === 'json') {
+          <pre>@for (part of output() | syntaxHighlight:'json'; track $index) {<span [class]="'json-' + part.type">{{ part.text }}</span>}</pre>
+        } @else {
+          <pre>@for (part of output() | syntaxHighlight:target(); track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
+        }
+      } @else {
+        <div class="empty-state">
+          <mat-icon>schema</mat-icon>
+          <span>Paste a CREATE TABLE statement to generate models</span>
+        </div>
+      }
+    </mat-card>
+  </div>
+</div>
