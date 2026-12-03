@@ -2,10 +2,10 @@ import { Injectable, computed, signal } from '@angular/core';
 import { FountainDecoder } from './fountain-code';
 import { DecodedOpticalFrame } from './optical-frame';
 import {
+  MAX_SYMBOL_SIZE,
   MAX_TRANSFER_SIZE,
   PACKET_TYPE_HEADER,
   PACKET_TYPE_SYMBOL,
-  SYMBOL_SIZE,
   TransferManifest,
   decodeManifest,
   decodePacket,
@@ -25,13 +25,18 @@ export class ReceiverManager {
   readonly packetsReceived = signal(0);
   readonly invalidPackets = signal(0);
   readonly recoveredPackets = signal(0);
+  readonly elapsedMilliseconds = signal(0);
   readonly recoveryPercent = computed(() => {
     const manifest = this.manifest();
     return manifest ? Math.min(100, this.recoveredPackets() / manifest.sourcePacketCount * 100) : 0;
   });
-  readonly missingRanges = computed(() => this.decoder?.missingRanges ?? []);
+  readonly missingRanges = computed(() => {
+    this.recoveredPackets();
+    return this.decoder?.missingRanges ?? [];
+  });
   readonly estimatedSecondsRemaining = computed(() => {
-    const seconds = (Date.now() - this.startedAt) / 1000;
+    const started = this.receivingStartedAt || this.startedAt;
+    const seconds = (Date.now() - started) / 1000;
     const progress = this.recoveryPercent() / 100;
     if (seconds < 1 || progress <= 0 || progress >= 1) {
       return null;
@@ -44,9 +49,11 @@ export class ReceiverManager {
   private readonly headerParts = new Map<number, Uint8Array>();
   private readonly processedFrames = new Set<number>();
   private headerTransmissionId: Uint8Array | null = null;
+  private lastScanningTransmissionId: Uint8Array | null = null;
   private decoder: FountainDecoder | null = null;
   private passphrase = '';
   private startedAt = 0;
+  private receivingStartedAt = 0;
   private generation = 0;
 
   constructor(private readonly transferWorker: TransferWorkerService) {}
@@ -58,6 +65,8 @@ export class ReceiverManager {
     this.reset();
     this.passphrase = passphrase;
     this.startedAt = Date.now();
+    this.receivingStartedAt = 0;
+    this.elapsedMilliseconds.set(0);
     this.status.set('scanning');
     this.phase.set('Searching for a transfer header.');
   }
@@ -66,7 +75,25 @@ export class ReceiverManager {
     if (this.status() !== 'scanning' && this.status() !== 'receiving') {
       return;
     }
+    this.elapsedMilliseconds.set(Date.now() - this.startedAt);
     this.framesReceived.update(count => count + 1);
+
+    let packet;
+    try {
+      packet = decodePacket(frame.payload);
+    } catch {
+      this.invalidPackets.update(count => count + 1);
+      return;
+    }
+
+    const manifest = this.manifest();
+    if (!manifest) {
+      if (this.lastScanningTransmissionId && !equalBytes(this.lastScanningTransmissionId, packet.transmissionId)) {
+        this.processedFrames.clear();
+      }
+      this.lastScanningTransmissionId = packet.transmissionId;
+    }
+
     if (this.processedFrames.has(frame.frameId)) {
       return;
     }
@@ -78,15 +105,7 @@ export class ReceiverManager {
       }
     }
 
-    let packet;
-    try {
-      packet = decodePacket(frame.payload);
-    } catch {
-      this.invalidPackets.update(count => count + 1);
-      return;
-    }
     this.validPacketsReceived.update(count => count + 1);
-    const manifest = this.manifest();
     if (manifest && !equalBytes(packet.transmissionId, manifest.transmissionId)) {
       return;
     }
@@ -104,6 +123,9 @@ export class ReceiverManager {
 
   recordScannedFrame(): void {
     this.framesScanned.update(count => count + 1);
+    if (this.status() === 'scanning' || this.status() === 'receiving') {
+      this.elapsedMilliseconds.set(Date.now() - this.startedAt);
+    }
   }
 
   stop(): void {
@@ -122,6 +144,7 @@ export class ReceiverManager {
     this.decoder = null;
     this.headerParts.clear();
     this.headerTransmissionId = null;
+    this.lastScanningTransmissionId = null;
     this.processedFrames.clear();
     this.manifest.set(null);
     this.result.set(null);
@@ -131,13 +154,15 @@ export class ReceiverManager {
     this.packetsReceived.set(0);
     this.invalidPackets.set(0);
     this.recoveredPackets.set(0);
+    this.elapsedMilliseconds.set(0);
     this.errorMessage.set('');
     this.startedAt = Date.now();
+    this.receivingStartedAt = 0;
   }
 
   private acceptHeaderPacket(packet: ReturnType<typeof decodePacket>): void {
     if (packet.type !== PACKET_TYPE_HEADER || packet.totalPackets > 16 ||
-        packet.sequence >= packet.totalPackets || packet.payload.length > SYMBOL_SIZE) {
+        packet.sequence >= packet.totalPackets || packet.payload.length > MAX_SYMBOL_SIZE) {
       return;
     }
     if (this.headerParts.size > 0 &&
@@ -171,12 +196,14 @@ export class ReceiverManager {
     try {
       const manifest = decodeManifest(bytes);
       if (!equalBytes(packet.transmissionId, manifest.transmissionId) ||
-          manifest.symbolSize !== SYMBOL_SIZE || manifest.originalSize > MAX_TRANSFER_SIZE) {
+          manifest.symbolSize < 128 || manifest.symbolSize > MAX_SYMBOL_SIZE ||
+          manifest.originalSize > MAX_TRANSFER_SIZE) {
         throw new Error('This transfer uses unsupported protocol parameters.');
       }
       this.manifest.set(manifest);
       this.decoder = new FountainDecoder(manifest.sourcePacketCount, manifest.symbolSize, manifest.transmissionId);
       this.errorMessage.set('');
+      this.receivingStartedAt = Date.now();
       this.status.set('receiving');
       this.phase.set('Receiving encrypted file data.');
     } catch (error) {
@@ -213,6 +240,7 @@ export class ReceiverManager {
         : 'application/octet-stream';
       this.result.set(new Blob([fileBytes.buffer as ArrayBuffer], { type: mimeType }));
       this.recoveredPackets.set(manifest.sourcePacketCount);
+      this.elapsedMilliseconds.set(Date.now() - this.startedAt);
       this.status.set('complete');
       this.phase.set('File integrity verified. Ready to save.');
       this.passphrase = '';

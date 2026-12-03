@@ -5,13 +5,14 @@ import {
   OpticalPixelImage,
 } from './optical-frame';
 
-const MAX_CAMERA_DIMENSION = 640;
+const MAX_CAMERA_DIMENSION = 1280;
 
 @Injectable({ providedIn: 'root' })
 export class CameraFrameProcessor {
   private worker: Worker | null = null;
   private video: HTMLVideoElement | null = null;
   private captureCanvas: HTMLCanvasElement | null = null;
+  private captureContext: CanvasRenderingContext2D | null = null;
   private readonly decoder = new OpticalFrameDecoder();
   private frameCallbackId: number | null = null;
   private timeoutId: number | null = null;
@@ -72,38 +73,25 @@ export class CameraFrameProcessor {
       if (this.stopped) {
         return;
       }
-      if (!this.busy && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+      if (!this.busy && video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
+          video.videoWidth > 0 && video.videoHeight > 0) {
         this.busy = true;
-        void createImageBitmap(video)
-          .then(bitmap => {
-            if (this.stopped) {
-              bitmap.close();
-              this.busy = false;
-              return;
-            }
-            let image: OpticalPixelImage;
-            try {
-              image = this.captureImage(bitmap);
-            } catch (error) {
-              bitmap.close();
-              this.busy = false;
-              onError(error instanceof Error ? error.message : 'Unable to read a camera frame.');
-              return;
-            }
-            bitmap.close();
-            if (this.worker) {
-              this.worker.postMessage(
-                { width: image.width, height: image.height, data: image.data.buffer },
-                [image.data.buffer],
-              );
-            } else {
-              this.processOnMainThread(image, onFrame, onProcessed, onError);
-            }
-          })
-          .catch(error => {
-            this.busy = false;
-            onError(error instanceof Error ? error.message : 'Unable to capture a camera frame.');
-          });
+        let image: OpticalPixelImage;
+        try {
+          image = this.captureVideoFrame(video);
+        } catch (error) {
+          this.busy = false;
+          onError(error instanceof Error ? error.message : 'Unable to read a camera frame.');
+          return;
+        }
+        if (this.worker) {
+          this.worker.postMessage(
+            { width: image.width, height: image.height, data: image.data.buffer },
+            [image.data.buffer],
+          );
+        } else {
+          this.processOnMainThread(image, onFrame, onProcessed, onError);
+        }
       }
       if (typeof video.requestVideoFrameCallback === 'function') {
         this.frameCallbackId = video.requestVideoFrameCallback(capture);
@@ -130,24 +118,30 @@ export class CameraFrameProcessor {
     this.worker = null;
     this.video = null;
     this.captureCanvas = null;
+    this.captureContext = null;
     this.decoder.reset();
     this.busy = false;
   }
 
-  private captureImage(bitmap: ImageBitmap): OpticalPixelImage {
+  private captureVideoFrame(video: HTMLVideoElement): OpticalPixelImage {
     if (!this.captureCanvas) {
       this.captureCanvas = document.createElement('canvas');
+      this.captureContext = this.captureCanvas.getContext('2d', { willReadFrequently: true });
     }
-    const scale = MAX_CAMERA_DIMENSION / Math.max(bitmap.width, bitmap.height);
-    const width = Math.max(1, Math.round(bitmap.width * scale));
-    const height = Math.max(1, Math.round(bitmap.height * scale));
-    this.captureCanvas.width = width;
-    this.captureCanvas.height = height;
-    const context = this.captureCanvas.getContext('2d', { willReadFrequently: true });
+    const scale = Math.min(1, MAX_CAMERA_DIMENSION / Math.max(video.videoWidth, video.videoHeight));
+    const width = Math.max(1, Math.round(video.videoWidth * scale));
+    const height = Math.max(1, Math.round(video.videoHeight * scale));
+    if (this.captureCanvas.width !== width) {
+      this.captureCanvas.width = width;
+    }
+    if (this.captureCanvas.height !== height) {
+      this.captureCanvas.height = height;
+    }
+    const context = this.captureContext;
     if (!context) {
       throw new Error('Camera image processor could not create a canvas context.');
     }
-    context.drawImage(bitmap, 0, 0, width, height);
+    context.drawImage(video, 0, 0, width, height);
     return context.getImageData(0, 0, width, height);
   }
 

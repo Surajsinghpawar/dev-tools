@@ -1,5 +1,6 @@
 import { TransferCryptoService } from './crypto.service';
 import {
+  MAX_SYMBOL_SIZE,
   MAX_TRANSFER_SIZE,
   PBKDF2_ITERATIONS,
   SYMBOL_SIZE,
@@ -14,6 +15,7 @@ type WorkerRequest =
       readonly type: 'prepare';
       readonly file: File;
       readonly passphrase: string;
+      readonly symbolSize?: number;
       readonly wasmUrl: string;
     }
   | {
@@ -66,6 +68,9 @@ async function prepareFile(
   const transmissionId = cryptoService.randomBytes(16);
   const salt = cryptoService.randomBytes(16);
   const iv = cryptoService.randomBytes(12);
+  const symbolSize = request.symbolSize && request.symbolSize >= 128 && request.symbolSize <= MAX_SYMBOL_SIZE
+    ? request.symbolSize
+    : SYMBOL_SIZE;
   const manifest: TransferManifest = {
     version: 1,
     transmissionId,
@@ -77,8 +82,8 @@ async function prepareFile(
     salt,
     iv,
     sha256,
-    symbolSize: SYMBOL_SIZE,
-    sourcePacketCount: Math.max(1, Math.ceil((plaintext.length + 16) / SYMBOL_SIZE)),
+    symbolSize,
+    sourcePacketCount: Math.max(1, Math.ceil((plaintext.length + 16) / symbolSize)),
     pbkdf2Iterations: PBKDF2_ITERATIONS,
     compressed: useCompression,
   };

@@ -4,7 +4,7 @@ import { CameraFrameProcessor } from './camera-frame-processor';
 import { requestContinuousAutofocus } from './camera-focus';
 import { MAX_TRANSFER_SIZE } from './optical-protocol';
 import { ReceiverManager } from './receiver-manager';
-import { TransmissionManager } from './transmission-manager';
+import { SenderFrameRate, TransmissionManager } from './transmission-manager';
 
 @Component({
   selector: 'app-optical-share',
@@ -27,6 +27,8 @@ export class OpticalShare implements OnDestroy {
   readonly sender = inject(TransmissionManager);
   readonly receiver = inject(ReceiverManager);
   readonly sending = computed(() => this.sender.status() === 'sending');
+  readonly senderElapsedSeconds = computed(() => Math.floor(this.sender.elapsedMilliseconds() / 1000));
+  readonly receiverElapsedSeconds = computed(() => Math.floor(this.receiver.elapsedMilliseconds() / 1000));
 
   private cameraStream: MediaStream | null = null;
   private readonly cameraProcessor = inject(CameraFrameProcessor);
@@ -51,6 +53,7 @@ export class OpticalShare implements OnDestroy {
     this.selectedFile.set(null);
     this.errorMessage.set('');
     this.sender.clearPrepared();
+    this.exitFullscreenIfActive();
   }
 
   async prepareTransfer(): Promise<void> {
@@ -90,9 +93,7 @@ export class OpticalShare implements OnDestroy {
 
   stopTransmission(): void {
     this.sender.stop();
-    if (document.fullscreenElement && document.exitFullscreen) {
-      void document.exitFullscreen().catch(() => this.errorMessage.set('Unable to exit fullscreen mode.'));
-    }
+    this.exitFullscreenIfActive(true);
   }
 
   async startReceiver(): Promise<void> {
@@ -114,7 +115,7 @@ export class OpticalShare implements OnDestroy {
           facingMode: { ideal: 'environment' },
           width: { ideal: 1280 },
           height: { ideal: 720 },
-          frameRate: { ideal: 30, max: 60 },
+          frameRate: { ideal: 60, max: 60 },
         },
       });
       this.cameraActive.set(true);
@@ -178,6 +179,13 @@ export class OpticalShare implements OnDestroy {
     this.receiverPassphrase.set((event.target as HTMLInputElement).value);
   }
 
+  onFrameRateChange(event: Event): void {
+    const value = Number((event.target as HTMLSelectElement).value);
+    if (value === 15 || value === 20 || value === 24 || value === 30) {
+      this.sender.setFrameRate(value as SenderFrameRate);
+    }
+  }
+
   downloadReceivedFile(): void {
     const file = this.receiver.result();
     const manifest = this.receiver.manifest();
@@ -190,6 +198,12 @@ export class OpticalShare implements OnDestroy {
     link.download = safeFilename(manifest.filename);
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  }
+
+  resetReceiver(): void {
+    this.stopCameraPreview(false);
+    this.receiver.reset();
+    this.errorMessage.set('');
   }
 
   ngOnDestroy(): void {
@@ -217,6 +231,17 @@ export class OpticalShare implements OnDestroy {
     }
     this.selectedFile.set(file);
     this.sender.clearPrepared();
+    this.exitFullscreenIfActive();
+  }
+
+  private exitFullscreenIfActive(reportError = false): void {
+    if (typeof document !== 'undefined' && document.fullscreenElement && document.exitFullscreen) {
+      void document.exitFullscreen().catch(() => {
+        if (reportError) {
+          this.errorMessage.set('Unable to exit fullscreen mode.');
+        }
+      });
+    }
   }
 
   formatDuration(seconds: number | null): string {

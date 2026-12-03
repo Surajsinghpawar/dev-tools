@@ -297,6 +297,18 @@ function randomGenerator(seed: number): () => number {
 }
 
 function xorInto(target: Uint8Array, source: Uint8Array): void {
+  if ((target.byteOffset & 3) === 0 && (source.byteOffset & 3) === 0) {
+    const words = target.length >>> 2;
+    const targetWords = new Uint32Array(target.buffer, target.byteOffset, words);
+    const sourceWords = new Uint32Array(source.buffer, source.byteOffset, words);
+    for (let index = 0; index < words; index++) {
+      targetWords[index] ^= sourceWords[index];
+    }
+    for (let index = words << 2; index < target.length; index++) {
+      target[index] ^= source[index];
+    }
+    return;
+  }
   for (let index = 0; index < target.length; index++) {
     target[index] ^= source[index];
   }

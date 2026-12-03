@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { TransferManifest } from './optical-protocol';
+import { SYMBOL_SIZE, TransferManifest } from './optical-protocol';
 
 export interface PreparedTransfer {
   readonly manifest: TransferManifest;
@@ -19,9 +19,10 @@ export class TransferWorkerService {
     file: File,
     passphrase: string,
     onPhase: (phase: string) => void,
+    symbolSize = SYMBOL_SIZE,
   ): Promise<PreparedTransfer> {
     const response = await this.request(
-      { type: 'prepare', file, passphrase },
+      { type: 'prepare', file, passphrase, symbolSize },
       onPhase,
       'prepared',
       'prepare',

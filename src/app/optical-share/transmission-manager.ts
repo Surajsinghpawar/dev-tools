@@ -13,15 +13,26 @@ import { TransferWorkerService } from './transfer-worker.service';
 
 export type SenderStatus = 'idle' | 'preparing' | 'ready' | 'sending' | 'stopped' | 'error';
 
+export type SenderFrameRate = 15 | 20 | 24 | 30;
+
+const DEFAULT_SENDER_FPS: SenderFrameRate = 24;
+const HEADER_INTERVAL_FRAMES = 16;
+
 @Injectable({ providedIn: 'root' })
 export class TransmissionManager {
   readonly status = signal<SenderStatus>('idle');
+  readonly frameRate = signal<SenderFrameRate>(DEFAULT_SENDER_FPS);
   readonly manifest = signal<TransferManifest | null>(null);
   readonly phase = signal('');
   readonly framesSent = signal(0);
   readonly sourcePacketsSent = signal(0);
   readonly elapsedMilliseconds = signal(0);
   readonly errorMessage = signal('');
+  readonly actualFps = computed(() => {
+    const seconds = this.elapsedMilliseconds() / 1000;
+    const frames = this.framesSent();
+    return seconds >= 0.5 && frames > 1 ? Math.round((frames / seconds) * 10) / 10 : null;
+  });
   readonly progress = computed(() => {
     const manifest = this.manifest();
     return manifest ? Math.min(1, this.sourcePacketsSent() / manifest.sourcePacketCount) : 0;
@@ -39,7 +50,7 @@ export class TransmissionManager {
   private headerPackets: Uint8Array[] = [];
   private fountain: FountainEncoder | null = null;
   private animationFrameId: number | null = null;
-  private lastFrameTime = 0;
+  private nextFrameTime = 0;
   private frameSequence = 0;
   private dataSequence = 0;
   private startedAt = 0;
@@ -55,19 +66,25 @@ export class TransmissionManager {
     this.phase.set('Starting');
     this.errorMessage.set('');
     try {
-      const prepared = await this.transferWorker.prepare(file, passphrase, phase => this.phase.set(phase));
+      const prepared = await this.transferWorker.prepare(
+        file,
+        passphrase,
+        phase => this.phase.set(phase),
+        SYMBOL_SIZE,
+      );
       if (generation !== this.preparationGeneration) {
         return;
       }
       this.encrypted = prepared.encrypted;
       this.manifest.set(prepared.manifest);
-      this.headerPackets = splitManifest(prepared.manifestBytes).map((payload, sequence) =>
+      const packetSymbolSize = prepared.manifest.symbolSize;
+      this.headerPackets = splitManifest(prepared.manifestBytes, packetSymbolSize).map((payload, sequence) =>
         encodePacket({
           version: prepared.manifest.version,
           type: PACKET_TYPE_HEADER,
           transmissionId: prepared.manifest.transmissionId,
           sequence,
-          totalPackets: Math.ceil(prepared.manifestBytes.length / SYMBOL_SIZE),
+          totalPackets: Math.ceil(prepared.manifestBytes.length / packetSymbolSize),
           payload,
         }));
       this.fountain = new FountainEncoder(
@@ -97,13 +114,17 @@ export class TransmissionManager {
     }
     this.status.set('sending');
     this.startedAt = performance.now();
-    this.lastFrameTime = 0;
+    this.nextFrameTime = 0;
     const draw = (timestamp: number): void => {
       if (this.status() !== 'sending') {
         return;
       }
-      if (timestamp - this.lastFrameTime >= 1000 / 30) {
-        this.lastFrameTime = timestamp;
+      const interval = 1000 / this.frameRate();
+      if (this.nextFrameTime === 0) {
+        this.nextFrameTime = timestamp;
+      }
+      if (timestamp + 4 >= this.nextFrameTime) {
+        this.nextFrameTime = Math.max(timestamp - interval * 0.25, this.nextFrameTime + interval);
         this.drawNextFrame(canvas);
         this.framesSent.update(count => count + 1);
         this.elapsedMilliseconds.set(timestamp - this.startedAt);
@@ -111,6 +132,11 @@ export class TransmissionManager {
       this.animationFrameId = requestAnimationFrame(draw);
     };
     this.animationFrameId = requestAnimationFrame(draw);
+  }
+
+  setFrameRate(fps: SenderFrameRate): void {
+    this.frameRate.set(fps);
+    this.nextFrameTime = 0;
   }
 
   stop(): void {
@@ -138,9 +164,8 @@ export class TransmissionManager {
     this.frameSequence = 0;
     this.dataSequence = 0;
     this.phase.set('');
-    if (this.status() === 'preparing') {
-      this.status.set('idle');
-    }
+    this.errorMessage.set('');
+    this.status.set('idle');
   }
 
   dispose(): void {
@@ -157,11 +182,18 @@ export class TransmissionManager {
     }
 
     let packet: Uint8Array;
-    if (this.frameSequence % 12 === 0) {
-      const headerIndex = Math.floor(this.frameSequence / 12) % this.headerPackets.length;
+    if (this.frameSequence % HEADER_INTERVAL_FRAMES === 0) {
+      const headerIndex = Math.floor(this.frameSequence / HEADER_INTERVAL_FRAMES) % this.headerPackets.length;
       packet = this.headerPackets[headerIndex];
     } else {
-      const symbol = fountain.encode(this.dataSequence);
+      let sequence = this.dataSequence;
+      if (sequence >= manifest.sourcePacketCount) {
+        const repairStep = sequence - manifest.sourcePacketCount;
+        sequence = (repairStep & 1) === 0
+          ? (repairStep >>> 1) % manifest.sourcePacketCount
+          : manifest.sourcePacketCount + (repairStep >>> 1);
+      }
+      const symbol = fountain.encode(sequence);
       packet = encodePacket({
         version: manifest.version,
         type: PACKET_TYPE_SYMBOL,

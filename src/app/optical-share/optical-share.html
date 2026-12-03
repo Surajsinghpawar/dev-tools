@@ -73,10 +73,18 @@
           }
           @if (sending()) {
             <div class="display-stop">
-              <span>Align the receiving camera with this screen</span>
-              <button type="button" class="primary-button secondary-button" (click)="stopTransmission()">
-                <mat-icon>stop</mat-icon> Stop sending
-              </button>
+              <span>Align camera · {{ sender.actualFps() ?? sender.frameRate() }} fps · {{ formatDuration(senderElapsedSeconds()) }} elapsed</span>
+              <div class="display-controls">
+                <select class="fullscreen-fps" aria-label="Optical display frame rate while sending" (change)="onFrameRateChange($event)">
+                  <option value="15" [selected]="sender.frameRate() === 15">15 fps</option>
+                  <option value="20" [selected]="sender.frameRate() === 20">20 fps</option>
+                  <option value="24" [selected]="sender.frameRate() === 24">24 fps</option>
+                  <option value="30" [selected]="sender.frameRate() === 30">30 fps</option>
+                </select>
+                <button type="button" class="primary-button secondary-button" (click)="stopTransmission()">
+                  <mat-icon>stop</mat-icon> Stop sending
+                </button>
+              </div>
             </div>
           }
         </div>
@@ -88,13 +96,21 @@
         <div class="progress-track"><span [style.width.%]="sender.progress() * 100"></span></div>
         <div class="stats-row">
           <span>{{ sender.sourcePacketsSent() }} / {{ sender.manifest()?.sourcePacketCount }} source packets</span>
-          <span>{{ sender.framesSent() }} frames · @if (sender.progress() >= 1) { fountain repair active } @else { {{ formatDuration(sender.estimatedSecondsRemaining()) }} remaining }</span>
+          <span>{{ sender.framesSent() }} frames @if (sender.actualFps(); as fps) { ({{ fps }} fps) } · {{ formatDuration(senderElapsedSeconds()) }} elapsed · @if (sender.progress() >= 1) { fountain repair active } @else { {{ formatDuration(sender.estimatedSecondsRemaining()) }} remaining }</span>
         </div>
       }
 
       <div class="card-footer">
         <span><mat-icon>lock</mat-icon> AES-256-GCM encrypted</span>
-        <span><mat-icon>visibility</mat-icon> Display at 30 frames/second</span>
+        <label class="fps-control">
+          <mat-icon>visibility</mat-icon>
+          <select aria-label="Optical display frame rate" (change)="onFrameRateChange($event)">
+            <option value="15" [selected]="sender.frameRate() === 15">15 fps (Steady)</option>
+            <option value="20" [selected]="sender.frameRate() === 20">20 fps (Balanced)</option>
+            <option value="24" [selected]="sender.frameRate() === 24">24 fps (Fast)</option>
+            <option value="30" [selected]="sender.frameRate() === 30">30 fps (Max)</option>
+          </select>
+        </label>
       </div>
     </section>
 
@@ -122,7 +138,16 @@
           </div>
         }
         @if (cameraActive()) {
-          <span class="camera-badge"><span></span> LIVE PREVIEW</span>
+          <div class="camera-guide" [class.locked]="receiver.framesReceived() > 0" aria-hidden="true">
+            <span class="guide-corner tl"></span>
+            <span class="guide-corner tr"></span>
+            <span class="guide-corner br"></span>
+            <span class="guide-corner bl"></span>
+          </div>
+          <span class="camera-badge" [class.locked]="receiver.framesReceived() > 0">
+            <span></span>
+            {{ receiver.framesReceived() > 0 ? 'LOCKED · READING' : 'ALIGN ALL 4 CORNERS' }}
+          </span>
         }
       </div>
       @if (cameraActive() && cameraFocusHint()) {
@@ -132,10 +157,13 @@
       @if (receiver.status() === 'complete') {
         <div class="success-note" role="status">
           <mat-icon>verified</mat-icon>
-          <span>{{ receiver.phase() }}</span>
+          <span>{{ receiver.phase() }} (completed in {{ formatDuration(receiverElapsedSeconds()) }})</span>
         </div>
         <button type="button" class="primary-button" (click)="downloadReceivedFile()">
           <mat-icon>download</mat-icon> Download {{ receiver.manifest()?.filename }}
+        </button>
+        <button type="button" class="primary-button secondary-button" (click)="resetReceiver()">
+          <mat-icon>refresh</mat-icon> Receive another file
         </button>
       } @else if (receiver.status() === 'receiving' || receiver.status() === 'decrypting') {
         <div class="status-line"><mat-icon class="spin">sync</mat-icon> {{ receiver.phase() }}</div>
@@ -155,7 +183,9 @@
               @if (receiver.missingRanges().length > 4) { <span>…</span> }
             </div>
           }
-          <p class="field-hint">Estimated recovery time: {{ formatDuration(receiver.estimatedSecondsRemaining()) }}</p>
+          <p class="field-hint">Elapsed: {{ formatDuration(receiverElapsedSeconds()) }} · Estimated remaining: {{ formatDuration(receiver.estimatedSecondsRemaining()) }}</p>
+        } @else {
+          <p class="field-hint">Elapsed: {{ formatDuration(receiverElapsedSeconds()) }}</p>
         }
         <button type="button" class="primary-button secondary-button" (click)="stopCameraPreview()">
           <mat-icon>videocam_off</mat-icon> Stop scanning
@@ -164,7 +194,7 @@
         <div class="status-line"><mat-icon>center_focus_strong</mat-icon> {{ receiver.phase() }}</div>
         <div class="stats-row">
           <span>{{ receiver.framesScanned() }} camera frames checked</span>
-          <span>{{ receiver.framesReceived() }} optical frames detected</span>
+          <span>{{ receiver.framesReceived() }} optical frames detected · {{ formatDuration(receiverElapsedSeconds()) }} elapsed</span>
           <span>{{ receiver.validPacketsReceived() }} valid packets · {{ receiver.invalidPackets() }} rejected</span>
         </div>
         @if (receiver.framesScanned() > 60 && receiver.framesReceived() / receiver.framesScanned() < 0.2) {

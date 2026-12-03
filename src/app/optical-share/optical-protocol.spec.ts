@@ -159,6 +159,63 @@ describe('optical transfer protocol', () => {
 
     expect(decodeOpticalFrame(image)).toEqual({ frameId, payload });
   }, 15_000);
+
+  it('decodes full-size SYMBOL_SIZE packets at 1280x720 with tilt, camera blur, uneven lighting, and cell errors', () => {
+    const payload = Uint8Array.from({ length: SYMBOL_SIZE + 34 }, (_, index) => (index * 41 + 9) & 0xff);
+    const frameId = 0x55aa1234;
+    const grid = encodeOpticalGrid(payload, frameId);
+    // Corrupt 20 interior data cells to simulate glare/dust/noise
+    for (let index = 0; index < 20; index++) {
+      const cellIdx = (15 + index * 3) * OPTICAL_COLUMNS + (20 + index * 4);
+      grid[cellIdx] = grid[cellIdx] ? 0 : 1;
+    }
+    const sharp = makeSkewedImage(
+      grid,
+      1280,
+      720,
+      [
+        { sourceX: 190, sourceY: 45, targetX: 0, targetY: 0 },
+        { sourceX: 1110, sourceY: 90, targetX: OPTICAL_COLUMNS, targetY: 0 },
+        { sourceX: 1060, sourceY: 685, targetX: OPTICAL_COLUMNS, targetY: OPTICAL_ROWS },
+        { sourceX: 145, sourceY: 635, targetX: 0, targetY: OPTICAL_ROWS },
+      ],
+      (x, y, white) => {
+        const factor = 0.55 + 0.45 * ((x / 1280 + y / 720) * 0.5);
+        const base = white ? 225 : 28;
+        return Math.round(base * factor + (x / 1280) * 45);
+      },
+    );
+    const blurred = boxBlurImage(sharp);
+
+    const start = performance.now();
+    const decoded = decodeOpticalFrame(blurred);
+    const elapsed = performance.now() - start;
+
+    expect(decoded).toEqual({ frameId, payload });
+    expect(elapsed).toBeLessThan(150);
+  });
+
+  it('tracks jittering hand motion across consecutive frames in OpticalFrameDecoder', () => {
+    const decoder = new OpticalFrameDecoder();
+    const payload1 = Uint8Array.from({ length: 300 }, (_, index) => (index * 19 + 5) & 0xff);
+    const payload2 = Uint8Array.from({ length: 300 }, (_, index) => (index * 31 + 17) & 0xff);
+
+    const image1 = makeSkewedImage(encodeOpticalGrid(payload1, 10), 640, 360, [
+      { sourceX: 80, sourceY: 16, targetX: 0, targetY: 0 },
+      { sourceX: 560, sourceY: 14, targetX: OPTICAL_COLUMNS, targetY: 0 },
+      { sourceX: 554, sourceY: 348, targetX: OPTICAL_COLUMNS, targetY: OPTICAL_ROWS },
+      { sourceX: 82, sourceY: 344, targetX: 0, targetY: OPTICAL_ROWS },
+    ]);
+    const image2 = makeSkewedImage(encodeOpticalGrid(payload2, 11), 640, 360, [
+      { sourceX: 84, sourceY: 19, targetX: 0, targetY: 0 },
+      { sourceX: 564, sourceY: 18, targetX: OPTICAL_COLUMNS, targetY: 0 },
+      { sourceX: 557, sourceY: 352, targetX: OPTICAL_COLUMNS, targetY: OPTICAL_ROWS },
+      { sourceX: 85, sourceY: 347, targetX: 0, targetY: OPTICAL_ROWS },
+    ]);
+
+    expect(decoder.decode(image1)).toEqual({ frameId: 10, payload: payload1 });
+    expect(decoder.decode(image2)).toEqual({ frameId: 11, payload: payload2 });
+  });
 });
 
 function createManifest(): TransferManifest {
@@ -190,6 +247,7 @@ function makeSkewedImage(
     { sourceX: 415, sourceY: 335, targetX: OPTICAL_COLUMNS, targetY: OPTICAL_ROWS },
     { sourceX: 58, sourceY: 315, targetX: 0, targetY: OPTICAL_ROWS },
   ],
+  brightnessAt?: (x: number, y: number, white: boolean) => number,
 ): { width: number; height: number; data: Uint8ClampedArray } {
   const transform = solveProjective(corners);
   const data = new Uint8ClampedArray(width * height * 4);
@@ -200,7 +258,9 @@ function makeSkewedImage(
       const gridY = Math.floor((transform[3] * x + transform[4] * y + transform[5]) / denominator);
       const inside = gridX >= 0 && gridX < OPTICAL_COLUMNS && gridY >= 0 && gridY < OPTICAL_ROWS;
       const white = inside && grid[gridY * OPTICAL_COLUMNS + gridX] === 1;
-      const brightness = inside ? (white ? 208 : 34) : 18;
+      const brightness = inside
+        ? (brightnessAt ? brightnessAt(x, y, white) : (white ? 208 : 34))
+        : 18;
       const offset = (y * width + x) * 4;
       data[offset] = brightness;
       data[offset + 1] = brightness;
@@ -209,6 +269,40 @@ function makeSkewedImage(
     }
   }
   return { width, height, data };
+}
+
+function boxBlurImage(image: { width: number; height: number; data: Uint8ClampedArray }): {
+  width: number;
+  height: number;
+  data: Uint8ClampedArray;
+} {
+  const { width, height, data } = image;
+  const out = new Uint8ClampedArray(data.length);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      let sumR = 0;
+      let sumG = 0;
+      let sumB = 0;
+      let count = 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        const py = Math.min(height - 1, Math.max(0, y + dy));
+        for (let dx = -1; dx <= 1; dx++) {
+          const px = Math.min(width - 1, Math.max(0, x + dx));
+          const srcOffset = (py * width + px) * 4;
+          sumR += data[srcOffset];
+          sumG += data[srcOffset + 1];
+          sumB += data[srcOffset + 2];
+          count++;
+        }
+      }
+      const offset = (y * width + x) * 4;
+      out[offset] = Math.round(sumR / count);
+      out[offset + 1] = Math.round(sumG / count);
+      out[offset + 2] = Math.round(sumB / count);
+      out[offset + 3] = 255;
+    }
+  }
+  return { width, height, data: out };
 }
 
 function solveProjective(
