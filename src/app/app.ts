@@ -31,15 +31,16 @@ export class App implements OnInit {
   ];
 
   readonly textTabs = [
-    { path: 'text-diff',   icon: 'difference',     label: 'Text Diff' },
-    { path: 'text-case',   icon: 'text_fields',    label: 'Case Converter' },
-    { path: 'text-format', icon: 'format_list_bulleted', label: 'Text Formatter' },
-    { path: 'base64',      icon: 'lock_open',      label: 'Base64' },
-    { path: 'url-encode',  icon: 'link',           label: 'URL Encode' },
-    { path: 'jwt',         icon: 'token',          label: 'JWT Decoder' },
-    { path: 'regex',       icon: 'search',         label: 'Regex Tester' },
-    { path: 'hash',        icon: 'tag',            label: 'Hash Generator' },
-    { path: 'lorem',       icon: 'article',        label: 'Lorem Ipsum' },
+    { path: 'text-diff',              icon: 'difference',           label: 'Text Diff' },
+    { path: 'text-case',              icon: 'text_fields',          label: 'Case Converter' },
+    { path: 'text-format',            icon: 'format_list_bulleted', label: 'Text Formatter' },
+    { path: 'base64',                 icon: 'lock_open',            label: 'Base64' },
+    { path: 'url-encode',             icon: 'link',                 label: 'URL Encode' },
+    { path: 'jwt',                    icon: 'token',                label: 'JWT Decoder' },
+    { path: 'regex',                  icon: 'search',               label: 'Regex Tester' },
+    { path: 'hash',                   icon: 'tag',                  label: 'Hash Generator' },
+    { path: 'lorem',                  icon: 'article',              label: 'Lorem Ipsum' },
+    { path: 'line-transformer',       icon: 'transform',              label: 'Line Transformer' },
   ];
 
   private readonly currentPath = signal(this.pathFromUrl(this.router.url));

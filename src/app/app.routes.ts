@@ -19,4 +19,5 @@ export const routes: Routes = [
   { path: 'regex',     loadComponent: () => import('./regex/regex').then(m => m.RegexTester) },
   { path: 'hash',      loadComponent: () => import('./hash/hash').then(m => m.HashGenerator) },
   { path: 'lorem',     loadComponent: () => import('./lorem/lorem').then(m => m.LoremIpsum) },
+  { path: 'line-transformer',     loadComponent: () => import('./line-transformer/line-transformer').then(m => m.LineTransformerComponent) },
 ];
