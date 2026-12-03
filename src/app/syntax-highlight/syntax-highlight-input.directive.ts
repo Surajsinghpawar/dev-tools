@@ -55,8 +55,16 @@ export class SyntaxHighlightInputDirective implements AfterViewInit, OnDestroy {
     }
 
     if (typeof MutationObserver !== 'undefined') {
-      this.observer = new MutationObserver(() => this.render());
+      this.observer = new MutationObserver(records => {
+        if (records.some(record => record.type !== 'attributes')) {
+          this.render();
+        } else {
+          this.updateLayout();
+        }
+      });
       this.observer.observe(this.editor, {
+        attributes: true,
+        attributeFilter: ['class', 'style'],
         childList: true,
         characterData: true,
         subtree: true
