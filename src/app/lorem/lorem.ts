@@ -40,13 +40,8 @@ export class LoremIpsum {
   }
 
   private makeWords(count: number): string {
-    if(this.type() === 'chars') {
-      const result = Array.from({ length: count }, () => this.words[Math.floor(Math.random() * this.words.length)]);
-      if (result.length) result[0] = result[0].charAt(0).toUpperCase() + result[0].slice(1);
-      return result.join(' ').substring(0, count);
-    }
     const result = Array.from({ length: count }, () => this.words[Math.floor(Math.random() * this.words.length)]);
     if (result.length) result[0] = result[0].charAt(0).toUpperCase() + result[0].slice(1);
-    return result.join(' ');
+    return this.type() === 'chars' ? result.join(' ').substring(0, count) : result.join(' ');
   }
 }
