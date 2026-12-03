@@ -11,18 +11,20 @@ import { MatIconModule } from '@angular/material/icon';
 })
 export class LoremIpsum {
   readonly count = signal(3);
-  readonly type = signal<'words' | 'sentences' | 'paragraphs'>('paragraphs');
+  readonly type = signal<'chars' | 'words' | 'sentences' | 'paragraphs'>('paragraphs');
   readonly output = signal('');
   readonly copied = signal(false);
 
   private readonly words = 'lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore magna aliqua enim ad minim veniam quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur'.split(' ');
 
-  setType(type: 'words' | 'sentences' | 'paragraphs'): void { this.type.set(type); this.generate(); }
-  setCount(event: Event): void { this.count.set(Math.max(1, Math.min(100, Number((event.target as HTMLInputElement).value) || 1))); }
+  setType(type: 'chars' | 'words' | 'sentences' | 'paragraphs'): void { this.type.set(type); this.generate(); }
+  setCount(event: Event): void { this.count.set(Math.max(1, Math.min(1000, Number((event.target as HTMLInputElement).value) || 1))); }
 
   generate(): void {
     const count = this.count();
-    if (this.type() === 'words') {
+    if(this.type() === 'chars') {
+      this.output.set(this.makeWords(count));
+    } else if (this.type() === 'words') {
       this.output.set(this.makeWords(count));
     } else if (this.type() === 'sentences') {
       this.output.set(Array.from({ length: count }, (_, i) => this.makeWords(12 + i % 8) + '.').join(' '));
@@ -38,6 +40,11 @@ export class LoremIpsum {
   }
 
   private makeWords(count: number): string {
+    if(this.type() === 'chars') {
+      const result = Array.from({ length: count }, () => this.words[Math.floor(Math.random() * this.words.length)]);
+      if (result.length) result[0] = result[0].charAt(0).toUpperCase() + result[0].slice(1);
+      return result.join(' ').substring(0, count);
+    }
     const result = Array.from({ length: count }, () => this.words[Math.floor(Math.random() * this.words.length)]);
     if (result.length) result[0] = result[0].charAt(0).toUpperCase() + result[0].slice(1);
     return result.join(' ');
