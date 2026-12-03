@@ -1,0 +1,20 @@
+<div class="page">
+  <mat-card class="options-card">
+    <div class="mode-group">
+      @for (alg of algorithms; track alg) {
+        <button class="mode-btn" [class.active]="algorithm() === alg" (click)="setAlgorithm(alg)">{{ alg }}</button>
+      }
+    </div>
+  </mat-card>
+  <div class="io-row">
+    <mat-card class="text-card"><div class="card-title">Input Text</div><textarea class="text-area" placeholder="Enter text to hash..." (input)="onInput($event)"></textarea></mat-card>
+    <mat-card class="text-card">
+      <div class="card-title">{{ algorithm() }} Hash
+        @if (output()) { <button class="copy-btn" (click)="copy()"><mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>{{ copied() ? 'Copied' : 'Copy' }}</button> }
+      </div>
+      @if (processing()) { <div class="empty-state"><mat-icon>sync</mat-icon><span>Calculating...</span></div> }
+      @else if (output()) { <pre class="output-pre">{{ output() }}</pre> }
+      @else { <div class="empty-state"><mat-icon>tag</mat-icon><span>Enter text to generate a hash</span></div> }
+    </mat-card>
+  </div>
+</div>

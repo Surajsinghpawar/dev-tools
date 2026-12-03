@@ -1,19 +1,57 @@
 <div class="shell">
   <div class="top-bar">
     <mat-icon class="app-icon">data_object</mat-icon>
-    <span class="app-title">JSON Dev Tools</span>
+    <span class="app-title">Dev Tools</span>
+    @if (canToggleLineNumbers()) {
+      <button mat-icon-button class="line-number-toggle" [class.enabled]="lineNumbersEnabled()"
+        [attr.aria-label]="lineNumbersEnabled() ? 'Hide line numbers for this tool' : 'Show line numbers for this tool'"
+        [attr.aria-pressed]="lineNumbersEnabled()"
+        [attr.title]="lineNumbersEnabled() ? 'Hide line numbers for this tool' : 'Show line numbers for this tool'"
+        (click)="toggleLineNumbers()">
+        <mat-icon>format_list_numbered</mat-icon>
+      </button>
+    }
+    <button mat-icon-button class="theme-toggle"
+      [attr.aria-label]="isDark() ? 'Switch to light theme' : 'Switch to dark theme'"
+      [attr.title]="isDark() ? 'Switch to light theme' : 'Switch to dark theme'"
+      (click)="toggleTheme()">
+      <mat-icon>{{ isDark() ? 'light_mode' : 'dark_mode' }}</mat-icon>
+    </button>
   </div>
 
-  <nav class="tab-nav">
-    @for (tab of tabs; track tab.path) {
-      <a class="tab" [routerLink]="tab.path" routerLinkActive="active">
+  <nav class="tool-nav" aria-label="Tool categories">
+    <button mat-button class="group-button" [class.active-group]="activeGroup() === 'json'" [matMenuTriggerFor]="jsonMenu">
+      <mat-icon>data_object</mat-icon>
+      <span class="group-copy"><strong>JSON Tools</strong><small>{{ activeJsonTool() }}</small></span>
+      <mat-icon class="menu-chevron">expand_more</mat-icon>
+    </button>
+    <mat-menu #jsonMenu="matMenu" class="tool-menu">
+    @for (tab of jsonTabs; track tab.path) {
+      <a mat-menu-item [routerLink]="tab.path" routerLinkActive="active-menu-item" [routerLinkActiveOptions]="{ exact: true }">
         <mat-icon>{{ tab.icon }}</mat-icon>
         {{ tab.label }}
       </a>
     }
+    </mat-menu>
+
+    <span class="group-divider" aria-hidden="true"></span>
+
+    <button mat-button class="group-button" [class.active-group]="activeGroup() === 'text'" [matMenuTriggerFor]="textMenu">
+      <mat-icon>text_fields</mat-icon>
+      <span class="group-copy"><strong>Text Tools</strong><small>{{ activeTextTool() }}</small></span>
+      <mat-icon class="menu-chevron">expand_more</mat-icon>
+    </button>
+    <mat-menu #textMenu="matMenu" class="tool-menu">
+    @for (tab of textTabs; track tab.path) {
+      <a mat-menu-item [routerLink]="tab.path" routerLinkActive="active-menu-item" [routerLinkActiveOptions]="{ exact: true }">
+        <mat-icon>{{ tab.icon }}</mat-icon>
+        {{ tab.label }}
+      </a>
+    }
+    </mat-menu>
   </nav>
 
-  <div class="outlet">
+  <div class="outlet" appLineNumberManager>
     <router-outlet />
   </div>
 </div>

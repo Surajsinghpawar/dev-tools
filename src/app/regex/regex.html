@@ -1,0 +1,21 @@
+<div class="page">
+  <mat-card class="options-card">
+    <div class="pattern-row">
+      <span class="slash">/</span>
+      <input class="pattern-input" placeholder="Regular expression" (input)="onPattern($event)" />
+      <span class="slash">/</span>
+      <label><input type="checkbox" [checked]="flags().g" (change)="toggleFlag('g')" /> g</label>
+      <label><input type="checkbox" [checked]="flags().i" (change)="toggleFlag('i')" /> i</label>
+      <label><input type="checkbox" [checked]="flags().m" (change)="toggleFlag('m')" /> m</label>
+      <label><input type="checkbox" [checked]="flags().s" (change)="toggleFlag('s')" /> s</label>
+    </div>
+  </mat-card>
+  @if (error()) { <div class="error-bar">{{ error() }}</div> }
+  <div class="io-row">
+    <mat-card class="text-card"><div class="card-title">Test String</div><textarea class="text-area" placeholder="Enter text to test..." (input)="onText($event)"></textarea></mat-card>
+    <mat-card class="text-card"><div class="card-title">Matches ({{ matches().length }})</div>
+      @if (matches().length) { <div class="match-list">@for (match of matches(); track $index) { <div class="match"><span class="match-index">Index {{ match.index }}</span><code>{{ match.value }}</code>@if (match.groups.length) { <small>Groups: {{ match.groups.join(', ') }}</small> }</div> }</div> }
+      @else { <div class="empty-state"><mat-icon>search</mat-icon><span>No matches</span></div> }
+    </mat-card>
+  </div>
+</div>

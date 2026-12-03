@@ -1,18 +1,26 @@
-import { Component, OnInit, signal } from '@angular/core';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
+import { MatButtonModule } from '@angular/material/button';
+import { MatMenuModule } from '@angular/material/menu';
 import * as microsoftTeams from '@microsoft/teams-js';
+import { filter } from 'rxjs';
+import { LineNumberManagerDirective } from './line-numbers/line-number-manager.directive';
+import { LineNumberSettings } from './line-numbers/line-number-settings';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, MatIconModule],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, MatIconModule, MatButtonModule, MatMenuModule, LineNumberManagerDirective],
   templateUrl: './app.html',
   styleUrl: './app.scss'
 })
 export class App implements OnInit {
   protected readonly title = signal('json-key-converter');
+  readonly isDark = signal(false);
+  private readonly router = inject(Router);
+  private readonly lineNumberSettings = inject(LineNumberSettings);
 
-  readonly tabs = [
+  readonly jsonTabs = [
     { path: 'converter', icon: 'transform',         label: 'Key Converter' },
     { path: 'diff',      icon: 'difference',        label: 'JSON Diff' },
     { path: 'schema',    icon: 'rule',              label: 'Schema Validator' },
@@ -23,11 +31,67 @@ export class App implements OnInit {
     { path: 'csv-xml',   icon: 'swap_horiz',        label: 'CSV / XML' },
   ];
 
+  readonly textTabs = [
+    { path: 'text-diff',   icon: 'difference',     label: 'Text Diff' },
+    { path: 'text-case',   icon: 'text_fields',    label: 'Case Converter' },
+    { path: 'text-format', icon: 'format_list_bulleted', label: 'Text Formatter' },
+    { path: 'base64',      icon: 'lock_open',      label: 'Base64' },
+    { path: 'url-encode',  icon: 'link',           label: 'URL Encode' },
+    { path: 'jwt',         icon: 'token',          label: 'JWT Decoder' },
+    { path: 'regex',       icon: 'search',         label: 'Regex Tester' },
+    { path: 'hash',        icon: 'tag',            label: 'Hash Generator' },
+    { path: 'lorem',       icon: 'article',        label: 'Lorem Ipsum' },
+  ];
+
+  private readonly currentPath = signal(this.pathFromUrl(this.router.url));
+  readonly activeJsonTool = computed(() => this.jsonTabs.find(tab => tab.path === this.currentPath())?.label ?? 'Choose a tool');
+  readonly activeTextTool = computed(() => this.textTabs.find(tab => tab.path === this.currentPath())?.label ?? 'Choose a tool');
+  readonly activeGroup = computed(() => this.jsonTabs.some(tab => tab.path === this.currentPath()) ? 'json' :
+    this.textTabs.some(tab => tab.path === this.currentPath()) ? 'text' : '');
+  readonly canToggleLineNumbers = computed(() =>
+    this.jsonTabs.some(tab => tab.path === this.currentPath()) ||
+    this.textTabs.some(tab => tab.path === this.currentPath())
+  );
+  readonly lineNumbersEnabled = computed(() => this.lineNumberSettings.isEnabled(this.currentPath()));
+
+  constructor() {
+    this.lineNumberSettings.setActiveTool(this.currentPath());
+    this.router.events.pipe(filter((event): event is NavigationEnd => event instanceof NavigationEnd))
+      .subscribe(event => {
+        const path = this.pathFromUrl(event.urlAfterRedirects);
+        this.currentPath.set(path);
+        this.lineNumberSettings.setActiveTool(path);
+      });
+  }
+
+  private pathFromUrl(url: string): string {
+    return url.split(/[?#]/, 1)[0].replace(/^\/+|\/+$/g, '');
+  }
+
+  toggleTheme(): void {
+    this.setTheme(!this.isDark(), true);
+  }
+
+  toggleLineNumbers(): void {
+    this.lineNumberSettings.toggle(this.currentPath());
+  }
+
+  private setTheme(isDark: boolean, persist: boolean): void {
+    this.isDark.set(isDark);
+    if (typeof window !== 'undefined') {
+      window.document.documentElement.classList.toggle('dark-theme', isDark);
+      if (persist) {
+        window.localStorage.setItem('dev-tools-theme', isDark ? 'dark' : 'light');
+      }
+    }
+  }
+
   async ngOnInit(): Promise<void> {
+    if (typeof window !== 'undefined') {
+      this.setTheme(window.localStorage.getItem('dev-tools-theme') === 'dark', false);
+    }
     try {
       await microsoftTeams.app.initialize();
-    } catch {
-      // Running outside Teams — no-op
-    }
+    } catch { }
   }
 }

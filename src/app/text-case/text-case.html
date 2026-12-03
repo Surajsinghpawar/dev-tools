@@ -1,0 +1,30 @@
+<div class="page">
+  <div class="layout">
+
+    <mat-card class="input-card">
+      <div class="card-title">Input Text</div>
+      <textarea
+        class="text-area"
+        placeholder="Type or paste text here..."
+        (input)="onInput($event)"></textarea>
+    </mat-card>
+
+    <div class="cases-grid">
+      @for (c of cases; track c.type) {
+        <mat-card class="case-card">
+          <div class="case-header">
+            <span class="case-label">{{ c.label }}</span>
+            <button class="copy-btn" [disabled]="!input()" (click)="copy(c.type)">
+              <mat-icon>{{ copied() === c.type ? 'check' : 'content_copy' }}</mat-icon>
+              {{ copied() === c.type ? 'Copied' : 'Copy' }}
+            </button>
+          </div>
+          <div class="case-output" [class.empty]="!input()">
+            {{ input() ? convert(c.type) : c.example }}
+          </div>
+        </mat-card>
+      }
+    </div>
+
+  </div>
+</div>

@@ -1,9 +1,9 @@
-$purple: #6264a7;
-$purple-hover: #5558a0;
-$purple-light: #f0f0fa;
-$bg: #e8ebf0;
-$border: #dde1e7;
-$text-muted: #8b8fa8;
+$purple: var(--app-purple);
+$purple-hover: var(--app-purple-hover);
+$purple-light: var(--app-purple-light);
+$bg: var(--app-bg);
+$border: var(--app-border);
+$text-muted: var(--app-text-muted);
 $font: 'Segoe UI', system-ui, -apple-system, sans-serif;
 
 :host {
@@ -28,63 +28,79 @@ $font: 'Segoe UI', system-ui, -apple-system, sans-serif;
   border-bottom: 2px solid $purple;
   flex-shrink: 0;
 
-  .app-icon {
-    font-size: 18px;
-    height: 18px;
-    width: 18px;
-    color: $purple;
-  }
-
-  .app-title {
-    font-size: 13px;
-    font-weight: 600;
-    color: #e8e8f0;
-    letter-spacing: 0.2px;
-  }
+  .app-icon { font-size: 18px; height: 18px; width: 18px; color: $purple; }
+  .app-title { font-size: 13px; font-weight: 600; color: #e8e8f0; letter-spacing: 0.2px; }
+  .line-number-toggle { margin-left: auto; color: #d7d7ec; }
+  .line-number-toggle.enabled { color: #fff; background: rgba(98,100,167,0.42); }
+  .theme-toggle { color: #d7d7ec; }
+  .theme-toggle:hover { background: rgba(255,255,255,0.08); }
 }
 
-.tab-nav {
+.tool-nav {
   display: flex;
   align-items: center;
-  gap: 2px;
-  padding: 0 16px;
+  gap: 8px;
+  padding: 8px 20px;
   background: #16162a;
   border-bottom: 1px solid rgba(255,255,255,0.06);
   flex-shrink: 0;
-  overflow-x: auto;
 
-  .tab {
-    display: inline-flex;
+  .group-button {
+    display: flex;
     align-items: center;
-    gap: 6px;
-    padding: 10px 14px;
-    font-family: $font;
-    font-size: 12px;
-    font-weight: 500;
-    color: #9090b0;
-    text-decoration: none;
-    border-bottom: 2px solid transparent;
-    white-space: nowrap;
-    transition: color 0.15s, border-color 0.15s;
+    gap: 8px;
+    min-width: 190px;
+    min-height: 48px;
+    padding: 6px 12px;
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 8px;
+    color: #c8c8e8;
+    text-align: left;
+    transition: background 0.15s, border-color 0.15s;
 
-    mat-icon {
-      font-size: 15px;
-      height: 15px;
-      width: 15px;
-    }
-
-    &:hover {
-      color: #c8c8e8;
-    }
-
-    &.active {
-      color: #fff;
-      border-bottom-color: $purple;
-    }
+    > mat-icon:first-child { color: #a7a8d7; }
+    &:hover { background: rgba(255,255,255,0.06); }
+    &.active-group { border-color: $purple; background: rgba(98,100,167,0.18); color: #fff; }
   }
+
+  .group-copy {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    strong { font-size: 12px; font-weight: 600; }
+    small { overflow: hidden; color: #9090b0; font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+  }
+
+  .menu-chevron { color: #777795; }
+
+  .group-divider {
+    width: 1px;
+    height: 32px;
+    margin: 0 4px;
+    background: rgba(255,255,255,0.12);
+  }
+}
+
+:host ::ng-deep .mat-mdc-menu-panel .active-menu-item {
+  color: $purple;
+  background: $purple-light;
+}
+
+.tool-nav .group-button ::ng-deep .mdc-button__label {
+  display: flex;
+  flex: 1;
+  align-items: center;
 }
 
 .outlet {
   flex: 1;
   overflow: auto;
+}
+
+@media (max-width: 480px) {
+  .tool-nav { padding: 8px 12px; }
+  .tool-nav .group-button { min-width: 0; flex: 1; }
+  .tool-nav .group-copy small { display: none; }
 }

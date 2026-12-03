@@ -20,9 +20,9 @@
 
     mat-icon { font-size: 14px; height: 14px; width: 14px; }
 
-    &.added   { background: #e6f9f0; color: #1a7a4a; }
-    &.removed { background: #fff0f2; color: #c4314b; }
-    &.changed { background: #fff8e6; color: #a07000; }
+    &.added   { background: var(--app-success-bg); color: var(--app-success); }
+    &.removed { background: var(--app-error-bg); color: var(--app-error); }
+    &.changed { background: var(--app-warning-bg); color: var(--app-warning); }
     &.same    { background: s.$surface-2; color: s.$text-muted; }
   }
 }
@@ -46,8 +46,8 @@ pre {
 .error-bar {
   padding: 8px 16px;
   font-size: 12px;
-  color: #c4314b;
-  background: #fff0f2;
+  color: var(--app-error);
+  background: var(--app-error-bg);
 }
 
 .diff-table {
@@ -77,18 +77,18 @@ pre {
   border-bottom: 1px solid s.$border;
   align-items: start;
 
-  &.added   { background: #e6f9f0; }
-  &.removed { background: #fff0f2; }
-  &.changed { background: #fff8e6; }
+  &.added   { background: var(--app-success-bg); }
+  &.removed { background: var(--app-error-bg); }
+  &.changed { background: var(--app-warning-bg); }
 
   .diff-key { color: s.$text-muted; font-weight: 600; word-break: break-all; }
   .diff-val { word-break: break-all; }
-  .left  { color: #c4314b; }
-  .right { color: #1a7a4a; }
+  .left  { color: var(--app-error); }
+  .right { color: var(--app-success); }
 }
 
 .no-diff {
   @include s.empty-state(120px);
-  color: #1a7a4a;
-  mat-icon { color: #1a7a4a; }
+  color: var(--app-success);
+  mat-icon { color: var(--app-success); }
 }

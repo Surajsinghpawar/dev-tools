@@ -1,15 +1,15 @@
-$purple: #6264a7;
-$purple-hover: #5558a0;
-$purple-light: #f0f0fa;
-$bg: #e8ebf0;
-$surface: #ffffff;
-$surface-2: #f7f8fa;
-$border: #dde1e7;
-$text: #11100f;
-$text-muted: #8b8fa8;
+$purple: var(--app-purple, #6264a7);
+$purple-hover: var(--app-purple-hover, #5558a0);
+$purple-light: var(--app-purple-light, #f0f0fa);
+$bg: var(--app-bg, #e8ebf0);
+$surface: var(--app-surface, #ffffff);
+$surface-2: var(--app-surface-2, #f7f8fa);
+$border: var(--app-border, #dde1e7);
+$text: var(--app-text, #11100f);
+$text-muted: var(--app-text-muted, #8b8fa8);
 $font: 'Segoe UI', system-ui, -apple-system, sans-serif;
-$code-bg: #16161e;
-$code-fg: #c9d1d9;
+$code-bg: var(--app-code-bg, #16161e);
+$code-fg: var(--app-code-fg, #c9d1d9);
 $code-font: 'Cascadia Code', 'Consolas', monospace;
 
 @mixin card {
@@ -73,7 +73,7 @@ $code-font: 'Cascadia Code', 'Consolas', monospace;
   mat-icon { font-size: 17px; height: 17px; width: 17px; }
 
   &:hover:not(:disabled) { background: $purple-hover; box-shadow: 0 2px 8px rgba(98,100,167,0.35); }
-  &:disabled { background: #c7c9d4; cursor: not-allowed; }
+  &:disabled { background: var(--app-disabled, #c7c9d4); cursor: not-allowed; }
 }
 
 @mixin copy-btn {
@@ -120,7 +120,7 @@ $code-font: 'Cascadia Code', 'Consolas', monospace;
   cursor: text;
   white-space: pre-wrap;
   word-break: break-all;
-  &:empty::before { content: attr(data-placeholder); color: #555; pointer-events: none; }
+  &:empty::before { content: attr(data-placeholder); color: var(--app-placeholder, #555); pointer-events: none; }
   &:focus { box-shadow: inset 0 0 0 2px $purple; }
-  &.has-error { box-shadow: inset 0 0 0 2px #c4314b; }
+  &.has-error { box-shadow: inset 0 0 0 2px var(--app-error, #c4314b); }
 }

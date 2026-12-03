@@ -1,0 +1,15 @@
+@use '../../shared' as s;
+:host { display: block; font-family: s.$font; }
+.page { @include s.page-layout(); }
+.options-card, .text-card { @include s.card(); }
+.options-card { padding: 12px 16px !important; }
+.options-row { display: flex; align-items: center; gap: 16px; }
+.mode-group { display: flex; gap: 8px; }
+.mode-btn { @include s.teams-btn(); background: s.$surface-2; color: s.$text-muted; &.active { background: s.$purple; color: #fff; } }
+.count-label { display: flex; align-items: center; gap: 8px; margin-left: auto; font-size: 12px; color: s.$text-muted; }
+.count-input { width: 64px; padding: 7px; border: 1px solid s.$border; border-radius: 6px; }
+.generate-btn { @include s.teams-btn(); }
+.card-title { @include s.card-title(); }
+.copy-btn { @include s.copy-btn(); margin-left: auto; }
+.output-pre { @include s.code-pre(480px); white-space: pre-wrap; word-break: break-word; }
+.empty-state { @include s.empty-state(480px); }

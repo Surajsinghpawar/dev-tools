@@ -7,15 +7,33 @@ import { JsonCsharp } from './json-csharp/json-csharp';
 import { JsonClean } from './json-clean/json-clean';
 import { JsonFlatten } from './json-flatten/json-flatten';
 import { JsonCsvXml } from './json-csv-xml/json-csv-xml';
+import { TextDiff } from './text-diff/text-diff';
+import { TextCase } from './text-case/text-case';
+import { TextFormat } from './text-format/text-format';
+import { Base64Tool } from './base64/base64';
+import { UrlEncode } from './url-encode/url-encode';
+import { JwtDecoder } from './jwt/jwt';
+import { RegexTester } from './regex/regex';
+import { HashGenerator } from './hash/hash';
+import { LoremIpsum } from './lorem/lorem';
 
 export const routes: Routes = [
   { path: '', redirectTo: 'converter', pathMatch: 'full' },
   { path: 'converter', component: JsonConverter },
-  { path: 'diff', component: JsonDiff },
-  { path: 'schema', component: JsonSchema },
-  { path: 'ts', component: JsonTs },
-  { path: 'csharp', component: JsonCsharp },
-  { path: 'clean', component: JsonClean },
-  { path: 'flatten', component: JsonFlatten },
-  { path: 'csv-xml', component: JsonCsvXml },
+  { path: 'diff',      component: JsonDiff },
+  { path: 'schema',    component: JsonSchema },
+  { path: 'ts',        component: JsonTs },
+  { path: 'csharp',    component: JsonCsharp },
+  { path: 'clean',     component: JsonClean },
+  { path: 'flatten',   component: JsonFlatten },
+  { path: 'csv-xml',   component: JsonCsvXml },
+  { path: 'text-diff', component: TextDiff },
+  { path: 'text-case', component: TextCase },
+  { path: 'text-format', component: TextFormat },
+  { path: 'base64',    component: Base64Tool },
+  { path: 'url-encode', component: UrlEncode },
+  { path: 'jwt',       component: JwtDecoder },
+  { path: 'regex',     component: RegexTester },
+  { path: 'hash',      component: HashGenerator },
+  { path: 'lorem',     component: LoremIpsum },
 ];

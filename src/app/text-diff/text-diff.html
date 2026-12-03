@@ -1,0 +1,44 @@
+<div class="page">
+
+  @if (diff().length) {
+    <div class="stats-bar">
+      <span class="stat added"><mat-icon>add</mat-icon>{{ stats().added }} added</span>
+      <span class="stat removed"><mat-icon>remove</mat-icon>{{ stats().removed }} removed</span>
+      <span class="stat same"><mat-icon>check</mat-icon>{{ stats().same }} unchanged</span>
+      <label class="toggle-same">
+        <input type="checkbox" [checked]="showSame()" (change)="showSame.set(!showSame())" />
+        Show unchanged lines
+      </label>
+    </div>
+  }
+
+  <div class="input-row">
+    <mat-card class="text-card">
+      <div class="card-title">Text A</div>
+      <textarea class="text-area" placeholder="Paste first text here..." (input)="onLeft($event)"></textarea>
+    </mat-card>
+    <mat-card class="text-card">
+      <div class="card-title">Text B</div>
+      <textarea class="text-area" placeholder="Paste second text here..." (input)="onRight($event)"></textarea>
+    </mat-card>
+  </div>
+
+  @if (diff().length) {
+    <mat-card class="result-card">
+      <div class="card-title">Diff Result</div>
+      <div class="diff-view">
+        @for (line of diff(); track $index) {
+          @if (line.type !== 'same' || showSame()) {
+            <div class="diff-line {{ line.type }}">
+              <span class="line-num">{{ line.lineA ?? '' }}</span>
+              <span class="line-num">{{ line.lineB ?? '' }}</span>
+              <span class="line-sign">{{ line.type === 'added' ? '+' : line.type === 'removed' ? '-' : ' ' }}</span>
+              <span class="line-text">{{ line.text }}</span>
+            </div>
+          }
+        }
+      </div>
+    </mat-card>
+  }
+
+</div>

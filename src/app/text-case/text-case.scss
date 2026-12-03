@@ -1,0 +1,70 @@
+@use '../../shared' as s;
+
+:host { display: block; font-family: s.$font; }
+.page { @include s.page-layout(); }
+
+.layout { display: grid; grid-template-columns: 1fr 2fr; gap: 20px; align-items: start; }
+
+.input-card { @include s.card(); }
+.card-title { @include s.card-title(); }
+
+.text-area {
+  width: 100%;
+  height: 400px;
+  padding: 16px;
+  background: s.$code-bg;
+  color: s.$code-fg;
+  font-family: s.$code-font;
+  font-size: 13px;
+  line-height: 1.65;
+  border: none;
+  outline: none;
+  resize: none;
+  box-sizing: border-box;
+  &::placeholder { color: #555; }
+  &:focus { box-shadow: inset 0 0 0 2px s.$purple; }
+}
+
+.cases-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 12px;
+}
+
+.case-card {
+  @include s.card();
+  overflow: visible !important;
+}
+
+.case-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-bottom: 1px solid s.$border;
+}
+
+.case-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: s.$text-muted;
+}
+
+.copy-btn {
+  @include s.copy-btn();
+  &:disabled { opacity: 0.4; cursor: not-allowed; }
+}
+
+.case-output {
+  padding: 12px 14px;
+  font-family: s.$code-font;
+  font-size: 13px;
+  color: s.$code-fg;
+  background: s.$code-bg;
+  word-break: break-all;
+  min-height: 44px;
+
+  &.empty { color: #444; font-style: italic; }
+}

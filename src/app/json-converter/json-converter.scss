@@ -1,12 +1,12 @@
-$purple: #6264a7;
-$purple-hover: #5558a0;
-$purple-light: #f0f0fa;
-$bg: #e8ebf0;
-$surface: #ffffff;
-$surface-2: #f7f8fa;
-$border: #dde1e7;
-$text: #11100f;
-$text-muted: #8b8fa8;
+$purple: var(--app-purple);
+$purple-hover: var(--app-purple-hover);
+$purple-light: var(--app-purple-light);
+$bg: var(--app-bg);
+$surface: var(--app-surface);
+$surface-2: var(--app-surface-2);
+$border: var(--app-border);
+$text: var(--app-text);
+$text-muted: var(--app-text-muted);
 $font: 'Segoe UI', system-ui, -apple-system, sans-serif;
 
 :host { display: block; font-family: $font; }
@@ -184,8 +184,8 @@ $font: 'Segoe UI', system-ui, -apple-system, sans-serif;
 .paste-error {
   padding: 8px 16px;
   font-size: 12px;
-  color: #c4314b;
-  background: #fff0f2;
+  color: var(--app-error);
+  background: var(--app-error-bg);
 }
 
 .empty-state {
@@ -219,6 +219,6 @@ pre {
 
     &:empty::before { content: attr(data-placeholder); color: #555; pointer-events: none; }
     &:focus { box-shadow: inset 0 0 0 2px $purple; }
-    &.has-error { box-shadow: inset 0 0 0 2px #c4314b; }
+    &.has-error { box-shadow: inset 0 0 0 2px var(--app-error); }
   }
 }

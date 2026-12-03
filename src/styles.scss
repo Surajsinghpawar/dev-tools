@@ -7,6 +7,7 @@
 
 html {
   height: 100%;
+  color-scheme: light;
   @include mat.theme(
     (
       color: (
@@ -17,12 +18,94 @@ html {
       density: 0,
     )
   );
+
+  --app-purple: #6264a7;
+  --app-purple-hover: #5558a0;
+  --app-purple-light: #f0f0fa;
+  --app-bg: #e8ebf0;
+  --app-surface: #ffffff;
+  --app-surface-2: #f7f8fa;
+  --app-border: #dde1e7;
+  --app-text: #11100f;
+  --app-text-muted: #8b8fa8;
+  --app-code-bg: #16161e;
+  --app-code-fg: #c9d1d9;
+  --app-gutter-bg: #20212b;
+  --app-gutter-fg: #858ba0;
+  --app-gutter-border: #383b48;
+  --app-disabled: #c7c9d4;
+  --app-placeholder: #555;
+  --app-error: #c4314b;
+  --app-error-bg: #fff0f2;
+  --app-success: #1a7a4a;
+  --app-success-bg: #e6f9f0;
+  --app-warning: #a07000;
+  --app-warning-bg: #fff8e6;
+}
+
+html.dark-theme {
+  color-scheme: dark;
+  --app-purple: #a6a8ee;
+  --app-purple-hover: #b9bbff;
+  --app-purple-light: #34354a;
+  --app-bg: #171820;
+  --app-surface: #22232c;
+  --app-surface-2: #2b2d38;
+  --app-border: #41434f;
+  --app-text: #f0f1f5;
+  --app-text-muted: #a4a8ba;
+  --app-code-bg: #1f222d;
+  --app-code-fg: #d7dbe3;
+  --app-gutter-bg: #292c38;
+  --app-gutter-fg: #a4a8ba;
+  --app-gutter-border: #484b59;
+  --app-disabled: #4a4b56;
+  --app-placeholder: #9699a8;
+  --app-error: #ffb4ab;
+  --app-error-bg: #512b30;
+  --app-success: #8fdbb4;
+  --app-success-bg: #1b3d2e;
+  --app-warning: #f3cb73;
+  --app-warning-bg: #44391e;
+}
+
+html.dark-theme textarea.text-area:not(.token-input) {
+  border: 1px solid var(--app-border);
+  border-radius: 4px;
+}
+
+.line-number-host {
+  position: relative;
+}
+
+.line-number-gutter {
+  position: absolute;
+  z-index: 2;
+  width: 48px;
+  box-sizing: border-box;
+  overflow: hidden;
+  padding-right: 8px;
+  border-right: 1px solid var(--app-gutter-border);
+  background: var(--app-gutter-bg);
+  color: var(--app-gutter-fg);
+  text-align: right;
+  white-space: pre;
+  user-select: none;
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.line-numbered {
+  position: relative;
+  z-index: 1;
+  white-space: pre !important;
+  overflow-wrap: normal !important;
+  word-break: normal !important;
 }
 
 body {
-  color-scheme: light;
-  background-color: #f5f5f5;
-  color: #242424;
+  background-color: var(--app-bg);
+  color: var(--app-text);
   font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
   margin: 0;
   height: 100%;
