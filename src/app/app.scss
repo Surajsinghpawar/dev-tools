@@ -12,16 +12,19 @@ $font: 'Segoe UI', system-ui, -apple-system, sans-serif;
 }
 
 .shell {
+  height: 100vh;
+  height: 100dvh;
   display: flex;
-  min-height: 100vh;
   flex-direction: column;
   background: $bg;
+  overflow: hidden;
 }
 
 .top-bar {
   z-index: 2;
   display: flex;
   height: 44px;
+  box-sizing: border-box;
   flex-shrink: 0;
   align-items: center;
   gap: 10px;
@@ -41,16 +44,35 @@ $font: 'Segoe UI', system-ui, -apple-system, sans-serif;
 
 .workspace {
   display: grid;
-  min-height: calc(100vh - 44px);
+  min-height: 0;
   flex: 1;
   grid-template-columns: 248px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
 }
 
 .sidebar {
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   border-right: 1px solid rgba(255,255,255,0.08);
   background: #16162a;
   padding: 16px 10px 24px;
+  scrollbar-color: var(--app-sidebar-scroll-thumb) transparent;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+}
+
+.sidebar::-webkit-scrollbar { width: 8px; }
+.sidebar::-webkit-scrollbar-track { background: transparent; }
+.sidebar::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: var(--app-sidebar-scroll-thumb);
+  background-clip: padding-box;
+}
+.sidebar::-webkit-scrollbar-thumb:hover {
+  background: var(--app-sidebar-scroll-thumb-hover);
+  background-clip: padding-box;
 }
 
 .sidebar-nav {
@@ -139,6 +161,7 @@ $font: 'Segoe UI', system-ui, -apple-system, sans-serif;
 
 .outlet {
   min-width: 0;
+  min-height: 0;
   overflow: auto;
   background: $bg;
 }
@@ -192,7 +215,7 @@ $font: 'Segoe UI', system-ui, -apple-system, sans-serif;
     border: 0;
     background: rgba(0,0,0,0.42);
   }
-  .outlet { min-height: calc(100vh - 44px); }
+  .outlet { height: 100%; }
 }
 
 @media (prefers-reduced-motion: reduce) {
