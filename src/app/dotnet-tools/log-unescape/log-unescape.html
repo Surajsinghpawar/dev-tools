@@ -1,0 +1,50 @@
+<div class="page">
+  <mat-card class="options-card">
+    <div class="mode-group">
+      @for (m of modes; track m.value) {
+        <button class="mode-btn" [class.active]="mode() === m.value" (click)="setMode(m.value)">
+          {{ m.label }}
+        </button>
+      }
+    </div>
+
+    <button class="pill-btn right" (click)="loadExample()">
+      <mat-icon>auto_fix_high</mat-icon> Serilog Example
+    </button>
+  </mat-card>
+
+  <div class="io-row">
+    <mat-card class="io-card">
+      <div class="card-title">{{ mode() === 'unescape' ? 'Escaped String or JSON Log Input' : 'Raw Multi-line Text Input' }}</div>
+      <textarea
+        class="code-textarea"
+        spellcheck="false"
+        [value]="input()"
+        placeholder="Paste Serilog/AppInsights JSON, escaped \\r\\n stack traces, or raw text..."
+        (input)="onInput($event)"></textarea>
+    </mat-card>
+
+    <mat-card class="io-card">
+      <div class="card-title">
+        {{ mode() === 'unescape' ? 'Readable Output' : 'Escaped Literal Output' }}
+        @if (frameCount() && mode() === 'unescape') {
+          <span class="stat-pill">{{ frameCount() }} stack frames</span>
+        }
+        @if (output()) {
+          <button class="copy-btn" (click)="copy()">
+            <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+            {{ copied() ? 'Copied' : 'Copy' }}
+          </button>
+        }
+      </div>
+      @if (output()) {
+        <pre>{{ output() }}</pre>
+      } @else {
+        <div class="empty-state">
+          <mat-icon>bug_report</mat-icon>
+          <span>Paste an escaped string or JSON exception log</span>
+        </div>
+      }
+    </mat-card>
+  </div>
+</div>

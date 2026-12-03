@@ -1,0 +1,67 @@
+<div class="page">
+  <mat-card class="options-card">
+    <div class="input-row">
+      <input
+        type="text"
+        class="cron-input"
+        [value]="expression()"
+        placeholder="e.g. */5 * * * * or 0 */5 * * * * (.NET NCrontab)"
+        (input)="onInput($event)" />
+      <button class="copy-btn" (click)="copy()">
+        <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+        {{ copied() ? 'Copied' : 'Copy' }}
+      </button>
+    </div>
+
+    <div class="preset-row">
+      @for (p of presets; track p.label) {
+        <button class="pill-btn" [class.active]="expression() === p.expr" (click)="applyPreset(p.expr)">
+          {{ p.label }}
+        </button>
+      }
+    </div>
+  </mat-card>
+
+  @if (parsedState().error) {
+    <mat-card class="info-card">
+      <div class="error-bar">{{ parsedState().error }}</div>
+    </mat-card>
+  } @else if (parsedState().result; as r) {
+    <mat-card class="info-card">
+      <div class="summary-box">
+        <span class="dialect-badge">
+          {{ r.dialect === 'ncrontab6' ? '6-field (.NET NCrontab / Hangfire / Azure)' : '5-field Standard CRON' }}
+        </span>
+        <h2>{{ r.summary }}</h2>
+      </div>
+
+      <div class="fields-grid">
+        @for (f of r.fields; track f.name) {
+          <div class="field-box">
+            <span class="field-name">{{ f.name }}</span>
+            <code class="field-expr">{{ f.expr }}</code>
+            <span class="field-desc">{{ f.description }}</span>
+          </div>
+        }
+      </div>
+    </mat-card>
+
+    <mat-card class="info-card">
+      <div class="card-title">Next 8 Scheduled Runs (UTC Reference)</div>
+      <div class="runs-table">
+        <div class="runs-header">
+          <span>#</span>
+          <span>UTC (ISO 8601)</span>
+          <span>Local Time</span>
+        </div>
+        @for (run of r.nextRuns; track run.utc) {
+          <div class="runs-row">
+            <span class="run-idx">{{ $index + 1 }}</span>
+            <code class="run-val">{{ run.utc }}</code>
+            <code class="run-local">{{ run.local }}</code>
+          </div>
+        }
+      </div>
+    </mat-card>
+  }
+</div>

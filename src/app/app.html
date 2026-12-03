@@ -125,6 +125,33 @@
 
         <section class="sidebar-section">
           <button type="button" class="sidebar-section-toggle"
+            [class.active-group]="activeGroup() === 'dotnet'"
+            aria-label="Angular / .NET"
+            title="Angular / .NET"
+            [attr.aria-expanded]="dotnetExpanded()"
+            aria-controls="dotnet-tool-links"
+            (click)="toggleDotnetExpanded()">
+            <mat-icon>developer_board</mat-icon>
+            <span>Angular / .NET</span>
+            <mat-icon class="section-chevron">{{ dotnetExpanded() ? 'expand_less' : 'expand_more' }}</mat-icon>
+          </button>
+          @if (dotnetExpanded()) {
+            <div id="dotnet-tool-links" class="nav-items">
+              @for (tab of dotnetTabs; track tab.path) {
+                <a class="nav-item" [routerLink]="tab.path" routerLinkActive="active"
+                  [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page"
+                  [attr.aria-label]="tab.label" [attr.title]="tab.label"
+                  (click)="closeSidebar()">
+                  <mat-icon>{{ tab.icon }}</mat-icon>
+                  <span>{{ tab.label }}</span>
+                </a>
+              }
+            </div>
+          }
+        </section>
+
+        <section class="sidebar-section">
+          <button type="button" class="sidebar-section-toggle"
             [class.active-group]="activeGroup() === 'share'"
             aria-label="Offline Share"
             title="Offline Share"

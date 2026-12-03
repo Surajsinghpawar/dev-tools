@@ -1,0 +1,53 @@
+<div class="page">
+  <mat-card class="options-card">
+    <div class="mode-group">
+      @for (m of modes; track m.value) {
+        <button class="mode-btn" [class.active]="mode() === m.value" (click)="setMode(m.value)">
+          {{ m.label }}
+        </button>
+      }
+    </div>
+
+    <button class="pill-btn right" (click)="loadExample()">
+      <mat-icon>auto_fix_high</mat-icon> Example
+    </button>
+  </mat-card>
+
+  <div class="io-row">
+    <mat-card class="io-card">
+      <div class="card-title">{{ mode() === 'ts-to-cs' ? 'TypeScript Enum Input' : 'C# Enum Input' }}</div>
+      <pre
+        #inputPre
+        contenteditable="true"
+        class="editable"
+        [appSyntaxHighlightInput]="inputLang()"
+        [class.has-error]="error()"
+        (input)="onInput($event)"
+        (paste)="onPaste($event)"
+        [attr.data-placeholder]="mode() === 'ts-to-cs' ? 'Paste TypeScript enum...' : 'Paste C# enum (with optional [Description] / [Display])...'"></pre>
+      @if (error()) {
+        <div class="error-bar">{{ error() }}</div>
+      }
+    </mat-card>
+
+    <mat-card class="io-card">
+      <div class="card-title">
+        {{ mode() === 'ts-to-cs' ? 'C# Enum Output' : 'Angular TypeScript Output' }}
+        @if (output()) {
+          <button class="copy-btn" (click)="copy()">
+            <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+            {{ copied() ? 'Copied' : 'Copy' }}
+          </button>
+        }
+      </div>
+      @if (output()) {
+        <pre>@for (part of output() | syntaxHighlight:outputLang(); track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
+      } @else {
+        <div class="empty-state">
+          <mat-icon>list_alt</mat-icon>
+          <span>Paste an enum definition to convert</span>
+        </div>
+      }
+    </mat-card>
+  </div>
+</div>

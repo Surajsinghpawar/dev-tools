@@ -21,6 +21,7 @@ export class App implements OnInit {
   readonly jsonExpanded = signal(true);
   readonly textExpanded = signal(true);
   readonly sqlExpanded = signal(true);
+  readonly dotnetExpanded = signal(true);
   readonly shareExpanded = signal(true);
   private readonly router = inject(Router);
   private readonly lineNumberSettings = inject(LineNumberSettings);
@@ -63,6 +64,15 @@ export class App implements OnInit {
     { path: 'sql-conn',      icon: 'settings_ethernet',  label: 'Connection Strings' },
   ];
 
+  readonly dotnetTabs = [
+    { path: 'csharp-ts',       icon: 'sync_alt',   label: 'C# ↔ TS DTO' },
+    { path: 'appsettings-env', icon: 'settings',   label: 'appsettings ↔ Env' },
+    { path: 'curl-client',     icon: 'http',       label: 'cURL → HttpClient' },
+    { path: 'cron',            icon: 'schedule',   label: 'CRON Parser' },
+    { path: 'enum-converter',  icon: 'list_alt',   label: 'Enum ↔ TS Options' },
+    { path: 'log-unescape',    icon: 'bug_report', label: 'Stack Trace / Unescape' },
+  ];
+
   readonly shareTabs = [
     { path: 'optical-share', icon: 'light_mode', label: 'Optical Share' },
   ];
@@ -73,11 +83,13 @@ export class App implements OnInit {
   readonly activeGroup = computed(() => this.jsonTabs.some(tab => tab.path === this.currentPath()) ? 'json' :
     this.textTabs.some(tab => tab.path === this.currentPath()) ? 'text' :
       this.sqlTabs.some(tab => tab.path === this.currentPath()) ? 'sql' :
-        this.shareTabs.some(tab => tab.path === this.currentPath()) ? 'share' : '');
+        this.dotnetTabs.some(tab => tab.path === this.currentPath()) ? 'dotnet' :
+          this.shareTabs.some(tab => tab.path === this.currentPath()) ? 'share' : '');
   readonly canToggleLineNumbers = computed(() =>
     this.jsonTabs.some(tab => tab.path === this.currentPath()) ||
     this.textTabs.some(tab => tab.path === this.currentPath()) ||
-    this.sqlTabs.some(tab => tab.path === this.currentPath())
+    this.sqlTabs.some(tab => tab.path === this.currentPath()) ||
+    this.dotnetTabs.some(tab => tab.path === this.currentPath())
   );
   readonly lineNumbersEnabled = computed(() => this.lineNumberSettings.isEnabled(this.currentPath()));
 
@@ -125,6 +137,10 @@ export class App implements OnInit {
 
   toggleSqlExpanded(): void {
     this.sqlExpanded.update(expanded => !expanded);
+  }
+
+  toggleDotnetExpanded(): void {
+    this.dotnetExpanded.update(expanded => !expanded);
   }
 
   toggleShareExpanded(): void {

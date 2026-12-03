@@ -1,0 +1,99 @@
+export type LogToolMode = 'unescape' | 'escape-json' | 'escape-csharp';
+
+export interface FormattedStackResult {
+  output: string;
+  frameCount: number;
+  extractedJsonFields: Array<{ key: string; value: string }>;
+}
+
+export function unescapeEscapedText(raw: string): string {
+  return raw
+    .replace(/\\r\\n/g, '\n')
+    .replace(/\\n/g, '\n')
+    .replace(/\\r/g, '\n')
+    .replace(/\\t/g, '\t')
+    .replace(/\\"/g, '"')
+    .replace(/\\'/g, "'")
+    .replace(/\\u([0-9a-fA-F]{4})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)))
+    .replace(/\\\\/g, '\\');
+}
+
+function collectLogFields(obj: Record<string, unknown>): Array<{ key: string; value: string }> {
+  const out: Array<{ key: string; value: string }> = [];
+  const candidates: Array<[string, string[]]> = [
+    ['Timestamp', ['Timestamp', '@t', 'timestamp', 'time']],
+    ['Level', ['Level', '@l', 'level', 'severity']],
+    ['Message', ['RenderedMessage', '@m', '@mt', 'Message', 'message', 'msg']],
+    ['Exception', ['Exception', '@x', 'exception', 'error']],
+    ['TraceId', ['TraceId', '@tr', 'traceId', 'OperationId']],
+  ];
+  for (const [label, keys] of candidates) {
+    for (const k of keys) {
+      if (Object.hasOwn(obj, k) && obj[k] !== undefined && obj[k] !== null && obj[k] !== '') {
+        out.push({
+          key: label,
+          value: typeof obj[k] === 'string' ? unescapeEscapedText(obj[k] as string) : JSON.stringify(obj[k], null, 2),
+        });
+        break;
+      }
+    }
+  }
+  return out;
+}
+
+/** Unescapes JSON/Serilog/AppInsights logs & stack traces or escapes text for JSON/C# literals. */
+export function processLogOrString(raw: string, mode: LogToolMode): FormattedStackResult {
+  if (!raw.trim()) return { output: '', frameCount: 0, extractedJsonFields: [] };
+
+  if (mode === 'escape-json') {
+    return { output: JSON.stringify(raw), frameCount: 0, extractedJsonFields: [] };
+  }
+
+  if (mode === 'escape-csharp') {
+    const escaped = raw
+      .replace(/\\/g, '\\\\')
+      .replace(/"/g, '\\"')
+      .replace(/\r/g, '\\r')
+      .replace(/\n/g, '\\n')
+      .replace(/\t/g, '\\t');
+    return { output: `"${escaped}"`, frameCount: 0, extractedJsonFields: [] };
+  }
+
+  const trimmed = raw.trim();
+  const extractedJsonFields: Array<{ key: string; value: string }> = [];
+  let text = trimmed;
+
+  // If pasted a single-quoted or double-quoted JSON string literal like "System.Exception...\r\n   at..."
+  if (trimmed.startsWith('"') && trimmed.endsWith('"')) {
+    try {
+      const unquoted = JSON.parse(trimmed);
+      if (typeof unquoted === 'string') {
+        text = unquoted;
+      }
+    } catch {
+      text = unescapeEscapedText(trimmed);
+    }
+  } else if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+    try {
+      const obj = JSON.parse(trimmed);
+      if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+        const fields = collectLogFields(obj as Record<string, unknown>);
+        extractedJsonFields.push(...fields);
+        const sections = fields.map(f => `[${f.key}]\n${f.value}`);
+        text = sections.length ? sections.join('\n\n') : JSON.stringify(obj, null, 2);
+      }
+    } catch {
+      text = unescapeEscapedText(trimmed);
+    }
+  } else {
+    text = unescapeEscapedText(trimmed);
+  }
+
+  const normalized = text.replace(/\r\n?/g, '\n');
+  const frameMatches = normalized.match(/^\s*at\s+.+$/gm);
+  return {
+    output: normalized,
+    frameCount: frameMatches?.length ?? 0,
+    extractedJsonFields,
+  };
+}

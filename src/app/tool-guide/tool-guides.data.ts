@@ -1,4 +1,4 @@
-export type ToolCategory = 'JSON Tools' | 'Text Tools' | 'SQL Tools' | 'Offline Share';
+export type ToolCategory = 'JSON Tools' | 'Text Tools' | 'SQL Tools' | 'Angular / .NET' | 'Offline Share';
 
 export interface ToolGuideInfo {
   path: string;
@@ -392,6 +392,85 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
     ],
     formats: ['ADO.NET / EF Core', 'ODBC Driver 18', 'JDBC', 'URI / Prisma', 'appsettings.json & .env'],
     tip: 'Use the eye button to mask or inspect sensitive passwords while configuring TLS and pooling options.'
+  },
+
+  'csharp-ts': {
+    path: 'csharp-ts',
+    category: 'Angular / .NET',
+    title: 'C# ↔ TypeScript DTO Converter',
+    icon: 'sync_alt',
+    summary: 'Convert C# classes, records, and DTOs directly into Angular TypeScript interfaces or generate C# models from TS.',
+    howToUse: [
+      'Choose C# → TypeScript or TypeScript → C# and configure camelCase, nullable style, or C# Records.',
+      'Paste models on the left (or click Example) and copy the syntax-highlighted output.'
+    ],
+    formats: ['C# Class & Record', 'List<T> / Dictionary', 'Guid / DateTimeOffset', '[JsonPropertyName]'],
+    tip: 'Use Swap to quickly verify round-trip fidelity between your .NET API contract and Angular model.'
+  },
+  'appsettings-env': {
+    path: 'appsettings-env',
+    category: 'Angular / .NET',
+    title: 'appsettings.json ↔ .NET Env Vars',
+    icon: 'settings',
+    summary: 'Convert nested appsettings.json files to Docker/Linux __ variables, Azure App Settings JSON, or Key Vault -- format and back.',
+    howToUse: [
+      'Select appsettings.json → Env or Env → appsettings.json in the top bar.',
+      'Pick .env (__), Azure App Settings JSON array, or Key Vault (--) output format.'
+    ],
+    formats: ['.NET __ Hierarchy', 'Azure App Service JSON', 'Azure Key Vault --', 'Array Indexes (__0)'],
+    tip: 'Converts numeric segments like Cors__Origins__0 cleanly back into JSON arrays when rebuilding appsettings.json.'
+  },
+  'curl-client': {
+    path: 'curl-client',
+    category: 'Angular / .NET',
+    title: 'cURL → Angular / C# HttpClient',
+    icon: 'http',
+    summary: 'Convert raw cURL commands from browser DevTools or Swagger into Angular HttpClient, C# HttpClient, .http files, or Fetch.',
+    howToUse: [
+      'Select Angular HttpClient, C# HttpClient, .http File, or Fetch API.',
+      'Paste any multi-line or single-line cURL command on the left to inspect generated client code.'
+    ],
+    formats: ['Angular inject(HttpClient)', 'C# HttpRequestMessage', 'VS Code / Rider .http', 'Bash / CMD ^ / PowerShell `'],
+    tip: 'JSON request payloads are auto-detected even if Content-Type was omitted.'
+  },
+  cron: {
+    path: 'cron',
+    category: 'Angular / .NET',
+    title: 'CRON Expression Builder & Preview',
+    icon: 'schedule',
+    summary: 'Validate 5-field standard and 6-field .NET NCrontab / Hangfire / Azure TimerTrigger schedules with next-run timestamps.',
+    howToUse: [
+      'Type any 5-field or 6-field CRON string or click one of the preset schedules.',
+      'Review field breakdowns, human summary, and the next 8 UTC & local run timestamps.'
+    ],
+    formats: ['5-Field Standard', '6-Field .NET NCrontab', 'Hangfire & Azure Functions', 'MON–FRI / */n Steps'],
+    tip: 'Include a leading seconds field (e.g. */30 * * * * *) for .NET Azure TimerTrigger and NCrontab.'
+  },
+  'enum-converter': {
+    path: 'enum-converter',
+    category: 'Angular / .NET',
+    title: 'C# Enum ↔ TypeScript Enum & Options',
+    icon: 'list_alt',
+    summary: 'Convert C# enums (including [Description] / [Display] attributes) into Angular TypeScript enums, unions, and select option lists.',
+    howToUse: [
+      'Pick C# → TS Enum + Options, C# → TS Union + Options, or TS Enum → C# Enum.',
+      'Paste your enum declaration on the left to generate typed constants and label maps.'
+    ],
+    formats: ['[Description("...")]', '[Display(Name = "...")]', 'Select { value, label }[]', 'Lookup Record Map'],
+    tip: 'If no [Description] attribute is present, PascalCase member names are split automatically into readable dropdown labels.'
+  },
+  'log-unescape': {
+    path: 'log-unescape',
+    category: 'Angular / .NET',
+    title: 'Stack Trace & Log Unescaper',
+    icon: 'bug_report',
+    summary: 'Format Serilog / App Insights JSON logs and unescape \\r\\n stack traces into readable lines, or escape text for C#/JSON.',
+    howToUse: [
+      'Paste a JSON log event, quoted JSON string, or escaped stack trace to expand newlines and count stack frames.',
+      'Or switch to Escape as JSON / C# String to encode multi-line strings safely.'
+    ],
+    formats: ['Serilog / App Insights JSON', '\\r\\n & \\u0022 Unescape', 'JSON String Escape', 'C# String Escape'],
+    tip: 'Pasting a full Serilog JSON payload automatically extracts Timestamp, Level, TraceId, Message, and Exception.'
   },
 
   'optical-share': {

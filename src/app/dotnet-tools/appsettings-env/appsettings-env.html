@@ -1,0 +1,65 @@
+<div class="page">
+  <mat-card class="options-card">
+    <div class="opt-group">
+      <button class="mode-btn" [class.active]="direction() === 'json-to-env'" (click)="setDirection('json-to-env')">
+        appsettings.json → Env
+      </button>
+      <button class="mode-btn" [class.active]="direction() === 'env-to-json'" (click)="setDirection('env-to-json')">
+        Env → appsettings.json
+      </button>
+    </div>
+
+    @if (direction() === 'json-to-env') {
+      <div class="opt-group">
+        <button class="pill-btn" [class.active]="envFormat() === 'dotenv'" (click)="setEnvFormat('dotenv')">.env (__)</button>
+        <button class="pill-btn" [class.active]="envFormat() === 'azure-json'" (click)="setEnvFormat('azure-json')">Azure App Settings JSON</button>
+        <button class="pill-btn" [class.active]="envFormat() === 'keyvault'" (click)="setEnvFormat('keyvault')">Key Vault (--)</button>
+        @if (envFormat() !== 'azure-json') {
+          <button class="pill-btn" [class.active]="quoteValues()" (click)="toggleQuote()">Quote All</button>
+        }
+      </div>
+    }
+
+    <button class="pill-btn right" (click)="loadExample()">
+      <mat-icon>auto_fix_high</mat-icon> Example
+    </button>
+  </mat-card>
+
+  <div class="io-row">
+    <mat-card class="io-card">
+      <div class="card-title">{{ direction() === 'json-to-env' ? 'appsettings.json Input' : '.env / Azure App Settings Input' }}</div>
+      <pre
+        #inputPre
+        contenteditable="true"
+        class="editable"
+        [appSyntaxHighlightInput]="inputLang()"
+        [class.has-error]="error()"
+        (input)="onInput($event)"
+        (paste)="onPaste($event)"
+        [attr.data-placeholder]="direction() === 'json-to-env' ? 'Paste appsettings.json here...' : 'Paste KEY__SUBKEY=value lines or Azure JSON array...'"></pre>
+      @if (error()) {
+        <div class="error-bar">{{ error() }}</div>
+      }
+    </mat-card>
+
+    <mat-card class="io-card">
+      <div class="card-title">
+        {{ direction() === 'json-to-env' ? 'Environment Variables Output' : 'appsettings.json Output' }}
+        @if (output()) {
+          <button class="copy-btn" (click)="copy()">
+            <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+            {{ copied() ? 'Copied' : 'Copy' }}
+          </button>
+        }
+      </div>
+      @if (output()) {
+        <pre>@for (part of output() | syntaxHighlight:outputLang(); track $index) {<span [class]="(outputLang() === 'json' ? 'json-' : 'syntax-') + part.type">{{ part.text }}</span>}</pre>
+      } @else {
+        <div class="empty-state">
+          <mat-icon>settings</mat-icon>
+          <span>Paste {{ direction() === 'json-to-env' ? 'appsettings.json' : 'environment variables' }} to convert</span>
+        </div>
+      }
+    </mat-card>
+  </div>
+</div>

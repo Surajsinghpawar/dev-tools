@@ -1,0 +1,76 @@
+<div class="page">
+  <mat-card class="options-card">
+    <div class="opt-group">
+      <button class="mode-btn" [class.active]="direction() === 'cs-to-ts'" (click)="setDirection('cs-to-ts')">
+        C# → TypeScript
+      </button>
+      <button class="mode-btn" [class.active]="direction() === 'ts-to-cs'" (click)="setDirection('ts-to-cs')">
+        TypeScript → C#
+      </button>
+    </div>
+
+    @if (direction() === 'cs-to-ts') {
+      <div class="opt-group">
+        <button class="pill-btn" [class.active]="camelCase()" (click)="toggleCamelCase()">camelCase</button>
+        <button class="pill-btn" [class.active]="nullableStyle() === 'optional'" (click)="setNullableStyle('optional')">prop?: T</button>
+        <button class="pill-btn" [class.active]="nullableStyle() === 'union-null'" (click)="setNullableStyle('union-null')">prop: T | null</button>
+        <button class="pill-btn" [class.active]="nullableStyle() === 'both'" (click)="setNullableStyle('both')">prop?: T | null</button>
+      </div>
+    } @else {
+      <div class="opt-group">
+        <button class="pill-btn" [class.active]="useRecords()" (click)="toggleRecords()">C# Records</button>
+        <label class="ns-label">
+          Namespace
+          <input type="text" class="ns-input" [value]="namespace()" (input)="onNsInput($event)" />
+        </label>
+      </div>
+    }
+
+    <div class="opt-group right">
+      <button class="pill-btn" (click)="loadExample()">
+        <mat-icon>auto_fix_high</mat-icon> Example
+      </button>
+      <button class="pill-btn" [disabled]="!output()" (click)="swap()">
+        <mat-icon>swap_horiz</mat-icon> Swap
+      </button>
+    </div>
+  </mat-card>
+
+  <div class="io-row">
+    <mat-card class="io-card">
+      <div class="card-title">{{ direction() === 'cs-to-ts' ? 'C# DTO / Record Input' : 'TypeScript Interface Input' }}</div>
+      <pre
+        #inputPre
+        contenteditable="true"
+        class="editable"
+        [appSyntaxHighlightInput]="inputLang()"
+        [class.has-error]="error()"
+        (input)="onInput($event)"
+        (paste)="onPaste($event)"
+        [attr.data-placeholder]="direction() === 'cs-to-ts' ? 'Paste C# classes or records...' : 'Paste TypeScript interfaces...'"></pre>
+      @if (error()) {
+        <div class="error-bar">{{ error() }}</div>
+      }
+    </mat-card>
+
+    <mat-card class="io-card">
+      <div class="card-title">
+        {{ direction() === 'cs-to-ts' ? 'Angular TypeScript Output' : 'C# Model Output' }}
+        @if (output()) {
+          <button class="copy-btn" (click)="copy()">
+            <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+            {{ copied() ? 'Copied' : 'Copy' }}
+          </button>
+        }
+      </div>
+      @if (output()) {
+        <pre>@for (part of output() | syntaxHighlight:outputLang(); track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
+      } @else {
+        <div class="empty-state">
+          <mat-icon>sync_alt</mat-icon>
+          <span>Paste {{ direction() === 'cs-to-ts' ? 'C# DTOs' : 'TypeScript interfaces' }} to convert</span>
+        </div>
+      }
+    </mat-card>
+  </div>
+</div>

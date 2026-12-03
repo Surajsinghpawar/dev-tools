@@ -31,5 +31,11 @@ export const routes: Routes = [
   { path: 'sql-ddl-model', loadComponent: () => import('./sql-tools/sql-ddl-model/sql-ddl-model').then(m => m.SqlDdlModelTool) },
   { path: 'sql-params',    loadComponent: () => import('./sql-tools/sql-params/sql-params').then(m => m.SqlParamsTool) },
   { path: 'sql-conn',      loadComponent: () => import('./sql-tools/sql-conn/sql-conn').then(m => m.SqlConnectionBuilder) },
+  { path: 'csharp-ts',       loadComponent: () => import('./dotnet-tools/csharp-ts/csharp-ts').then(m => m.CsharpTsTool) },
+  { path: 'appsettings-env', loadComponent: () => import('./dotnet-tools/appsettings-env/appsettings-env').then(m => m.AppsettingsEnvTool) },
+  { path: 'curl-client',     loadComponent: () => import('./dotnet-tools/curl-client/curl-client').then(m => m.CurlClientTool) },
+  { path: 'cron',            loadComponent: () => import('./dotnet-tools/cron-tool/cron-tool').then(m => m.CronTool) },
+  { path: 'enum-converter',  loadComponent: () => import('./dotnet-tools/enum-converter/enum-converter').then(m => m.EnumConverterTool) },
+  { path: 'log-unescape',    loadComponent: () => import('./dotnet-tools/log-unescape/log-unescape').then(m => m.LogUnescapeTool) },
   { path: 'optical-share', loadComponent: () => import('./optical-share/optical-share').then(m => m.OpticalShare) },
 ];
