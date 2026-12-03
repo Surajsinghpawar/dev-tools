@@ -2,20 +2,23 @@ import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
-import { MatMenuModule } from '@angular/material/menu';
 import { filter } from 'rxjs';
 import { LineNumberManagerDirective } from './line-numbers/line-number-manager.directive';
 import { LineNumberSettings } from './line-numbers/line-number-settings';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, MatIconModule, MatButtonModule, MatMenuModule, LineNumberManagerDirective],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, MatIconModule, MatButtonModule, LineNumberManagerDirective],
   templateUrl: './app.html',
   styleUrl: './app.scss'
 })
 export class App implements OnInit {
   protected readonly title = signal('json-key-converter');
   readonly isDark = signal(false);
+  readonly sidebarOpen = signal(false);
+  readonly sidebarCollapsed = signal(false);
+  readonly jsonExpanded = signal(true);
+  readonly textExpanded = signal(true);
   private readonly router = inject(Router);
   private readonly lineNumberSettings = inject(LineNumberSettings);
 
@@ -74,6 +77,26 @@ export class App implements OnInit {
 
   toggleLineNumbers(): void {
     this.lineNumberSettings.toggle(this.currentPath());
+  }
+
+  toggleSidebar(): void {
+    this.sidebarOpen.update(open => !open);
+  }
+
+  closeSidebar(): void {
+    this.sidebarOpen.set(false);
+  }
+
+  toggleSidebarCollapse(): void {
+    this.sidebarCollapsed.update(collapsed => !collapsed);
+  }
+
+  toggleJsonExpanded(): void {
+    this.jsonExpanded.update(expanded => !expanded);
+  }
+
+  toggleTextExpanded(): void {
+    this.textExpanded.update(expanded => !expanded);
   }
 
   private setTheme(isDark: boolean, persist: boolean): void {

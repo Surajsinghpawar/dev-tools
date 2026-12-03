@@ -1,5 +1,12 @@
 <div class="shell">
-  <div class="top-bar">
+  <header class="top-bar">
+    <button mat-icon-button class="nav-toggle"
+      [attr.aria-expanded]="sidebarOpen()"
+      aria-controls="tool-sidebar"
+      [attr.aria-label]="sidebarOpen() ? 'Close tool navigation' : 'Open tool navigation'"
+      (click)="toggleSidebar()">
+      <mat-icon>{{ sidebarOpen() ? 'close' : 'menu' }}</mat-icon>
+    </button>
     <mat-icon class="app-icon">data_object</mat-icon>
     <span class="app-title">Dev Tools</span>
     @if (canToggleLineNumbers()) {
@@ -17,41 +24,82 @@
       (click)="toggleTheme()">
       <mat-icon>{{ isDark() ? 'light_mode' : 'dark_mode' }}</mat-icon>
     </button>
-  </div>
+  </header>
 
-  <nav class="tool-nav" aria-label="Tool categories">
-    <button mat-button class="group-button" [class.active-group]="activeGroup() === 'json'" [matMenuTriggerFor]="jsonMenu">
-      <mat-icon>data_object</mat-icon>
-      <span class="group-copy"><strong>JSON Tools</strong><small>{{ activeJsonTool() }}</small></span>
-      <mat-icon class="menu-chevron">expand_more</mat-icon>
-    </button>
-    <mat-menu #jsonMenu="matMenu" class="tool-menu">
-    @for (tab of jsonTabs; track tab.path) {
-      <a mat-menu-item [routerLink]="tab.path" routerLinkActive="active-menu-item" [routerLinkActiveOptions]="{ exact: true }">
-        <mat-icon>{{ tab.icon }}</mat-icon>
-        {{ tab.label }}
-      </a>
+  <div class="workspace" [class.sidebar-collapsed]="sidebarCollapsed()">
+    @if (sidebarOpen()) {
+      <button type="button" class="sidebar-backdrop" aria-label="Close tool navigation" (click)="closeSidebar()"></button>
     }
-    </mat-menu>
+    <aside id="tool-sidebar" class="sidebar" [class.mobile-open]="sidebarOpen()" [class.collapsed]="sidebarCollapsed()" aria-label="Tool navigation">
+      <div class="sidebar-header">
+        <span class="sidebar-heading">TOOLS</span>
+        <button mat-icon-button class="sidebar-collapse-button"
+          [attr.aria-label]="sidebarCollapsed() ? 'Expand side menu' : 'Collapse side menu'"
+          [attr.title]="sidebarCollapsed() ? 'Expand side menu' : 'Collapse side menu'"
+          [attr.aria-expanded]="!sidebarCollapsed()"
+          (click)="toggleSidebarCollapse()">
+          <mat-icon>{{ sidebarCollapsed() ? 'chevron_right' : 'chevron_left' }}</mat-icon>
+        </button>
+      </div>
+      <nav class="sidebar-nav">
+        <section class="sidebar-section">
+          <button type="button" class="sidebar-section-toggle"
+            [class.active-group]="activeGroup() === 'json'"
+            aria-label="JSON Tools"
+            title="JSON Tools"
+            [attr.aria-expanded]="jsonExpanded()"
+            aria-controls="json-tool-links"
+            (click)="toggleJsonExpanded()">
+            <mat-icon>data_object</mat-icon>
+            <span>JSON Tools</span>
+            <mat-icon class="section-chevron">{{ jsonExpanded() ? 'expand_less' : 'expand_more' }}</mat-icon>
+          </button>
+          @if (jsonExpanded()) {
+            <div id="json-tool-links" class="nav-items">
+              @for (tab of jsonTabs; track tab.path) {
+                <a class="nav-item" [routerLink]="tab.path" routerLinkActive="active"
+                  [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page"
+                  [attr.aria-label]="tab.label" [attr.title]="tab.label"
+                  (click)="closeSidebar()">
+                  <mat-icon>{{ tab.icon }}</mat-icon>
+                  <span>{{ tab.label }}</span>
+                </a>
+              }
+            </div>
+          }
+        </section>
 
-    <span class="group-divider" aria-hidden="true"></span>
+        <section class="sidebar-section">
+          <button type="button" class="sidebar-section-toggle"
+            [class.active-group]="activeGroup() === 'text'"
+            aria-label="Text Tools"
+            title="Text Tools"
+            [attr.aria-expanded]="textExpanded()"
+            aria-controls="text-tool-links"
+            (click)="toggleTextExpanded()">
+            <mat-icon>text_fields</mat-icon>
+            <span>Text Tools</span>
+            <mat-icon class="section-chevron">{{ textExpanded() ? 'expand_less' : 'expand_more' }}</mat-icon>
+          </button>
+          @if (textExpanded()) {
+            <div id="text-tool-links" class="nav-items">
+              @for (tab of textTabs; track tab.path) {
+                <a class="nav-item" [routerLink]="tab.path" routerLinkActive="active"
+                  [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page"
+                  [attr.aria-label]="tab.label" [attr.title]="tab.label"
+                  (click)="closeSidebar()">
+                  <mat-icon>{{ tab.icon }}</mat-icon>
+                  <span>{{ tab.label }}</span>
+                </a>
+              }
+            </div>
+          }
+        </section>
+      </nav>
+    </aside>
 
-    <button mat-button class="group-button" [class.active-group]="activeGroup() === 'text'" [matMenuTriggerFor]="textMenu">
-      <mat-icon>text_fields</mat-icon>
-      <span class="group-copy"><strong>Text Tools</strong><small>{{ activeTextTool() }}</small></span>
-      <mat-icon class="menu-chevron">expand_more</mat-icon>
-    </button>
-    <mat-menu #textMenu="matMenu" class="tool-menu">
-    @for (tab of textTabs; track tab.path) {
-      <a mat-menu-item [routerLink]="tab.path" routerLinkActive="active-menu-item" [routerLinkActiveOptions]="{ exact: true }">
-        <mat-icon>{{ tab.icon }}</mat-icon>
-        {{ tab.label }}
-      </a>
-    }
-    </mat-menu>
-  </nav>
-
-  <div class="outlet" appLineNumberManager>
-    <router-outlet />
+    <main class="outlet" appLineNumberManager>
+      <router-outlet />
+    </main>
   </div>
 </div>
