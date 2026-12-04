@@ -9,16 +9,18 @@ $surface-2: var(--app-surface-2, #f7f8fa);
 $border: var(--app-border, #dde1e7);
 $text: var(--app-text, #11100f);
 $text-muted: var(--app-text-muted, #8b8fa8);
-$font: 'Segoe UI', system-ui, -apple-system, sans-serif;
+$font: var(--app-font, 'Segoe UI', system-ui, -apple-system, sans-serif);
 $code-bg: var(--app-code-bg, #16161e);
 $code-fg: var(--app-code-fg, #c9d1d9);
-$code-font: 'Cascadia Code', 'Consolas', monospace;
+$code-font: var(--app-code-font, 'Cascadia Code', 'Consolas', monospace);
 
 @mixin card {
-  border-radius: 12px !important;
-  border: none !important;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.08), 0 0 0 1px rgba(0,0,0,0.04) !important;
-  background: $surface !important;
+  border-radius: var(--app-card-radius, 12px) !important;
+  border: var(--app-card-border, none) !important;
+  box-shadow: var(--app-card-shadow, 0 2px 8px rgba(0,0,0,0.08), 0 0 0 1px rgba(0,0,0,0.04)) !important;
+  background: var(--app-card-bg, $surface) !important;
+  backdrop-filter: var(--app-card-backdrop, none);
+  -webkit-backdrop-filter: var(--app-card-backdrop, none);
   overflow: hidden;
 }
 
@@ -26,13 +28,15 @@ $code-font: 'Cascadia Code', 'Consolas', monospace;
   display: flex;
   align-items: center;
   gap: 8px;
+  min-height: 44px;
+  box-sizing: border-box;
   font-size: 12px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.6px;
   color: $text-muted;
-  padding: 12px 16px;
-  background: $surface;
+  padding: 10px 18px;
+  background: var(--app-card-title-bg, $surface);
   border-bottom: 1px solid $border;
 
   &::before {
@@ -47,7 +51,7 @@ $code-font: 'Cascadia Code', 'Consolas', monospace;
 
 @mixin code-pre($height: 500px) {
   margin: 0;
-  padding: 18px;
+  padding: 18px 20px;
   box-sizing: border-box;
   background: $code-bg;
   color: $code-fg;
@@ -91,7 +95,7 @@ $code-font: 'Cascadia Code', 'Consolas', monospace;
   padding: 3px 10px;
   background: none;
   border: 1px solid $border;
-  border-radius: 4px;
+  border-radius: 999px;
   font-family: $font;
   font-size: 11px;
   font-weight: 600;
@@ -132,6 +136,7 @@ $code-font: 'Cascadia Code', 'Consolas', monospace;
 
 @mixin text-input {
   box-sizing: border-box;
+  padding: 7px 12px;
   border: 1px solid $border;
   border-radius: 6px;
   background: $surface-2;

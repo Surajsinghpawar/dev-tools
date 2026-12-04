@@ -31,6 +31,59 @@ describe('sql-formatter.util', () => {
     expect(formatted).toContain('  id INT PRIMARY KEY,');
     expect(formatted).toContain('  email VARCHAR(255) NOT NULL,');
   });
+
+  it('formats consecutive DECLARE and stored procedure statements without semicolons', () => {
+    const declares = formatSql(`DECLARE @UnitPrice DECIMAL(10, 2) DECLARE @CurrentStock INT;`, {
+      keywordCase: 'upper',
+      indent: '2',
+    });
+    expect(declares).toBe(`DECLARE @UnitPrice DECIMAL(10, 2)\nDECLARE @CurrentStock INT;`);
+
+    const sp = formatSql(
+      `create procedure dbo.UpdateStock @Id int as begin declare @UnitPrice decimal(10, 2) declare @CurrentStock int select @UnitPrice = Price from Products where Id = @Id if @CurrentStock > 0 begin set @CurrentStock = @CurrentStock - 1 print 'Updated' end else begin throw 50000, 'Out', 1 end return @CurrentStock end`,
+      { keywordCase: 'upper', indent: '2' }
+    );
+    expect(sp).toBe([
+      'CREATE PROCEDURE dbo.UpdateStock @Id INT AS',
+      'BEGIN',
+      '  DECLARE @UnitPrice DECIMAL(10, 2)',
+      '  DECLARE @CurrentStock INT',
+      '  SELECT @UnitPrice = Price',
+      '  FROM Products',
+      '  WHERE Id = @Id',
+      '  IF @CurrentStock > 0',
+      '  BEGIN',
+      '    SET @CurrentStock = @CurrentStock - 1',
+      "    PRINT 'Updated'",
+      '  END',
+      '  ELSE',
+      '  BEGIN',
+      "    THROW 50000, 'Out', 1",
+      '  END',
+      '  RETURN @CurrentStock',
+      'END',
+    ].join('\n'));
+  });
+
+  it('preserves T-SQL temp tables, @@globals, N-strings, +=, WITH (NOLOCK), TRY/CATCH, and GO', () => {
+    const raw = `drop procedure if exists dbo.SyncOrders go create table #Tmp (Id int) insert into #Tmp (Id) select o.Id from dbo.Orders o with (nolock) where o.Note = N'ok' begin try set @Cnt += 1 if @@ROWCOUNT = 0 print N'none' end try begin catch throw end catch`;
+    const formatted = formatSql(raw, { keywordCase: 'upper', indent: '2' });
+
+    expect(formatted).toContain('DROP PROCEDURE IF EXISTS dbo.SyncOrders');
+    expect(formatted).toContain('GO');
+    expect(formatted).toContain('CREATE TABLE #Tmp (\n  Id INT\n)');
+    expect(formatted).toContain('INSERT INTO #Tmp (Id)');
+    expect(formatted).toContain('FROM dbo.Orders o WITH (NOLOCK)');
+    expect(formatted).toContain("WHERE o.Note = N'ok'");
+    expect(formatted).toContain('BEGIN TRY');
+    expect(formatted).toContain('  SET @Cnt += 1');
+    expect(formatted).toContain('  IF @@ROWCOUNT = 0');
+    expect(formatted).toContain("  PRINT N'none'");
+    expect(formatted).toContain('END TRY');
+    expect(formatted).toContain('BEGIN CATCH');
+    expect(formatted).toContain('  THROW');
+    expect(formatted).toContain('END CATCH');
+  });
 });
 
 describe('sql-tools.util', () => {
@@ -99,9 +152,11 @@ describe('syntaxHighlight sql & connstr', () => {
   const pipe = new SyntaxHighlightPipe();
 
   it('tokenizes SQL keywords, identifiers, types, params, and literals distinctly', () => {
-    const tokens = pipe.transform(`SELECT [OrderId], CAST(1 AS INT) FROM [dbo].[Orders] WHERE @id = 'abc' -- note`, 'sql');
+    const tokens = pipe.transform(`SELECT [OrderId], u.email, COUNT(u.id), CAST(1 AS INT) FROM [dbo].[Orders] WHERE @id = 'abc' -- note`, 'sql');
     expect(tokens.some(t => t.type === 'keyword' && t.text === 'SELECT')).toBe(true);
     expect(tokens.some(t => t.type === 'property' && t.text === '[OrderId]')).toBe(true);
+    expect(tokens.some(t => t.type === 'property' && t.text === 'email')).toBe(true);
+    expect(tokens.some(t => t.type === 'function' && t.text === 'COUNT')).toBe(true);
     expect(tokens.some(t => t.type === 'type' && t.text === 'INT')).toBe(true);
     expect(tokens.some(t => t.type === 'param' && t.text === '@id')).toBe(true);
     expect(tokens.some(t => t.type === 'string' && t.text === `'abc'`)).toBe(true);

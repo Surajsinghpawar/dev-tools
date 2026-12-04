@@ -1,4 +1,5 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
@@ -6,11 +7,22 @@ import { filter } from 'rxjs';
 import { APP_BUILD_DATE, APP_VERSION } from './app-version';
 import { LineNumberManagerDirective } from './line-numbers/line-number-manager.directive';
 import { LineNumberSettings } from './line-numbers/line-number-settings';
+import { onCopySuccess } from './shared/clipboard';
+import { readFavorites, toggleFavoritePath, writeFavorites } from './shared/favorites';
 import { ToolGuideComponent } from './tool-guide/tool-guide';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, MatIconModule, MatButtonModule, LineNumberManagerDirective, ToolGuideComponent],
+  imports: [
+    NgTemplateOutlet,
+    RouterOutlet,
+    RouterLink,
+    RouterLinkActive,
+    MatIconModule,
+    MatButtonModule,
+    LineNumberManagerDirective,
+    ToolGuideComponent
+  ],
   templateUrl: './app.html',
   styleUrl: './app.scss'
 })
@@ -22,16 +34,24 @@ export class App implements OnInit {
     () => this.jsonTabs.length + this.textTabs.length + this.sqlTabs.length + this.dotnetTabs.length
   );
   readonly versionSummary = computed(() => `v${this.version} · ${this.totalToolsCount()} tools · Updated ${this.buildDate}`);
-  readonly isDark = signal(false);
+  readonly isDark = signal(true);
   readonly sidebarOpen = signal(false);
   readonly sidebarCollapsed = signal(false);
   readonly toolQuery = signal('');
+  readonly favoritesExpanded = signal(true);
   readonly jsonExpanded = signal(true);
   readonly textExpanded = signal(true);
   readonly sqlExpanded = signal(true);
   readonly dotnetExpanded = signal(true);
+  readonly favoritePaths = signal<string[]>([]);
+  readonly copyToast = signal<{ id: number; meta: string; leaving: boolean } | null>(null);
   private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly lineNumberSettings = inject(LineNumberSettings);
+  private lastCopyButton: { el: HTMLElement; time: number } | null = null;
+  private toastLeaveTimer: ReturnType<typeof setTimeout> | null = null;
+  private toastHideTimer: ReturnType<typeof setTimeout> | null = null;
+  private toastCounter = 0;
 
   readonly jsonTabs = [
     { path: 'converter', icon: 'transform',         label: 'Key Converter' },
@@ -85,10 +105,24 @@ export class App implements OnInit {
     [...this.jsonTabs, ...this.textTabs, ...this.sqlTabs, ...this.dotnetTabs]
       .find(tab => tab.path === this.currentPath())?.label ?? ''
   );
+  readonly allTabs = computed(() => [
+    ...this.jsonTabs,
+    ...this.textTabs,
+    ...this.sqlTabs,
+    ...this.dotnetTabs
+  ]);
+  readonly favoriteTabs = computed(() => {
+    const byPath = new Map(this.allTabs().map(tab => [tab.path, tab]));
+    return this.favoritePaths()
+      .map(path => byPath.get(path))
+      .filter((tab): tab is NonNullable<typeof tab> => Boolean(tab));
+  });
+  readonly filteredFavoriteTabs = computed(() => this.filterByQuery(this.favoriteTabs()));
   readonly filteredJsonTabs = computed(() => this.filterByQuery(this.jsonTabs));
   readonly filteredTextTabs = computed(() => this.filterByQuery(this.textTabs));
   readonly filteredSqlTabs = computed(() => this.filterByQuery(this.sqlTabs));
   readonly filteredDotnetTabs = computed(() => this.filterByQuery(this.dotnetTabs));
+  readonly isCurrentFavorite = computed(() => this.favoritePaths().includes(this.currentPath()));
   readonly totalMatchingTools = computed(() =>
     this.filteredJsonTabs().length + this.filteredTextTabs().length +
     this.filteredSqlTabs().length + this.filteredDotnetTabs().length
@@ -161,6 +195,22 @@ export class App implements OnInit {
     return tabs.filter(tab => tab.label.toLowerCase().includes(query) || tab.path.toLowerCase().includes(query));
   }
 
+  toggleFavoritesExpanded(): void {
+    this.favoritesExpanded.update(expanded => !expanded);
+  }
+
+  isFavorite(path: string): boolean {
+    return this.favoritePaths().includes(path);
+  }
+
+  toggleFavorite(path: string, event?: Event): void {
+    event?.preventDefault();
+    event?.stopPropagation();
+    const next = toggleFavoritePath(this.favoritePaths(), path);
+    this.favoritePaths.set(next);
+    writeFavorites(next);
+  }
+
   toggleJsonExpanded(): void {
     this.jsonExpanded.update(expanded => !expanded);
   }
@@ -177,10 +227,47 @@ export class App implements OnInit {
     this.dotnetExpanded.update(expanded => !expanded);
   }
 
+  private triggerCopyFeedback(length: number): void {
+    this.clearToastTimers();
+    const meta = length === 1 ? '1 char' : `${length.toLocaleString()} chars`;
+    const id = ++this.toastCounter;
+    this.copyToast.set({ id, meta, leaving: false });
+
+    this.toastLeaveTimer = setTimeout(() => {
+      this.copyToast.update(cur => (cur && cur.id === id ? { ...cur, leaving: true } : cur));
+    }, 1650);
+    this.toastHideTimer = setTimeout(() => {
+      this.copyToast.update(cur => (cur && cur.id === id ? null : cur));
+    }, 1900);
+
+    if (this.lastCopyButton && Date.now() - this.lastCopyButton.time < 400) {
+      const btn = this.lastCopyButton.el;
+      btn.classList.remove('copy-pop');
+      void btn.offsetWidth;
+      btn.classList.add('copy-pop');
+      setTimeout(() => btn.classList.remove('copy-pop'), 1800);
+    }
+  }
+
+  private clearToastTimers(): void {
+    if (this.toastLeaveTimer) {
+      clearTimeout(this.toastLeaveTimer);
+      this.toastLeaveTimer = null;
+    }
+    if (this.toastHideTimer) {
+      clearTimeout(this.toastHideTimer);
+      this.toastHideTimer = null;
+    }
+  }
+
   private setTheme(isDark: boolean, persist: boolean): void {
     this.isDark.set(isDark);
     if (typeof window !== 'undefined') {
       window.document.documentElement.classList.toggle('dark-theme', isDark);
+      const themeColorMeta = window.document.querySelector('meta[name="theme-color"]');
+      if (themeColorMeta) {
+        themeColorMeta.setAttribute('content', isDark ? '#060811' : '#e8ebf0');
+      }
       if (persist) {
         window.localStorage.setItem('dev-tools-theme', isDark ? 'dark' : 'light');
       }
@@ -189,10 +276,27 @@ export class App implements OnInit {
 
   async ngOnInit(): Promise<void> {
     if (typeof window !== 'undefined') {
-      this.setTheme(window.localStorage.getItem('dev-tools-theme') === 'dark', false);
+      this.setTheme(window.localStorage.getItem('dev-tools-theme') !== 'light', false);
       if (window.localStorage.getItem('dev-tools-sidebar-collapsed') === 'true') {
         this.sidebarCollapsed.set(true);
       }
+      const validPaths = new Set(this.allTabs().map(tab => tab.path));
+      this.favoritePaths.set(readFavorites(validPaths));
+
+      const onDocClick = (event: MouseEvent) => {
+        const target = event.target as HTMLElement | null;
+        const btn = target?.closest('.copy-btn, .mini-copy') as HTMLElement | null;
+        if (btn) {
+          this.lastCopyButton = { el: btn, time: Date.now() };
+        }
+      };
+      window.document.addEventListener('click', onDocClick, true);
+      const unsubCopy = onCopySuccess(({ length }) => this.triggerCopyFeedback(length));
+      this.destroyRef.onDestroy(() => {
+        window.document.removeEventListener('click', onDocClick, true);
+        unsubCopy();
+        this.clearToastTimers();
+      });
     }
     if (typeof window !== 'undefined' && window.parent !== window) {
       try {

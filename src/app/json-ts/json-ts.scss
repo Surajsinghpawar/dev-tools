@@ -21,7 +21,8 @@
 
 .name-input {
   @include s.text-input();
-  width: 100px;
+  width: 120px;
+  padding: 5px 10px;
   font-size: 12px;
 }
 

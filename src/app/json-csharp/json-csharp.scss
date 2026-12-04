@@ -14,9 +14,10 @@
 
 .name-input {
   @include s.text-input();
-  width: 90px;
+  width: 110px;
+  padding: 5px 10px;
   font-size: 12px;
-  &.wide { width: 140px; }
+  &.wide { width: 150px; }
 }
 
 pre {

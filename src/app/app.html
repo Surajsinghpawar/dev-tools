@@ -16,6 +16,15 @@
         <span class="top-active-tool">{{ activeTool }}</span>
       }
     </span>
+    @if (activeToolLabel()) {
+      <button mat-icon-button class="favorite-toggle" [class.favorited]="isCurrentFavorite()"
+        [attr.aria-label]="isCurrentFavorite() ? 'Remove current tool from favorites' : 'Add current tool to favorites'"
+        [attr.aria-pressed]="isCurrentFavorite()"
+        [attr.title]="isCurrentFavorite() ? 'Remove from favorites' : 'Add to favorites'"
+        (click)="toggleFavorite(currentPath())">
+        <mat-icon>star</mat-icon>
+      </button>
+    }
     @if (canToggleLineNumbers()) {
       <button mat-icon-button class="line-number-toggle" [class.enabled]="lineNumbersEnabled()"
         [attr.aria-label]="lineNumbersEnabled() ? 'Hide line numbers for this tool' : 'Show line numbers for this tool'"
@@ -32,6 +41,16 @@
       <mat-icon>{{ isDark() ? 'light_mode' : 'dark_mode' }}</mat-icon>
     </button>
   </header>
+
+  @if (copyToast(); as toast) {
+    <div class="copy-island-toast" [class.leaving]="toast.leaving" role="status" aria-live="polite">
+      <span class="copy-island-icon" aria-hidden="true">
+        <mat-icon>check</mat-icon>
+      </span>
+      <span class="copy-island-text">Copied</span>
+      <span class="copy-island-meta">{{ toast.meta }}</span>
+    </div>
+  }
 
   <div class="workspace" [class.sidebar-collapsed]="sidebarCollapsed()">
     @if (sidebarOpen()) {
@@ -60,6 +79,49 @@
         }
       </div>
       <nav class="sidebar-nav">
+        <ng-template #toolLinkRow let-tab>
+          <div class="nav-item-row">
+            <a class="nav-item" [routerLink]="tab.path" routerLinkActive="active"
+              [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page"
+              [attr.aria-label]="tab.label" [attr.title]="tab.label"
+              (click)="closeSidebar()">
+              <mat-icon>{{ tab.icon }}</mat-icon>
+              <span>{{ tab.label }}</span>
+            </a>
+            <button type="button" class="nav-fav-btn" [class.favorited]="isFavorite(tab.path)"
+              [attr.aria-label]="isFavorite(tab.path) ? 'Remove ' + tab.label + ' from favorites' : 'Add ' + tab.label + ' to favorites'"
+              [attr.aria-pressed]="isFavorite(tab.path)"
+              [attr.title]="isFavorite(tab.path) ? 'Remove from favorites' : 'Add to favorites'"
+              (click)="toggleFavorite(tab.path, $event)">
+              <mat-icon>star</mat-icon>
+            </button>
+          </div>
+        </ng-template>
+
+        @if (filteredFavoriteTabs().length > 0) {
+          <section class="sidebar-section favorites-section">
+            <button type="button" class="sidebar-section-toggle"
+              [class.active-group]="isCurrentFavorite()"
+              aria-label="Favorites"
+              title="Favorites"
+              [attr.aria-expanded]="toolQuery().trim() ? true : favoritesExpanded()"
+              aria-controls="favorite-tool-links"
+              (click)="toggleFavoritesExpanded()">
+              <mat-icon class="fav-group-icon">star</mat-icon>
+              <span>Favorites</span>
+              <span class="section-count">{{ filteredFavoriteTabs().length }}</span>
+              <mat-icon class="section-chevron" [class.expanded]="toolQuery().trim() || favoritesExpanded()">expand_more</mat-icon>
+            </button>
+            @if (toolQuery().trim() || favoritesExpanded()) {
+              <div id="favorite-tool-links" class="nav-items">
+                @for (tab of filteredFavoriteTabs(); track tab.path) {
+                  <ng-container *ngTemplateOutlet="toolLinkRow; context: { $implicit: tab }" />
+                }
+              </div>
+            }
+          </section>
+        }
+
         @if (!toolQuery().trim() || filteredJsonTabs().length > 0) {
           <section class="sidebar-section">
             <button type="button" class="sidebar-section-toggle"
@@ -72,18 +134,12 @@
               <mat-icon>data_object</mat-icon>
               <span>JSON Tools</span>
               <span class="section-count">{{ filteredJsonTabs().length }}</span>
-              <mat-icon class="section-chevron">{{ (toolQuery().trim() || jsonExpanded()) ? 'expand_less' : 'expand_more' }}</mat-icon>
+              <mat-icon class="section-chevron" [class.expanded]="toolQuery().trim() || jsonExpanded()">expand_more</mat-icon>
             </button>
             @if (toolQuery().trim() || jsonExpanded()) {
               <div id="json-tool-links" class="nav-items">
                 @for (tab of filteredJsonTabs(); track tab.path) {
-                  <a class="nav-item" [routerLink]="tab.path" routerLinkActive="active"
-                    [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page"
-                    [attr.aria-label]="tab.label" [attr.title]="tab.label"
-                    (click)="closeSidebar()">
-                    <mat-icon>{{ tab.icon }}</mat-icon>
-                    <span>{{ tab.label }}</span>
-                  </a>
+                  <ng-container *ngTemplateOutlet="toolLinkRow; context: { $implicit: tab }" />
                 }
               </div>
             }
@@ -102,18 +158,12 @@
               <mat-icon>text_fields</mat-icon>
               <span>Text Tools</span>
               <span class="section-count">{{ filteredTextTabs().length }}</span>
-              <mat-icon class="section-chevron">{{ (toolQuery().trim() || textExpanded()) ? 'expand_less' : 'expand_more' }}</mat-icon>
+              <mat-icon class="section-chevron" [class.expanded]="toolQuery().trim() || textExpanded()">expand_more</mat-icon>
             </button>
             @if (toolQuery().trim() || textExpanded()) {
               <div id="text-tool-links" class="nav-items">
                 @for (tab of filteredTextTabs(); track tab.path) {
-                  <a class="nav-item" [routerLink]="tab.path" routerLinkActive="active"
-                    [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page"
-                    [attr.aria-label]="tab.label" [attr.title]="tab.label"
-                    (click)="closeSidebar()">
-                    <mat-icon>{{ tab.icon }}</mat-icon>
-                    <span>{{ tab.label }}</span>
-                  </a>
+                  <ng-container *ngTemplateOutlet="toolLinkRow; context: { $implicit: tab }" />
                 }
               </div>
             }
@@ -132,18 +182,12 @@
               <mat-icon>storage</mat-icon>
               <span>SQL Tools</span>
               <span class="section-count">{{ filteredSqlTabs().length }}</span>
-              <mat-icon class="section-chevron">{{ (toolQuery().trim() || sqlExpanded()) ? 'expand_less' : 'expand_more' }}</mat-icon>
+              <mat-icon class="section-chevron" [class.expanded]="toolQuery().trim() || sqlExpanded()">expand_more</mat-icon>
             </button>
             @if (toolQuery().trim() || sqlExpanded()) {
               <div id="sql-tool-links" class="nav-items">
                 @for (tab of filteredSqlTabs(); track tab.path) {
-                  <a class="nav-item" [routerLink]="tab.path" routerLinkActive="active"
-                    [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page"
-                    [attr.aria-label]="tab.label" [attr.title]="tab.label"
-                    (click)="closeSidebar()">
-                    <mat-icon>{{ tab.icon }}</mat-icon>
-                    <span>{{ tab.label }}</span>
-                  </a>
+                  <ng-container *ngTemplateOutlet="toolLinkRow; context: { $implicit: tab }" />
                 }
               </div>
             }
@@ -162,18 +206,12 @@
               <mat-icon>developer_board</mat-icon>
               <span>Angular / .NET</span>
               <span class="section-count">{{ filteredDotnetTabs().length }}</span>
-              <mat-icon class="section-chevron">{{ (toolQuery().trim() || dotnetExpanded()) ? 'expand_less' : 'expand_more' }}</mat-icon>
+              <mat-icon class="section-chevron" [class.expanded]="toolQuery().trim() || dotnetExpanded()">expand_more</mat-icon>
             </button>
             @if (toolQuery().trim() || dotnetExpanded()) {
               <div id="dotnet-tool-links" class="nav-items">
                 @for (tab of filteredDotnetTabs(); track tab.path) {
-                  <a class="nav-item" [routerLink]="tab.path" routerLinkActive="active"
-                    [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page"
-                    [attr.aria-label]="tab.label" [attr.title]="tab.label"
-                    (click)="closeSidebar()">
-                    <mat-icon>{{ tab.icon }}</mat-icon>
-                    <span>{{ tab.label }}</span>
-                  </a>
+                  <ng-container *ngTemplateOutlet="toolLinkRow; context: { $implicit: tab }" />
                 }
               </div>
             }

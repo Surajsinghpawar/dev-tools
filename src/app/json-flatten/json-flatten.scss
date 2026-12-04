@@ -52,7 +52,8 @@
 
 .sep-input {
   @include s.text-input();
-  width: 44px;
+  width: 56px;
+  padding: 7px 8px;
   font-family: s.$code-font;
   text-align: center;
 }

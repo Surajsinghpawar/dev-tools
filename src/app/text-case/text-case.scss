@@ -11,7 +11,7 @@
 .text-area {
   width: 100%;
   height: 400px;
-  padding: 16px;
+  padding: 18px 20px;
   background: s.$code-bg;
   color: s.$code-fg;
   font-family: s.$code-font;
@@ -36,7 +36,6 @@
 
 .case-card {
   @include s.card();
-  overflow: visible !important;
 }
 
 .case-header {

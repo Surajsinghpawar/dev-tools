@@ -2,7 +2,7 @@ import { Pipe, PipeTransform } from '@angular/core';
 
 export type SyntaxLanguage = 'json' | 'typescript' | 'csharp' | 'sql' | 'connstr';
 export type SyntaxTokenType = 'key' | 'string' | 'number' | 'boolean' | 'null' | 'punctuation' | 'whitespace'
-  | 'keyword' | 'type' | 'property' | 'comment' | 'identifier' | 'param';
+  | 'keyword' | 'type' | 'function' | 'property' | 'comment' | 'identifier' | 'param';
 
 export interface SyntaxToken {
   text: string;
@@ -28,30 +28,48 @@ const CSHARP_TYPES = new Set([
 ]);
 
 const SQL_KEYWORDS = new Set([
-  'SELECT', 'DISTINCT', 'ALL', 'TOP', 'FROM', 'WHERE', 'AND', 'OR', 'NOT',
+  'SELECT', 'DISTINCT', 'ALL', 'TOP', 'PERCENT', 'TIES', 'FROM', 'WHERE', 'AND', 'OR', 'NOT',
   'IN', 'IS', 'AS', 'ON', 'USING', 'JOIN', 'INNER', 'LEFT', 'RIGHT', 'FULL',
-  'OUTER', 'CROSS', 'NATURAL', 'APPLY', 'GROUP', 'BY', 'HAVING', 'ORDER',
-  'ASC', 'DESC', 'NULLS', 'FIRST', 'LAST', 'LIMIT', 'OFFSET', 'FETCH', 'NEXT',
-  'ROWS', 'ONLY', 'UNION', 'INTERSECT', 'EXCEPT', 'INSERT', 'INTO', 'VALUES',
-  'UPDATE', 'SET', 'DELETE', 'MERGE', 'MATCHED', 'RETURNING', 'CONFLICT', 'DO',
-  'NOTHING', 'WITH', 'RECURSIVE', 'CREATE', 'ALTER', 'DROP', 'TRUNCATE',
-  'TABLE', 'VIEW', 'INDEX', 'UNIQUE', 'IF', 'EXISTS', 'PRIMARY', 'KEY',
-  'FOREIGN', 'REFERENCES', 'CHECK', 'DEFAULT', 'CONSTRAINT', 'ADD', 'COLUMN',
-  'CASE', 'WHEN', 'THEN', 'ELSE', 'END', 'CAST', 'OVER', 'PARTITION',
-  'WINDOW', 'BETWEEN', 'LIKE', 'ILIKE', 'SIMILAR', 'TO', 'ESCAPE', 'FOR',
-  'BEGIN', 'COMMIT', 'ROLLBACK', 'TRANSACTION', 'REPLACE', 'EXPLAIN',
-  'ANALYZE', 'CASCADE', 'RESTRICT', 'AUTO_INCREMENT', 'AUTOINCREMENT',
-  'IDENTITY', 'GENERATED', 'ALWAYS', 'GO', 'DECLARE', 'EXEC', 'EXECUTE',
-  'NOLOCK', 'USE', 'DATABASE', 'SCHEMA', 'OUTPUT'
+  'OUTER', 'CROSS', 'NATURAL', 'APPLY', 'LATERAL', 'GROUP', 'BY', 'HAVING', 'ORDER',
+  'ASC', 'DESC', 'NULLS', 'FIRST', 'LAST', 'LIMIT', 'OFFSET', 'FETCH', 'NEXT', 'PRIOR',
+  'ROWS', 'ROW', 'ONLY', 'UNION', 'INTERSECT', 'EXCEPT', 'INSERT', 'INTO', 'VALUES',
+  'UPDATE', 'SET', 'DELETE', 'MERGE', 'MATCHED', 'SOURCE', 'TARGET', 'RETURNING',
+  'CONFLICT', 'DO', 'NOTHING', 'UPSERT', 'DUPLICATE', 'WITH', 'RECURSIVE', 'WITHIN',
+  'CREATE', 'ALTER', 'DROP', 'TRUNCATE', 'RENAME', 'TABLE', 'VIEW', 'MATERIALIZED',
+  'INDEX', 'UNIQUE', 'CLUSTERED', 'NONCLUSTERED', 'INCLUDE', 'TEMP', 'TEMPORARY',
+  'IF', 'EXISTS', 'ANY', 'SOME', 'PRIMARY', 'KEY', 'KEYS', 'FOREIGN', 'REFERENCES',
+  'CHECK', 'DEFAULT', 'CONSTRAINT', 'ADD', 'COLUMN', 'CASCADE', 'RESTRICT', 'NO', 'ACTION',
+  'CASE', 'WHEN', 'THEN', 'ELSE', 'END', 'CAST', 'OVER', 'PARTITION', 'QUALIFY',
+  'WINDOW', 'FILTER', 'GROUPING', 'SETS', 'ROLLUP', 'CUBE', 'PIVOT', 'UNPIVOT',
+  'BETWEEN', 'LIKE', 'ILIKE', 'SIMILAR', 'TO', 'ESCAPE', 'GLOB', 'REGEXP', 'RLIKE',
+  'MATCH', 'AGAINST', 'CONTAINS', 'FREETEXT', 'FOR', 'OF', 'EACH',
+  'BEGIN', 'COMMIT', 'ROLLBACK', 'SAVE', 'SAVEPOINT', 'TRANSACTION', 'TRAN',
+  'ISOLATION', 'LEVEL', 'READ', 'COMMITTED', 'UNCOMMITTED', 'REPEATABLE', 'SERIALIZABLE', 'SNAPSHOT',
+  'REPLACE', 'EXPLAIN', 'ANALYZE', 'DESCRIBE', 'SHOW', 'PRAGMA', 'VACUUM', 'REINDEX',
+  'AUTO_INCREMENT', 'AUTOINCREMENT', 'IDENTITY', 'GENERATED', 'ALWAYS', 'STORED', 'VIRTUAL',
+  'GO', 'DECLARE', 'EXEC', 'EXECUTE', 'CALL', 'PROCEDURE', 'PROC', 'FUNCTION',
+  'RETURNS', 'RETURN', 'TRIGGER', 'AFTER', 'BEFORE', 'INSTEAD',
+  'WHILE', 'LOOP', 'BREAK', 'CONTINUE', 'TRY', 'CATCH', 'THROW', 'RAISERROR', 'PRINT',
+  'GRANT', 'REVOKE', 'DENY', 'USE', 'DATABASE', 'SCHEMA', 'OUTPUT', 'INSERTED', 'DELETED',
+  'NOLOCK', 'HOLDLOCK', 'UPDLOCK', 'ROWLOCK', 'TABLOCK', 'READPAST', 'OPTION', 'RECOMPILE', 'MAXDOP',
+  'COLLATE', 'ENGINE', 'CHARSET', 'UNSIGNED', 'ZEROFILL', 'COMMENT', 'ENABLE', 'DISABLE',
+  'WAITFOR', 'DELAY', 'ROWNUM'
 ]);
 
 const SQL_TYPES = new Set([
-  'INT', 'INTEGER', 'BIGINT', 'SMALLINT', 'TINYINT', 'DECIMAL', 'NUMERIC',
+  'INT', 'INTEGER', 'BIGINT', 'SMALLINT', 'TINYINT', 'MEDIUMINT', 'DECIMAL', 'NUMERIC',
   'FLOAT', 'DOUBLE', 'PRECISION', 'REAL', 'MONEY', 'SMALLMONEY', 'BOOLEAN',
-  'BOOL', 'BIT', 'CHAR', 'NCHAR', 'VARCHAR', 'NVARCHAR', 'TEXT', 'NTEXT',
-  'DATE', 'TIME', 'TIMESTAMP', 'TIMESTAMPTZ', 'DATETIME', 'DATETIME2',
-  'SMALLDATETIME', 'DATETIMEOFFSET', 'UUID', 'UNIQUEIDENTIFIER', 'SERIAL',
-  'BIGSERIAL', 'JSON', 'JSONB', 'XML', 'BLOB', 'BYTEA', 'VARBINARY', 'BINARY'
+  'BOOL', 'BIT', 'CHAR', 'NCHAR', 'VARCHAR', 'NVARCHAR', 'VARCHAR2', 'TEXT', 'NTEXT',
+  'TINYTEXT', 'MEDIUMTEXT', 'LONGTEXT', 'DATE', 'TIME', 'TIMESTAMP', 'TIMESTAMPTZ',
+  'DATETIME', 'DATETIME2', 'SMALLDATETIME', 'DATETIMEOFFSET', 'INTERVAL', 'YEAR',
+  'UUID', 'UNIQUEIDENTIFIER', 'SERIAL', 'BIGSERIAL', 'JSON', 'JSONB', 'XML',
+  'BLOB', 'CLOB', 'NCLOB', 'BYTEA', 'VARBINARY', 'BINARY', 'ROWVERSION',
+  'SYSNAME', 'HIERARCHYID', 'GEOGRAPHY', 'GEOMETRY', 'INET', 'CIDR', 'MACADDR', 'ENUM'
+]);
+
+const SQL_NO_PAREN_FUNCTIONS = new Set([
+  'CURRENT_TIMESTAMP', 'CURRENT_DATE', 'CURRENT_TIME', 'CURRENT_USER',
+  'SESSION_USER', 'SYSTEM_USER', 'SYSDATE', 'SYSTIMESTAMP', 'ROWID'
 ]);
 
 @Pipe({
@@ -62,7 +80,7 @@ export class SyntaxHighlightPipe implements PipeTransform {
   private readonly jsonPattern = /"(?:\\.|[^"\\])*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null|[{}\[\],:]/g;
   private readonly codePattern = /\/\/[^\r\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|[A-Za-z_$][\w$]*|[{}()[\].,:;<>?=|&!+\-*\/%]/g;
 
-  private readonly sqlPattern = /--[^\r\n]*|\/\*[\s\S]*?\*\/|N?'(?:''|\\.|[^'\\])*'|"(?:""|[^"])*"|`(?:``|[^`])*`|\[[^\]]+\]|[@:$][A-Za-z_]\w*|\$\d+|\?(?!\?)|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|[A-Za-z_]\w*|::|->>|#>>|<>|!=|<=|>=|\|\||->|#>|:=|[{}()[\].,:;<>?=|&!+\-*\/%]/g;
+  private readonly sqlPattern = /--[^\r\n]*|\/\*[\s\S]*?\*\/|[NnEe]?'(?:''|\\.|[^'\\])*'|"(?:""|[^"])*"|`(?:``|[^`])*`|\[[^\]]+\]|#{1,2}[A-Za-z_]\w*|@@?[A-Za-z_]\w*|[:$][A-Za-z_]\w*|\$\d+|\?(?!\?)|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|[A-Za-z_]\w*|::|->>|#>>|<>|!=|<=|>=|\|\||->|#>|:=|\+=|-=|\*=|\/=|%=|[{}()[\].,:;<>?=|&!+\-*\/%]/g;
 
   transform(source: string | null | undefined, language: SyntaxLanguage = 'json'): SyntaxToken[] {
     if (!source) return [];
@@ -151,8 +169,8 @@ export class SyntaxHighlightPipe implements PipeTransform {
 
   private classifySqlToken(value: string, source: string, afterToken: number): SyntaxTokenType {
     if (value.startsWith('--') || value.startsWith('/*')) return 'comment';
-    if (value.startsWith("'") || (value.startsWith("N'") && value.length >= 2)) return 'string';
-    if (value.startsWith('"') || value.startsWith('`') || (value.startsWith('[') && value.endsWith(']'))) return 'property';
+    if (value.startsWith("'") || (/^[NnEe]'/.test(value) && value.length >= 3)) return 'string';
+    if (value.startsWith('"') || value.startsWith('`') || (value.startsWith('[') && value.endsWith(']')) || value.startsWith('#')) return 'property';
     if (value.startsWith('@') || value.startsWith('$') || (value.startsWith(':') && value !== '::' && value !== ':=') || value === '?') {
       return 'param';
     }
@@ -166,7 +184,9 @@ export class SyntaxHighlightPipe implements PipeTransform {
     if (upper === 'NULL') return 'null';
     if (SQL_KEYWORDS.has(upper)) return 'keyword';
     if (SQL_TYPES.has(upper)) return 'type';
-    if (/^\s*\(/.test(source.slice(afterToken))) return 'type';
+    if (SQL_NO_PAREN_FUNCTIONS.has(upper) || /^\s*\(/.test(source.slice(afterToken))) return 'function';
+    const beforeToken = source.slice(0, afterToken - value.length);
+    if (/\.\s*$/.test(beforeToken)) return 'property';
     return 'identifier';
   }
 

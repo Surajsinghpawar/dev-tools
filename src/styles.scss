@@ -19,6 +19,8 @@ html {
     )
   );
 
+  --app-font: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --app-code-font: 'Cascadia Code', 'Consolas', monospace;
   --app-purple: #6264a7;
   --app-purple-hover: #5558a0;
   --app-purple-light: #f0f0fa;
@@ -49,37 +51,342 @@ html {
 
 html.dark-theme {
   color-scheme: dark;
-  --app-purple: #a6a8ee;
-  --app-purple-hover: #b9bbff;
-  --app-purple-light: #34354a;
-  --app-btn-bg: #5e61ad;
-  --app-btn-hover: #7073c4;
-  --app-bg: #171820;
-  --app-surface: #22232c;
-  --app-surface-2: #2b2d38;
-  --app-border: #41434f;
-  --app-text: #f0f1f5;
-  --app-text-muted: #a4a8ba;
-  --app-code-bg: #1f222d;
-  --app-code-fg: #d7dbe3;
-  --app-gutter-bg: #292c38;
-  --app-gutter-fg: #a4a8ba;
-  --app-gutter-border: #484b59;
-  --app-sidebar-scroll-thumb: #505365;
-  --app-sidebar-scroll-thumb-hover: #707388;
-  --app-disabled: #4a4b56;
-  --app-placeholder: #9699a8;
-  --app-error: #ffb4ab;
-  --app-error-bg: #512b30;
-  --app-success: #8fdbb4;
-  --app-success-bg: #1b3d2e;
-  --app-warning: #f3cb73;
-  --app-warning-bg: #44391e;
+  --app-font: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Segoe UI', system-ui, sans-serif;
+  --app-code-font: 'SF Mono', 'Cascadia Code', 'JetBrains Mono', 'Consolas', monospace;
+  --app-purple: #84b6ff;
+  --app-purple-hover: #aad0ff;
+  --app-purple-light: rgba(56, 139, 255, 0.17);
+  --app-btn-bg: #1c6ef2;
+  --app-btn-hover: #3582ff;
+  --app-btn-gradient: linear-gradient(180deg, rgba(64, 156, 255, 0.96) 0%, rgba(16, 108, 246, 0.98) 100%);
+  --app-bg: #050711;
+  --app-surface: rgba(20, 25, 42, 0.56);
+  --app-surface-2: rgba(255, 255, 255, 0.065);
+  --app-surface-header: rgba(255, 255, 255, 0.035);
+  --app-border: rgba(255, 255, 255, 0.14);
+  --app-border-strong: rgba(255, 255, 255, 0.24);
+  --app-glass-shadow:
+    0 20px 48px -16px rgba(0, 0, 0, 0.72),
+    0 4px 14px rgba(0, 0, 0, 0.36),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.04);
+  --app-card-radius: 18px;
+  --app-card-border: 1px solid rgba(255, 255, 255, 0.14);
+  --app-card-shadow: var(--app-glass-shadow);
+  --app-card-bg:
+    linear-gradient(155deg, rgba(255, 255, 255, 0.085) 0%, rgba(255, 255, 255, 0.015) 48%, rgba(16, 20, 36, 0.56) 100%),
+    rgba(20, 25, 42, 0.56);
+  --app-card-backdrop: blur(26px) saturate(185%);
+  --app-card-title-bg: rgba(255, 255, 255, 0.035);
+  --app-glass-pill-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 2px 8px rgba(0, 0, 0, 0.22);
+  --app-glass-active-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    0 6px 18px rgba(10, 132, 255, 0.36);
+  --app-text: #f3f6fc;
+  --app-text-muted: #9ea9c4;
+  --app-code-bg: rgba(9, 12, 24, 0.74);
+  --app-code-fg: #e7edf9;
+  --app-gutter-bg: rgba(14, 18, 34, 0.8);
+  --app-gutter-fg: #8d99ba;
+  --app-gutter-border: rgba(255, 255, 255, 0.1);
+  --app-sidebar-scroll-thumb: rgba(255, 255, 255, 0.2);
+  --app-sidebar-scroll-thumb-hover: rgba(255, 255, 255, 0.34);
+  --app-disabled: rgba(255, 255, 255, 0.14);
+  --app-placeholder: #7b86a5;
+  --app-shell-bg: transparent;
+  --app-topbar-bg: rgba(14, 18, 32, 0.62);
+  --app-topbar-border: rgba(255, 255, 255, 0.13);
+  --app-topbar-shadow: 0 8px 32px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 -1px 0 rgba(255, 255, 255, 0.08);
+  --app-sidebar-bg: rgba(12, 16, 29, 0.54);
+  --app-sidebar-border: rgba(255, 255, 255, 0.11);
+  --app-nav-group-border: rgba(132, 182, 255, 0.36);
+  --app-nav-group-bg: rgba(56, 139, 255, 0.14);
+  --app-nav-active-bg: linear-gradient(135deg, rgba(64, 156, 255, 0.32) 0%, rgba(94, 92, 230, 0.28) 100%);
+  --app-nav-active-border: rgba(145, 198, 255, 0.42);
+  --app-nav-active-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 4px 14px rgba(10, 132, 255, 0.2);
+  --app-error: #ff949c;
+  --app-error-bg: rgba(255, 69, 58, 0.16);
+  --app-success: #64e3a1;
+  --app-success-bg: rgba(48, 209, 88, 0.15);
+  --app-warning: #ffd470;
+  --app-warning-bg: rgba(255, 214, 10, 0.15);
 }
 
-html.dark-theme textarea.text-area:not(.token-input) {
-  border: 1px solid var(--app-border);
-  border-radius: 4px;
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  html.dark-theme {
+    --app-surface: rgba(18, 22, 36, 0.92);
+    --app-surface-2: rgba(30, 36, 56, 0.94);
+    --app-code-bg: rgba(10, 13, 24, 0.95);
+  }
+}
+
+html.dark-theme body {
+  background-color: var(--app-bg);
+  background-image:
+    radial-gradient(62% 52% at 12% 8%, rgba(56, 139, 255, 0.24) 0%, transparent 65%),
+    radial-gradient(50% 48% at 88% 14%, rgba(157, 78, 221, 0.2) 0%, transparent 64%),
+    radial-gradient(56% 52% at 72% 88%, rgba(14, 165, 233, 0.16) 0%, transparent 65%),
+    radial-gradient(46% 44% at 22% 82%, rgba(94, 92, 230, 0.18) 0%, transparent 64%);
+  background-attachment: fixed;
+}
+
+html.dark-theme mat-card,
+html.dark-theme .mat-mdc-card {
+  --mdc-elevated-card-container-color: transparent;
+  --mdc-outlined-card-container-color: transparent;
+  background:
+    linear-gradient(155deg, rgba(255, 255, 255, 0.085) 0%, rgba(255, 255, 255, 0.015) 48%, rgba(16, 20, 36, 0.56) 100%),
+    var(--app-surface) !important;
+  backdrop-filter: blur(26px) saturate(185%);
+  -webkit-backdrop-filter: blur(26px) saturate(185%);
+  border: 1px solid var(--app-border) !important;
+  border-radius: 18px !important;
+  box-shadow: var(--app-glass-shadow) !important;
+  color: var(--app-text);
+}
+
+html.dark-theme .card-title,
+html.dark-theme .json-title {
+  background: var(--app-surface-header) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
+  color: #b7c2dc !important;
+}
+
+html.dark-theme .card-title::before,
+html.dark-theme .json-title::before {
+  background: linear-gradient(180deg, #64b5ff 0%, #5e5ce6 100%) !important;
+  box-shadow: 0 0 10px rgba(96, 165, 250, 0.55);
+  border-radius: 999px !important;
+}
+
+html.dark-theme .mode-btn,
+html.dark-theme .pill-btn,
+html.dark-theme .unit-btn,
+html.dark-theme .toggle-btn,
+html.dark-theme .len-btn,
+html.dark-theme .copy-btn,
+html.dark-theme .mini-copy,
+html.dark-theme .ghost-btn,
+html.dark-theme .guide-toggle {
+  border-radius: 999px !important;
+  background: rgba(255, 255, 255, 0.065) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  color: #d2dbf0 !important;
+  box-shadow: var(--app-glass-pill-shadow);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+html.dark-theme .mode-btn:hover:not(:disabled),
+html.dark-theme .pill-btn:hover:not(:disabled),
+html.dark-theme .unit-btn:hover:not(:disabled),
+html.dark-theme .toggle-btn:hover:not(:disabled),
+html.dark-theme .len-btn:hover:not(:disabled),
+html.dark-theme .copy-btn:hover:not(:disabled),
+html.dark-theme .mini-copy:hover:not(:disabled),
+html.dark-theme .ghost-btn:hover:not(:disabled),
+html.dark-theme .guide-toggle:hover:not(:disabled) {
+  background: rgba(130, 180, 255, 0.18) !important;
+  border-color: rgba(132, 182, 255, 0.5) !important;
+  color: #ffffff !important;
+}
+
+html.dark-theme .mode-btn.active,
+html.dark-theme .pill-btn.active,
+html.dark-theme .pill-btn.primary,
+html.dark-theme .unit-btn.active,
+html.dark-theme .toggle-btn.active,
+html.dark-theme .len-btn.active,
+html.dark-theme .view-btn.active {
+  background: var(--app-btn-gradient) !important;
+  border-color: rgba(155, 208, 255, 0.55) !important;
+  color: #ffffff !important;
+  box-shadow: var(--app-glass-active-shadow) !important;
+}
+
+html.dark-theme .view-group {
+  border-radius: 999px !important;
+  padding: 3px;
+  gap: 2px;
+  background: rgba(255, 255, 255, 0.05) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+
+html.dark-theme .view-btn {
+  border-radius: 999px !important;
+}
+
+html.dark-theme .teams-btn,
+html.dark-theme .gen-btn {
+  border-radius: 999px !important;
+  background: var(--app-btn-gradient) !important;
+  border: 1px solid rgba(155, 208, 255, 0.4) !important;
+  color: #ffffff !important;
+  box-shadow: var(--app-glass-active-shadow);
+}
+
+html.dark-theme .teams-btn:hover:not(:disabled),
+html.dark-theme .gen-btn:hover:not(:disabled) {
+  background: linear-gradient(180deg, rgba(96, 174, 255, 0.98) 0%, rgba(32, 124, 255, 0.98) 100%) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 8px 22px rgba(10, 132, 255, 0.45) !important;
+  transform: translateY(-1px);
+}
+
+html.dark-theme .teams-btn:disabled,
+html.dark-theme .gen-btn:disabled {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+  color: rgba(255, 255, 255, 0.36) !important;
+  box-shadow: none !important;
+}
+
+html.dark-theme input:not([type="checkbox"]):not([type="radio"]):not(.sidebar-search-input),
+html.dark-theme select {
+  background: rgba(8, 11, 22, 0.68);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  color: var(--app-text);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.35);
+  transition: border-color 0.18s ease, box-shadow 0.2s cubic-bezier(0.22, 1, 0.36, 1), background 0.18s ease;
+}
+
+html.dark-theme input:not([type="checkbox"]):not([type="radio"]):not(.sidebar-search-input):hover:not(:focus),
+html.dark-theme select:hover:not(:focus) {
+  border-color: rgba(255, 255, 255, 0.24);
+  background: rgba(10, 14, 28, 0.74);
+}
+
+html.dark-theme input:not([type="checkbox"]):not([type="radio"]):not(.sidebar-search-input):focus,
+html.dark-theme select:focus {
+  border-color: rgba(132, 182, 255, 0.78);
+  background: rgba(10, 14, 28, 0.84);
+  box-shadow: 0 0 0 3px rgba(10, 132, 255, 0.24), inset 0 1px 2px rgba(0, 0, 0, 0.28);
+}
+
+html.dark-theme textarea.text-area:not(.token-input),
+html.dark-theme textarea.code-textarea {
+  border: none;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 0;
+}
+
+html.dark-theme textarea.text-area:not(.token-input),
+html.dark-theme textarea.code-textarea,
+html.dark-theme pre.editable {
+  box-shadow: inset 0 3px 12px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.03);
+  transition: box-shadow 0.22s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease;
+}
+
+html.dark-theme textarea.text-area:not(.token-input):hover:not(:focus),
+html.dark-theme textarea.code-textarea:hover:not(:focus),
+html.dark-theme pre.editable:hover:not(:focus) {
+  box-shadow: inset 0 3px 12px rgba(0, 0, 0, 0.32), inset 0 0 0 1px rgba(132, 182, 255, 0.22);
+}
+
+html.dark-theme textarea.text-area:not(.token-input):focus,
+html.dark-theme textarea.code-textarea:focus,
+html.dark-theme pre.editable:focus {
+  box-shadow: inset 0 0 0 1.5px rgba(132, 182, 255, 0.85), inset 0 0 28px rgba(10, 132, 255, 0.12) !important;
+}
+
+html.dark-theme textarea.text-area:not(.token-input).has-error,
+html.dark-theme textarea.code-textarea.has-error,
+html.dark-theme pre.editable.has-error {
+  box-shadow: inset 0 0 0 1.5px var(--app-error), inset 0 0 24px rgba(255, 69, 58, 0.14) !important;
+}
+
+html.dark-theme pre.editable.has-success {
+  box-shadow: inset 0 0 0 1.5px var(--app-success), inset 0 0 24px rgba(48, 209, 88, 0.12) !important;
+}
+
+html.dark-theme .output-pre,
+html.dark-theme .compact-pre,
+html.dark-theme .conn-pre,
+html.dark-theme .signature-pre,
+html.dark-theme .io-card > pre:not(.editable),
+html.dark-theme .json-card > pre:not(.editable),
+html.dark-theme .text-card > pre:not(.editable),
+html.dark-theme .out-card > pre:not(.editable),
+html.dark-theme .case-output,
+html.dark-theme .match-list,
+html.dark-theme .diff-view {
+  box-shadow: inset 0 3px 12px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.03);
+}
+
+html.dark-theme .token-editor {
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  box-shadow: inset 0 3px 12px rgba(0, 0, 0, 0.34);
+  transition: border-color 0.2s ease, box-shadow 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html.dark-theme .token-editor:focus-within {
+  border-color: rgba(132, 182, 255, 0.85) !important;
+  box-shadow: 0 0 0 3px rgba(10, 132, 255, 0.22), inset 0 3px 12px rgba(0, 0, 0, 0.28) !important;
+}
+
+html.dark-theme .line-number-gutter {
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-right-color: rgba(255, 255, 255, 0.09);
+}
+
+html.dark-theme .eye-btn {
+  border-radius: 10px !important;
+  background: rgba(255, 255, 255, 0.065) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  transition: border-color 0.18s ease, color 0.18s ease, background 0.18s ease, transform 0.15s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html.dark-theme .eye-btn:active {
+  transform: scale(0.94);
+}
+
+html.dark-theme .empty-state mat-icon {
+  color: var(--app-purple);
+  opacity: 0.75;
+}
+
+html.dark-theme .error-bar,
+html.dark-theme .paste-error {
+  border-top: 1px solid rgba(255, 148, 156, 0.24);
+}
+
+html.dark-theme textarea::placeholder,
+html.dark-theme input::placeholder {
+  transition: opacity 0.18s ease;
+}
+
+html.dark-theme textarea:focus::placeholder,
+html.dark-theme input:focus::placeholder {
+  opacity: 0.52;
+}
+
+html.dark-theme .mat-mdc-icon-button {
+  color: #dbe4fa;
+}
+
+html.dark-theme ::selection {
+  background: rgba(64, 156, 255, 0.34);
+  color: #ffffff;
+}
+
+html.dark-theme input[type="checkbox"] {
+  accent-color: #3b82f6;
+}
+
+html.dark-theme .metric-box,
+html.dark-theme .field-box,
+html.dark-theme .result-rows {
+  border-radius: 12px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  transition: border-color 0.18s ease, background 0.18s ease;
+}
+
+html.dark-theme .metric-box:hover,
+html.dark-theme .field-box:hover {
+  border-color: rgba(255, 255, 255, 0.22);
 }
 
 .line-number-host {
@@ -116,8 +423,9 @@ html.dark-theme textarea.text-area:not(.token-input) {
 .json-number, .syntax-number { color: #79b8ff; }
 .json-boolean, .json-null, .syntax-boolean, .syntax-null { color: #ff9a62; }
 .json-punctuation, .json-whitespace, .syntax-punctuation, .syntax-whitespace { color: #d3d3df; }
-.syntax-keyword { color: #c792ea; }
+.syntax-keyword { color: #d094ff; }
 .syntax-type { color: #82aaff; }
+.syntax-function { color: #67e8f9; }
 .syntax-param { color: #ffcb6b; }
 .syntax-comment { color: #858ba0; }
 .syntax-identifier { color: var(--app-code-fg); }
@@ -144,7 +452,7 @@ html.dark-theme textarea.text-area:not(.token-input) {
 body {
   background-color: var(--app-bg);
   color: var(--app-text);
-  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  font-family: var(--app-font, 'Segoe UI', system-ui, -apple-system, sans-serif);
   margin: 0;
   height: 100%;
 }
@@ -152,5 +460,182 @@ body {
 pre, textarea {
   scrollbar-width: thin;
   scrollbar-color: var(--app-gutter-border) transparent;
+}
+
+html.dark-theme ::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+html.dark-theme ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+html.dark-theme ::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  background-clip: padding-box;
+}
+
+html.dark-theme ::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.35);
+  background-clip: padding-box;
+}
+
+.mode-btn,
+.pill-btn,
+.unit-btn,
+.toggle-btn,
+.len-btn,
+.copy-btn,
+.mini-copy,
+.ghost-btn,
+.guide-toggle,
+.teams-btn,
+.gen-btn,
+.view-btn {
+  transition:
+    transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+    background 0.18s ease,
+    border-color 0.18s ease,
+    box-shadow 0.18s ease,
+    color 0.18s ease;
+}
+
+.mode-btn:active:not(:disabled),
+.pill-btn:active:not(:disabled),
+.unit-btn:active:not(:disabled),
+.toggle-btn:active:not(:disabled),
+.len-btn:active:not(:disabled),
+.copy-btn:active:not(:disabled),
+.mini-copy:active:not(:disabled),
+.ghost-btn:active:not(:disabled),
+.guide-toggle:active:not(:disabled),
+.teams-btn:active:not(:disabled),
+.gen-btn:active:not(:disabled),
+.view-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.copy-btn.copy-pop,
+.mini-copy.copy-pop {
+  border-color: var(--app-success) !important;
+  background: var(--app-success-bg) !important;
+  color: var(--app-success) !important;
+  box-shadow: 0 0 0 3px rgba(48, 209, 88, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
+  animation: copyButtonPop 0.36s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.copy-btn.copy-pop mat-icon,
+.mini-copy.copy-pop mat-icon {
+  animation: copyIconPop 0.36s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+router-outlet + * {
+  display: block;
+  animation: glassPageEnter 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.error-bar,
+.paste-error,
+.result-card {
+  animation: softReveal 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.output-pre,
+.io-card > pre:not(.editable),
+.json-card > pre:not(.editable),
+.diff-table,
+.diff-view,
+.items-list,
+.empty-state {
+  animation: outputReveal 0.2s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes outputReveal {
+  from {
+    opacity: 0.35;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes glassPageEnter {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.994);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes softReveal {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes copyButtonPop {
+  0% { transform: scale(0.94); }
+  55% { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+
+@keyframes copyIconPop {
+  0% { transform: scale(0.5) rotate(-18deg); }
+  65% { transform: scale(1.24) rotate(6deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mode-btn,
+  .pill-btn,
+  .unit-btn,
+  .toggle-btn,
+  .len-btn,
+  .copy-btn,
+  .mini-copy,
+  .ghost-btn,
+  .guide-toggle,
+  .teams-btn,
+  .gen-btn,
+  .view-btn,
+  .copy-btn.copy-pop,
+  .mini-copy.copy-pop,
+  .copy-btn.copy-pop mat-icon,
+  .mini-copy.copy-pop mat-icon,
+  router-outlet + *,
+  .error-bar,
+  .paste-error,
+  .result-card,
+  .output-pre,
+  .io-card > pre:not(.editable),
+  .json-card > pre:not(.editable),
+  .diff-table,
+  .diff-view,
+  .items-list,
+  .empty-state,
+  html.dark-theme input,
+  html.dark-theme select,
+  html.dark-theme textarea.text-area,
+  html.dark-theme textarea.code-textarea,
+  html.dark-theme pre.editable,
+  html.dark-theme .token-editor,
+  html.dark-theme .eye-btn {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+  }
 }
 /* You can add global styles to this file, and also import other style files */
