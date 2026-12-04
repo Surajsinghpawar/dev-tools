@@ -1,4 +1,4 @@
-export type ToolCategory = 'JSON Tools' | 'Text Tools' | 'SQL Tools' | 'Angular / .NET' | 'Offline Share';
+export type ToolCategory = 'JSON Tools' | 'Text Tools' | 'SQL Tools' | 'Angular / .NET';
 
 export interface ToolGuideInfo {
   path: string;
@@ -471,19 +471,5 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
     ],
     formats: ['Serilog / App Insights JSON', '\\r\\n & \\u0022 Unescape', 'JSON String Escape', 'C# String Escape'],
     tip: 'Pasting a full Serilog JSON payload automatically extracts Timestamp, Level, TraceId, Message, and Exception.'
-  },
-
-  'optical-share': {
-    path: 'optical-share',
-    category: 'Offline Share',
-    title: 'Offline Optical Share',
-    icon: 'light_mode',
-    summary: 'Transfer files completely offline across devices using animated color matrices displayed on screen and scanned via camera.',
-    howToUse: [
-      'On the sender device, choose a file (optional AES passphrase + speed/density presets) and start transmitting.',
-      'On the receiver device, open Optical Share, align the camera with the screen corners, and capture until 100% verified.'
-    ],
-    formats: ['Air-Gapped', 'Reed-Solomon FEC', 'CRC-32 + AES-GCM', 'No Network Required'],
-    tip: 'Maximize screen brightness, avoid glare, and keep the entire bordered frame inside the camera preview.'
   }
 };

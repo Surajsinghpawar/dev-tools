@@ -37,5 +37,4 @@ export const routes: Routes = [
   { path: 'cron',            loadComponent: () => import('./dotnet-tools/cron-tool/cron-tool').then(m => m.CronTool) },
   { path: 'enum-converter',  loadComponent: () => import('./dotnet-tools/enum-converter/enum-converter').then(m => m.EnumConverterTool) },
   { path: 'log-unescape',    loadComponent: () => import('./dotnet-tools/log-unescape/log-unescape').then(m => m.LogUnescapeTool) },
-  { path: 'optical-share', loadComponent: () => import('./optical-share/optical-share').then(m => m.OpticalShare) },
 ];

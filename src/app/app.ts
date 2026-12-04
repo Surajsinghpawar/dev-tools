@@ -19,7 +19,7 @@ export class App implements OnInit {
   readonly version = APP_VERSION;
   readonly buildDate = APP_BUILD_DATE;
   readonly totalToolsCount = computed(
-    () => this.jsonTabs.length + this.textTabs.length + this.sqlTabs.length + this.dotnetTabs.length + this.shareTabs.length
+    () => this.jsonTabs.length + this.textTabs.length + this.sqlTabs.length + this.dotnetTabs.length
   );
   readonly versionSummary = computed(() => `v${this.version} · ${this.totalToolsCount()} tools · Updated ${this.buildDate}`);
   readonly isDark = signal(false);
@@ -30,7 +30,6 @@ export class App implements OnInit {
   readonly textExpanded = signal(true);
   readonly sqlExpanded = signal(true);
   readonly dotnetExpanded = signal(true);
-  readonly shareExpanded = signal(true);
   private readonly router = inject(Router);
   private readonly lineNumberSettings = inject(LineNumberSettings);
 
@@ -81,31 +80,25 @@ export class App implements OnInit {
     { path: 'log-unescape',    icon: 'bug_report', label: 'Stack Trace / Unescape' },
   ];
 
-  readonly shareTabs = [
-    { path: 'optical-share', icon: 'light_mode', label: 'Optical Share' },
-  ];
-
   readonly currentPath = signal(this.pathFromUrl(this.router.url) || 'converter');
   readonly activeToolLabel = computed(() =>
-    [...this.jsonTabs, ...this.textTabs, ...this.sqlTabs, ...this.dotnetTabs, ...this.shareTabs]
+    [...this.jsonTabs, ...this.textTabs, ...this.sqlTabs, ...this.dotnetTabs]
       .find(tab => tab.path === this.currentPath())?.label ?? ''
   );
   readonly filteredJsonTabs = computed(() => this.filterByQuery(this.jsonTabs));
   readonly filteredTextTabs = computed(() => this.filterByQuery(this.textTabs));
   readonly filteredSqlTabs = computed(() => this.filterByQuery(this.sqlTabs));
   readonly filteredDotnetTabs = computed(() => this.filterByQuery(this.dotnetTabs));
-  readonly filteredShareTabs = computed(() => this.filterByQuery(this.shareTabs));
   readonly totalMatchingTools = computed(() =>
     this.filteredJsonTabs().length + this.filteredTextTabs().length +
-    this.filteredSqlTabs().length + this.filteredDotnetTabs().length + this.filteredShareTabs().length
+    this.filteredSqlTabs().length + this.filteredDotnetTabs().length
   );
   readonly activeJsonTool = computed(() => this.jsonTabs.find(tab => tab.path === this.currentPath())?.label ?? 'Choose a tool');
   readonly activeTextTool = computed(() => this.textTabs.find(tab => tab.path === this.currentPath())?.label ?? 'Choose a tool');
   readonly activeGroup = computed(() => this.jsonTabs.some(tab => tab.path === this.currentPath()) ? 'json' :
     this.textTabs.some(tab => tab.path === this.currentPath()) ? 'text' :
       this.sqlTabs.some(tab => tab.path === this.currentPath()) ? 'sql' :
-        this.dotnetTabs.some(tab => tab.path === this.currentPath()) ? 'dotnet' :
-          this.shareTabs.some(tab => tab.path === this.currentPath()) ? 'share' : '');
+        this.dotnetTabs.some(tab => tab.path === this.currentPath()) ? 'dotnet' : '');
   readonly canToggleLineNumbers = computed(() =>
     this.jsonTabs.some(tab => tab.path === this.currentPath()) ||
     this.textTabs.some(tab => tab.path === this.currentPath()) ||
@@ -182,10 +175,6 @@ export class App implements OnInit {
 
   toggleDotnetExpanded(): void {
     this.dotnetExpanded.update(expanded => !expanded);
-  }
-
-  toggleShareExpanded(): void {
-    this.shareExpanded.update(expanded => !expanded);
   }
 
   private setTheme(isDark: boolean, persist: boolean): void {
