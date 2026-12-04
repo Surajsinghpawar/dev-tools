@@ -39,7 +39,7 @@
   mat-icon { font-size: 15px; height: 15px; width: 15px; }
 
   &:hover { border-color: s.$purple; color: s.$purple; background: s.$purple-light; }
-  &.active { background: s.$purple; border-color: s.$purple; color: #fff; font-weight: 600; }
+  &.active { background: var(--app-btn-bg, s.$purple); border-color: var(--app-btn-bg, s.$purple); color: #fff; font-weight: 600; }
 }
 
 .sep-label {

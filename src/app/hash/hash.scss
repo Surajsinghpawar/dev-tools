@@ -4,7 +4,7 @@
 .options-card, .text-card { @include s.card(); }
 .options-card { padding: 12px 16px !important; }
 .mode-group { display: flex; flex-wrap: wrap; gap: 8px; }
-.mode-btn { @include s.teams-btn(); background: s.$surface-2; color: s.$text-muted; &.active { background: s.$purple; color: #fff; } }
+.mode-btn { @include s.teams-btn(); background: s.$surface-2; color: s.$text-muted; &.active { background: var(--app-btn-bg, s.$purple); color: #fff; } }
 .io-row { @include s.two-col-grid(); }
 .card-title { @include s.card-title(); }
 .copy-btn { @include s.copy-btn(); margin-left: auto; }

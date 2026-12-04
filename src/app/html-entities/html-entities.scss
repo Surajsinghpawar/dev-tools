@@ -38,7 +38,7 @@
 
   mat-icon { font-size: 16px; width: 16px; height: 16px; }
   &:hover { border-color: s.$purple; color: s.$purple; }
-  &.active { background: s.$purple; color: #fff; border-color: s.$purple; }
+  &.active { background: var(--app-btn-bg, s.$purple); color: #fff; border-color: var(--app-btn-bg, s.$purple); }
 }
 
 .io-row { @include s.two-col-grid(); }

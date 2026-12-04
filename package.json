@@ -1,10 +1,11 @@
 {
   "name": "json-key-converter",
-  "version": "0.0.0",
+  "version": "1.2.5",
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
     "build": "ng build",
+    "deploy": "ng deploy --base-href=/json-key-converter/",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
     "serve:ssr:json-key-converter": "node dist/json-key-converter/server/server.mjs"

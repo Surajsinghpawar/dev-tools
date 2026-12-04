@@ -52,8 +52,8 @@ async function prepareFile(
   if (request.file.size > MAX_TRANSFER_SIZE) {
     throw new RangeError('This file is larger than the 100 MB limit.');
   }
-  if (request.passphrase.length < 12) {
-    throw new Error('Use a passphrase with at least 12 characters.');
+  if (request.passphrase.length < 1) {
+    throw new Error('Use a passphrase with at least 1 character.');
   }
 
   self.postMessage({ id: request.id, type: 'phase', phase: 'Reading file' });

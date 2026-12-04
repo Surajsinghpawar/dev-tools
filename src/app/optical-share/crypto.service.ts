@@ -3,8 +3,8 @@ import { Injectable } from '@angular/core';
 @Injectable({ providedIn: 'root' })
 export class TransferCryptoService {
   async deriveKey(passphrase: string, salt: Uint8Array, iterations: number): Promise<CryptoKey> {
-    if (passphrase.length < 12) {
-      throw new Error('Passphrase must contain at least 12 characters.');
+    if (passphrase.length < 1) {
+      throw new Error('Passphrase must contain at least 1 character.');
     }
     if (salt.length !== 16 || !Number.isInteger(iterations) || iterations < 100_000 || iterations > 2_000_000) {
       throw new RangeError('Invalid PBKDF2 salt or iteration count.');

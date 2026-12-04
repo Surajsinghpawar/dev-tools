@@ -1,10 +1,19 @@
 import { Component, ElementRef, OnDestroy, ViewChild, computed, inject, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { CameraFrameProcessor } from './camera-frame-processor';
-import { requestContinuousAutofocus } from './camera-focus';
+import {
+  applyHardwareZoom,
+  lockSingleShotFocus,
+  requestContinuousAutofocus,
+  triggerRefocus,
+} from './camera-focus';
+import { OpticalGridDensity } from './optical-frame';
 import { MAX_TRANSFER_SIZE } from './optical-protocol';
 import { ReceiverManager } from './receiver-manager';
 import { SenderFrameRate, TransmissionManager } from './transmission-manager';
+
+export type FullscreenPatternSize = 'small' | 'medium' | 'large';
+export type FullscreenBackground = 'gray' | 'black' | 'light';
 
 @Component({
   selector: 'app-optical-share',
@@ -14,6 +23,7 @@ import { SenderFrameRate, TransmissionManager } from './transmission-manager';
 })
 export class OpticalShare implements OnDestroy {
   @ViewChild('cameraVideo') private cameraVideo?: ElementRef<HTMLVideoElement>;
+  @ViewChild('cameraStage') private cameraStage?: ElementRef<HTMLElement>;
   @ViewChild('transmitCanvas') private transmitCanvas?: ElementRef<HTMLCanvasElement>;
   @ViewChild('senderDisplay') private senderDisplay?: ElementRef<HTMLElement>;
 
@@ -21,9 +31,18 @@ export class OpticalShare implements OnDestroy {
   readonly isDragging = signal(false);
   readonly cameraActive = signal(false);
   readonly cameraFocusHint = signal('');
+  readonly cameraZoom = signal<number>(1);
+  readonly previewZoomScale = signal<number>(1);
+  readonly cameraExpanded = signal(false);
+  readonly focusLocked = signal(false);
+  readonly gridDensity = signal<OpticalGridDensity>('turbo');
+  readonly fullscreenPatternSize = signal<FullscreenPatternSize>('small');
+  readonly fullscreenBackground = signal<FullscreenBackground>('gray');
   readonly errorMessage = signal('');
   readonly senderPassphrase = signal('');
   readonly receiverPassphrase = signal('');
+  readonly showSenderPassphrase = signal(false);
+  readonly showReceiverPassphrase = signal(false);
   readonly sender = inject(TransmissionManager);
   readonly receiver = inject(ReceiverManager);
   readonly sending = computed(() => this.sender.status() === 'sending');
@@ -64,7 +83,7 @@ export class OpticalShare implements OnDestroy {
       return;
     }
     try {
-      await this.sender.prepare(file, this.senderPassphrase());
+      await this.sender.prepare(file, this.senderPassphrase(), this.gridDensity());
     } catch (error) {
       this.errorMessage.set(error instanceof Error ? error.message : 'Unable to prepare this file.');
     }
@@ -98,8 +117,8 @@ export class OpticalShare implements OnDestroy {
 
   async startReceiver(): Promise<void> {
     this.errorMessage.set('');
-    if (this.receiverPassphrase().length < 12) {
-      this.errorMessage.set('Enter the sender’s passphrase (at least 12 characters).');
+    if (this.receiverPassphrase().length < 1) {
+      this.errorMessage.set('Enter the sender’s passphrase.');
       return;
     }
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -113,18 +132,23 @@ export class OpticalShare implements OnDestroy {
         audio: false,
         video: {
           facingMode: { ideal: 'environment' },
-          width: { ideal: 1280 },
+          aspectRatio: { ideal: 4 / 3 },
+          width: { ideal: 960 },
           height: { ideal: 720 },
-          frameRate: { ideal: 60, max: 60 },
+          frameRate: { ideal: 30 },
         },
       });
       this.cameraActive.set(true);
+      this.cameraZoom.set(1);
+      this.previewZoomScale.set(1);
+      this.cameraProcessor.setDigitalZoom(1);
+      this.focusLocked.set(false);
       const videoTrack = this.cameraStream.getVideoTracks()[0];
       if (videoTrack) {
         try {
           const enabled = await requestContinuousAutofocus(videoTrack);
           this.cameraFocusHint.set(enabled
-            ? 'Continuous autofocus requested. Keep the four corner markers sharp and visible.'
+            ? 'Continuous autofocus enabled. Keep markers sharp; use Focus or Lock AF manually if needed.'
             : 'This camera does not expose continuous-focus controls. Move slightly closer or farther until the markers look sharp.');
         } catch {
           this.cameraFocusHint.set('Continuous autofocus could not be enabled. Move slightly closer or farther until the markers look sharp.');
@@ -162,13 +186,94 @@ export class OpticalShare implements OnDestroy {
     this.cameraStream?.getTracks().forEach(track => track.stop());
     this.cameraStream = null;
     this.cameraActive.set(false);
+    this.cameraExpanded.set(false);
+    this.cameraZoom.set(1);
+    this.previewZoomScale.set(1);
+    this.focusLocked.set(false);
     this.cameraFocusHint.set('');
+    this.exitFullscreenIfActive();
     if (this.cameraVideo) {
       this.cameraVideo.nativeElement.srcObject = null;
     }
     if (stopReceiver) {
       this.receiver.stop();
     }
+  }
+
+  async setCameraZoom(factor: number): Promise<void> {
+    this.cameraZoom.set(factor);
+    const track = this.cameraStream?.getVideoTracks()[0];
+    if (track) {
+      try {
+        const hardwareApplied = await applyHardwareZoom(track, factor);
+        if (hardwareApplied) {
+          this.cameraProcessor.setDigitalZoom(1);
+          this.previewZoomScale.set(1);
+          return;
+        }
+      } catch {
+        // Fall back to center ROI crop zoom when hardware zoom constraint fails.
+      }
+    }
+    this.cameraProcessor.setDigitalZoom(factor);
+    this.previewZoomScale.set(factor);
+  }
+
+  async refocusCamera(): Promise<void> {
+    const track = this.cameraStream?.getVideoTracks()[0];
+    if (!track) {
+      return;
+    }
+    try {
+      this.focusLocked.set(false);
+      const ok = await triggerRefocus(track);
+      this.cameraFocusHint.set(ok
+        ? 'Refocus requested — hold steady ~25–35 cm back and use 1.5×/2× zoom if needed.'
+        : 'Camera focus is fixed-focus; hold ~25–35 cm back or use 1.5×/2× zoom.');
+    } catch {
+      this.cameraFocusHint.set('Could not trigger refocus; adjust distance slightly until corners are crisp.');
+    }
+  }
+
+  async toggleFocusLock(): Promise<void> {
+    const track = this.cameraStream?.getVideoTracks()[0];
+    if (!track) {
+      return;
+    }
+    try {
+      if (this.focusLocked()) {
+        this.focusLocked.set(false);
+        await requestContinuousAutofocus(track);
+        this.cameraFocusHint.set('Continuous autofocus resumed.');
+      } else {
+        const locked = await lockSingleShotFocus(track);
+        this.focusLocked.set(locked);
+        this.cameraFocusHint.set(locked
+          ? 'Focus locked — tap Locked or Focus to resume autofocus.'
+          : 'Focus lock is not exposed on this camera; use Size: Small on the sender for easier focus.');
+      }
+    } catch {
+      this.cameraFocusHint.set('Could not change focus lock on this camera.');
+    }
+  }
+
+  async toggleCameraExpanded(): Promise<void> {
+    const stage = this.cameraStage?.nativeElement;
+    if (stage && document.fullscreenEnabled) {
+      try {
+        if (document.fullscreenElement === stage) {
+          await document.exitFullscreen();
+          this.cameraExpanded.set(false);
+          return;
+        }
+        await stage.requestFullscreen();
+        this.cameraExpanded.set(true);
+        return;
+      } catch {
+        // Fall back to inline tall 4:3 view if browser blocks fullscreen.
+      }
+    }
+    this.cameraExpanded.update(v => !v);
   }
 
   onSenderPassphraseInput(event: Event): void {
@@ -179,10 +284,44 @@ export class OpticalShare implements OnDestroy {
     this.receiverPassphrase.set((event.target as HTMLInputElement).value);
   }
 
+  toggleSenderPassphraseVisibility(): void {
+    this.showSenderPassphrase.update(v => !v);
+  }
+
+  toggleReceiverPassphraseVisibility(): void {
+    this.showReceiverPassphrase.update(v => !v);
+  }
+
   onFrameRateChange(event: Event): void {
     const value = Number((event.target as HTMLSelectElement).value);
-    if (value === 15 || value === 20 || value === 24 || value === 30) {
+    if (value === 12 || value === 15 || value === 20 || value === 24 || value === 30) {
       this.sender.setFrameRate(value as SenderFrameRate);
+    }
+  }
+
+  onGridDensityChange(event: Event): void {
+    const value = (event.target as HTMLSelectElement).value;
+    if (value !== 'standard' && value !== 'turbo') {
+      return;
+    }
+    this.gridDensity.set(value);
+    const status = this.sender.status();
+    if ((status === 'ready' || status === 'stopped') && this.selectedFile() && this.senderPassphrase().length >= 1) {
+      void this.prepareTransfer();
+    }
+  }
+
+  onFullscreenSizeChange(event: Event): void {
+    const value = (event.target as HTMLSelectElement).value;
+    if (value === 'small' || value === 'medium' || value === 'large') {
+      this.fullscreenPatternSize.set(value);
+    }
+  }
+
+  onFullscreenBackgroundChange(event: Event): void {
+    const value = (event.target as HTMLSelectElement).value;
+    if (value === 'gray' || value === 'black' || value === 'light') {
+      this.fullscreenBackground.set(value);
     }
   }
 

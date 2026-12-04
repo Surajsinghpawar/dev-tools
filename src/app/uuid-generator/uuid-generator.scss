@@ -36,7 +36,7 @@
   transition: all 0.15s;
 
   &:hover { border-color: s.$purple; color: s.$purple; }
-  &.active { background: s.$purple; color: #fff; border-color: s.$purple; }
+  &.active { background: var(--app-btn-bg, s.$purple); color: #fff; border-color: var(--app-btn-bg, s.$purple); }
 }
 
 .len-btn { padding: 4px 10px; font-size: 12px; }

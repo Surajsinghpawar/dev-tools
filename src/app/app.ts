@@ -3,6 +3,7 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } fro
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
 import { filter } from 'rxjs';
+import { APP_BUILD_DATE, APP_VERSION } from './app-version';
 import { LineNumberManagerDirective } from './line-numbers/line-number-manager.directive';
 import { LineNumberSettings } from './line-numbers/line-number-settings';
 import { ToolGuideComponent } from './tool-guide/tool-guide';
@@ -15,9 +16,16 @@ import { ToolGuideComponent } from './tool-guide/tool-guide';
 })
 export class App implements OnInit {
   protected readonly title = signal('json-key-converter');
+  readonly version = APP_VERSION;
+  readonly buildDate = APP_BUILD_DATE;
+  readonly totalToolsCount = computed(
+    () => this.jsonTabs.length + this.textTabs.length + this.sqlTabs.length + this.dotnetTabs.length + this.shareTabs.length
+  );
+  readonly versionSummary = computed(() => `v${this.version} · ${this.totalToolsCount()} tools · Updated ${this.buildDate}`);
   readonly isDark = signal(false);
   readonly sidebarOpen = signal(false);
   readonly sidebarCollapsed = signal(false);
+  readonly toolQuery = signal('');
   readonly jsonExpanded = signal(true);
   readonly textExpanded = signal(true);
   readonly sqlExpanded = signal(true);
@@ -78,6 +86,19 @@ export class App implements OnInit {
   ];
 
   readonly currentPath = signal(this.pathFromUrl(this.router.url) || 'converter');
+  readonly activeToolLabel = computed(() =>
+    [...this.jsonTabs, ...this.textTabs, ...this.sqlTabs, ...this.dotnetTabs, ...this.shareTabs]
+      .find(tab => tab.path === this.currentPath())?.label ?? ''
+  );
+  readonly filteredJsonTabs = computed(() => this.filterByQuery(this.jsonTabs));
+  readonly filteredTextTabs = computed(() => this.filterByQuery(this.textTabs));
+  readonly filteredSqlTabs = computed(() => this.filterByQuery(this.sqlTabs));
+  readonly filteredDotnetTabs = computed(() => this.filterByQuery(this.dotnetTabs));
+  readonly filteredShareTabs = computed(() => this.filterByQuery(this.shareTabs));
+  readonly totalMatchingTools = computed(() =>
+    this.filteredJsonTabs().length + this.filteredTextTabs().length +
+    this.filteredSqlTabs().length + this.filteredDotnetTabs().length + this.filteredShareTabs().length
+  );
   readonly activeJsonTool = computed(() => this.jsonTabs.find(tab => tab.path === this.currentPath())?.label ?? 'Choose a tool');
   readonly activeTextTool = computed(() => this.textTabs.find(tab => tab.path === this.currentPath())?.label ?? 'Choose a tool');
   readonly activeGroup = computed(() => this.jsonTabs.some(tab => tab.path === this.currentPath()) ? 'json' :
@@ -123,8 +144,28 @@ export class App implements OnInit {
     this.sidebarOpen.set(false);
   }
 
+  onToolQueryInput(event: Event): void {
+    this.toolQuery.set((event.target as HTMLInputElement).value);
+  }
+
+  clearToolQuery(): void {
+    this.toolQuery.set('');
+  }
+
   toggleSidebarCollapse(): void {
-    this.sidebarCollapsed.update(collapsed => !collapsed);
+    const next = !this.sidebarCollapsed();
+    this.sidebarCollapsed.set(next);
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem('dev-tools-sidebar-collapsed', String(next));
+    }
+  }
+
+  private filterByQuery<T extends { label: string; path: string }>(tabs: ReadonlyArray<T>): ReadonlyArray<T> {
+    const query = this.toolQuery().trim().toLowerCase();
+    if (!query) {
+      return tabs;
+    }
+    return tabs.filter(tab => tab.label.toLowerCase().includes(query) || tab.path.toLowerCase().includes(query));
   }
 
   toggleJsonExpanded(): void {
@@ -160,6 +201,9 @@ export class App implements OnInit {
   async ngOnInit(): Promise<void> {
     if (typeof window !== 'undefined') {
       this.setTheme(window.localStorage.getItem('dev-tools-theme') === 'dark', false);
+      if (window.localStorage.getItem('dev-tools-sidebar-collapsed') === 'true') {
+        this.sidebarCollapsed.set(true);
+      }
     }
     if (typeof window !== 'undefined' && window.parent !== window) {
       try {

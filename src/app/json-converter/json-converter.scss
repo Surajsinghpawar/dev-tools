@@ -93,7 +93,7 @@ $font: 'Segoe UI', system-ui, -apple-system, sans-serif;
   transition: all 0.15s;
 
   &:hover { border-color: $purple; color: $purple; background: $purple-light; }
-  &.active { background: $purple; border-color: $purple; color: #fff; font-weight: 600; }
+  &.active { background: var(--app-btn-bg, $purple); border-color: var(--app-btn-bg, $purple); color: #fff; font-weight: 600; }
 }
 
 .teams-btn {
@@ -101,7 +101,7 @@ $font: 'Segoe UI', system-ui, -apple-system, sans-serif;
   align-items: center;
   gap: 6px;
   padding: 7px 20px;
-  background: $purple;
+  background: var(--app-btn-bg, $purple);
   color: #fff;
   border: none;
   border-radius: 6px;
@@ -113,7 +113,7 @@ $font: 'Segoe UI', system-ui, -apple-system, sans-serif;
 
   mat-icon { font-size: 17px; height: 17px; width: 17px; }
 
-  &:hover:not(:disabled) { background: $purple-hover; box-shadow: 0 2px 8px rgba(98,100,167,0.35); }
+  &:hover:not(:disabled) { background: var(--app-btn-hover, $purple-hover); box-shadow: 0 2px 8px rgba(98,100,167,0.35); }
   &:disabled { background: var(--app-disabled, #c7c9d4); cursor: not-allowed; }
 }
 
@@ -207,7 +207,7 @@ $font: 'Segoe UI', system-ui, -apple-system, sans-serif;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  height: 560px;
+  height: clamp(280px, 54dvh, 560px);
   color: $text-muted;
   font-size: 13px;
 
@@ -221,7 +221,7 @@ pre {
   color: var(--app-code-fg, #c9d1d9);
   font-size: 12.5px;
   line-height: 1.65;
-  height: 560px;
+  height: clamp(280px, 54dvh, 560px);
   overflow: auto;
   box-sizing: border-box;
   font-family: 'Cascadia Code', 'Consolas', monospace;

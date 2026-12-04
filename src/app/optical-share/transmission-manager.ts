@@ -1,6 +1,6 @@
 import { Injectable, computed, signal } from '@angular/core';
 import { FountainEncoder } from './fountain-code';
-import { OPTICAL_HEIGHT, OPTICAL_WIDTH, renderOpticalFrame } from './optical-frame';
+import { OpticalGridDensity, TURBO_SYMBOL_SIZE, renderOpticalFrame } from './optical-frame';
 import {
   PACKET_TYPE_HEADER,
   PACKET_TYPE_SYMBOL,
@@ -13,15 +13,18 @@ import { TransferWorkerService } from './transfer-worker.service';
 
 export type SenderStatus = 'idle' | 'preparing' | 'ready' | 'sending' | 'stopped' | 'error';
 
-export type SenderFrameRate = 15 | 20 | 24 | 30;
+export type SenderFrameRate = 12 | 15 | 20 | 24 | 30;
 
 const DEFAULT_SENDER_FPS: SenderFrameRate = 24;
-const HEADER_INTERVAL_FRAMES = 16;
+const STARTUP_HEADER_INTERVAL_FRAMES = 8;
+const STARTUP_WINDOW_FRAMES = 32;
+const STEADY_HEADER_INTERVAL_FRAMES = 24;
 
 @Injectable({ providedIn: 'root' })
 export class TransmissionManager {
   readonly status = signal<SenderStatus>('idle');
   readonly frameRate = signal<SenderFrameRate>(DEFAULT_SENDER_FPS);
+  readonly gridDensity = signal<OpticalGridDensity>('standard');
   readonly manifest = signal<TransferManifest | null>(null);
   readonly phase = signal('');
   readonly framesSent = signal(0);
@@ -53,15 +56,19 @@ export class TransmissionManager {
   private nextFrameTime = 0;
   private frameSequence = 0;
   private dataSequence = 0;
+  private headerPacketIndex = 0;
+  private repairStride = 1;
   private startedAt = 0;
   private preparationGeneration = 0;
 
   constructor(private readonly transferWorker: TransferWorkerService) {}
 
-  async prepare(file: File, passphrase: string): Promise<void> {
+  async prepare(file: File, passphrase: string, density: OpticalGridDensity = 'standard'): Promise<void> {
     this.stop();
     this.clearPrepared();
+    this.gridDensity.set(density);
     const generation = this.preparationGeneration;
+    const requestedSymbolSize = density === 'turbo' ? TURBO_SYMBOL_SIZE : SYMBOL_SIZE;
     this.status.set('preparing');
     this.phase.set('Starting');
     this.errorMessage.set('');
@@ -70,7 +77,7 @@ export class TransmissionManager {
         file,
         passphrase,
         phase => this.phase.set(phase),
-        SYMBOL_SIZE,
+        requestedSymbolSize,
       );
       if (generation !== this.preparationGeneration) {
         return;
@@ -78,6 +85,8 @@ export class TransmissionManager {
       this.encrypted = prepared.encrypted;
       this.manifest.set(prepared.manifest);
       const packetSymbolSize = prepared.manifest.symbolSize;
+      this.gridDensity.set(packetSymbolSize > SYMBOL_SIZE ? 'turbo' : 'standard');
+      this.repairStride = coprimeStride(prepared.manifest.sourcePacketCount);
       this.headerPackets = splitManifest(prepared.manifestBytes, packetSymbolSize).map((payload, sequence) =>
         encodePacket({
           version: prepared.manifest.version,
@@ -163,6 +172,8 @@ export class TransmissionManager {
     this.elapsedMilliseconds.set(0);
     this.frameSequence = 0;
     this.dataSequence = 0;
+    this.headerPacketIndex = 0;
+    this.repairStride = 1;
     this.phase.set('');
     this.errorMessage.set('');
     this.status.set('idle');
@@ -182,16 +193,20 @@ export class TransmissionManager {
     }
 
     let packet: Uint8Array;
-    if (this.frameSequence % HEADER_INTERVAL_FRAMES === 0) {
-      const headerIndex = Math.floor(this.frameSequence / HEADER_INTERVAL_FRAMES) % this.headerPackets.length;
-      packet = this.headerPackets[headerIndex];
+    if (isHeaderFrame(this.frameSequence)) {
+      packet = this.headerPackets[this.headerPacketIndex % this.headerPackets.length];
+      this.headerPacketIndex++;
     } else {
       let sequence = this.dataSequence;
       if (sequence >= manifest.sourcePacketCount) {
         const repairStep = sequence - manifest.sourcePacketCount;
-        sequence = (repairStep & 1) === 0
-          ? (repairStep >>> 1) % manifest.sourcePacketCount
-          : manifest.sourcePacketCount + (repairStep >>> 1);
+        if (repairStep % 3 === 0) {
+          const systematicIndex = Math.floor(repairStep / 3);
+          sequence = (systematicIndex * this.repairStride) % manifest.sourcePacketCount;
+        } else {
+          const fountainIndex = repairStep - 1 - Math.floor(repairStep / 3);
+          sequence = manifest.sourcePacketCount + fountainIndex;
+        }
       }
       const symbol = fountain.encode(sequence);
       packet = encodePacket({
@@ -207,7 +222,44 @@ export class TransmissionManager {
       }
       this.dataSequence++;
     }
-    renderOpticalFrame(canvas, packet, this.frameSequence);
+    const renderDensity: OpticalGridDensity = manifest.symbolSize > SYMBOL_SIZE ? 'turbo' : 'standard';
+    renderOpticalFrame(canvas, packet, this.frameSequence, renderDensity);
     this.frameSequence = (this.frameSequence + 1) >>> 0;
   }
+}
+
+function isHeaderFrame(frameSequence: number): boolean {
+  if (frameSequence < STARTUP_WINDOW_FRAMES) {
+    return frameSequence % STARTUP_HEADER_INTERVAL_FRAMES === 0;
+  }
+  return frameSequence % STEADY_HEADER_INTERVAL_FRAMES === 0;
+}
+
+export function coprimeStride(count: number): number {
+  if (count <= 2) {
+    return 1;
+  }
+  const target = Math.max(1, Math.round(count * 0.6180339887));
+  for (let delta = 0; delta < count; delta++) {
+    const forward = (target + delta) % count;
+    if (forward > 0 && gcd(forward, count) === 1) {
+      return forward;
+    }
+    const backward = (target - delta + count) % count;
+    if (backward > 0 && gcd(backward, count) === 1) {
+      return backward;
+    }
+  }
+  return 1;
+}
+
+function gcd(a: number, b: number): number {
+  let x = a;
+  let y = b;
+  while (y !== 0) {
+    const next = x % y;
+    x = y;
+    y = next;
+  }
+  return x;
 }

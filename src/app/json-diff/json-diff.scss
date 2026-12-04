@@ -54,7 +54,7 @@
   font-weight: 600;
   cursor: pointer;
 
-  &.active { background: s.$purple; color: #fff; }
+  &.active { background: var(--app-btn-bg, s.$purple); color: #fff; }
 }
 
 .toggle-same {
@@ -168,7 +168,7 @@ pre {
 
   .line-num {
     padding: 0 8px;
-    color: var(--app-placeholder, #555);
+    color: var(--app-gutter-fg, #858ba0);
     text-align: right;
     user-select: none;
     font-size: 11px;
@@ -178,7 +178,7 @@ pre {
   .line-sign {
     padding: 0 4px;
     font-weight: 700;
-    color: var(--app-placeholder, #555);
+    color: var(--app-gutter-fg, #858ba0);
     user-select: none;
   }
 

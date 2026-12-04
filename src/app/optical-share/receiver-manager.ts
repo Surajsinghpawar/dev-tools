@@ -26,6 +26,19 @@ export class ReceiverManager {
   readonly invalidPackets = signal(0);
   readonly recoveredPackets = signal(0);
   readonly elapsedMilliseconds = signal(0);
+  readonly scanFps = computed(() => {
+    const seconds = this.elapsedMilliseconds() / 1000;
+    const scanned = this.framesScanned();
+    return seconds >= 1 && scanned > 1 ? Math.round((scanned / seconds) * 10) / 10 : null;
+  });
+  readonly throughputKbps = computed(() => {
+    const started = this.receivingStartedAt || this.startedAt;
+    const seconds = Math.max(0, this.elapsedMilliseconds() - (this.receivingStartedAt ? (this.receivingStartedAt - this.startedAt) : 0)) / 1000;
+    const manifest = this.manifest();
+    const packets = this.packetsReceived();
+    if (!manifest || seconds < 1 || packets <= 0) return null;
+    return Math.round(((packets * manifest.symbolSize) / 1024 / seconds) * 10) / 10;
+  });
   readonly recoveryPercent = computed(() => {
     const manifest = this.manifest();
     return manifest ? Math.min(100, this.recoveredPackets() / manifest.sourcePacketCount * 100) : 0;
@@ -59,8 +72,8 @@ export class ReceiverManager {
   constructor(private readonly transferWorker: TransferWorkerService) {}
 
   start(passphrase: string): void {
-    if (passphrase.length < 12) {
-      throw new Error('Use the sender’s passphrase (at least 12 characters).');
+    if (passphrase.length < 1) {
+      throw new Error('Use the sender’s passphrase.');
     }
     this.reset();
     this.passphrase = passphrase;

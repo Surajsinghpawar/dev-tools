@@ -147,6 +147,12 @@ export class FountainDecoder {
       this.pending.push({ index, value });
     }
     this.propagate();
+    const remaining = this.sourceCount - this.recoveredCount;
+    if (remaining > 0 && remaining <= 192 && this.equations.size >= 2 &&
+        ((remaining <= 24 && this.equations.size % 2 === 0) ||
+         (this.equations.size >= remaining && this.equations.size % 8 === 0))) {
+      this.solveRemainingWithGaussian();
+    }
     return true;
   }
 
@@ -206,6 +212,7 @@ export class FountainDecoder {
         xorInto(equation.value, solvedSymbol);
         if (equation.variables.size === 1) {
           const [next] = equation.variables;
+          this.equations.delete(equation);
           this.pending.push({ index: next, value: equation.value });
         } else if (equation.variables.size === 0) {
           this.equations.delete(equation);
@@ -215,26 +222,139 @@ export class FountainDecoder {
     this.pending.length = 0;
     this.cursor = 0;
   }
+
+  private solveRemainingWithGaussian(): void {
+    const remaining = this.sourceCount - this.recoveredCount;
+    if (remaining <= 0 || remaining > 192 || this.equations.size < 2) {
+      return;
+    }
+
+    const missingIndices: number[] = [];
+    const colOfIndex = new Map<number, number>();
+    for (let idx = 0; idx < this.sourceCount; idx++) {
+      if (!this.source[idx]) {
+        colOfIndex.set(idx, missingIndices.length);
+        missingIndices.push(idx);
+      }
+    }
+    const numVars = missingIndices.length;
+    if (numVars === 0 || numVars > 192) {
+      return;
+    }
+
+    const words = Math.ceil(numVars / 32);
+    const pivotBits: Array<Uint32Array | null> = new Array(numVars).fill(null);
+    const pivotValues: Array<Uint8Array | null> = new Array(numVars).fill(null);
+    let rank = 0;
+
+    for (const eq of this.equations) {
+      const bits = new Uint32Array(words);
+      let hasVar = false;
+      for (const variable of eq.variables) {
+        const col = colOfIndex.get(variable);
+        if (col !== undefined) {
+          bits[col >>> 5] |= 1 << (col & 31);
+          hasVar = true;
+        }
+      }
+      if (!hasVar) {
+        continue;
+      }
+
+      const val = eq.value.slice();
+      for (let c = 0; c < numVars; c++) {
+        if (((bits[c >>> 5] >>> (c & 31)) & 1) !== 0 && pivotBits[c] !== null) {
+          const pBits = pivotBits[c]!;
+          for (let w = 0; w < words; w++) {
+            bits[w] ^= pBits[w];
+          }
+          xorInto(val, pivotValues[c]!);
+        }
+      }
+
+      let pivotCol = -1;
+      for (let c = 0; c < numVars; c++) {
+        if (((bits[c >>> 5] >>> (c & 31)) & 1) !== 0) {
+          pivotCol = c;
+          break;
+        }
+      }
+      if (pivotCol < 0) {
+        continue;
+      }
+
+      for (let q = 0; q < numVars; q++) {
+        const qBits = pivotBits[q];
+        if (qBits !== null && ((qBits[pivotCol >>> 5] >>> (pivotCol & 31)) & 1) !== 0) {
+          for (let w = 0; w < words; w++) {
+            qBits[w] ^= bits[w];
+          }
+          xorInto(pivotValues[q]!, val);
+        }
+      }
+
+      pivotBits[pivotCol] = bits;
+      pivotValues[pivotCol] = val;
+      rank++;
+      if (rank === numVars) {
+        break;
+      }
+    }
+
+    let found = 0;
+    for (let p = 0; p < numVars; p++) {
+      const bits = pivotBits[p];
+      if (!bits) {
+        continue;
+      }
+      let setCount = 0;
+      for (let w = 0; w < words; w++) {
+        let v = bits[w];
+        while (v !== 0) {
+          v &= v - 1;
+          setCount++;
+        }
+      }
+      if (setCount === 1) {
+        this.pending.push({ index: missingIndices[p], value: pivotValues[p]! });
+        found++;
+      }
+    }
+    if (found > 0) {
+      this.propagate();
+    }
+  }
 }
 
 function sampleNeighbors(sourceCount: number, baseSeed: number, sequence: number): number[] {
   if (sequence < sourceCount) {
     return [sequence];
   }
+  const repairIndex = sequence - sourceCount;
   const random = randomGenerator((baseSeed ^ Math.imul(sequence + 1, 0x9e3779b1)) >>> 0);
-  const cdf = distribution(sourceCount);
-  const point = random();
-  let low = 0;
-  let high = cdf.length - 1;
-  while (low < high) {
-    const middle = (low + high) >>> 1;
-    if (cdf[middle] < point) {
-      low = middle + 1;
-    } else {
-      high = middle;
+  const repairMod = repairIndex % 6;
+  let degree: number;
+  if (sourceCount > 8 && repairMod === 3) {
+    degree = Math.min(sourceCount, Math.max(4, Math.ceil(sourceCount * 0.025)));
+  } else if (sourceCount > 8 && repairMod === 4) {
+    degree = Math.min(sourceCount, Math.max(6, Math.ceil(sourceCount * 0.1)));
+  } else if (sourceCount > 8 && repairMod === 5) {
+    degree = Math.min(sourceCount, Math.max(8, Math.ceil(sourceCount * 0.3)));
+  } else {
+    const cdf = distribution(sourceCount);
+    const point = random();
+    let low = 0;
+    let high = cdf.length - 1;
+    while (low < high) {
+      const middle = (low + high) >>> 1;
+      if (cdf[middle] < point) {
+        low = middle + 1;
+      } else {
+        high = middle;
+      }
     }
+    degree = low + 1;
   }
-  const degree = low + 1;
   const selected = new Set<number>();
   while (selected.size < degree) {
     selected.add(Math.floor(random() * sourceCount));
@@ -248,7 +368,7 @@ function distribution(sourceCount: number): Float64Array {
     return existing;
   }
   const delta = 0.05;
-  const c = 0.1;
+  const c = 0.06;
   const r = c * Math.log(sourceCount / delta) * Math.sqrt(sourceCount);
   const pivot = Math.max(1, Math.min(sourceCount, Math.floor(sourceCount / r)));
   const rho = new Float64Array(sourceCount);

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PreparedTransfer, TransferWorkerService } from './transfer-worker.service';
-import { TransmissionManager } from './transmission-manager';
+import { TransmissionManager, coprimeStride } from './transmission-manager';
 import { OPTICAL_HEIGHT, OPTICAL_WIDTH } from './optical-frame';
 import { PROTOCOL_VERSION, SYMBOL_SIZE, TransferManifest, encodeManifest } from './optical-protocol';
 
@@ -145,6 +145,17 @@ describe('TransmissionManager', () => {
     manager.clearPrepared();
     expect(manager.status()).toBe('idle');
     expect(manager.manifest()).toBeNull();
+  });
+
+  it('produces a coprime golden-ratio stride covering every packet index without duplicates', () => {
+    for (const count of [1, 2, 16, 150, 1550]) {
+      const stride = coprimeStride(count);
+      const visited = new Set<number>();
+      for (let i = 0; i < count; i++) {
+        visited.add((i * stride) % count);
+      }
+      expect(visited.size).toBe(count);
+    }
   });
 });
 

@@ -5,6 +5,7 @@ import {
   OPTICAL_COLUMNS,
   OPTICAL_ROWS,
   OpticalFrameDecoder,
+  TURBO_SYMBOL_SIZE,
   decodeOpticalFrame,
   encodeOpticalGrid,
 } from './optical-frame';
@@ -72,17 +73,73 @@ describe('optical transfer protocol', () => {
     expect(decoder.assemble(data.length)).toEqual(data);
   });
 
+  it('quickly resolves the final sparse missing packets (e.g. 940/948) without coupon-collector stalling', () => {
+    const transmissionId = new Uint8Array(16).map((_, index) => (index * 19 + 3) & 0xff);
+    const totalSymbols = 948;
+    const symbolSize = 32;
+    const data = Uint8Array.from({ length: totalSymbols * symbolSize }, (_, index) => (index * 41 + 7) & 0xff);
+    const encoder = new FountainEncoder(data, symbolSize, transmissionId);
+    const decoder = new FountainDecoder(totalSymbols, symbolSize, transmissionId);
+
+    const missing = new Set([17, 143, 289, 412, 555, 678, 801, 944]);
+    for (let seq = 0; seq < totalSymbols; seq++) {
+      if (!missing.has(seq)) {
+        decoder.accept(seq, encoder.encode(seq).payload);
+      }
+    }
+    expect(decoder.recoveredCountValue).toBe(940);
+
+    let repairFrames = 0;
+    while (!decoder.isComplete && repairFrames < 80) {
+      const symbol = encoder.encode(totalSymbols + totalSymbols + repairFrames);
+      decoder.accept(symbol.sequence, symbol.payload);
+      repairFrames++;
+    }
+
+    expect(decoder.isComplete).toBe(true);
+    expect(repairFrames).toBeLessThanOrEqual(60);
+    expect(decoder.assemble(data.length)).toEqual(data);
+  });
+
+  it('recovers 948 packets cleanly when 35% of Pass 1 is dropped', () => {
+    const transmissionId = new Uint8Array(16).map((_, index) => (index * 11 + 5) & 0xff);
+    const totalSymbols = 948;
+    const symbolSize = 32;
+    const data = Uint8Array.from({ length: totalSymbols * symbolSize }, (_, index) => (index * 23 + 9) & 0xff);
+    const encoder = new FountainEncoder(data, symbolSize, transmissionId);
+    const decoder = new FountainDecoder(totalSymbols, symbolSize, transmissionId);
+
+    for (let seq = 0; seq < totalSymbols; seq++) {
+      if (seq % 3 !== 0) {
+        decoder.accept(seq, encoder.encode(seq).payload);
+      }
+    }
+    let repairFrames = 0;
+    const stride = 587; // coprime to 948 near 0.618 * 948
+    while (!decoder.isComplete && repairFrames < 600) {
+      const seq = repairFrames % 3 === 0
+        ? (Math.floor(repairFrames / 3) * stride) % totalSymbols
+        : totalSymbols + (repairFrames - 1 - Math.floor(repairFrames / 3));
+      const symbol = encoder.encode(seq);
+      decoder.accept(symbol.sequence, symbol.payload);
+      repairFrames++;
+    }
+    expect(decoder.isComplete).toBe(true);
+    expect(repairFrames).toBeLessThan(560);
+  });
+
   it('authenticates AES-GCM data and binds additional metadata', async () => {
     const service = new TransferCryptoService();
     const salt = new Uint8Array(16).fill(3);
     const iv = new Uint8Array(12).fill(4);
     const data = new TextEncoder().encode('offline optical transfer');
     const aad = new TextEncoder().encode('manifest metadata');
-    const key = await service.deriveKey('a passphrase with enough length', salt, 100_000);
+    const key = await service.deriveKey('a', salt, 100_000);
     const encrypted = await service.encrypt(data, key, iv, aad);
 
     expect(await service.decrypt(encrypted, key, iv, aad)).toEqual(data);
     await expect(service.decrypt(encrypted, key, iv, new Uint8Array([0]))).rejects.toThrow('Decryption failed');
+    await expect(service.deriveKey('', salt, 100_000)).rejects.toThrow('Passphrase must contain at least 1 character.');
   });
 
   it('fills unused optical cells with balanced frame-specific padding', () => {
@@ -216,6 +273,52 @@ describe('optical transfer protocol', () => {
     expect(decoder.decode(image1)).toEqual({ frameId: 10, payload: payload1 });
     expect(decoder.decode(image2)).toEqual({ frameId: 11, payload: payload2 });
   });
+
+  it('auto-detects Turbo B/W (128x96) frames and tracks steady continuous corner drift', () => {
+    const decoder = new OpticalFrameDecoder();
+    const turboPayload = Uint8Array.from({ length: TURBO_SYMBOL_SIZE + 34 }, (_, index) => (index * 29 + 3) & 0xff);
+    for (let step = 0; step < 5; step++) {
+      const dx = step * 1.5;
+      const dy = step * 1.2;
+      const frame = makeSkewedImage(
+        encodeOpticalGrid(turboPayload, 100 + step, 'turbo'),
+        960,
+        720,
+        [
+          { sourceX: 90 + dx, sourceY: 45 + dy, targetX: 0, targetY: 0 },
+          { sourceX: 870 + dx, sourceY: 50 + dy, targetX: 128, targetY: 0 },
+          { sourceX: 860 + dx, sourceY: 675 + dy, targetX: 128, targetY: 96 },
+          { sourceX: 95 + dx, sourceY: 670 + dy, targetX: 0, targetY: 96 },
+        ],
+        undefined,
+        128,
+        96,
+      );
+      expect(decoder.decode(frame)).toEqual({ frameId: 100 + step, payload: turboPayload });
+    }
+  });
+
+  it('retains corner lock across transient torn frames without forcing full re-acquisition', () => {
+    const decoder = new OpticalFrameDecoder();
+    const payload = Uint8Array.from({ length: 300 }, (_, index) => (index * 17 + 5) & 0xff);
+    const cleanImage = makeSkewedImage(encodeOpticalGrid(payload, 50), 640, 360);
+    expect(decoder.decode(cleanImage)).toEqual({ frameId: 50, payload });
+
+    // Simulate 8 rolling-shutter torn frames (corners intact, interior heavily corrupted so RS fails)
+    const tornGrid = encodeOpticalGrid(payload, 51);
+    for (let y = 20; y < 58; y++) {
+      for (let x = 20; x < 84; x++) {
+        tornGrid[y * OPTICAL_COLUMNS + x] ^= 1;
+      }
+    }
+    const tornImage = makeSkewedImage(tornGrid, 640, 360);
+    for (let miss = 0; miss < 8; miss++) {
+      expect(decoder.decode(tornImage)).toBeNull();
+    }
+
+    const recoveryImage = makeSkewedImage(encodeOpticalGrid(payload, 52), 640, 360);
+    expect(decoder.decode(recoveryImage)).toEqual({ frameId: 52, payload });
+  });
 });
 
 function createManifest(): TransferManifest {
@@ -248,6 +351,8 @@ function makeSkewedImage(
     { sourceX: 58, sourceY: 315, targetX: 0, targetY: OPTICAL_ROWS },
   ],
   brightnessAt?: (x: number, y: number, white: boolean) => number,
+  gridColumns = OPTICAL_COLUMNS,
+  gridRows = OPTICAL_ROWS,
 ): { width: number; height: number; data: Uint8ClampedArray } {
   const transform = solveProjective(corners);
   const data = new Uint8ClampedArray(width * height * 4);
@@ -256,8 +361,8 @@ function makeSkewedImage(
       const denominator = transform[6] * x + transform[7] * y + 1;
       const gridX = Math.floor((transform[0] * x + transform[1] * y + transform[2]) / denominator);
       const gridY = Math.floor((transform[3] * x + transform[4] * y + transform[5]) / denominator);
-      const inside = gridX >= 0 && gridX < OPTICAL_COLUMNS && gridY >= 0 && gridY < OPTICAL_ROWS;
-      const white = inside && grid[gridY * OPTICAL_COLUMNS + gridX] === 1;
+      const inside = gridX >= 0 && gridX < gridColumns && gridY >= 0 && gridY < gridRows;
+      const white = inside && grid[gridY * gridColumns + gridX] === 1;
       const brightness = inside
         ? (brightnessAt ? brightnessAt(x, y, white) : (white ? 208 : 34))
         : 18;

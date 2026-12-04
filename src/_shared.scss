@@ -1,3 +1,5 @@
+@use 'sass:meta';
+
 $purple: var(--app-purple, #6264a7);
 $purple-hover: var(--app-purple-hover, #5558a0);
 $purple-light: var(--app-purple-light, #f0f0fa);
@@ -51,7 +53,11 @@ $code-font: 'Cascadia Code', 'Consolas', monospace;
   color: $code-fg;
   font-size: 12.5px;
   line-height: 1.65;
-  height: $height;
+  @if meta.type-of($height) == 'number' and $height >= 300px {
+    height: clamp(260px, 50dvh, #{$height});
+  } @else {
+    height: $height;
+  }
   overflow: auto;
   font-family: $code-font;
 }
@@ -61,7 +67,7 @@ $code-font: 'Cascadia Code', 'Consolas', monospace;
   align-items: center;
   gap: 6px;
   padding: 7px 20px;
-  background: $purple;
+  background: var(--app-btn-bg, $purple);
   color: #fff;
   border: none;
   border-radius: 6px;
@@ -73,8 +79,9 @@ $code-font: 'Cascadia Code', 'Consolas', monospace;
 
   mat-icon { font-size: 17px; height: 17px; width: 17px; }
 
-  &:hover:not(:disabled) { background: $purple-hover; box-shadow: 0 2px 8px rgba(98,100,167,0.35); }
+  &:hover:not(:disabled) { background: var(--app-btn-hover, $purple-hover); box-shadow: 0 2px 8px rgba(98,100,167,0.35); }
   &:disabled { background: var(--app-disabled, #c7c9d4); cursor: not-allowed; }
+  &:focus-visible { outline: 2px solid $purple; outline-offset: 2px; }
 }
 
 @mixin copy-btn {
@@ -141,7 +148,11 @@ $code-font: 'Cascadia Code', 'Consolas', monospace;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  height: $height;
+  @if meta.type-of($height) == 'number' and $height >= 300px {
+    height: clamp(260px, 50dvh, #{$height});
+  } @else {
+    height: $height;
+  }
   color: $text-muted;
   font-size: 13px;
   mat-icon { font-size: 18px; height: 18px; width: 18px; }

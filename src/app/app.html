@@ -8,7 +8,14 @@
       <mat-icon>{{ sidebarOpen() ? 'close' : 'menu' }}</mat-icon>
     </button>
     <mat-icon class="app-icon">data_object</mat-icon>
-    <span class="app-title">Dev Tools</span>
+    <span class="app-title">
+      Dev Tools
+      <span class="app-version" [attr.title]="versionSummary()">v{{ version }}</span>
+      @if (activeToolLabel(); as activeTool) {
+        <span class="top-crumb" aria-hidden="true">/</span>
+        <span class="top-active-tool">{{ activeTool }}</span>
+      }
+    </span>
     @if (canToggleLineNumbers()) {
       <button mat-icon-button class="line-number-toggle" [class.enabled]="lineNumbersEnabled()"
         [attr.aria-label]="lineNumbersEnabled() ? 'Hide line numbers for this tool' : 'Show line numbers for this tool'"
@@ -41,142 +48,179 @@
           <mat-icon>{{ sidebarCollapsed() ? 'chevron_right' : 'chevron_left' }}</mat-icon>
         </button>
       </div>
+      <div class="sidebar-search">
+        <mat-icon aria-hidden="true">search</mat-icon>
+        <input type="search" class="sidebar-search-input" placeholder="Find tool…"
+          aria-label="Filter tools" [value]="toolQuery()"
+          (input)="onToolQueryInput($event)" (keydown.escape)="clearToolQuery()">
+        @if (toolQuery()) {
+          <button type="button" class="sidebar-search-clear" aria-label="Clear tool search" (click)="clearToolQuery()">
+            <mat-icon>close</mat-icon>
+          </button>
+        }
+      </div>
       <nav class="sidebar-nav">
-        <section class="sidebar-section">
-          <button type="button" class="sidebar-section-toggle"
-            [class.active-group]="activeGroup() === 'json'"
-            aria-label="JSON Tools"
-            title="JSON Tools"
-            [attr.aria-expanded]="jsonExpanded()"
-            aria-controls="json-tool-links"
-            (click)="toggleJsonExpanded()">
-            <mat-icon>data_object</mat-icon>
-            <span>JSON Tools</span>
-            <mat-icon class="section-chevron">{{ jsonExpanded() ? 'expand_less' : 'expand_more' }}</mat-icon>
-          </button>
-          @if (jsonExpanded()) {
-            <div id="json-tool-links" class="nav-items">
-              @for (tab of jsonTabs; track tab.path) {
-                <a class="nav-item" [routerLink]="tab.path" routerLinkActive="active"
-                  [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page"
-                  [attr.aria-label]="tab.label" [attr.title]="tab.label"
-                  (click)="closeSidebar()">
-                  <mat-icon>{{ tab.icon }}</mat-icon>
-                  <span>{{ tab.label }}</span>
-                </a>
-              }
-            </div>
-          }
-        </section>
+        @if (!toolQuery().trim() || filteredJsonTabs().length > 0) {
+          <section class="sidebar-section">
+            <button type="button" class="sidebar-section-toggle"
+              [class.active-group]="activeGroup() === 'json'"
+              aria-label="JSON Tools"
+              title="JSON Tools"
+              [attr.aria-expanded]="toolQuery().trim() ? true : jsonExpanded()"
+              aria-controls="json-tool-links"
+              (click)="toggleJsonExpanded()">
+              <mat-icon>data_object</mat-icon>
+              <span>JSON Tools</span>
+              <span class="section-count">{{ filteredJsonTabs().length }}</span>
+              <mat-icon class="section-chevron">{{ (toolQuery().trim() || jsonExpanded()) ? 'expand_less' : 'expand_more' }}</mat-icon>
+            </button>
+            @if (toolQuery().trim() || jsonExpanded()) {
+              <div id="json-tool-links" class="nav-items">
+                @for (tab of filteredJsonTabs(); track tab.path) {
+                  <a class="nav-item" [routerLink]="tab.path" routerLinkActive="active"
+                    [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page"
+                    [attr.aria-label]="tab.label" [attr.title]="tab.label"
+                    (click)="closeSidebar()">
+                    <mat-icon>{{ tab.icon }}</mat-icon>
+                    <span>{{ tab.label }}</span>
+                  </a>
+                }
+              </div>
+            }
+          </section>
+        }
 
-        <section class="sidebar-section">
-          <button type="button" class="sidebar-section-toggle"
-            [class.active-group]="activeGroup() === 'text'"
-            aria-label="Text Tools"
-            title="Text Tools"
-            [attr.aria-expanded]="textExpanded()"
-            aria-controls="text-tool-links"
-            (click)="toggleTextExpanded()">
-            <mat-icon>text_fields</mat-icon>
-            <span>Text Tools</span>
-            <mat-icon class="section-chevron">{{ textExpanded() ? 'expand_less' : 'expand_more' }}</mat-icon>
-          </button>
-          @if (textExpanded()) {
-            <div id="text-tool-links" class="nav-items">
-              @for (tab of textTabs; track tab.path) {
-                <a class="nav-item" [routerLink]="tab.path" routerLinkActive="active"
-                  [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page"
-                  [attr.aria-label]="tab.label" [attr.title]="tab.label"
-                  (click)="closeSidebar()">
-                  <mat-icon>{{ tab.icon }}</mat-icon>
-                  <span>{{ tab.label }}</span>
-                </a>
-              }
-            </div>
-          }
-        </section>
+        @if (!toolQuery().trim() || filteredTextTabs().length > 0) {
+          <section class="sidebar-section">
+            <button type="button" class="sidebar-section-toggle"
+              [class.active-group]="activeGroup() === 'text'"
+              aria-label="Text Tools"
+              title="Text Tools"
+              [attr.aria-expanded]="toolQuery().trim() ? true : textExpanded()"
+              aria-controls="text-tool-links"
+              (click)="toggleTextExpanded()">
+              <mat-icon>text_fields</mat-icon>
+              <span>Text Tools</span>
+              <span class="section-count">{{ filteredTextTabs().length }}</span>
+              <mat-icon class="section-chevron">{{ (toolQuery().trim() || textExpanded()) ? 'expand_less' : 'expand_more' }}</mat-icon>
+            </button>
+            @if (toolQuery().trim() || textExpanded()) {
+              <div id="text-tool-links" class="nav-items">
+                @for (tab of filteredTextTabs(); track tab.path) {
+                  <a class="nav-item" [routerLink]="tab.path" routerLinkActive="active"
+                    [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page"
+                    [attr.aria-label]="tab.label" [attr.title]="tab.label"
+                    (click)="closeSidebar()">
+                    <mat-icon>{{ tab.icon }}</mat-icon>
+                    <span>{{ tab.label }}</span>
+                  </a>
+                }
+              </div>
+            }
+          </section>
+        }
 
-        <section class="sidebar-section">
-          <button type="button" class="sidebar-section-toggle"
-            [class.active-group]="activeGroup() === 'sql'"
-            aria-label="SQL Tools"
-            title="SQL Tools"
-            [attr.aria-expanded]="sqlExpanded()"
-            aria-controls="sql-tool-links"
-            (click)="toggleSqlExpanded()">
-            <mat-icon>storage</mat-icon>
-            <span>SQL Tools</span>
-            <mat-icon class="section-chevron">{{ sqlExpanded() ? 'expand_less' : 'expand_more' }}</mat-icon>
-          </button>
-          @if (sqlExpanded()) {
-            <div id="sql-tool-links" class="nav-items">
-              @for (tab of sqlTabs; track tab.path) {
-                <a class="nav-item" [routerLink]="tab.path" routerLinkActive="active"
-                  [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page"
-                  [attr.aria-label]="tab.label" [attr.title]="tab.label"
-                  (click)="closeSidebar()">
-                  <mat-icon>{{ tab.icon }}</mat-icon>
-                  <span>{{ tab.label }}</span>
-                </a>
-              }
-            </div>
-          }
-        </section>
+        @if (!toolQuery().trim() || filteredSqlTabs().length > 0) {
+          <section class="sidebar-section">
+            <button type="button" class="sidebar-section-toggle"
+              [class.active-group]="activeGroup() === 'sql'"
+              aria-label="SQL Tools"
+              title="SQL Tools"
+              [attr.aria-expanded]="toolQuery().trim() ? true : sqlExpanded()"
+              aria-controls="sql-tool-links"
+              (click)="toggleSqlExpanded()">
+              <mat-icon>storage</mat-icon>
+              <span>SQL Tools</span>
+              <span class="section-count">{{ filteredSqlTabs().length }}</span>
+              <mat-icon class="section-chevron">{{ (toolQuery().trim() || sqlExpanded()) ? 'expand_less' : 'expand_more' }}</mat-icon>
+            </button>
+            @if (toolQuery().trim() || sqlExpanded()) {
+              <div id="sql-tool-links" class="nav-items">
+                @for (tab of filteredSqlTabs(); track tab.path) {
+                  <a class="nav-item" [routerLink]="tab.path" routerLinkActive="active"
+                    [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page"
+                    [attr.aria-label]="tab.label" [attr.title]="tab.label"
+                    (click)="closeSidebar()">
+                    <mat-icon>{{ tab.icon }}</mat-icon>
+                    <span>{{ tab.label }}</span>
+                  </a>
+                }
+              </div>
+            }
+          </section>
+        }
 
-        <section class="sidebar-section">
-          <button type="button" class="sidebar-section-toggle"
-            [class.active-group]="activeGroup() === 'dotnet'"
-            aria-label="Angular / .NET"
-            title="Angular / .NET"
-            [attr.aria-expanded]="dotnetExpanded()"
-            aria-controls="dotnet-tool-links"
-            (click)="toggleDotnetExpanded()">
-            <mat-icon>developer_board</mat-icon>
-            <span>Angular / .NET</span>
-            <mat-icon class="section-chevron">{{ dotnetExpanded() ? 'expand_less' : 'expand_more' }}</mat-icon>
-          </button>
-          @if (dotnetExpanded()) {
-            <div id="dotnet-tool-links" class="nav-items">
-              @for (tab of dotnetTabs; track tab.path) {
-                <a class="nav-item" [routerLink]="tab.path" routerLinkActive="active"
-                  [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page"
-                  [attr.aria-label]="tab.label" [attr.title]="tab.label"
-                  (click)="closeSidebar()">
-                  <mat-icon>{{ tab.icon }}</mat-icon>
-                  <span>{{ tab.label }}</span>
-                </a>
-              }
-            </div>
-          }
-        </section>
+        @if (!toolQuery().trim() || filteredDotnetTabs().length > 0) {
+          <section class="sidebar-section">
+            <button type="button" class="sidebar-section-toggle"
+              [class.active-group]="activeGroup() === 'dotnet'"
+              aria-label="Angular / .NET"
+              title="Angular / .NET"
+              [attr.aria-expanded]="toolQuery().trim() ? true : dotnetExpanded()"
+              aria-controls="dotnet-tool-links"
+              (click)="toggleDotnetExpanded()">
+              <mat-icon>developer_board</mat-icon>
+              <span>Angular / .NET</span>
+              <span class="section-count">{{ filteredDotnetTabs().length }}</span>
+              <mat-icon class="section-chevron">{{ (toolQuery().trim() || dotnetExpanded()) ? 'expand_less' : 'expand_more' }}</mat-icon>
+            </button>
+            @if (toolQuery().trim() || dotnetExpanded()) {
+              <div id="dotnet-tool-links" class="nav-items">
+                @for (tab of filteredDotnetTabs(); track tab.path) {
+                  <a class="nav-item" [routerLink]="tab.path" routerLinkActive="active"
+                    [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page"
+                    [attr.aria-label]="tab.label" [attr.title]="tab.label"
+                    (click)="closeSidebar()">
+                    <mat-icon>{{ tab.icon }}</mat-icon>
+                    <span>{{ tab.label }}</span>
+                  </a>
+                }
+              </div>
+            }
+          </section>
+        }
 
-        <section class="sidebar-section">
-          <button type="button" class="sidebar-section-toggle"
-            [class.active-group]="activeGroup() === 'share'"
-            aria-label="Offline Share"
-            title="Offline Share"
-            [attr.aria-expanded]="shareExpanded()"
-            aria-controls="offline-share-links"
-            (click)="toggleShareExpanded()">
-            <mat-icon>offline_bolt</mat-icon>
-            <span>Offline Share</span>
-            <mat-icon class="section-chevron">{{ shareExpanded() ? 'expand_less' : 'expand_more' }}</mat-icon>
-          </button>
-          @if (shareExpanded()) {
-            <div id="offline-share-links" class="nav-items">
-              @for (tab of shareTabs; track tab.path) {
-                <a class="nav-item" [routerLink]="tab.path" routerLinkActive="active"
-                  [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page"
-                  [attr.aria-label]="tab.label" [attr.title]="tab.label"
-                  (click)="closeSidebar()">
-                  <mat-icon>{{ tab.icon }}</mat-icon>
-                  <span>{{ tab.label }}</span>
-                </a>
-              }
-            </div>
-          }
-        </section>
+        @if (!toolQuery().trim() || filteredShareTabs().length > 0) {
+          <section class="sidebar-section">
+            <button type="button" class="sidebar-section-toggle"
+              [class.active-group]="activeGroup() === 'share'"
+              aria-label="Offline Share"
+              title="Offline Share"
+              [attr.aria-expanded]="toolQuery().trim() ? true : shareExpanded()"
+              aria-controls="offline-share-links"
+              (click)="toggleShareExpanded()">
+              <mat-icon>offline_bolt</mat-icon>
+              <span>Offline Share</span>
+              <span class="section-count">{{ filteredShareTabs().length }}</span>
+              <mat-icon class="section-chevron">{{ (toolQuery().trim() || shareExpanded()) ? 'expand_less' : 'expand_more' }}</mat-icon>
+            </button>
+            @if (toolQuery().trim() || shareExpanded()) {
+              <div id="offline-share-links" class="nav-items">
+                @for (tab of filteredShareTabs(); track tab.path) {
+                  <a class="nav-item" [routerLink]="tab.path" routerLinkActive="active"
+                    [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page"
+                    [attr.aria-label]="tab.label" [attr.title]="tab.label"
+                    (click)="closeSidebar()">
+                    <mat-icon>{{ tab.icon }}</mat-icon>
+                    <span>{{ tab.label }}</span>
+                  </a>
+                }
+              </div>
+            }
+          </section>
+        }
+
+        @if (toolQuery().trim() && totalMatchingTools() === 0) {
+          <div class="sidebar-empty">
+            <span>No matching tools</span>
+            <button type="button" (click)="clearToolQuery()">Reset</button>
+          </div>
+        }
       </nav>
+      <footer class="sidebar-footer" [attr.title]="versionSummary()">
+        <span class="version-main">v{{ version }}</span>
+        <span class="version-meta">· {{ totalToolsCount() }} tools · {{ buildDate }}</span>
+      </footer>
     </aside>
 
     <main class="outlet" appLineNumberManager>

@@ -22,12 +22,14 @@ html {
   --app-purple: #6264a7;
   --app-purple-hover: #5558a0;
   --app-purple-light: #f0f0fa;
+  --app-btn-bg: #6264a7;
+  --app-btn-hover: #5558a0;
   --app-bg: #e8ebf0;
   --app-surface: #ffffff;
   --app-surface-2: #f7f8fa;
   --app-border: #dde1e7;
   --app-text: #11100f;
-  --app-text-muted: #8b8fa8;
+  --app-text-muted: #5a5f78;
   --app-code-bg: #16161e;
   --app-code-fg: #c9d1d9;
   --app-gutter-bg: #20212b;
@@ -36,7 +38,7 @@ html {
   --app-sidebar-scroll-thumb: #70708c;
   --app-sidebar-scroll-thumb-hover: #9292ad;
   --app-disabled: #c7c9d4;
-  --app-placeholder: #555;
+  --app-placeholder: #646a82;
   --app-error: #c4314b;
   --app-error-bg: #fff0f2;
   --app-success: #1a7a4a;
@@ -50,6 +52,8 @@ html.dark-theme {
   --app-purple: #a6a8ee;
   --app-purple-hover: #b9bbff;
   --app-purple-light: #34354a;
+  --app-btn-bg: #5e61ad;
+  --app-btn-hover: #7073c4;
   --app-bg: #171820;
   --app-surface: #22232c;
   --app-surface-2: #2b2d38;
@@ -143,5 +147,10 @@ body {
   font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
   margin: 0;
   height: 100%;
+}
+
+pre, textarea {
+  scrollbar-width: thin;
+  scrollbar-color: var(--app-gutter-border) transparent;
 }
 /* You can add global styles to this file, and also import other style files */

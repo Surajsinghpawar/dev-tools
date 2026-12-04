@@ -54,7 +54,7 @@
 
   mat-icon { font-size: 15px; width: 15px; height: 15px; }
   &:hover { border-color: s.$purple; color: s.$purple; }
-  &.primary, &.active { background: s.$purple; color: #fff; border-color: s.$purple; }
+  &.primary, &.active { background: var(--app-btn-bg, s.$purple); color: #fff; border-color: var(--app-btn-bg, s.$purple); }
 }
 
 .now-grid {

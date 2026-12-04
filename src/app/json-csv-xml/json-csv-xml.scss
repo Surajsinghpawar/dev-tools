@@ -28,7 +28,7 @@
   transition: all 0.15s;
 
   &:hover { border-color: s.$purple; color: s.$purple; background: s.$purple-light; }
-  &.active { background: s.$purple; border-color: s.$purple; color: #fff; font-weight: 600; }
+  &.active { background: var(--app-btn-bg, s.$purple); border-color: var(--app-btn-bg, s.$purple); color: #fff; font-weight: 600; }
 }
 
 .json-container { @include s.two-col-grid(); }

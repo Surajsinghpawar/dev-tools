@@ -7,7 +7,7 @@
 .mode-btn {
   @include s.teams-btn();
   background: s.$surface-2; color: s.$text-muted;
-  &.active { background: s.$purple; color: #fff; }
+  &.active { background: var(--app-btn-bg, s.$purple); color: #fff; }
 }
 .io-row { @include s.two-col-grid(); }
 .text-card { @include s.card(); }
