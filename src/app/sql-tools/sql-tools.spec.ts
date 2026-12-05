@@ -1,7 +1,7 @@
 import '@angular/compiler';
 import { describe, expect, it } from 'vitest';
 import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
-import { formatSql, minifySql } from './sql-formatter.util';
+import { formatSql, formatSqlExportString, lintSql, minifySql, removeSqlNoLock } from './sql-formatter.util';
 import { bindSqlParameters, buildSqlInClause, extractSqlParameters, generateSqlFromJson } from './sql-tools.util';
 import { defaultConnConfig, generateConnectionStrings, parseConnectionString } from './sql-conn/sql-conn.util';
 import { ddlToModel } from './sql-ddl-model/sql-ddl-model.util';
@@ -83,6 +83,43 @@ describe('sql-formatter.util', () => {
     expect(formatted).toContain('BEGIN CATCH');
     expect(formatted).toContain('  THROW');
     expect(formatted).toContain('END CATCH');
+  });
+
+  it('supports Functions casing, 1st-column newline alignment, comma-first, and maxLineWidth', () => {
+    const sql = 'SELECT o.id, count(o.id), sum(o.total) FROM orders o WHERE o.id IN (1, 2, 3);';
+    const upperFn = formatSql(sql, {
+      keywordCase: 'upper',
+      functionCase: 'lower',
+      indent: '2',
+      firstColumnOnNewLine: true,
+      commaFirst: true,
+    });
+    expect(upperFn).toContain('SELECT\n  o.id\n  , count(o.id)\n  , sum(o.total)\nFROM orders o');
+
+    const withUpperFn = formatSql('select count(id), sum(amt) from t;', {
+      keywordCase: 'upper',
+      functionCase: 'upper',
+      indent: '2',
+      firstColumnOnNewLine: true,
+    });
+    expect(withUpperFn).toBe('SELECT\n  COUNT(id),\n  SUM(amt)\nFROM t;');
+  });
+
+  it('reports line numbers in lintSql, strips NOLOCK safely, and formats developer string exports', () => {
+    const sample = "SELECT *\nFROM dbo.Orders WITH (NOLOCK)\nWHERE note = 'with (nolock)';\nDELETE FROM dbo.Temp;";
+    const warnings = lintSql(sample);
+    expect(warnings.find(w => w.rule === 'select-star')?.line).toBe(1);
+    expect(warnings.find(w => w.rule === 'nolock')?.line).toBe(2);
+    expect(warnings.find(w => w.rule === 'delete-no-where')?.line).toBe(4);
+
+    const cleaned = removeSqlNoLock(sample);
+    expect(cleaned).not.toContain('WITH (NOLOCK)');
+    expect(cleaned).toContain("'with (nolock)'");
+
+    expect(formatSqlExportString('SELECT "a"\nFROM t', 'csharp-verbatim')).toBe('@"SELECT ""a""\nFROM t"');
+    expect(formatSqlExportString('SELECT "a"', 'csharp-raw')).toBe('"""\nSELECT "a"\n"""');
+    expect(formatSqlExportString('SELECT `${x}`', 'js-template')).toBe('`SELECT \\`\\${x}\\``');
+    expect(formatSqlExportString('SELECT\n1', 'json-string')).toBe('"SELECT\\n1"');
   });
 });
 

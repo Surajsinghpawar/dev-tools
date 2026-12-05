@@ -1,9 +1,14 @@
 export type SqlKeywordCase = 'upper' | 'lower' | 'preserve';
 export type SqlIndentStyle = '2' | '4' | 'tab';
+export type SqlStringExportFormat = 'csharp-verbatim' | 'csharp-raw' | 'js-template' | 'json-string';
 
 export interface SqlFormatOptions {
   keywordCase: SqlKeywordCase;
+  functionCase?: SqlKeywordCase;
   indent: SqlIndentStyle;
+  firstColumnOnNewLine?: boolean;
+  commaFirst?: boolean;
+  maxLineWidth?: number;
   blankLinesBetweenStatements?: boolean;
 }
 
@@ -22,6 +27,7 @@ interface SqlToken {
   type: TokenType;
   value: string;
   upper: string;
+  line: number;
 }
 
 const SQL_KEYWORDS = new Set([
@@ -47,6 +53,26 @@ const SQL_KEYWORDS = new Set([
   'PRINT', 'THROW', 'RAISERROR', 'RETURN', 'RETURNS', 'PROC', 'PROCEDURE', 'FUNCTION',
   'TRIGGER', 'TRY', 'CATCH', 'WHILE', 'BREAK', 'CONTINUE', 'TRAN', 'WORK', 'NOCOUNT',
   'CURSOR', 'OPEN', 'CLOSE', 'DEALLOCATE', 'READONLY', 'OUTPUT', 'OR', 'ALTER'
+]);
+
+const SQL_FUNCTION_NAMES = new Set([
+  'COUNT', 'COUNT_BIG', 'SUM', 'AVG', 'MIN', 'MAX',
+  'COALESCE', 'ISNULL', 'NULLIF', 'IIF', 'CHOOSE',
+  'CAST', 'CONVERT', 'TRY_CAST', 'TRY_CONVERT', 'PARSE', 'TRY_PARSE',
+  'GETDATE', 'GETUTCDATE', 'SYSDATETIME', 'SYSUTCDATETIME', 'CURRENT_TIMESTAMP', 'NOW',
+  'DATEADD', 'DATEDIFF', 'DATEPART', 'DATENAME', 'DATE_TRUNC', 'EXTRACT', 'EOMONTH',
+  'YEAR', 'MONTH', 'DAY', 'TO_CHAR', 'TO_DATE', 'TO_TIMESTAMP',
+  'LEN', 'LENGTH', 'CHAR_LENGTH', 'DATALENGTH', 'LOWER', 'UPPER', 'TRIM', 'LTRIM', 'RTRIM',
+  'SUBSTRING', 'SUBSTR', 'LEFT', 'RIGHT', 'REPLACE', 'STUFF', 'CHARINDEX', 'PATINDEX', 'INSTR',
+  'CONCAT', 'CONCAT_WS', 'STRING_AGG', 'STRING_SPLIT', 'FORMAT', 'REPLICATE', 'REVERSE',
+  'ROUND', 'FLOOR', 'CEILING', 'CEIL', 'ABS', 'POWER', 'SQRT', 'SIGN', 'MOD',
+  'ROW_NUMBER', 'RANK', 'DENSE_RANK', 'NTILE', 'LAG', 'LEAD', 'FIRST_VALUE', 'LAST_VALUE',
+  'JSON_VALUE', 'JSON_QUERY', 'JSON_MODIFY', 'OPENJSON', 'JSON_EXTRACT', 'JSONB_EXTRACT_PATH_TEXT',
+  'NEWID', 'GEN_RANDOM_UUID', 'UUID_GENERATE_V4', 'EXISTS'
+]);
+
+const NON_FUNC_CONTEXT_CLAUSES = new Set([
+  'CREATE TABLE', 'ALTER TABLE', 'DROP TABLE', 'TRUNCATE TABLE', 'INSERT INTO', 'MERGE INTO'
 ]);
 
 const MAJOR_CLAUSES = new Set([
@@ -151,12 +177,18 @@ const MULTI_WORD_PREFIXES: string[][] = [
 export function tokenizeSql(sql: string): SqlToken[] {
   const tokens: SqlToken[] = [];
   let i = 0;
+  let line = 1;
   const len = sql.length;
+
+  const push = (type: TokenType, value: string, upper: string, tokLine: number) => {
+    tokens.push({ type, value, upper, line: tokLine });
+  };
 
   while (i < len) {
     const ch = sql[i];
 
     if (/\s/.test(ch)) {
+      if (ch === '\n') line++;
       i++;
       continue;
     }
@@ -166,32 +198,36 @@ export function tokenizeSql(sql: string): SqlToken[] {
       let end = sql.indexOf('\n', i);
       if (end === -1) end = len;
       const val = sql.slice(i, end).trimEnd();
-      tokens.push({ type: 'line-comment', value: val, upper: val });
+      push('line-comment', val, val, line);
       i = end;
       continue;
     }
 
     // Block comment /* ... */
     if (ch === '/' && sql[i + 1] === '*') {
+      const startLine = line;
       let end = sql.indexOf('*/', i + 2);
       end = end === -1 ? len : end + 2;
       const val = sql.slice(i, end);
-      tokens.push({ type: 'block-comment', value: val, upper: val });
+      for (let k = i; k < end; k++) if (sql[k] === '\n') line++;
+      push('block-comment', val, val, startLine);
       i = end;
       continue;
     }
 
     // Single-quoted string literal (including T-SQL N'...' and Postgres E'...')
     if (ch === "'" || ((ch === 'N' || ch === 'n' || ch === 'E' || ch === 'e') && sql[i + 1] === "'")) {
+      const startLine = line;
       let j = ch === "'" ? i + 1 : i + 2;
       while (j < len) {
+        if (sql[j] === '\n') line++;
         if (sql[j] === "'" && sql[j + 1] === "'") { j += 2; continue; }
-        if (sql[j] === '\\' && j + 1 < len) { j += 2; continue; }
+        if (sql[j] === '\\' && j + 1 < len) { if (sql[j + 1] === '\n') line++; j += 2; continue; }
         if (sql[j] === "'") { j++; break; }
         j++;
       }
       const val = sql.slice(i, j);
-      tokens.push({ type: 'string', value: val, upper: val });
+      push('string', val, val, startLine);
       i = j;
       continue;
     }
@@ -203,7 +239,7 @@ export function tokenizeSql(sql: string): SqlToken[] {
         let j = hashStart + 1;
         while (j < len && /[A-Za-z0-9_$]/.test(sql[j])) j++;
         const val = sql.slice(i, j);
-        tokens.push({ type: 'ident', value: val, upper: val.toUpperCase() });
+        push('ident', val, val.toUpperCase(), line);
         i = j;
         continue;
       }
@@ -212,14 +248,16 @@ export function tokenizeSql(sql: string): SqlToken[] {
     // Double-quoted or backtick identifier
     if (ch === '"' || ch === '`') {
       const quote = ch;
+      const startLine = line;
       let j = i + 1;
       while (j < len) {
+        if (sql[j] === '\n') line++;
         if (sql[j] === quote && sql[j + 1] === quote) { j += 2; continue; }
         if (sql[j] === quote) { j++; break; }
         j++;
       }
       const val = sql.slice(i, j);
-      tokens.push({ type: 'ident', value: val, upper: val });
+      push('ident', val, val, startLine);
       i = j;
       continue;
     }
@@ -229,7 +267,7 @@ export function tokenizeSql(sql: string): SqlToken[] {
       const end = sql.indexOf(']', i + 1);
       if (end !== -1) {
         const val = sql.slice(i, end + 1);
-        tokens.push({ type: 'ident', value: val, upper: val });
+        push('ident', val, val, line);
         i = end + 1;
         continue;
       }
@@ -237,7 +275,7 @@ export function tokenizeSql(sql: string): SqlToken[] {
 
     // Parameters & system globals: @@ROWCOUNT, @name, :name, $1 / $name, ?
     if (ch === '?' && sql[i + 1] !== '?') {
-      tokens.push({ type: 'param', value: '?', upper: '?' });
+      push('param', '?', '?', line);
       i++;
       continue;
     }
@@ -245,7 +283,7 @@ export function tokenizeSql(sql: string): SqlToken[] {
       let j = i + 3;
       while (j < len && /[A-Za-z0-9_]/.test(sql[j])) j++;
       const val = sql.slice(i, j);
-      tokens.push({ type: 'param', value: val, upper: val.toUpperCase() });
+      push('param', val, val.toUpperCase(), line);
       i = j;
       continue;
     }
@@ -253,7 +291,7 @@ export function tokenizeSql(sql: string): SqlToken[] {
       let j = i + 1;
       while (j < len && /[A-Za-z0-9_.]/.test(sql[j])) j++;
       const val = sql.slice(i, j);
-      tokens.push({ type: 'param', value: val, upper: val });
+      push('param', val, val, line);
       i = j;
       continue;
     }
@@ -273,7 +311,7 @@ export function tokenizeSql(sql: string): SqlToken[] {
         }
       }
       const val = sql.slice(i, j);
-      tokens.push({ type: 'number', value: val, upper: val });
+      push('number', val, val, line);
       i = j;
       continue;
     }
@@ -283,14 +321,14 @@ export function tokenizeSql(sql: string): SqlToken[] {
       let j = i + 1;
       while (j < len && /[A-Za-z0-9_$]/.test(sql[j])) j++;
       const val = sql.slice(i, j);
-      tokens.push({ type: 'word', value: val, upper: val.toUpperCase() });
+      push('word', val, val.toUpperCase(), line);
       i = j;
       continue;
     }
 
     // Punctuation
     if (ch === '(' || ch === ')' || ch === ',' || ch === ';' || ch === '.') {
-      tokens.push({ type: 'punct', value: ch, upper: ch });
+      push('punct', ch, ch, line);
       i++;
       continue;
     }
@@ -299,28 +337,58 @@ export function tokenizeSql(sql: string): SqlToken[] {
     const two = sql.slice(i, i + 2);
     const three = sql.slice(i, i + 3);
     if (three === '->>' || three === '#>>') {
-      tokens.push({ type: 'op', value: three, upper: three });
+      push('op', three, three, line);
       i += 3;
       continue;
     }
     if (['<>', '!=', '<=', '>=', '||', '::', '->', '#>', ':=', '+=', '-=', '*=', '/=', '%=', '!<', '!>'].includes(two)) {
-      tokens.push({ type: 'op', value: two, upper: two });
+      push('op', two, two, line);
       i += 2;
       continue;
     }
 
-    tokens.push({ type: 'op', value: ch, upper: ch });
+    push('op', ch, ch, line);
     i++;
   }
 
   return tokens;
 }
 
-function formatWord(tok: SqlToken, kwCase: SqlKeywordCase): string {
-  if (tok.type !== 'word' || !SQL_KEYWORDS.has(tok.upper)) return tok.value;
-  if (kwCase === 'upper') return tok.upper;
-  if (kwCase === 'lower') return tok.value.toLowerCase();
-  return tok.value;
+const NON_FUNCTION_WORDS = new Set([
+  'IN', 'NOT', 'ON', 'AS', 'VALUES', 'EXISTS', 'AND', 'OR',
+  'USING', 'CHECK', 'WHEN', 'CASE', 'WHERE', 'WITH', 'OVER', 'FILTER'
+]);
+
+function isFunctionToken(
+  tok: SqlToken,
+  nextTok: SqlToken | undefined,
+  activeClause: string
+): boolean {
+  if (tok.type !== 'word' || nextTok?.value !== '(') return false;
+  if (NON_FUNCTION_WORDS.has(tok.upper)) return false;
+  if (activeClause === 'WITH' || NON_FUNC_CONTEXT_CLAUSES.has(activeClause)) return false;
+  return SQL_FUNCTION_NAMES.has(tok.upper) || !SQL_KEYWORDS.has(tok.upper);
+}
+
+function applyWordCase(raw: string, upper: string, mode: SqlKeywordCase): string {
+  if (mode === 'upper') return upper;
+  if (mode === 'lower') return raw.toLowerCase();
+  return raw;
+}
+
+function formatWord(
+  tok: SqlToken,
+  kwCase: SqlKeywordCase,
+  fnCase: SqlKeywordCase = 'preserve',
+  nextTok?: SqlToken,
+  activeClause = ''
+): string {
+  if (tok.type !== 'word') return tok.value;
+  if (isFunctionToken(tok, nextTok, activeClause)) {
+    return applyWordCase(tok.value, tok.upper, fnCase);
+  }
+  if (!SQL_KEYWORDS.has(tok.upper)) return tok.value;
+  return applyWordCase(tok.value, tok.upper, kwCase);
 }
 
 function matchPhrase(tokens: SqlToken[], idx: number): { phrase: string; count: number } | null {
@@ -356,24 +424,23 @@ function isSimpleCompactParen(
   closeIdx: number,
   prevClause: string,
   parenDepth: number,
-  kwCase: SqlKeywordCase
+  kwCase: SqlKeywordCase,
+  fnCase: SqlKeywordCase,
+  maxLineWidth: number
 ): string | null {
   if (closeIdx === -1) return null;
   if ((prevClause === 'CREATE TABLE' && parenDepth === 0) || prevClause === 'VALUES') return null;
 
   let estLen = 2;
-  const innerParts: string[] = [];
   for (let i = openIdx + 1; i < closeIdx; i++) {
     const t = tokens[i];
     if (t.type === 'line-comment' || t.type === 'block-comment') return null;
     if (t.type === 'word' && (t.upper === 'SELECT' || t.upper === 'WITH')) return null;
-    const text = formatWord(t, kwCase);
+    const text = formatWord(t, kwCase, fnCase, tokens[i + 1], prevClause);
     estLen += text.length + 1;
-    if (estLen > 68) return null;
-    innerParts.push(text);
+    if (estLen > maxLineWidth) return null;
   }
-  void innerParts;
-  return renderFlatRange(tokens, openIdx, closeIdx, kwCase);
+  return renderFlatRange(tokens, openIdx, closeIdx, kwCase, fnCase, prevClause);
 }
 
 function needsSpaceBetween(prev: SqlToken | null, curr: SqlToken): boolean {
@@ -386,13 +453,20 @@ function needsSpaceBetween(prev: SqlToken | null, curr: SqlToken): boolean {
   return true;
 }
 
-function renderFlatRange(tokens: SqlToken[], start: number, end: number, kwCase: SqlKeywordCase): string {
+function renderFlatRange(
+  tokens: SqlToken[],
+  start: number,
+  end: number,
+  kwCase: SqlKeywordCase,
+  fnCase: SqlKeywordCase = 'preserve',
+  activeClause = ''
+): string {
   let out = '';
   let prev: SqlToken | null = null;
   for (let i = start; i <= end; i++) {
     const tok = tokens[i];
     if (needsSpaceBetween(prev, tok)) out += ' ';
-    out += formatWord(tok, kwCase);
+    out += formatWord(tok, kwCase, fnCase, tokens[i + 1], activeClause);
     prev = tok;
   }
   return out;
@@ -406,6 +480,10 @@ export function formatSql(sql: string, options: SqlFormatOptions): string {
 
   const indentUnit = options.indent === 'tab' ? '\t' : options.indent === '4' ? '    ' : '  ';
   const kwCase = options.keywordCase;
+  const fnCase = options.functionCase ?? 'preserve';
+  const maxWidth = options.maxLineWidth && options.maxLineWidth > 20 ? options.maxLineWidth : 68;
+  const firstColNewLine = Boolean(options.firstColumnOnNewLine);
+  const commaFirst = Boolean(options.commaFirst);
 
   const lines: string[] = [];
   let currentLine = '';
@@ -424,8 +502,8 @@ export function formatSql(sql: string, options: SqlFormatOptions): string {
     lastToken = null;
   };
 
-  const appendToken = (tok: SqlToken, textOverride?: string) => {
-    const text = textOverride ?? formatWord(tok, kwCase);
+  const appendToken = (tok: SqlToken, textOverride?: string, nextTok?: SqlToken) => {
+    const text = textOverride ?? formatWord(tok, kwCase, fnCase, nextTok, activeClause);
     if (currentLine && needsSpaceBetween(lastToken, tok)) {
       currentLine += ' ';
     }
@@ -470,7 +548,7 @@ export function formatSql(sql: string, options: SqlFormatOptions): string {
         .slice(i, i + count)
         .map(t => formatWord(t, kwCase))
         .join(' ');
-      const synthTok: SqlToken = { type: 'word', value: renderedWords, upper: phrase };
+      const synthTok: SqlToken = { type: 'word', value: renderedWords, upper: phrase, line: tok.line };
 
       if (phrase === 'BEGIN TRY' || phrase === 'BEGIN CATCH') {
         if (currentLine) flushLine();
@@ -573,7 +651,37 @@ export function formatSql(sql: string, options: SqlFormatOptions): string {
         const blockBase = blockStack.length ? blockStack[blockStack.length - 1].baseIndent : 0;
         indentLevel = blockBase;
         activeClause = tok.upper;
-        appendToken(tok);
+        appendToken(tok, undefined, tokens[i + 1]);
+
+        if (tok.upper === 'SELECT' && firstColNewLine) {
+          // Keep SELECT modifiers (DISTINCT, ALL, TOP N / TOP (N)) on the SELECT header line
+          while (i + 1 < tokens.length) {
+            const nxt = tokens[i + 1];
+            if (nxt.type === 'word' && (nxt.upper === 'DISTINCT' || nxt.upper === 'ALL')) {
+              i++;
+              appendToken(nxt, undefined, tokens[i + 1]);
+            } else if (nxt.type === 'word' && nxt.upper === 'TOP') {
+              i++;
+              appendToken(nxt, undefined, tokens[i + 1]);
+              if (tokens[i + 1]?.value === '(') {
+                const closeTop = findMatchingParen(tokens, i + 1);
+                if (closeTop !== -1) {
+                  for (let k = i + 1; k <= closeTop; k++) {
+                    appendToken(tokens[k], undefined, tokens[k + 1]);
+                  }
+                  i = closeTop;
+                }
+              } else if (tokens[i + 1]) {
+                i++;
+                appendToken(tokens[i], undefined, tokens[i + 1]);
+              }
+            } else {
+              break;
+            }
+          }
+          flushLine();
+          indentLevel = blockBase + 1;
+        }
         continue;
       }
 
@@ -632,7 +740,7 @@ export function formatSql(sql: string, options: SqlFormatOptions): string {
     // Parentheses handling
     if (tok.value === '(') {
       const closeIdx = findMatchingParen(tokens, i);
-      const compact = isSimpleCompactParen(tokens, i, closeIdx, activeClause, parenDepth, kwCase);
+      const compact = isSimpleCompactParen(tokens, i, closeIdx, activeClause, parenDepth, kwCase, fnCase, maxWidth);
       if (compact !== null) {
         if (needsSpaceBetween(lastToken, tok) && currentLine) {
           currentLine += ' ';
@@ -673,27 +781,43 @@ export function formatSql(sql: string, options: SqlFormatOptions): string {
 
     // Comma breaks for SELECT, CREATE TABLE, GROUP BY, ORDER BY, SET, expanded lists
     if (tok.value === ',') {
-      currentLine += ',';
       const inBlockList = blockStack.some(b => b.kind === 'ddl' || b.kind === 'paren');
-      if (
+      const shouldBreakList =
         activeClause === 'SELECT' ||
         activeClause === 'SET' ||
         activeClause === 'GROUP BY' ||
         activeClause === 'ORDER BY' ||
         activeClause === 'CREATE TABLE' ||
         activeClause === 'VALUES' ||
-        inBlockList
-      ) {
-        flushLine();
+        inBlockList;
+
+      if (shouldBreakList) {
         const blockBase = blockStack.length ? blockStack[blockStack.length - 1].baseIndent : 0;
-        indentLevel = activeClause === 'CREATE TABLE' || inBlockList ? blockBase : blockBase + 1;
+        const nextListIndent = activeClause === 'CREATE TABLE' || inBlockList ? blockBase : blockBase + 1;
+        if (commaFirst) {
+          flushLine();
+          indentLevel = nextListIndent;
+          currentLine = ',';
+          lastToken = tok;
+        } else {
+          currentLine += ',';
+          flushLine();
+          indentLevel = nextListIndent;
+        }
       } else {
+        currentLine += ',';
         lastToken = tok;
       }
       continue;
     }
 
-    appendToken(tok);
+    if (maxWidth > 0 && currentLine.length >= maxWidth && (tok.type === 'word' || tok.type === 'param' || tok.type === 'ident') && lastToken?.value === ',') {
+      flushLine();
+      const blockBase = blockStack.length ? blockStack[blockStack.length - 1].baseIndent : 0;
+      indentLevel = Math.max(indentLevel, blockBase + 1);
+    }
+
+    appendToken(tok, undefined, tokens[i + 1]);
   }
 
   if (currentLine) flushLine();
@@ -720,6 +844,7 @@ export interface SqlLintWarning {
   rule: string;
   message: string;
   severity: 'warn' | 'info';
+  line: number;
 }
 
 /** Detects common SQL safety and performance anti-patterns without false positives inside strings/comments. */
@@ -737,10 +862,10 @@ export function lintSql(sql: string): SqlLintWarning[] {
 
   const warnings: SqlLintWarning[] = [];
   const seen = new Set<string>();
-  const add = (rule: string, message: string, severity: 'warn' | 'info' = 'warn') => {
+  const add = (rule: string, message: string, line: number, severity: 'warn' | 'info' = 'warn') => {
     if (!seen.has(rule)) {
       seen.add(rule);
-      warnings.push({ rule, message, severity });
+      warnings.push({ rule, message, severity, line });
     }
   };
 
@@ -750,13 +875,14 @@ export function lintSql(sql: string): SqlLintWarning[] {
     const hasWhere = words.includes('WHERE');
 
     if (stmt[0].type === 'word' && stmt[0].upper === 'UPDATE' && !hasWhere) {
-      add('update-no-where', 'UPDATE statement has no WHERE clause.', 'warn');
+      add('update-no-where', 'UPDATE statement has no WHERE clause.', stmt[0].line, 'warn');
     }
     if (stmt[0].type === 'word' && stmt[0].upper === 'DELETE' && !hasWhere) {
-      add('delete-no-where', 'DELETE statement has no WHERE clause.', 'warn');
+      add('delete-no-where', 'DELETE statement has no WHERE clause.', stmt[0].line, 'warn');
     }
-    if (words.includes('NOLOCK')) {
-      add('nolock', 'NOLOCK hint can return uncommitted or skipped rows.', 'info');
+    const nolockTok = stmt.find(t => t.type === 'word' && t.upper === 'NOLOCK');
+    if (nolockTok) {
+      add('nolock', 'NOLOCK hint can return uncommitted or skipped rows.', nolockTok.line, 'info');
     }
 
     for (let i = 0; i < stmt.length; i++) {
@@ -765,7 +891,7 @@ export function lintSql(sql: string): SqlLintWarning[] {
       const next2 = stmt[i + 2];
       const next3 = stmt[i + 3];
       if (cur.type === 'word' && cur.upper === 'SELECT' && next?.value === '*') {
-        add('select-star', 'Avoid SELECT * in production queries; specify columns.', 'info');
+        add('select-star', 'Avoid SELECT * in production queries; specify columns.', cur.line, 'info');
       }
       if (
         cur.type === 'word' && cur.upper === 'NOT' &&
@@ -773,15 +899,47 @@ export function lintSql(sql: string): SqlLintWarning[] {
         next2?.value === '(' &&
         next3?.type === 'word' && next3.upper === 'SELECT'
       ) {
-        add('not-in-subquery', 'NOT IN (SELECT ...) fails if subquery contains NULL; prefer NOT EXISTS.', 'warn');
+        add('not-in-subquery', 'NOT IN (SELECT ...) fails if subquery contains NULL; prefer NOT EXISTS.', cur.line, 'warn');
       }
       if (
         cur.type === 'word' && (cur.upper === 'LIKE' || cur.upper === 'ILIKE') &&
         next?.type === 'string' && /^N?'%/.test(next.value)
       ) {
-        add('leading-wildcard', 'Leading wildcard LIKE "%..." prevents index seeks.', 'info');
+        add('leading-wildcard', 'Leading wildcard LIKE "%..." prevents index seeks.', cur.line, 'info');
       }
     }
   }
   return warnings;
+}
+
+/** Safely strips WITH (NOLOCK) / (NOLOCK) / NOLOCK hints outside string literals and comments. */
+export function removeSqlNoLock(sql: string): string {
+  if (!sql) return sql;
+  return sql.replace(
+    /('(?:''|\\.|[^'])*'|--[^\n]*|\/\*[\s\S]*?\*\/)|(\s*,?\s*\bWITH\s*\(\s*NOLOCK\s*\)|\s*\(\s*NOLOCK\s*\)|\s*\bNOLOCK\b\s*,?)/gi,
+    (match, literalOrComment) => (literalOrComment ? match : '')
+  );
+}
+
+/** Formats formatted SQL for embedding directly into application source code. */
+export function formatSqlExportString(sql: string, format: SqlStringExportFormat): string {
+  switch (format) {
+    case 'csharp-verbatim':
+      return `@"${sql.replace(/"/g, '""')}"`;
+    case 'csharp-raw': {
+      let maxQuotes = 2;
+      const runs = sql.match(/"+/g);
+      if (runs) {
+        for (const run of runs) {
+          if (run.length > maxQuotes) maxQuotes = run.length;
+        }
+      }
+      const fence = '"'.repeat(Math.max(3, maxQuotes + 1));
+      return `${fence}\n${sql}\n${fence}`;
+    }
+    case 'js-template':
+      return '`' + sql.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\$\{/g, '\\${') + '`';
+    case 'json-string':
+      return JSON.stringify(sql);
+  }
 }

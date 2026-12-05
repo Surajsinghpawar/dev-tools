@@ -31,27 +31,33 @@
       </button>
     }
     @if (canToggleLineNumbers()) {
-      <button mat-icon-button class="line-number-toggle" [class.enabled]="lineNumbersEnabled()"
-        [attr.aria-label]="lineNumbersEnabled() ? 'Hide line numbers for this tool' : 'Show line numbers for this tool'"
+      <button type="button" class="top-toggle-btn" [class.enabled]="lineNumbersEnabled()"
+        [attr.aria-label]="lineNumbersEnabled() ? 'Hide line numbers (Alt+L)' : 'Show line numbers (Alt+L)'"
         [attr.aria-pressed]="lineNumbersEnabled()"
-        [attr.title]="lineNumbersEnabled() ? 'Hide line numbers for this tool' : 'Show line numbers for this tool'"
+        [attr.title]="'Line numbers (Alt+L): ' + (lineNumbersEnabled() ? 'ON' : 'OFF')"
         (click)="toggleLineNumbers()">
         <mat-icon>format_list_numbered</mat-icon>
+        <span class="toggle-text">Lines</span>
+        <span class="state-dot" [class.on]="lineNumbersEnabled()" aria-hidden="true"></span>
       </button>
-      <button mat-icon-button class="line-number-toggle" [class.enabled]="wrapEnabled()"
-        [attr.aria-label]="wrapEnabled() ? 'Disable word wrap' : 'Enable word wrap'"
+      <button type="button" class="top-toggle-btn" [class.enabled]="wrapEnabled()"
+        [attr.aria-label]="wrapEnabled() ? 'Disable word wrap (Alt+W)' : 'Enable word wrap (Alt+W)'"
         [attr.aria-pressed]="wrapEnabled()"
-        [attr.title]="wrapEnabled() ? 'Disable word wrap' : 'Wrap long lines'"
+        [attr.title]="'Word wrap (Alt+W): ' + (wrapEnabled() ? 'ON' : 'OFF')"
         (click)="toggleWrap()">
         <mat-icon>wrap_text</mat-icon>
+        <span class="toggle-text">Wrap</span>
+        <span class="state-dot" [class.on]="wrapEnabled()" aria-hidden="true"></span>
       </button>
     }
-    <button mat-icon-button class="line-number-toggle" [class.enabled]="rememberDrafts()"
-      [attr.aria-label]="rememberDrafts() ? 'Auto-save drafts is ON' : 'Auto-save drafts is OFF'"
+    <button type="button" class="top-toggle-btn" [class.enabled]="rememberDrafts()" [class.flash]="draftSavedRecently()"
+      [attr.aria-label]="rememberDrafts() ? 'Auto-save drafts ON (Alt+S)' : 'Auto-save drafts OFF (Alt+S)'"
       [attr.aria-pressed]="rememberDrafts()"
-      [attr.title]="rememberDrafts() ? 'Auto-save inputs in browser (ON)' : 'Auto-save inputs in browser (OFF)'"
+      [attr.title]="'Auto-save drafts in browser (Alt+S): ' + (rememberDrafts() ? 'ON' : 'OFF')"
       (click)="toggleRememberDrafts()">
       <mat-icon>{{ rememberDrafts() ? 'save' : 'save_as' }}</mat-icon>
+      <span class="toggle-text">{{ draftStatusLabel() }}</span>
+      <span class="state-dot" [class.on]="rememberDrafts()" aria-hidden="true"></span>
     </button>
     <button mat-icon-button class="theme-toggle"
       [attr.aria-label]="isDark() ? 'Switch to light theme' : 'Switch to dark theme'"
@@ -100,16 +106,32 @@
     @if (sidebarOpen()) {
       <button type="button" class="sidebar-backdrop" aria-label="Close tool navigation" (click)="closeSidebar()"></button>
     }
-    <aside id="tool-sidebar" class="sidebar" [class.mobile-open]="sidebarOpen()" [class.collapsed]="sidebarCollapsed()" aria-label="Tool navigation">
+    <aside id="tool-sidebar" class="sidebar" [class.mobile-open]="sidebarOpen()" [class.collapsed]="sidebarCollapsed()" [class.compact]="sidebarCompact()" aria-label="Tool navigation">
       <div class="sidebar-header">
-        <span class="sidebar-heading">TOOLS</span>
-        <button mat-icon-button class="sidebar-collapse-button"
-          [attr.aria-label]="sidebarCollapsed() ? 'Expand side menu' : 'Collapse side menu'"
-          [attr.title]="sidebarCollapsed() ? 'Expand side menu' : 'Collapse side menu'"
-          [attr.aria-expanded]="!sidebarCollapsed()"
-          (click)="toggleSidebarCollapse()">
-          <mat-icon>{{ sidebarCollapsed() ? 'chevron_right' : 'chevron_left' }}</mat-icon>
-        </button>
+        <span class="sidebar-heading">TOOLS ({{ totalToolsCount() }})</span>
+        <div class="sidebar-header-actions">
+          <button mat-icon-button class="sidebar-density-btn"
+            [attr.aria-label]="allGroupsExpanded() ? 'Collapse all tool groups' : 'Expand all tool groups'"
+            [attr.title]="allGroupsExpanded() ? 'Collapse all groups' : 'Expand all groups'"
+            (click)="toggleAllGroups()">
+            <mat-icon>{{ allGroupsExpanded() ? 'unfold_less' : 'unfold_more' }}</mat-icon>
+          </button>
+          <button mat-icon-button class="sidebar-density-btn"
+            [class.active]="sidebarCompact()"
+            [attr.aria-pressed]="sidebarCompact()"
+            [attr.aria-label]="sidebarCompact() ? 'Switch to comfortable sidebar density' : 'Switch to compact sidebar density'"
+            [attr.title]="sidebarCompact() ? 'Comfortable row height (36px)' : 'Compact row height (28px)'"
+            (click)="toggleSidebarCompact()">
+            <mat-icon>format_line_spacing</mat-icon>
+          </button>
+          <button mat-icon-button class="sidebar-collapse-button"
+            [attr.aria-label]="sidebarCollapsed() ? 'Expand side menu' : 'Collapse side menu'"
+            [attr.title]="sidebarCollapsed() ? 'Expand side menu' : 'Collapse side menu'"
+            [attr.aria-expanded]="!sidebarCollapsed()"
+            (click)="toggleSidebarCollapse()">
+            <mat-icon>{{ sidebarCollapsed() ? 'chevron_right' : 'chevron_left' }}</mat-icon>
+          </button>
+        </div>
       </div>
       <div class="sidebar-search">
         <mat-icon aria-hidden="true">search</mat-icon>
@@ -122,6 +144,17 @@
           </button>
         }
       </div>
+      @if (favoritePaths().length > 0) {
+        <div class="sidebar-filter-row">
+          <button type="button" class="fav-filter-btn" [class.active]="favoritesOnly()"
+            [attr.aria-pressed]="favoritesOnly()"
+            (click)="toggleFavoritesOnly()"
+            title="Show only starred tools without duplicating rows">
+            <mat-icon>star</mat-icon>
+            <span>Favorites only ({{ favoritePaths().length }})</span>
+          </button>
+        </div>
+      }
       <nav class="sidebar-nav">
         <ng-template #toolLinkRow let-tab>
           <div class="nav-item-row">
@@ -142,45 +175,21 @@
           </div>
         </ng-template>
 
-        @if (filteredFavoriteTabs().length > 0) {
-          <section class="sidebar-section favorites-section">
-            <button type="button" class="sidebar-section-toggle"
-              [class.active-group]="isCurrentFavorite()"
-              aria-label="Favorites"
-              title="Favorites"
-              [attr.aria-expanded]="toolQuery().trim() ? true : favoritesExpanded()"
-              aria-controls="favorite-tool-links"
-              (click)="toggleFavoritesExpanded()">
-              <mat-icon class="fav-group-icon">star</mat-icon>
-              <span>Favorites</span>
-              <span class="section-count">{{ filteredFavoriteTabs().length }}</span>
-              <mat-icon class="section-chevron" [class.expanded]="toolQuery().trim() || favoritesExpanded()">expand_more</mat-icon>
-            </button>
-            @if (toolQuery().trim() || favoritesExpanded()) {
-              <div id="favorite-tool-links" class="nav-items">
-                @for (tab of filteredFavoriteTabs(); track tab.path) {
-                  <ng-container *ngTemplateOutlet="toolLinkRow; context: { $implicit: tab }" />
-                }
-              </div>
-            }
-          </section>
-        }
-
-        @if (!toolQuery().trim() || filteredJsonTabs().length > 0) {
+        @if ((!toolQuery().trim() && !favoritesOnly()) || filteredJsonTabs().length > 0) {
           <section class="sidebar-section">
             <button type="button" class="sidebar-section-toggle"
               [class.active-group]="activeGroup() === 'json'"
               aria-label="JSON Tools"
               title="JSON Tools"
-              [attr.aria-expanded]="toolQuery().trim() ? true : jsonExpanded()"
+              [attr.aria-expanded]="toolQuery().trim() || favoritesOnly() ? true : jsonExpanded()"
               aria-controls="json-tool-links"
               (click)="toggleJsonExpanded()">
               <mat-icon>data_object</mat-icon>
               <span>JSON Tools</span>
               <span class="section-count">{{ filteredJsonTabs().length }}</span>
-              <mat-icon class="section-chevron" [class.expanded]="toolQuery().trim() || jsonExpanded()">expand_more</mat-icon>
+              <mat-icon class="section-chevron" [class.expanded]="toolQuery().trim() || favoritesOnly() || jsonExpanded()">expand_more</mat-icon>
             </button>
-            @if (toolQuery().trim() || jsonExpanded()) {
+            @if (toolQuery().trim() || favoritesOnly() || jsonExpanded()) {
               <div id="json-tool-links" class="nav-items">
                 @for (tab of filteredJsonTabs(); track tab.path) {
                   <ng-container *ngTemplateOutlet="toolLinkRow; context: { $implicit: tab }" />
@@ -190,21 +199,21 @@
           </section>
         }
 
-        @if (!toolQuery().trim() || filteredTextTabs().length > 0) {
+        @if ((!toolQuery().trim() && !favoritesOnly()) || filteredTextTabs().length > 0) {
           <section class="sidebar-section">
             <button type="button" class="sidebar-section-toggle"
               [class.active-group]="activeGroup() === 'text'"
               aria-label="Text Tools"
               title="Text Tools"
-              [attr.aria-expanded]="toolQuery().trim() ? true : textExpanded()"
+              [attr.aria-expanded]="toolQuery().trim() || favoritesOnly() ? true : textExpanded()"
               aria-controls="text-tool-links"
               (click)="toggleTextExpanded()">
               <mat-icon>text_fields</mat-icon>
               <span>Text Tools</span>
               <span class="section-count">{{ filteredTextTabs().length }}</span>
-              <mat-icon class="section-chevron" [class.expanded]="toolQuery().trim() || textExpanded()">expand_more</mat-icon>
+              <mat-icon class="section-chevron" [class.expanded]="toolQuery().trim() || favoritesOnly() || textExpanded()">expand_more</mat-icon>
             </button>
-            @if (toolQuery().trim() || textExpanded()) {
+            @if (toolQuery().trim() || favoritesOnly() || textExpanded()) {
               <div id="text-tool-links" class="nav-items">
                 @for (tab of filteredTextTabs(); track tab.path) {
                   <ng-container *ngTemplateOutlet="toolLinkRow; context: { $implicit: tab }" />
@@ -214,21 +223,21 @@
           </section>
         }
 
-        @if (!toolQuery().trim() || filteredSqlTabs().length > 0) {
+        @if ((!toolQuery().trim() && !favoritesOnly()) || filteredSqlTabs().length > 0) {
           <section class="sidebar-section">
             <button type="button" class="sidebar-section-toggle"
               [class.active-group]="activeGroup() === 'sql'"
               aria-label="SQL Tools"
               title="SQL Tools"
-              [attr.aria-expanded]="toolQuery().trim() ? true : sqlExpanded()"
+              [attr.aria-expanded]="toolQuery().trim() || favoritesOnly() ? true : sqlExpanded()"
               aria-controls="sql-tool-links"
               (click)="toggleSqlExpanded()">
               <mat-icon>storage</mat-icon>
               <span>SQL Tools</span>
               <span class="section-count">{{ filteredSqlTabs().length }}</span>
-              <mat-icon class="section-chevron" [class.expanded]="toolQuery().trim() || sqlExpanded()">expand_more</mat-icon>
+              <mat-icon class="section-chevron" [class.expanded]="toolQuery().trim() || favoritesOnly() || sqlExpanded()">expand_more</mat-icon>
             </button>
-            @if (toolQuery().trim() || sqlExpanded()) {
+            @if (toolQuery().trim() || favoritesOnly() || sqlExpanded()) {
               <div id="sql-tool-links" class="nav-items">
                 @for (tab of filteredSqlTabs(); track tab.path) {
                   <ng-container *ngTemplateOutlet="toolLinkRow; context: { $implicit: tab }" />
@@ -238,21 +247,21 @@
           </section>
         }
 
-        @if (!toolQuery().trim() || filteredDotnetTabs().length > 0) {
+        @if ((!toolQuery().trim() && !favoritesOnly()) || filteredDotnetTabs().length > 0) {
           <section class="sidebar-section">
             <button type="button" class="sidebar-section-toggle"
               [class.active-group]="activeGroup() === 'dotnet'"
               aria-label="Angular / .NET"
               title="Angular / .NET"
-              [attr.aria-expanded]="toolQuery().trim() ? true : dotnetExpanded()"
+              [attr.aria-expanded]="toolQuery().trim() || favoritesOnly() ? true : dotnetExpanded()"
               aria-controls="dotnet-tool-links"
               (click)="toggleDotnetExpanded()">
               <mat-icon>developer_board</mat-icon>
               <span>Angular / .NET</span>
               <span class="section-count">{{ filteredDotnetTabs().length }}</span>
-              <mat-icon class="section-chevron" [class.expanded]="toolQuery().trim() || dotnetExpanded()">expand_more</mat-icon>
+              <mat-icon class="section-chevron" [class.expanded]="toolQuery().trim() || favoritesOnly() || dotnetExpanded()">expand_more</mat-icon>
             </button>
-            @if (toolQuery().trim() || dotnetExpanded()) {
+            @if (toolQuery().trim() || favoritesOnly() || dotnetExpanded()) {
               <div id="dotnet-tool-links" class="nav-items">
                 @for (tab of filteredDotnetTabs(); track tab.path) {
                   <ng-container *ngTemplateOutlet="toolLinkRow; context: { $implicit: tab }" />

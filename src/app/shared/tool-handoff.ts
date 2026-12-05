@@ -11,6 +11,22 @@ export interface HandoffTarget {
 const DRAFT_PREFIX = 'dev-tools-draft:';
 const DRAFT_MEMORY_KEY = 'dev-tools-remember-drafts';
 const MAX_DRAFT_CHARS = 200_000;
+const draftSaveListeners = new Set<() => void>();
+
+export function onDraftSaved(listener: () => void): () => void {
+  draftSaveListeners.add(listener);
+  return () => draftSaveListeners.delete(listener);
+}
+
+export function notifyDraftSaved(): void {
+  for (const listener of draftSaveListeners) {
+    try {
+      listener();
+    } catch {
+      // Ignore listener errors.
+    }
+  }
+}
 
 @Injectable({ providedIn: 'root' })
 export class ToolHandoffService {
@@ -72,6 +88,7 @@ export function saveToolDraft(path: string, value: string): void {
       return;
     }
     window.localStorage.setItem(key, value);
+    notifyDraftSaved();
   } catch {
     // Ignore storage quota / privacy errors.
   }

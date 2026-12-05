@@ -3,7 +3,7 @@ import { Injectable, signal } from '@angular/core';
 @Injectable({ providedIn: 'root' })
 export class LineNumberSettings {
   private readonly activeToolState = signal('');
-  private readonly enabledToolsState = signal<ReadonlySet<string>>(new Set());
+  private readonly disabledToolsState = signal<ReadonlySet<string>>(new Set());
   private readonly wrapToolsState = signal<ReadonlySet<string>>(new Set());
 
   readonly activeTool = this.activeToolState.asReadonly();
@@ -13,12 +13,12 @@ export class LineNumberSettings {
   }
 
   isEnabled(tool: string): boolean {
-    return this.enabledToolsState().has(tool);
+    return tool !== '' && !this.disabledToolsState().has(tool);
   }
 
   toggle(tool: string): void {
-    this.enabledToolsState.update(enabledTools => {
-      const next = new Set(enabledTools);
+    this.disabledToolsState.update(disabledTools => {
+      const next = new Set(disabledTools);
       if (next.has(tool)) {
         next.delete(tool);
       } else {

@@ -1,139 +1,242 @@
 <div class="page">
 
-  <mat-card class="upload-card" [class.compact]="!showUpload()">
-    @if (showUpload()) {
-      <div class="upload-head">
-        <div class="section-label" style="margin:0">Upload File</div>
-        <button type="button" class="copy-btn" (click)="toggleUpload()">
-          <mat-icon>expand_less</mat-icon> Hide Upload
-        </button>
-      </div>
-      <div
-        class="drop-zone"
-        [class.dragging]="isDragging()"
-        (dragover)="onDragOver($event)"
-        (dragleave)="onDragLeave()"
-        (drop)="onDrop($event)"
-        (click)="fileInput.click()">
-        <mat-icon>upload_file</mat-icon>
-        <div class="drop-text">Drag &amp; drop your JSON file here</div>
-        <div class="drop-subtitle">or click to browse</div>
-        <input #fileInput type="file" accept=".json" hidden (change)="onFileSelected($event)" />
-      </div>
-    }
-
-    <div class="toolbar" [class.no-top]="!showUpload()">
+  <mat-card class="upload-card compact">
+    <div class="toolbar no-top">
       <div class="case-modes">
-        <span class="section-label" style="margin:0">Key Case:</span>
+        <span class="section-label">Key Case</span>
         @for (m of caseModes; track m.value) {
           <button
+            type="button"
             class="mode-btn"
             [class.active]="caseMode() === m.value"
             (click)="caseMode.set(m.value)">
             {{ m.label }}
           </button>
         }
+        <button
+          type="button"
+          class="mode-btn options-toggle"
+          [class.active]="showOptions()"
+          [attr.aria-expanded]="showOptions()"
+          (click)="showOptions.set(!showOptions())"
+          title="Configure depth, acronym preservation, and ignored keys">
+          <mat-icon>tune</mat-icon>
+          Options
+        </button>
       </div>
-      <div class="btn-group">
-        @if (!showUpload()) {
-          <button type="button" class="copy-btn" (click)="toggleUpload()">
-            <mat-icon>upload_file</mat-icon> Upload File
-          </button>
-        }
-        <button type="button" class="copy-btn" (click)="loadExample()">
+
+      <div class="btn-group toolbar-actions">
+        <input #fileInput type="file" accept=".json,.txt" hidden (change)="onFileSelected($event)" />
+        <button type="button" class="copy-btn" (click)="fileInput.click()" title="Upload a .json file from disk">
+          <mat-icon>upload_file</mat-icon> Upload
+        </button>
+        <button type="button" class="copy-btn" (click)="loadExample()" title="Load a sample JSON array with snake, kebab, and acronym keys">
           <mat-icon>auto_fix_high</mat-icon> Example
         </button>
-        @if (convertedJson()) {
-          <button type="button" class="copy-btn" (click)="swapToInput()">
-            <mat-icon>swap_horiz</mat-icon> Use Output
-          </button>
-        }
-        @if (originalJson()) {
-          <button type="button" class="copy-btn" (click)="share()">
-            <mat-icon>{{ shared() ? 'check' : 'share' }}</mat-icon> {{ shared() ? 'Link Copied' : 'Share' }}
-          </button>
-          <button type="button" class="copy-btn" (click)="clear()">
-            <mat-icon>clear</mat-icon> Clear
-          </button>
-        }
-        <button class="teams-btn" [disabled]="!convertedJson()" (click)="download()">
-          <mat-icon>download</mat-icon>
-          Download
+        <button type="button" class="copy-btn" [disabled]="!originalJson()" (click)="clear()" title="Clear input and output">
+          <mat-icon>clear</mat-icon> Clear
+        </button>
+
+        <span class="action-divider" aria-hidden="true"></span>
+
+        <button type="button" class="copy-btn" [disabled]="!convertedJson()" (click)="swapToInput()" title="Move converted output back into the input editor">
+          <mat-icon>swap_horiz</mat-icon> Output → Input
+        </button>
+        <button type="button" class="copy-btn" [disabled]="!originalJson()" (click)="share()" title="Copy shareable link with current input and options">
+          <mat-icon>{{ shared() ? 'check' : 'share' }}</mat-icon> {{ shared() ? 'Link Copied' : 'Share' }}
+        </button>
+        <button type="button" class="teams-btn" [disabled]="!convertedJson()" (click)="download()" title="Download converted.json">
+          <mat-icon>download</mat-icon> Download
         </button>
       </div>
     </div>
+
+    @if (showOptions()) {
+      <div class="options-row">
+        <div class="opt-group">
+          <span class="opt-label">Depth</span>
+          <button type="button" class="mode-btn" [class.active]="deep()" (click)="deep.set(true)">Deep (all nested)</button>
+          <button type="button" class="mode-btn" [class.active]="!deep()" (click)="deep.set(false)">Top-level only</button>
+        </div>
+
+        <div class="opt-group">
+          <span class="opt-label">Acronyms</span>
+          <button type="button" class="mode-btn" [class.active]="acronymMode() === 'preserve'" (click)="acronymMode.set('preserve')" title="Keep acronyms uppercase in Pascal/Camel/Title (e.g. UserID, apiURL)">
+            Preserve (UserID)
+          </button>
+          <button type="button" class="mode-btn" [class.active]="acronymMode() === 'normalize'" (click)="acronymMode.set('normalize')" title="Title-case acronyms like normal words (e.g. UserId, ApiUrl)">
+            Normalize (UserId)
+          </button>
+        </div>
+
+        <label class="opt-group opt-ignore">
+          <span class="opt-label">Ignore keys</span>
+          <input
+            type="text"
+            class="ignore-input"
+            [value]="ignoreKeysInput()"
+            (input)="onIgnoreInput($event)"
+            placeholder="e.g. _id, __v, $schema"
+            aria-label="Comma-separated keys to skip renaming" />
+        </label>
+      </div>
+    }
   </mat-card>
+
+  @if (collisions().length > 0) {
+    <div class="collision-banner" role="alert">
+      <mat-icon>warning_amber</mat-icon>
+      <div class="collision-text">
+        <strong>{{ collisions().length }} key {{ collisions().length === 1 ? 'collision' : 'collisions' }} detected:</strong>
+        @for (c of collisions().slice(0, 3); track c.path + c.targetKey; let last = $last) {
+          <span>
+            <code>{{ c.sourceKeys.join(' + ') }}</code> → <code>"{{ c.targetKey }}"</code> at <code>{{ c.path }}</code>{{ last ? '' : '; ' }}
+          </span>
+        }
+        @if (collisions().length > 3) {
+          <span> (+{{ collisions().length - 3 }} more)</span>
+        }
+      </div>
+    </div>
+  }
 
   <div class="json-container">
 
-    <mat-card class="json-card">
+    <mat-card
+      class="json-card"
+      [class.dragging]="isDragging()"
+      (dragover)="onDragOver($event)"
+      (dragleave)="onDragLeave()"
+      (drop)="onDrop($event)">
       <div class="json-title">
-        Original JSON
-        <span class="json-hint">click to edit or paste</span>
+        <span>Original JSON</span>
         @if (originalJson()) {
           <div class="btn-group">
-            <button class="copy-btn" (click)="copy('original')">
-              <mat-icon>{{ copiedOriginal() ? 'check' : 'content_copy' }}</mat-icon>
-              {{ copiedOriginal() ? 'Copied' : 'Copy' }}
+            <button type="button" class="copy-btn" [disabled]="!hasParsed()" (click)="formatJson()" title="Pretty-print original JSON">
+              <mat-icon>format_align_left</mat-icon> Format
             </button>
-            <button class="copy-btn" (click)="copyMinified('original')">
-              <mat-icon>{{ copiedOriginalMinified() ? 'check' : 'compress' }}</mat-icon>
-              {{ copiedOriginalMinified() ? 'Copied' : 'Copy Minified' }}
-            </button>
-            <button class="copy-btn" (click)="formatJson()">
-              <mat-icon>format_align_left</mat-icon>
-              Format
-            </button>
+            <div class="split-copy">
+              <button type="button" class="copy-btn split-main" (click)="copy('original')" title="Copy original JSON">
+                <mat-icon>{{ copiedOriginal() ? 'check' : 'content_copy' }}</mat-icon>
+                {{ copiedOriginal() ? 'Copied' : 'Copy' }}
+              </button>
+              <button type="button" class="copy-btn split-caret" aria-label="More original JSON copy options" [attr.aria-expanded]="copyMenuOriginalOpen()" (click)="toggleCopyMenu('original', $event)">
+                <mat-icon>expand_more</mat-icon>
+              </button>
+              @if (copyMenuOriginalOpen()) {
+                <div class="copy-dropdown" role="menu">
+                  <button type="button" class="copy-drop-item" role="menuitem" (click)="copyMinified('original')">
+                    <mat-icon>{{ copiedOriginalMinified() ? 'check' : 'compress' }}</mat-icon>
+                    {{ copiedOriginalMinified() ? 'Copied Minified' : 'Copy Minified' }}
+                  </button>
+                </div>
+              }
+            </div>
           </div>
         }
       </div>
+
       <pre
         #editablePre
         contenteditable="true"
         class="editable"
         appSyntaxHighlightInput="json"
-        [class.has-error]="pasteError()"
+        [class.has-error]="parseError()"
         (input)="onEditInput($event)"
-        (paste)="onEditInput($event)"
-        [attr.data-placeholder]="'Paste or type JSON here...'">{{ originalJson() }}</pre>
-      @if (pasteError()) {
-        <div class="paste-error">{{ pasteError() }}</div>
-      }
+        [attr.data-placeholder]="'Paste JSON, drop a .json file here, or click Example...'">{{ originalJson() }}</pre>
+
+      <div class="editor-statusbar" [class.has-error]="parseError()" [class.has-success]="hasParsed()">
+        <span class="status-metrics">{{ inputStatsLabel() }}</span>
+        @if (parseError()) {
+          <span class="status-badge error">
+            <mat-icon>error_outline</mat-icon>
+            Invalid JSON ({{ pasteError() }})
+          </span>
+          <button type="button" class="copy-btn fix-btn" (click)="fixJson()" title="Repair trailing commas, single quotes, and comments">
+            <mat-icon>build_circle</mat-icon> Fix JSON
+          </button>
+        } @else if (hasParsed()) {
+          <span class="status-badge valid">
+            <mat-icon>check_circle_outline</mat-icon>
+            Valid JSON
+          </span>
+        } @else {
+          <span class="status-tip">Paste or drop a .json file to edit</span>
+        }
+      </div>
     </mat-card>
 
     <mat-card class="json-card">
       <div class="json-title">
-        Converted JSON
+        <span>Converted JSON</span>
         @if (convertedJson()) {
           <div class="btn-group">
-            <button type="button" class="copy-btn" (click)="viewMode.set(viewMode() === 'code' ? 'tree' : 'code')">
+            <button type="button" class="copy-btn" (click)="viewMode.set(viewMode() === 'code' ? 'tree' : 'code')" title="Toggle between syntax-highlighted code and collapsible tree view">
               <mat-icon>{{ viewMode() === 'tree' ? 'code' : 'account_tree' }}</mat-icon>
               {{ viewMode() === 'tree' ? 'Code' : 'Tree' }}
             </button>
-            <button class="copy-btn" (click)="copy('converted')">
-              <mat-icon>{{ copiedConverted() ? 'check' : 'content_copy' }}</mat-icon>
-              {{ copiedConverted() ? 'Copied' : 'Copy' }}
-            </button>
-            <button class="copy-btn" (click)="copyMinified('converted')">
-              <mat-icon>{{ copiedMinified() ? 'check' : 'compress' }}</mat-icon>
-              {{ copiedMinified() ? 'Copied' : 'Copy Minified' }}
-            </button>
+            <div class="split-copy">
+              <button type="button" class="copy-btn split-main" (click)="copy('converted')" title="Copy converted JSON">
+                <mat-icon>{{ copiedConverted() ? 'check' : 'content_copy' }}</mat-icon>
+                {{ copiedConverted() ? 'Copied' : 'Copy' }}
+              </button>
+              <button type="button" class="copy-btn split-caret" aria-label="More converted JSON copy options" [attr.aria-expanded]="copyMenuConvertedOpen()" (click)="toggleCopyMenu('converted', $event)">
+                <mat-icon>expand_more</mat-icon>
+              </button>
+              @if (copyMenuConvertedOpen()) {
+                <div class="copy-dropdown" role="menu">
+                  <button type="button" class="copy-drop-item" role="menuitem" (click)="copyMinified('converted')">
+                    <mat-icon>{{ copiedMinified() ? 'check' : 'compress' }}</mat-icon>
+                    {{ copiedMinified() ? 'Copied Minified' : 'Copy Minified' }}
+                  </button>
+                  <button type="button" class="copy-drop-item" role="menuitem" (click)="download()">
+                    <mat-icon>download</mat-icon>
+                    Download JSON
+                  </button>
+                </div>
+              }
+            </div>
             <app-send-to [payload]="convertedJson()" [targets]="sendTargets" />
           </div>
         }
       </div>
+
       @if (convertedJson()) {
         @if (viewMode() === 'tree') {
           <app-json-tree [json]="convertedJson()" />
         } @else {
-          <pre>@for (part of convertedJson() | syntaxHighlight:'json'; track $index) {<span [class]="'json-' + part.type">{{ part.text }}</span>}</pre>
+          <pre>@for (part of outputTokens(); track $index) {<span [class]="'json-' + part.type" [class.json-key-renamed]="part.renamed">{{ part.text }}</span>}</pre>
         }
       } @else {
-        <div class="empty-state">
-          <mat-icon>arrow_back</mat-icon>
-          <span>Paste or upload JSON to see result</span>
+        <div class="empty-preview-wrap">
+          <pre class="faint-preview" aria-hidden="true">@for (part of faintExampleTokens(); track $index) {<span [class]="'json-' + part.type">{{ part.text }}</span>}</pre>
+          <div class="empty-preview-tip">
+            <span>Tip: Supports root objects, arrays, acronyms &amp; collision checks.</span>
+            <button type="button" class="copy-btn" (click)="loadExample()">
+              <mat-icon>auto_fix_high</mat-icon> Try Example
+            </button>
+          </div>
         </div>
       }
+
+      <div class="editor-statusbar" [class.has-success]="renamedCount() > 0 && collisions().length === 0" [class.has-warning]="collisions().length > 0">
+        <span class="status-metrics">{{ outputStatsLabel() }}</span>
+        @if (workerBusy()) {
+          <span class="status-badge info">Converting in Web Worker…</span>
+        } @else if (collisions().length > 0) {
+          <span class="status-badge warn">
+            <mat-icon>warning_amber</mat-icon>
+            {{ renamedCount() }} renamed · {{ collisions().length }} {{ collisions().length === 1 ? 'collision' : 'collisions' }}
+          </span>
+        } @else if (convertedJson()) {
+          <span class="status-badge valid">
+            <mat-icon>done_all</mat-icon>
+            {{ renamedCount() }} {{ renamedCount() === 1 ? 'key' : 'keys' }} renamed{{ ignoredCount() ? ' · ' + ignoredCount() + ' ignored' : '' }}
+          </span>
+        } @else {
+          <span class="status-tip">Preview updates live as you type</span>
+        }
+      </div>
     </mat-card>
 
   </div>

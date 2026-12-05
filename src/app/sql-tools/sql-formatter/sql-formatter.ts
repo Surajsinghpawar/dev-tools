@@ -1,4 +1,4 @@
-import { AfterViewInit, Component, computed, ElementRef, inject, signal, ViewChild } from '@angular/core';
+import { AfterViewInit, Component, computed, ElementRef, HostListener, inject, signal, ViewChild } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { SyntaxHighlightInputDirective } from '../../syntax-highlight/syntax-highlight-input.directive';
@@ -7,8 +7,18 @@ import { copyToClipboard, pasteFromClipboard } from '../../shared/clipboard';
 import { downloadTextFile } from '../../shared/download';
 import { SendToMenuComponent } from '../../shared/send-to';
 import { buildShareUrl, HandoffTarget, readShareState, ToolHandoffService } from '../../shared/tool-handoff';
-import { formatSql, lintSql, minifySql, SqlIndentStyle, SqlKeywordCase } from '../sql-formatter.util';
+import {
+  formatSql,
+  formatSqlExportString,
+  lintSql,
+  minifySql,
+  removeSqlNoLock,
+  SqlIndentStyle,
+  SqlKeywordCase,
+  SqlStringExportFormat,
+} from '../sql-formatter.util';
 import { SqlDialect } from '../sql-tools.util';
+import { computeEditorMetrics, formatBytes } from '../../json-converter/json-converter.util';
 
 type FormatterMode = 'beautify' | 'minify';
 
@@ -21,30 +31,83 @@ const SAMPLE_SQL_BY_DIALECT: Record<SqlDialect, string> = {
 
 @Component({
   selector: 'app-sql-formatter',
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective, SendToMenuComponent],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightInputDirective, SendToMenuComponent],
   standalone: true,
   templateUrl: './sql-formatter.html',
   styleUrl: './sql-formatter.scss'
 })
 export class SqlFormatterTool implements AfterViewInit {
   private readonly handoff = inject(ToolHandoffService);
+  private readonly syntaxPipe = new SyntaxHighlightPipe();
+
   @ViewChild('sqlPre') sqlPre?: ElementRef<HTMLElement>;
+  @ViewChild('outputPre') outputPre?: ElementRef<HTMLElement>;
 
   readonly dialect = signal<SqlDialect>('tsql');
   readonly mode = signal<FormatterMode>('beautify');
   readonly keywordCase = signal<SqlKeywordCase>('upper');
+  readonly functionCase = signal<SqlKeywordCase>('upper');
   readonly indent = signal<SqlIndentStyle>('2');
+  readonly firstColNewLine = signal(false);
+  readonly commaFirst = signal(false);
+  readonly maxLineWidth = signal(80);
+  readonly showStyleOptions = signal(false);
+
   readonly input = signal('');
   readonly output = signal('');
   readonly copied = signal(false);
+  readonly copyLabel = signal('Copy');
+  readonly copyMenuOpen = signal(false);
+  readonly lintMenuOpen = signal(false);
+  readonly highlightedLine = signal<number | null>(null);
   readonly shared = signal(false);
-  readonly lintWarnings = computed(() => lintSql(this.input()));
+
+  readonly lintWarnings = computed(() => lintSql(this.output() || this.input()));
+  readonly hasNolockWarning = computed(() => this.lintWarnings().some(w => w.rule === 'nolock'));
+  readonly hasStyleOverrides = computed(() =>
+    this.firstColNewLine() || this.commaFirst() || this.maxLineWidth() !== 80
+  );
+
+  readonly inputStatsLabel = computed(() => {
+    const m = computeEditorMetrics(this.input());
+    return `${m.lines} ${m.lines === 1 ? 'line' : 'lines'} · ${m.chars.toLocaleString()} chars · ${formatBytes(m.bytes)}`;
+  });
+
+  readonly outputLines = computed(() => {
+    const out = this.output();
+    if (!out) return [];
+    return out.split('\n').map((lineText, idx) => ({
+      lineNo: idx + 1,
+      tokens: this.syntaxPipe.transform(lineText, 'sql'),
+    }));
+  });
+
   readonly sendTargets: HandoffTarget[] = [
     { path: 'sql-dialect', label: 'SQL Dialect Converter', icon: 'translate' },
     { path: 'sql-params', label: 'Param Binder', icon: 'tune' },
     { path: 'sql-sp-dapper', label: 'SP → C# Dapper', icon: 'integration_instructions' },
     { path: 'diff', label: 'Diff Viewer', icon: 'difference' },
   ];
+
+  readonly dialects: { value: SqlDialect; label: string }[] = [
+    { value: 'tsql',     label: 'SQL Server' },
+    { value: 'postgres', label: 'PostgreSQL' },
+    { value: 'mysql',    label: 'MySQL' },
+    { value: 'sqlite',   label: 'SQLite' },
+  ];
+
+  readonly widths = [60, 80, 100, 120];
+
+  @HostListener('document:click', ['$event'])
+  onDocumentClick(event: Event): void {
+    const target = event.target as HTMLElement | null;
+    if (!target?.closest('.split-copy')) {
+      this.copyMenuOpen.set(false);
+    }
+    if (!target?.closest('.lint-anchor')) {
+      this.lintMenuOpen.set(false);
+    }
+  }
 
   ngAfterViewInit(): void {
     const incoming = this.handoff.consume('sql-formatter');
@@ -66,13 +129,6 @@ export class SqlFormatterTool implements AfterViewInit {
       setTimeout(() => this.shared.set(false), 1800);
     }
   }
-
-  readonly dialects: { value: SqlDialect; label: string }[] = [
-    { value: 'tsql',     label: 'SQL Server' },
-    { value: 'postgres', label: 'PostgreSQL' },
-    { value: 'mysql',    label: 'MySQL' },
-    { value: 'sqlite',   label: 'SQLite' },
-  ];
 
   onInput(e: Event): void {
     const el = e.target as HTMLElement;
@@ -98,6 +154,7 @@ export class SqlFormatterTool implements AfterViewInit {
 
   setMode(mode: FormatterMode): void {
     this.mode.set(mode);
+    if (mode === 'minify') this.showStyleOptions.set(false);
     this.run();
   }
 
@@ -106,8 +163,28 @@ export class SqlFormatterTool implements AfterViewInit {
     this.run();
   }
 
+  setFunctionCase(fnCase: SqlKeywordCase): void {
+    this.functionCase.set(fnCase);
+    this.run();
+  }
+
   setIndent(indent: SqlIndentStyle): void {
     this.indent.set(indent);
+    this.run();
+  }
+
+  toggleFirstColNewLine(): void {
+    this.firstColNewLine.update(v => !v);
+    this.run();
+  }
+
+  toggleCommaFirst(): void {
+    this.commaFirst.update(v => !v);
+    this.run();
+  }
+
+  setMaxLineWidth(w: number): void {
+    this.maxLineWidth.set(w);
     this.run();
   }
 
@@ -133,19 +210,78 @@ export class SqlFormatterTool implements AfterViewInit {
   clear(): void {
     this.input.set('');
     this.output.set('');
+    this.lintMenuOpen.set(false);
     if (this.sqlPre?.nativeElement) {
       this.sqlPre.nativeElement.innerText = '';
     }
   }
 
+  toggleCopyMenu(event: Event): void {
+    event.stopPropagation();
+    this.lintMenuOpen.set(false);
+    this.copyMenuOpen.update(v => !v);
+  }
+
+  toggleLintMenu(event: Event): void {
+    event.stopPropagation();
+    this.copyMenuOpen.set(false);
+    this.lintMenuOpen.update(v => !v);
+  }
+
+  jumpToLintLine(lineNo: number): void {
+    this.lintMenuOpen.set(false);
+    this.highlightedLine.set(lineNo);
+    const pre = this.outputPre?.nativeElement;
+    if (pre) {
+      const target = pre.querySelector<HTMLElement>(`[data-line="${lineNo}"]`);
+      if (target) {
+        const top = Math.max(0, target.offsetTop - pre.clientHeight / 3);
+        pre.scrollTo({ top, behavior: 'smooth' });
+      }
+    }
+    setTimeout(() => {
+      if (this.highlightedLine() === lineNo) this.highlightedLine.set(null);
+    }, 1800);
+  }
+
+  removeNolock(): void {
+    const cleaned = removeSqlNoLock(this.input());
+    this.input.set(cleaned);
+    if (this.sqlPre?.nativeElement) {
+      this.sqlPre.nativeElement.innerText = cleaned;
+    }
+    this.lintMenuOpen.set(false);
+    this.run();
+  }
+
   async copy(): Promise<void> {
+    if (!this.output()) return;
     if (await copyToClipboard(this.output())) {
+      this.copyLabel.set('Copied');
       this.copied.set(true);
-      setTimeout(() => this.copied.set(false), 2000);
+      setTimeout(() => {
+        this.copied.set(false);
+        this.copyLabel.set('Copy');
+      }, 2000);
+    }
+  }
+
+  async copyAs(format: SqlStringExportFormat): Promise<void> {
+    this.copyMenuOpen.set(false);
+    if (!this.output()) return;
+    const text = formatSqlExportString(this.output(), format);
+    if (await copyToClipboard(text)) {
+      this.copyLabel.set('Copied');
+      this.copied.set(true);
+      setTimeout(() => {
+        this.copied.set(false);
+        this.copyLabel.set('Copy');
+      }, 2000);
     }
   }
 
   download(): void {
+    this.copyMenuOpen.set(false);
     if (this.output()) downloadTextFile('formatted.sql', this.output(), 'application/sql');
   }
 
@@ -167,12 +303,16 @@ export class SqlFormatterTool implements AfterViewInit {
       return;
     }
     if (this.mode() === 'minify') {
-      this.output.set(minifySql(raw, this.keywordCase()));
+      this.output.set(minifySql(raw, 'preserve'));
     } else {
       this.output.set(
         formatSql(raw, {
           keywordCase: this.keywordCase(),
+          functionCase: this.functionCase(),
           indent: this.indent(),
+          firstColumnOnNewLine: this.firstColNewLine(),
+          commaFirst: this.commaFirst(),
+          maxLineWidth: this.maxLineWidth(),
           blankLinesBetweenStatements: true,
         })
       );

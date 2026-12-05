@@ -1,4 +1,4 @@
-import { AfterViewInit, Component, computed, ElementRef, inject, OnInit, signal, ViewChild } from '@angular/core';
+import { AfterViewInit, Component, computed, effect, ElementRef, HostListener, inject, signal, ViewChild } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -8,32 +8,50 @@ import { copyToClipboard } from '../shared/clipboard';
 import { JsonTreeComponent } from '../shared/json-tree';
 import { SendToMenuComponent } from '../shared/send-to';
 import { buildShareUrl, clearToolDraft, HandoffTarget, readShareState, readToolDraft, saveToolDraft, ToolHandoffService } from '../shared/tool-handoff';
+import {
+  AcronymMode,
+  CaseMode,
+  computeEditorMetrics,
+  convertJsonKeys,
+  formatBytes,
+  JsonParseErrorInfo,
+  KeyCollision,
+  KeyConverterOptions,
+  parseIgnoreList,
+  parseJsonWithLocation,
+  repairRelaxedJson,
+} from './json-converter.util';
+import { runConversionAsync, WORKER_THRESHOLD_CHARS } from './json-converter-worker';
 
-type CaseMode = 'pascal' | 'camel' | 'snake' | 'upper_snake';
-
-const SAMPLE_CONVERTER_JSON = `{
-  "user_id": 42,
-  "first-name": "Ada",
-  "LastName": "Lovelace",
-  "account_settings": {
-    "email_verified": true,
-    "MAX_RETRIES": 3
+const SAMPLE_CONVERTER_JSON = `[
+  {
+    "user_id": 42,
+    "first-name": "Ada",
+    "LastName": "Lovelace",
+    "api_url": "https://api.example.com/v1",
+    "account_settings": {
+      "email_verified": true,
+      "MAX_RETRIES": 3,
+      "user_uuid": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d"
+    }
   }
-}`;
+]`;
 
 @Component({
   selector: 'app-json-converter',
-  imports: [MatCardModule, MatButtonModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective, JsonTreeComponent, SendToMenuComponent],
+  imports: [MatCardModule, MatButtonModule, MatIconModule, SyntaxHighlightInputDirective, JsonTreeComponent, SendToMenuComponent],
   standalone: true,
   templateUrl: './json-converter.html',
   styleUrl: './json-converter.scss'
 })
-export class JsonConverter implements OnInit, AfterViewInit {
+export class JsonConverter implements AfterViewInit {
   private readonly handoff = inject(ToolHandoffService);
+  private readonly syntaxPipe = new SyntaxHighlightPipe();
+  private conversionSeq = 0;
 
-  readonly showUpload = signal(true);
   readonly viewMode = signal<'code' | 'tree'>('code');
   readonly shared = signal(false);
+  readonly showOptions = signal(false);
 
   readonly sendTargets: HandoffTarget[] = [
     { path: 'clean', label: 'Clean JSON', icon: 'cleaning_services' },
@@ -47,42 +65,169 @@ export class JsonConverter implements OnInit, AfterViewInit {
   ];
 
   readonly isDragging = signal(false);
-  readonly pasteError = signal('');
+  readonly parseError = signal<JsonParseErrorInfo | null>(null);
+  readonly pasteError = computed(() => {
+    const err = this.parseError();
+    if (!err) return '';
+    return `Ln ${err.line}, Col ${err.column}: ${err.message}`;
+  });
   readonly originalJson = signal('');
-  readonly jsonContent = signal<any>(null);
+  readonly jsonContent = signal<unknown>(null);
   readonly hasParsed = signal(false);
   readonly caseMode = signal<CaseMode>('pascal');
+  readonly deep = signal(true);
+  readonly acronymMode = signal<AcronymMode>('preserve');
+  readonly ignoreKeysInput = signal('');
+
+  readonly copyMenuOriginalOpen = signal(false);
+  readonly copyMenuConvertedOpen = signal(false);
 
   readonly caseModes: { value: CaseMode; label: string }[] = [
-    { value: 'pascal',     label: 'PascalCase' },
-    { value: 'camel',      label: 'camelCase' },
-    { value: 'snake',      label: 'snake_case' },
+    { value: 'pascal',      label: 'PascalCase' },
+    { value: 'camel',       label: 'camelCase' },
+    { value: 'snake',       label: 'snake_case' },
     { value: 'upper_snake', label: 'UPPER_SNAKE' },
+    { value: 'kebab',       label: 'kebab-case' },
+    { value: 'train',       label: 'Train-Case' },
+    { value: 'dot',         label: 'dot.case' },
+    { value: 'title',       label: 'Title Case' },
   ];
 
-  readonly convertedJson = computed(() => {
-    const json = this.jsonContent();
-    if (!this.hasParsed() && json === null) return '';
-    return JSON.stringify(this.convertKeys(json, this.caseMode()), null, 2);
+  readonly ignoreKeys = computed(() => parseIgnoreList(this.ignoreKeysInput()));
+
+  readonly converterOptions = computed<KeyConverterOptions>(() => ({
+    caseMode: this.caseMode(),
+    deep: this.deep(),
+    acronymMode: this.acronymMode(),
+    ignoreKeys: this.ignoreKeys(),
+  }));
+
+  readonly convertedJson = signal('');
+  readonly convertedValue = signal<unknown>(null);
+  readonly renamedCount = signal(0);
+  readonly totalKeys = signal(0);
+  readonly ignoredCount = signal(0);
+  readonly collisions = signal<KeyCollision[]>([]);
+  readonly renamedKeyFlags = signal<boolean[]>([]);
+  readonly usedWorker = signal(false);
+  readonly workerBusy = signal(false);
+
+  readonly outputTokens = computed(() => {
+    const json = this.convertedJson();
+    if (!json) return [];
+    const tokens = this.syntaxPipe.transform(json, 'json');
+    const flags = this.renamedKeyFlags();
+    let keyIdx = 0;
+    return tokens.map(part => ({
+      ...part,
+      renamed: part.type === 'key' ? Boolean(flags[keyIdx++]) : false,
+    }));
   });
+
+  readonly faintExampleTokens = computed(() => {
+    const sample = parseJsonWithLocation(SAMPLE_CONVERTER_JSON);
+    if (!sample.ok) return [];
+    const preview = convertJsonKeys(sample.value, this.converterOptions()).outputJson;
+    return this.syntaxPipe.transform(preview, 'json');
+  });
+
+  readonly inputStatsLabel = computed(() => {
+    const m = computeEditorMetrics(this.originalJson());
+    return `${m.lines} ${m.lines === 1 ? 'line' : 'lines'} · ${m.chars.toLocaleString()} chars · ${formatBytes(m.bytes)}`;
+  });
+
+  readonly outputStatsLabel = computed(() => {
+    const text = this.convertedJson();
+    const m = computeEditorMetrics(text);
+    const parts = [`${m.lines} ${m.lines === 1 ? 'line' : 'lines'}`, `${m.chars.toLocaleString()} chars`, formatBytes(m.bytes)];
+    if (this.usedWorker()) parts.push('Worker');
+    return parts.join(' · ');
+  });
+
+  readonly copiedOriginal = signal(false);
+  readonly copiedConverted = signal(false);
+  readonly copiedOriginalMinified = signal(false);
+  readonly copiedMinified = signal(false);
 
   @ViewChild('editablePre') editablePre?: ElementRef<HTMLElement>;
 
-  ngOnInit(): void {
-    if (typeof window !== 'undefined') {
-      try {
-        const stored = window.localStorage.getItem('dev-tools-show-upload');
-        if (stored !== null) this.showUpload.set(stored === 'true');
-      } catch {
-        // Ignore storage errors.
+  constructor() {
+    effect(() => {
+      const parsed = this.jsonContent();
+      const ready = this.hasParsed();
+      const raw = this.originalJson();
+      const options = this.converterOptions();
+
+      if (!ready && parsed === null) {
+        this.conversionSeq++;
+        this.convertedJson.set('');
+        this.convertedValue.set(null);
+        this.renamedCount.set(0);
+        this.totalKeys.set(0);
+        this.ignoredCount.set(0);
+        this.collisions.set([]);
+        this.renamedKeyFlags.set([]);
+        this.usedWorker.set(false);
+        this.workerBusy.set(false);
+        return;
       }
+
+      if (raw.length < WORKER_THRESHOLD_CHARS || typeof Worker === 'undefined') {
+        const res = convertJsonKeys(parsed, options);
+        this.convertedJson.set(res.outputJson);
+        this.convertedValue.set(res.converted);
+        this.renamedCount.set(res.renamedCount);
+        this.totalKeys.set(res.totalKeys);
+        this.ignoredCount.set(res.ignoredCount);
+        this.collisions.set(res.collisions);
+        this.renamedKeyFlags.set(res.renamedKeyFlags);
+        this.usedWorker.set(false);
+        this.workerBusy.set(false);
+        return;
+      }
+
+      const seq = ++this.conversionSeq;
+      this.workerBusy.set(true);
+      runConversionAsync(raw, parsed, options).then(res => {
+        if (seq !== this.conversionSeq) return;
+        this.convertedJson.set(res.outputJson);
+        this.convertedValue.set(res.converted);
+        this.renamedCount.set(res.renamedCount);
+        this.totalKeys.set(res.totalKeys);
+        this.ignoredCount.set(res.ignoredCount);
+        this.collisions.set(res.collisions);
+        this.renamedKeyFlags.set(res.renamedKeyFlags);
+        this.usedWorker.set(res.usedWorker);
+        this.workerBusy.set(false);
+      });
+    });
+  }
+
+  @HostListener('document:click', ['$event'])
+  onDocumentClick(event: Event): void {
+    const target = event.target as HTMLElement | null;
+    if (!target?.closest('.split-copy')) {
+      this.copyMenuOriginalOpen.set(false);
+      this.copyMenuConvertedOpen.set(false);
     }
   }
 
   ngAfterViewInit(): void {
     const incoming = this.handoff.consume('converter');
-    const sharedState = readShareState<{ caseMode?: CaseMode; json?: string }>();
-    if (sharedState?.caseMode) this.caseMode.set(sharedState.caseMode);
+    const sharedState = readShareState<{
+      caseMode?: CaseMode;
+      deep?: boolean;
+      acronymMode?: AcronymMode;
+      ignoreKeys?: string;
+      json?: string;
+    }>();
+    if (sharedState?.caseMode && this.caseModes.some(m => m.value === sharedState.caseMode)) {
+      this.caseMode.set(sharedState.caseMode);
+    }
+    if (typeof sharedState?.deep === 'boolean') this.deep.set(sharedState.deep);
+    if (sharedState?.acronymMode) this.acronymMode.set(sharedState.acronymMode);
+    if (typeof sharedState?.ignoreKeys === 'string') this.ignoreKeysInput.set(sharedState.ignoreKeys);
+
     const initial = incoming ?? sharedState?.json ?? readToolDraft('converter');
     if (initial && !this.originalJson()) {
       this.applyJsonString(initial);
@@ -91,27 +236,31 @@ export class JsonConverter implements OnInit, AfterViewInit {
 
   async share(): Promise<void> {
     if (!this.originalJson()) return;
-    const url = buildShareUrl('converter', { caseMode: this.caseMode(), json: this.originalJson() });
+    const url = buildShareUrl('converter', {
+      caseMode: this.caseMode(),
+      deep: this.deep(),
+      acronymMode: this.acronymMode(),
+      ignoreKeys: this.ignoreKeysInput(),
+      json: this.originalJson(),
+    });
     if (await copyToClipboard(url)) {
       this.shared.set(true);
       setTimeout(() => this.shared.set(false), 2000);
     }
   }
 
-  toggleUpload(): void {
-    const next = !this.showUpload();
-    this.showUpload.set(next);
-    if (typeof window !== 'undefined') {
-      try {
-        window.localStorage.setItem('dev-tools-show-upload', String(next));
-      } catch {
-        // Ignore storage errors.
-      }
+  loadExample(): void {
+    this.applyJsonString(SAMPLE_CONVERTER_JSON);
+    if (this.editablePre?.nativeElement) {
+      this.editablePre.nativeElement.scrollTop = 0;
+      this.editablePre.nativeElement.scrollLeft = 0;
     }
   }
 
-  loadExample(): void {
-    this.applyJsonString(SAMPLE_CONVERTER_JSON);
+  fixJson(): void {
+    const raw = this.originalJson();
+    if (!raw.trim()) return;
+    this.applyJsonString(repairRelaxedJson(raw));
   }
 
   swapToInput(): void {
@@ -124,36 +273,49 @@ export class JsonConverter implements OnInit, AfterViewInit {
     this.originalJson.set('');
     this.jsonContent.set(null);
     this.hasParsed.set(false);
-    this.pasteError.set('');
+    this.parseError.set(null);
     clearToolDraft('converter');
     if (this.editablePre?.nativeElement) {
       this.editablePre.nativeElement.innerText = '';
     }
   }
 
+  onIgnoreInput(event: Event): void {
+    this.ignoreKeysInput.set((event.target as HTMLInputElement).value);
+  }
+
   private applyJsonString(text: string): void {
-    try {
-      const parsed = JSON.parse(text);
-      this.originalJson.set(text);
-      this.jsonContent.set(parsed);
+    const parsed = parseJsonWithLocation(text);
+    this.originalJson.set(text);
+    if (this.editablePre?.nativeElement) {
+      this.editablePre.nativeElement.innerText = text;
+    }
+    if (parsed.ok) {
+      this.jsonContent.set(parsed.value);
       this.hasParsed.set(true);
-      this.pasteError.set('');
+      this.parseError.set(null);
       saveToolDraft('converter', text);
-      if (this.editablePre?.nativeElement) {
-        this.editablePre.nativeElement.innerText = text;
-      }
-    } catch {
-      this.pasteError.set('Invalid JSON — please check your input.');
+    } else {
+      this.jsonContent.set(null);
+      this.hasParsed.set(false);
+      this.parseError.set(parsed);
     }
   }
 
-  readonly copiedOriginal = signal(false);
-  readonly copiedConverted = signal(false);
-  readonly copiedOriginalMinified = signal(false);
-  readonly copiedMinified = signal(false);
+  toggleCopyMenu(which: 'original' | 'converted', event: Event): void {
+    event.stopPropagation();
+    if (which === 'original') {
+      this.copyMenuConvertedOpen.set(false);
+      this.copyMenuOriginalOpen.update(v => !v);
+    } else {
+      this.copyMenuOriginalOpen.set(false);
+      this.copyMenuConvertedOpen.update(v => !v);
+    }
+  }
 
   async copy(type: 'original' | 'converted'): Promise<void> {
     const text = type === 'original' ? this.originalJson() : this.convertedJson();
+    if (!text) return;
     if (await copyToClipboard(text)) {
       const sig = type === 'original' ? this.copiedOriginal : this.copiedConverted;
       sig.set(true);
@@ -162,22 +324,25 @@ export class JsonConverter implements OnInit, AfterViewInit {
   }
 
   async copyMinified(type: 'original' | 'converted'): Promise<void> {
-    try {
-      let json: unknown;
-      if (type === 'original') {
-        if (!this.originalJson().trim()) return;
-        json = JSON.parse(this.originalJson());
-      } else {
-        if (!this.hasParsed() && this.jsonContent() === null) return;
-        json = this.convertKeys(this.jsonContent(), this.caseMode());
+    this.copyMenuOriginalOpen.set(false);
+    this.copyMenuConvertedOpen.set(false);
+    let json: unknown;
+    if (type === 'original') {
+      if (!this.originalJson().trim()) return;
+      const parsed = parseJsonWithLocation(this.originalJson());
+      if (!parsed.ok) {
+        this.parseError.set(parsed);
+        return;
       }
-      if (await copyToClipboard(JSON.stringify(json))) {
-        const sig = type === 'original' ? this.copiedOriginalMinified : this.copiedMinified;
-        sig.set(true);
-        setTimeout(() => sig.set(false), 2000);
-      }
-    } catch {
-      this.pasteError.set('Cannot minify invalid JSON.');
+      json = parsed.value;
+    } else {
+      if (!this.hasParsed() && this.jsonContent() === null) return;
+      json = this.convertedValue();
+    }
+    if (await copyToClipboard(JSON.stringify(json))) {
+      const sig = type === 'original' ? this.copiedOriginalMinified : this.copiedMinified;
+      sig.set(true);
+      setTimeout(() => sig.set(false), 2000);
     }
   }
 
@@ -186,6 +351,7 @@ export class JsonConverter implements OnInit, AfterViewInit {
     const formatted = JSON.stringify(this.jsonContent(), null, 2);
     this.originalJson.set(formatted);
     this.editablePre.nativeElement.innerText = formatted;
+    saveToolDraft('converter', formatted);
   }
 
   onEditInput(event: Event): void {
@@ -195,18 +361,19 @@ export class JsonConverter implements OnInit, AfterViewInit {
       this.originalJson.set('');
       this.jsonContent.set(null);
       this.hasParsed.set(false);
-      this.pasteError.set('');
+      this.parseError.set(null);
       clearToolDraft('converter');
       return;
     }
-    try {
-      this.jsonContent.set(JSON.parse(value));
+    this.originalJson.set(value);
+    const parsed = parseJsonWithLocation(value);
+    if (parsed.ok) {
+      this.jsonContent.set(parsed.value);
       this.hasParsed.set(true);
-      this.originalJson.set(value);
-      this.pasteError.set('');
+      this.parseError.set(null);
       saveToolDraft('converter', value);
-    } catch {
-      this.pasteError.set('Invalid JSON — please check your input.');
+    } else {
+      this.parseError.set(parsed);
       this.jsonContent.set(null);
       this.hasParsed.set(false);
     }
@@ -226,72 +393,27 @@ export class JsonConverter implements OnInit, AfterViewInit {
     const input = event.target as HTMLInputElement;
     if (!input.files?.length) return;
     this.readFile(input.files[0]);
+    input.value = '';
   }
 
   private readFile(file: File): void {
     const reader = new FileReader();
     reader.onload = () => {
-      try {
-        const content = reader.result as string;
-        const parsed = JSON.parse(content);
-        this.originalJson.set(content);
-        this.jsonContent.set(parsed);
-        this.hasParsed.set(true);
-        this.pasteError.set('');
-        if (this.editablePre?.nativeElement) {
-          this.editablePre.nativeElement.innerText = content;
-        }
-      } catch {
-        this.pasteError.set('Invalid JSON file — please check your input.');
-        this.originalJson.set('');
-        this.jsonContent.set(null);
-        this.hasParsed.set(false);
-      }
+      const content = typeof reader.result === 'string' ? reader.result : '';
+      this.applyJsonString(content);
     };
     reader.readAsText(file);
   }
 
   download(): void {
-    const blob = new Blob([this.convertedJson()], { type: 'application/json' });
+    const text = this.convertedJson();
+    if (!text) return;
+    this.copyMenuConvertedOpen.set(false);
+    const blob = new Blob([text], { type: 'application/json' });
     const link = document.createElement('a');
     link.href = URL.createObjectURL(blob);
     link.download = 'converted.json';
     link.click();
     URL.revokeObjectURL(link.href);
-  }
-
-  private convertKeys(obj: any, mode: CaseMode): any {
-    if (Array.isArray(obj)) return obj.map(x => this.convertKeys(x, mode));
-    if (obj && typeof obj === 'object') {
-      const result: any = {};
-      for (const [key, value] of Object.entries(obj)) {
-        result[this.transformKey(key, mode)] = this.convertKeys(value, mode);
-      }
-      return result;
-    }
-    return obj;
-  }
-
-  private transformKey(key: string, mode: CaseMode): string {
-    // Split on underscores, hyphens, spaces, and camelCase boundaries
-    const words = key
-      .replace(/([a-z])([A-Z])/g, '$1 $2')
-      .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
-      .split(/[\s_\-]+/)
-      .filter(Boolean);
-
-    switch (mode) {
-      case 'pascal':
-        return words.map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join('');
-      case 'camel':
-        return words.map((w, i) => i === 0
-          ? w.toLowerCase()
-          : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()
-        ).join('');
-      case 'snake':
-        return words.map(w => w.toLowerCase()).join('_');
-      case 'upper_snake':
-        return words.map(w => w.toUpperCase()).join('_');
-    }
   }
 }

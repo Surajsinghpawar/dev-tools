@@ -24,6 +24,7 @@ export class LineNumberManagerDirective implements AfterViewInit, OnDestroy {
   private readonly root: HTMLElement;
   private readonly records = new Map<HTMLElement, EditorRecord>();
   private observer?: MutationObserver;
+  private resizeObserver?: ResizeObserver;
   private unlistenResize?: () => void;
   private readonly stopWatchingSettings: EffectRef;
 
@@ -52,11 +53,20 @@ export class LineNumberManagerDirective implements AfterViewInit, OnDestroy {
         }
       });
     }
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(() => {
+        for (const record of this.records.values()) {
+          if (record.enabled) this.updatePosition(record);
+        }
+      });
+      this.resizeObserver.observe(this.root);
+    }
     this.refresh();
   }
 
   ngOnDestroy(): void {
     this.observer?.disconnect();
+    this.resizeObserver?.disconnect();
     this.unlistenResize?.();
     this.stopWatchingSettings.destroy();
     for (const record of this.records.values()) {
@@ -87,7 +97,7 @@ export class LineNumberManagerDirective implements AfterViewInit, OnDestroy {
     if (!enabled) return;
 
     const editors = this.root.querySelectorAll<HTMLElement>(
-      'textarea.text-area:not(.token-input), pre:not(.token-preview)'
+      'textarea.text-area:not(.token-input), pre:not(.token-preview):not(.faint-preview)'
     );
     for (const editor of editors) {
       if (this.records.has(editor)) {
@@ -97,6 +107,7 @@ export class LineNumberManagerDirective implements AfterViewInit, OnDestroy {
       } else {
         const record = this.createRecord(editor, activeTool);
         this.records.set(editor, record);
+        this.resizeObserver?.observe(editor);
         this.setEnabled(record, true);
       }
     }
@@ -206,6 +217,7 @@ export class LineNumberManagerDirective implements AfterViewInit, OnDestroy {
   }
 
   private dispose(record: EditorRecord): void {
+    this.resizeObserver?.unobserve(record.editor);
     if (record.enabled && record.parent.contains(record.gutter)) {
       this.setEnabled(record, false);
     }

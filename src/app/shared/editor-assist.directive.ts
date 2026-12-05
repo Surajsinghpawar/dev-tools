@@ -1,19 +1,20 @@
-import { Directive, ElementRef, HostListener, inject, input, OnChanges, Renderer2 } from '@angular/core';
+import { AfterViewInit, Directive, ElementRef, HostListener, inject, input, OnChanges, OnDestroy, Renderer2 } from '@angular/core';
 import { normalizeToolPath } from './favorites';
-import { isDraftMemoryEnabled, ToolHandoffService } from './tool-handoff';
+import { isDraftMemoryEnabled, notifyDraftSaved, ToolHandoffService } from './tool-handoff';
+import { computeEditorMetrics, formatBytes } from '../json-converter/json-converter.util';
 
 const WORKSPACE_DRAFT_PREFIX = 'dev-tools-edraft:';
 const MAX_EDITORS_PER_TOOL = 3;
 const MAX_DRAFT_LENGTH = 150_000;
 
 /**
- * Adds universal file drag-and-drop and automatic draft persistence across tool editors.
+ * Adds universal file drag-and-drop, automatic draft persistence, and disables spellcheck/Grammarly across tool editors.
  */
 @Directive({
   selector: '[appEditorAssist]',
   standalone: true,
 })
-export class EditorAssistDirective implements OnChanges {
+export class EditorAssistDirective implements OnChanges, AfterViewInit, OnDestroy {
   readonly toolPath = input<string>('', { alias: 'appEditorAssist' });
 
   private readonly el = inject(ElementRef<HTMLElement>);
@@ -21,6 +22,127 @@ export class EditorAssistDirective implements OnChanges {
   private readonly handoff = inject(ToolHandoffService);
   private hoverTarget: HTMLElement | null = null;
   private restoreTimer: ReturnType<typeof setTimeout> | null = null;
+  private observer?: MutationObserver;
+
+  ngAfterViewInit(): void {
+    this.enhanceEditors();
+    if (typeof MutationObserver !== 'undefined') {
+      this.observer = new MutationObserver(() => this.enhanceEditors());
+      this.observer.observe(this.el.nativeElement, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+      });
+    }
+  }
+
+  ngOnDestroy(): void {
+    this.observer?.disconnect();
+    if (this.restoreTimer) clearTimeout(this.restoreTimer);
+  }
+
+  private enhanceEditors(): void {
+    this.disableSpellcheckAndGrammarly();
+    this.syncAutoChromeAndMetrics();
+  }
+
+  private syncAutoChromeAndMetrics(): void {
+    if (typeof window === 'undefined') return;
+    const cards = this.el.nativeElement.querySelectorAll('.io-card, .json-card, .text-card');
+    for (const card of Array.from(cards)) {
+      if (!(card instanceof HTMLElement)) continue;
+      const editor = card.querySelector(
+        'pre:not(.token-preview):not(.faint-preview):not(.signature-pre), textarea:not(.token-input)'
+      );
+
+      // Attach a single visible bottom resize handle if none exists
+      if (editor instanceof HTMLElement && !card.querySelector('.editor-resize-bar')) {
+        const bar = this.renderer.createElement('div') as HTMLElement;
+        this.renderer.addClass(bar, 'editor-resize-bar');
+        this.renderer.setAttribute(bar, 'role', 'separator');
+        this.renderer.setAttribute(bar, 'aria-orientation', 'horizontal');
+        this.renderer.setAttribute(bar, 'title', 'Drag to resize editor height');
+        const grip = this.renderer.createElement('span') as HTMLElement;
+        this.renderer.appendChild(bar, grip);
+
+        bar.addEventListener('mousedown', (ev: MouseEvent) => {
+          ev.preventDefault();
+          const targetEditor = card.querySelector(
+            'pre:not(.token-preview):not(.faint-preview):not(.signature-pre), textarea:not(.token-input)'
+          );
+          if (!(targetEditor instanceof HTMLElement)) return;
+          const startY = ev.clientY;
+          const startH = targetEditor.getBoundingClientRect().height || 260;
+          const onMove = (mEv: MouseEvent) => {
+            const nextH = Math.max(140, Math.min(640, Math.round(startH + (mEv.clientY - startY))));
+            targetEditor.style.height = `${nextH}px`;
+            targetEditor.style.flex = 'none';
+          };
+          const onUp = () => {
+            window.removeEventListener('mousemove', onMove);
+            window.removeEventListener('mouseup', onUp);
+          };
+          window.addEventListener('mousemove', onMove);
+          window.addEventListener('mouseup', onUp);
+        });
+
+        const existingStatus = card.querySelector('.editor-statusbar');
+        if (existingStatus && existingStatus.parentElement === card) {
+          card.insertBefore(bar, existingStatus);
+        } else {
+          card.appendChild(bar);
+        }
+      }
+
+      // Attach auto statusbar if component doesn't already provide one
+      let statusEl = card.querySelector('.editor-statusbar');
+      if (!statusEl) {
+        statusEl = this.renderer.createElement('div') as HTMLElement;
+        this.renderer.addClass(statusEl, 'editor-statusbar');
+        this.renderer.addClass(statusEl, 'auto-statusbar');
+        const metricsSpan = this.renderer.createElement('span') as HTMLElement;
+        this.renderer.addClass(metricsSpan, 'status-metrics');
+        this.renderer.appendChild(statusEl, metricsSpan);
+        card.appendChild(statusEl);
+      }
+
+      if (statusEl.classList.contains('auto-statusbar')) {
+        const text = editor instanceof HTMLTextAreaElement
+          ? editor.value
+          : editor instanceof HTMLElement
+            ? (editor.innerText || editor.textContent || '')
+            : '';
+        const m = computeEditorMetrics(text);
+        const label = `${m.lines} ${m.lines === 1 ? 'line' : 'lines'} · ${m.chars.toLocaleString()} chars · ${formatBytes(m.bytes)}`;
+        const metricsSpan = statusEl.querySelector('.status-metrics');
+        if (metricsSpan && metricsSpan.textContent !== label) {
+          metricsSpan.textContent = label;
+        }
+        const hint = card.querySelector('.json-hint');
+        if (hint instanceof HTMLElement) {
+          hint.style.display = text.length > 0 ? 'none' : '';
+        }
+      }
+    }
+  }
+
+  private disableSpellcheckAndGrammarly(): void {
+    const nodes = this.el.nativeElement.querySelectorAll(
+      'pre[contenteditable="true"], textarea, input[type="text"], input[type="search"]'
+    );
+    for (const node of Array.from(nodes)) {
+      if (!(node instanceof HTMLElement)) continue;
+      if (node.getAttribute('data-gramm') === 'false' && node.getAttribute('spellcheck') === 'false') {
+        continue;
+      }
+      this.renderer.setAttribute(node, 'spellcheck', 'false');
+      this.renderer.setAttribute(node, 'autocorrect', 'off');
+      this.renderer.setAttribute(node, 'autocapitalize', 'off');
+      this.renderer.setAttribute(node, 'data-gramm', 'false');
+      this.renderer.setAttribute(node, 'data-gramm_editor', 'false');
+      this.renderer.setAttribute(node, 'data-enable-grammarly', 'false');
+    }
+  }
 
   ngOnChanges(): void {
     const path = normalizeToolPath(this.toolPath());
@@ -31,6 +153,7 @@ export class EditorAssistDirective implements OnChanges {
 
   @HostListener('input', ['$event'])
   onAnyInput(event: Event): void {
+    setTimeout(() => this.syncAutoChromeAndMetrics(), 10);
     const target = event.target as HTMLElement | null;
     if (!target || !this.isTrackableEditor(target)) return;
     if (!isDraftMemoryEnabled()) return;
@@ -44,6 +167,20 @@ export class EditorAssistDirective implements OnChanges {
     const btn = (event.target as HTMLElement | null)?.closest('button');
     if (!btn) return;
     const label = (btn.textContent ?? '').trim().toLowerCase();
+    if (label.includes('example')) {
+      setTimeout(() => {
+        const nodes = this.el.nativeElement.querySelectorAll('pre, textarea');
+        for (const n of Array.from(nodes)) {
+          if (n instanceof HTMLElement) {
+            n.scrollTop = 0;
+            n.scrollLeft = 0;
+          }
+        }
+        this.syncAutoChromeAndMetrics();
+      }, 30);
+    } else {
+      setTimeout(() => this.syncAutoChromeAndMetrics(), 30);
+    }
     if (label === 'clear' || label === 'reset' || label.endsWith(' clear')) {
       const path = normalizeToolPath(this.toolPath());
       if (path && typeof window !== 'undefined') {
@@ -153,6 +290,7 @@ export class EditorAssistDirective implements OnChanges {
       }
       if (total <= MAX_DRAFT_LENGTH) {
         window.localStorage.setItem(key, JSON.stringify(values));
+        notifyDraftSaved();
       }
     } catch {
       // Ignore storage errors.

@@ -1,81 +1,210 @@
 <div class="page">
   <mat-card class="options-card">
-    <div class="opt-group">
-      <button class="mode-btn" [class.active]="mode() === 'json'" (click)="setMode('json')">JSON Diff</button>
-      <button class="mode-btn" [class.active]="mode() === 'text'" (click)="setMode('text')">Text Diff</button>
-    </div>
-
-    @if (mode() === 'json') {
-      <div class="view-group">
-        <button type="button" class="view-btn" [class.active]="viewMode() === 'line'" (click)="viewMode.set('line')">Line Diff</button>
-        <button type="button" class="view-btn" [class.active]="viewMode() === 'table'" (click)="viewMode.set('table')">Key Table</button>
+    <div class="toolbar-main">
+      <div class="seg-group" role="radiogroup" aria-label="Diff mode">
+        <button type="button" role="radio" [attr.aria-checked]="mode() === 'json'" class="seg-btn primary" [class.active]="mode() === 'json'" (click)="setMode('json')">JSON Diff</button>
+        <button type="button" role="radio" [attr.aria-checked]="mode() === 'text'" class="seg-btn primary" [class.active]="mode() === 'text'" (click)="setMode('text')">Text Diff</button>
       </div>
-      @if (viewMode() === 'line') {
-        <label class="toggle-same">
-          <input type="checkbox" [checked]="sortKeys()" (change)="sortKeys.set(!sortKeys())" /> Sort keys
-        </label>
-      }
-    }
 
-    <label class="toggle-same">
-      <input type="checkbox" [checked]="showSame()" (change)="showSame.set(!showSame())" /> Show unchanged
-    </label>
+      <div class="seg-group" role="radiogroup" aria-label="Diff view style">
+        <button type="button" role="radio" [attr.aria-checked]="viewMode() === 'line'" class="seg-btn" [class.active]="viewMode() === 'line'" (click)="viewMode.set('line')">Inline</button>
+        <button type="button" role="radio" [attr.aria-checked]="viewMode() === 'side'" class="seg-btn" [class.active]="viewMode() === 'side'" (click)="viewMode.set('side')">Side-by-Side</button>
+        @if (mode() === 'json') {
+          <button type="button" role="radio" [attr.aria-checked]="viewMode() === 'table'" class="seg-btn" [class.active]="viewMode() === 'table'" (click)="viewMode.set('table')">Key Table</button>
+        }
+      </div>
 
-    <div class="opt-group right">
-      <button class="pill-btn" (click)="loadExample()"><mat-icon>auto_fix_high</mat-icon> Example</button>
-      <button class="pill-btn" [disabled]="!leftRaw() && !rightRaw()" (click)="swap()"><mat-icon>swap_horiz</mat-icon> Swap</button>
-      @if (leftRaw() || rightRaw()) {
-        <button class="pill-btn" (click)="clear()"><mat-icon>clear</mat-icon> Clear</button>
+      <button type="button" class="sql-opt-pill toggle-pill" [class.active]="showSame()" [attr.aria-pressed]="showSame()" (click)="showSame.set(!showSame())">
+        <span class="pill-dot" [class.on]="showSame()" aria-hidden="true"></span>
+        Show unchanged
+      </button>
+
+      <button type="button" class="sql-opt-pill toggle-pill" [class.active]="syncScroll()" [attr.aria-pressed]="syncScroll()" (click)="syncScroll.set(!syncScroll())" title="Synchronize scrolling between JSON A and JSON B editors">
+        <span class="pill-dot" [class.on]="syncScroll()" aria-hidden="true"></span>
+        Sync scroll
+      </button>
+
+      @if (mode() === 'json' && viewMode() !== 'table') {
+        <button type="button" class="sql-opt-pill toggle-pill" [class.active]="sortKeys()" [attr.aria-pressed]="sortKeys()" (click)="sortKeys.set(!sortKeys())" title="Sort object keys alphabetically (result line numbers will differ from raw editors)">
+          <span class="pill-dot" [class.on]="sortKeys()" aria-hidden="true"></span>
+          Sort keys
+        </button>
       }
+
+      @if (mode() === 'json') {
+        <button type="button" class="sql-opt-pill" [class.active]="showCompareOptions() || ignoreArrayOrder() || !showTypeChanges() || ignoreKeysInput() || toleranceInput()" [attr.aria-expanded]="showCompareOptions()" (click)="showCompareOptions.set(!showCompareOptions())" title="Ignore keys/paths, array order, type changes, or numeric tolerance">
+          <mat-icon>tune</mat-icon> Options
+        </button>
+      } @else {
+        <button type="button" class="sql-opt-pill toggle-pill" [class.active]="ignoreCase()" [attr.aria-pressed]="ignoreCase()" (click)="ignoreCase.set(!ignoreCase())">
+          <span class="pill-dot" [class.on]="ignoreCase()" aria-hidden="true"></span> Ignore case
+        </button>
+        <button type="button" class="sql-opt-pill toggle-pill" [class.active]="ignoreWhitespace()" [attr.aria-pressed]="ignoreWhitespace()" (click)="ignoreWhitespace.set(!ignoreWhitespace())">
+          <span class="pill-dot" [class.on]="ignoreWhitespace()" aria-hidden="true"></span> Ignore whitespace
+        </button>
+        <button type="button" class="sql-opt-pill toggle-pill" [class.active]="ignoreBlankLines()" [attr.aria-pressed]="ignoreBlankLines()" (click)="ignoreBlankLines.set(!ignoreBlankLines())">
+          <span class="pill-dot" [class.on]="ignoreBlankLines()" aria-hidden="true"></span> Ignore blank lines
+        </button>
+      }
+
+      <div class="opt-group right">
+        <button type="button" class="copy-btn" [class.seq-active]="pasteNextSide() === 'right'" (click)="pasteSequence()" title="Quick compare: click once to paste Clipboard into A, click again to paste into B">
+          <mat-icon>content_paste_go</mat-icon> {{ pasteNextSide() === 'left' ? 'Paste A → B' : 'Paste B now' }}
+        </button>
+        <button type="button" class="copy-btn" (click)="loadExample()" title="Load sample comparison pair"><mat-icon>auto_fix_high</mat-icon> Example</button>
+        <button type="button" class="copy-btn" [disabled]="!leftRaw() && !rightRaw()" (click)="swap()" title="Swap A and B inputs"><mat-icon>swap_horiz</mat-icon> Swap</button>
+      </div>
     </div>
+
+    @if (mode() === 'json' && showCompareOptions()) {
+      <div class="compare-options-row">
+        <button type="button" class="sql-opt-pill toggle-pill" [class.active]="ignoreArrayOrder()" [attr.aria-pressed]="ignoreArrayOrder()" (click)="ignoreArrayOrder.set(!ignoreArrayOrder())">
+          <span class="pill-dot" [class.on]="ignoreArrayOrder()" aria-hidden="true"></span>
+          Ignore array order
+        </button>
+        <button type="button" class="sql-opt-pill toggle-pill" [class.active]="showTypeChanges()" [attr.aria-pressed]="showTypeChanges()" (click)="showTypeChanges.set(!showTypeChanges())" title="Show explicit type badges when e.g. string &quot;3&quot; changes to number 3">
+          <span class="pill-dot" [class.on]="showTypeChanges()" aria-hidden="true"></span>
+          Show type changes
+        </button>
+        <label class="inline-opt">
+          <span>Ignore keys/paths</span>
+          <input type="text" class="opt-input" [value]="ignoreKeysInput()" (input)="onIgnoreInput($event)" placeholder="e.g. _id, meta.timestamp" />
+        </label>
+        <label class="inline-opt">
+          <span>Number tolerance</span>
+          <input type="number" min="0" step="any" class="opt-input narrow" [value]="toleranceInput()" (input)="onToleranceInput($event)" placeholder="e.g. 0.001" />
+        </label>
+      </div>
+    }
   </mat-card>
 
-  @if (lineDiff().length) {
-    <div class="stats-bar">
-      <span class="stat added"><mat-icon>add</mat-icon>{{ stats().added }} added</span>
-      <span class="stat removed"><mat-icon>remove</mat-icon>{{ stats().removed }} removed</span>
-      @if (mode() === 'json' && viewMode() === 'table') {
-        <span class="stat changed"><mat-icon>edit</mat-icon>{{ stats().changed }} changed</span>
-      }
-      <span class="stat same"><mat-icon>check</mat-icon>{{ stats().same }} unchanged</span>
-    </div>
-  }
-
   <div class="input-row">
-    <mat-card class="json-card">
-      <div class="json-title">{{ mode() === 'json' ? 'JSON A (Original)' : 'Text A (Original)' }}</div>
+    <mat-card
+      class="json-card"
+      [class.dragging]="isDraggingLeft()"
+      (dragover)="onSideDragOver('left', $event)"
+      (dragleave)="onSideDragLeave('left', $event)"
+      (drop)="onSideDrop('left', $event)">
+      <div class="json-title">
+        <span>{{ mode() === 'json' ? 'JSON A (Original)' : 'Text A (Original)' }}</span>
+        <div class="btn-group">
+          <input #leftFile type="file" accept=".json,.txt,.log,.sql,.xml,.yaml,.yml" hidden (change)="onFileSelected('left', $event)" />
+          @if (mode() === 'json') {
+            @if (leftParseError()) {
+              <button type="button" class="copy-btn fix-btn" (click)="fixJsonSide('left')" title="Auto-fix trailing commas, single quotes, and comments in A">
+                <mat-icon>build_circle</mat-icon> Fix JSON
+              </button>
+            } @else {
+              <button type="button" class="copy-btn" [disabled]="!leftRaw().trim()" (click)="formatSide('left')" title="Pretty-print JSON A (preserves 91.0)">
+                <mat-icon>format_align_left</mat-icon> Format
+              </button>
+            }
+          }
+          <button type="button" class="copy-btn" (click)="pasteSide('left')" title="Paste from clipboard"><mat-icon>content_paste</mat-icon> Paste</button>
+          <button type="button" class="copy-btn" (click)="leftFile.click()" title="Upload file into A"><mat-icon>upload_file</mat-icon> Upload</button>
+          <button type="button" class="copy-btn" [disabled]="!leftRaw()" (click)="clearSide('left')" title="Clear A"><mat-icon>clear</mat-icon> Clear</button>
+        </div>
+      </div>
+
       @if (mode() === 'json') {
         <pre
           #leftPre
           contenteditable="true"
+          spellcheck="false"
+          data-gramm="false"
+          data-enable-grammarly="false"
           class="editable"
+          [style.height.px]="editorHeight()"
+          [class.has-error]="leftParseError()"
           appSyntaxHighlightInput="json"
-          [class.has-error]="leftError()"
+          (scroll)="onEditorScroll('left', $event)"
           (input)="onPreInput('left', $event)"
           (paste)="onPrePaste('left', $event)"
-          [attr.data-placeholder]="'Paste first JSON here...'"></pre>
-        @if (leftError()) { <div class="error-bar">{{ leftError() }}</div> }
+          [attr.data-placeholder]="'Paste or drop original JSON here...'"></pre>
       } @else {
-        <textarea class="text-area" [value]="leftRaw()" placeholder="Paste first text here..." (input)="onTextAreaInput('left', $event)"></textarea>
+        <textarea #leftText class="text-area" spellcheck="false" data-gramm="false"
+          [style.height.px]="editorHeight()"
+          [value]="leftRaw()" placeholder="Paste first text here..."
+          (scroll)="onEditorScroll('left', $event)"
+          (input)="onTextAreaInput('left', $event)"></textarea>
       }
+
+      <div class="editor-resize-bar" role="separator" aria-orientation="horizontal" title="Drag up or down to resize both editors" (mousedown)="startResize($event)">
+        <span></span>
+      </div>
+
+      <div class="editor-statusbar">
+        <span class="status-metrics">{{ leftStats() }}</span>
+        @if (leftParseError(); as err) {
+          <span class="status-badge error"><mat-icon>error_outline</mat-icon> Ln {{ err.line }}, Col {{ err.column }}: {{ err.message }}</span>
+        } @else if (mode() === 'json' && leftRaw().trim()) {
+          <span class="status-badge valid"><mat-icon>check_circle_outline</mat-icon> Valid JSON</span>
+        }
+      </div>
     </mat-card>
 
-    <mat-card class="json-card">
-      <div class="json-title">{{ mode() === 'json' ? 'JSON B (Modified)' : 'Text B (Modified)' }}</div>
+    <mat-card
+      class="json-card"
+      [class.dragging]="isDraggingRight()"
+      (dragover)="onSideDragOver('right', $event)"
+      (dragleave)="onSideDragLeave('right', $event)"
+      (drop)="onSideDrop('right', $event)">
+      <div class="json-title">
+        <span>{{ mode() === 'json' ? 'JSON B (Modified)' : 'Text B (Modified)' }}</span>
+        <div class="btn-group">
+          <input #rightFile type="file" accept=".json,.txt,.log,.sql,.xml,.yaml,.yml" hidden (change)="onFileSelected('right', $event)" />
+          @if (mode() === 'json') {
+            @if (rightParseError()) {
+              <button type="button" class="copy-btn fix-btn" (click)="fixJsonSide('right')" title="Auto-fix trailing commas, single quotes, and comments in B">
+                <mat-icon>build_circle</mat-icon> Fix JSON
+              </button>
+            } @else {
+              <button type="button" class="copy-btn" [disabled]="!rightRaw().trim()" (click)="formatSide('right')" title="Pretty-print JSON B (preserves 91.0)">
+                <mat-icon>format_align_left</mat-icon> Format
+              </button>
+            }
+          }
+          <button type="button" class="copy-btn" (click)="pasteSide('right')" title="Paste from clipboard"><mat-icon>content_paste</mat-icon> Paste</button>
+          <button type="button" class="copy-btn" (click)="rightFile.click()" title="Upload file into B"><mat-icon>upload_file</mat-icon> Upload</button>
+          <button type="button" class="copy-btn" [disabled]="!rightRaw()" (click)="clearSide('right')" title="Clear B"><mat-icon>clear</mat-icon> Clear</button>
+        </div>
+      </div>
+
       @if (mode() === 'json') {
         <pre
           #rightPre
           contenteditable="true"
+          spellcheck="false"
+          data-gramm="false"
+          data-enable-grammarly="false"
           class="editable"
+          [style.height.px]="editorHeight()"
+          [class.has-error]="rightParseError()"
           appSyntaxHighlightInput="json"
-          [class.has-error]="rightError()"
+          (scroll)="onEditorScroll('right', $event)"
           (input)="onPreInput('right', $event)"
           (paste)="onPrePaste('right', $event)"
-          [attr.data-placeholder]="'Paste second JSON here...'"></pre>
-        @if (rightError()) { <div class="error-bar">{{ rightError() }}</div> }
+          [attr.data-placeholder]="'Paste or drop modified JSON here...'"></pre>
       } @else {
-        <textarea class="text-area" [value]="rightRaw()" placeholder="Paste second text here..." (input)="onTextAreaInput('right', $event)"></textarea>
+        <textarea #rightText class="text-area" spellcheck="false" data-gramm="false"
+          [style.height.px]="editorHeight()"
+          [value]="rightRaw()" placeholder="Paste second text here..."
+          (scroll)="onEditorScroll('right', $event)"
+          (input)="onTextAreaInput('right', $event)"></textarea>
       }
+
+      <div class="editor-resize-bar" role="separator" aria-orientation="horizontal" title="Drag up or down to resize both editors" (mousedown)="startResize($event)">
+        <span></span>
+      </div>
+
+      <div class="editor-statusbar">
+        <span class="status-metrics">{{ rightStats() }}</span>
+        @if (rightParseError(); as err) {
+          <span class="status-badge error"><mat-icon>error_outline</mat-icon> Ln {{ err.line }}, Col {{ err.column }}: {{ err.message }}</span>
+        } @else if (mode() === 'json' && rightRaw().trim()) {
+          <span class="status-badge valid"><mat-icon>check_circle_outline</mat-icon> Valid JSON</span>
+        }
+      </div>
     </mat-card>
   </div>
 
@@ -86,60 +215,132 @@
         <span>No differences found — inputs are identical</span>
       </div>
     </mat-card>
-  } @else if ((mode() === 'text' || viewMode() === 'line') && lineDiff().length) {
-    <mat-card class="result-card">
-      <div class="json-title">
-        Diff Result
-        @if (!hasDifferences()) { <span class="identical-pill">Identical</span> }
-        <button class="copy-btn" (click)="copyDiff()">
-          <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
-          {{ copied() ? 'Copied' : 'Copy Diff' }}
-        </button>
-      </div>
-      <div class="diff-view">
-        @for (line of lineDiff(); track $index) {
-          @if (line.type !== 'same' || showSame()) {
-            <div class="diff-line {{ line.type }}">
-              <span class="line-num">{{ line.lineA ?? '' }}</span>
-              <span class="line-num">{{ line.lineB ?? '' }}</span>
-              <span class="line-sign">{{ line.type === 'added' ? '+' : line.type === 'removed' ? '-' : ' ' }}</span>
-              <span class="line-text">{{ line.text }}</span>
-            </div>
+  } @else if (lineDiff().length || (mode() === 'json' && viewMode() === 'table' && tableDiff().length)) {
+    <mat-card class="result-card" #diffResultEl>
+      <div class="json-title result-header">
+        <span>{{ viewMode() === 'table' && mode() === 'json' ? 'Key Diff Table' : 'Diff Result' }}</span>
+
+        <div class="stats-chips">
+          <span class="stat-chip added">+{{ stats().added }} added</span>
+          <span class="stat-chip removed">-{{ stats().removed }} removed</span>
+          @if (mode() === 'json' && viewMode() === 'table' && stats().changed > 0) {
+            <span class="stat-chip changed">~{{ stats().changed }} changed</span>
           }
-        }
+          <span class="stat-chip same">{{ stats().same }} unchanged</span>
+          @if (sortKeys() && mode() === 'json' && viewMode() !== 'table') {
+            <span class="sort-note" title="Sorted keys reorder lines relative to the raw editors">Keys sorted (line #s differ from editors)</span>
+          }
+          @if (!hasDifferences()) {
+            <span class="identical-pill">Identical</span>
+          }
+        </div>
+
+        <div class="btn-group">
+          @if (viewMode() !== 'table' && collapsibleIds().length > 0) {
+            <button type="button" class="copy-btn" (click)="toggleExpandAll()">
+              <mat-icon>{{ anyHunkCollapsed() ? 'unfold_more' : 'unfold_less' }}</mat-icon>
+              {{ anyHunkCollapsed() ? 'Expand all' : 'Collapse all' }}
+            </button>
+          }
+
+          @if (changeAnchorIndices().length > 0) {
+            <button type="button" class="copy-btn" [disabled]="!canPrev()" (click)="stepChange(-1)" title="Previous change">
+              <mat-icon>arrow_upward</mat-icon> Prev
+            </button>
+            <span class="nav-counter">{{ navCounterLabel() }}</span>
+            <button type="button" class="copy-btn" [disabled]="!canNext()" (click)="stepChange(1)" title="Next change">
+              <mat-icon>arrow_downward</mat-icon> Next
+            </button>
+          }
+
+          <div class="split-copy">
+            <button type="button" class="copy-btn split-main" (click)="copyDiff()">
+              <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+              {{ copyLabel() }}
+            </button>
+            <button type="button" class="copy-btn split-caret" aria-label="Copy options menu" title="Copy options (patch, changes only, download .diff)" [attr.aria-expanded]="copyMenuOpen()" (click)="toggleCopyMenu($event)">
+              <mat-icon>expand_more</mat-icon>
+            </button>
+            @if (copyMenuOpen()) {
+              <div class="copy-dropdown" role="menu">
+                <button type="button" class="copy-drop-item" role="menuitem" (click)="copyChangesOnly()">
+                  <mat-icon>filter_list</mat-icon> Copy changes only
+                </button>
+                <button type="button" class="copy-drop-item" role="menuitem" (click)="copyPatch()">
+                  <mat-icon>difference</mat-icon> Copy as patch
+                </button>
+                <button type="button" class="copy-drop-item" role="menuitem" (click)="downloadDiff()">
+                  <mat-icon>download</mat-icon> Download .diff
+                </button>
+              </div>
+            }
+          </div>
+
+          <app-send-to [payload]="diffPayloadText()" [targets]="sendTargets" />
+        </div>
       </div>
-    </mat-card>
-  } @else if (mode() === 'json' && viewMode() === 'table' && tableDiff().length) {
-    <mat-card class="result-card">
-      <div class="json-title">
-        Key Diff Table
-        @if (!hasDifferences()) { <span class="identical-pill">Identical</span> }
-        <button class="copy-btn" (click)="copyDiff()">
-          <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
-          {{ copied() ? 'Copied' : 'Copy Diff' }}
-        </button>
-      </div>
-      @if (hasDifferences() || showSame()) {
+
+      @if (mode() === 'json' && viewMode() === 'table') {
         <div class="diff-table">
           <div class="diff-header">
             <span>Key Path</span>
             <span>JSON A</span>
             <span>JSON B</span>
           </div>
-          @for (line of tableDiff(); track line.key) {
+          @for (line of tableDiff(); track line.key; let i = $index) {
             @if (line.type !== 'same' || showSame()) {
-              <div class="diff-row {{ line.type }}">
-                <span class="diff-key">{{ line.key }}</span>
+              <div class="diff-row {{ line.type }}" [attr.data-diff-idx]="i" [class.nav-focus]="activeChangeIdx() === i">
+                <span class="diff-key">
+                  {{ line.key }}
+                  @if (line.typeChange) {
+                    <span class="type-badge" title="Value type changed">{{ line.typeChange }}</span>
+                  }
+                </span>
                 <span class="diff-val left">{{ line.left ?? '—' }}</span>
                 <span class="diff-val right">{{ line.right ?? '—' }}</span>
               </div>
             }
           }
         </div>
+      } @else if (viewMode() === 'side') {
+        <div class="diff-view sbs-view">
+          @for (row of visibleSideRows(); track $index) {
+            @if (row.kind === 'collapsed') {
+              <button type="button" class="diff-collapse-row" (click)="expandHunk(row.id)">
+                ⋯ Show {{ row.count }} unchanged lines ⋯
+              </button>
+            } @else {
+              <div class="sbs-row" [attr.data-diff-idx]="row.idx" [class.nav-focus]="activeChangeIdx() === row.idx">
+                <div class="sbs-cell {{ row.leftType }}">
+                  <span class="line-num">{{ row.leftNum ?? '' }}</span>
+                  <span class="line-sign">{{ row.leftType === 'removed' ? '-' : ' ' }}</span>
+                  <span class="line-text">@for (s of row.leftSpans; track $index) {<span [class]="s.syntaxClass" [class.diff-char-removed]="s.changed">{{ s.text }}</span>}</span>
+                </div>
+                <div class="sbs-cell {{ row.rightType }}">
+                  <span class="line-num">{{ row.rightNum ?? '' }}</span>
+                  <span class="line-sign">{{ row.rightType === 'added' ? '+' : ' ' }}</span>
+                  <span class="line-text">@for (s of row.rightSpans; track $index) {<span [class]="s.syntaxClass" [class.diff-char-added]="s.changed">{{ s.text }}</span>}</span>
+                </div>
+              </div>
+            }
+          }
+        </div>
       } @else {
-        <div class="no-diff">
-          <mat-icon>check_circle</mat-icon>
-          <span>No differences found — JSONs are identical</span>
+        <div class="diff-view">
+          @for (row of visibleUnifiedRows(); track $index) {
+            @if (row.kind === 'collapsed') {
+              <button type="button" class="diff-collapse-row" (click)="expandHunk(row.id)">
+                ⋯ Show {{ row.count }} unchanged lines ⋯
+              </button>
+            } @else {
+              <div class="diff-line {{ row.type }}" [attr.data-diff-idx]="row.idx" [class.nav-focus]="activeChangeIdx() === row.idx">
+                <span class="line-num">{{ row.lineA ?? '' }}</span>
+                <span class="line-num">{{ row.lineB ?? '' }}</span>
+                <span class="line-sign">{{ row.type === 'added' ? '+' : row.type === 'removed' ? '-' : ' ' }}</span>
+                <span class="line-text">@for (s of row.spans; track $index) {<span [class]="s.syntaxClass" [class.diff-char-removed]="row.type === 'removed' && s.changed" [class.diff-char-added]="row.type === 'added' && s.changed">{{ s.text }}</span>}</span>
+              </div>
+            }
+          }
         </div>
       }
     </mat-card>

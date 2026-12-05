@@ -10,7 +10,7 @@ import { LineNumberSettings } from './line-numbers/line-number-settings';
 import { onCopySuccess } from './shared/clipboard';
 import { normalizeToolPath, readFavorites, toggleFavoritePath, writeFavorites } from './shared/favorites';
 import { EditorAssistDirective } from './shared/editor-assist.directive';
-import { isDraftMemoryEnabled, setDraftMemoryEnabled } from './shared/tool-handoff';
+import { onDraftSaved, isDraftMemoryEnabled, setDraftMemoryEnabled } from './shared/tool-handoff';
 import { ToolGuideComponent } from './tool-guide/tool-guide';
 
 @Component({
@@ -40,6 +40,8 @@ export class App implements OnInit {
   readonly isDark = signal(true);
   readonly sidebarOpen = signal(false);
   readonly sidebarCollapsed = signal(false);
+  readonly sidebarCompact = signal(false);
+  readonly favoritesOnly = signal(false);
   readonly toolQuery = signal('');
   readonly favoritesExpanded = signal(true);
   readonly jsonExpanded = signal(true);
@@ -53,7 +55,12 @@ export class App implements OnInit {
   readonly paletteQuery = signal('');
   readonly paletteIndex = signal(0);
   readonly rememberDrafts = signal(isDraftMemoryEnabled());
+  readonly draftSavedRecently = signal(false);
+  readonly draftStatusLabel = computed(() =>
+    !this.rememberDrafts() ? 'Drafts off' : (this.draftSavedRecently() ? 'Draft saved' : 'Auto-save')
+  );
   readonly copyToast = signal<{ id: number; meta: string; leaving: boolean } | null>(null);
+  private draftSaveTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly lineNumberSettings = inject(LineNumberSettings);
@@ -188,6 +195,7 @@ export class App implements OnInit {
         this.currentPath.set(path);
         this.lineNumberSettings.setActiveTool(path);
         this.recordRecent(normalizeToolPath(path));
+        this.expandGroupForPath(normalizeToolPath(path));
       });
   }
 
@@ -237,16 +245,31 @@ export class App implements OnInit {
     }
   }
 
-  private filterByQuery<T extends { label: string; path: string; keywords?: string }>(tabs: ReadonlyArray<T>): ReadonlyArray<T> {
-    const query = this.toolQuery().trim().toLowerCase();
-    if (!query) {
-      return tabs;
+  toggleSidebarCompact(): void {
+    const next = !this.sidebarCompact();
+    this.sidebarCompact.set(next);
+    if (typeof window !== 'undefined') {
+      window.localStorage.setItem('dev-tools-sidebar-compact', String(next));
     }
-    return tabs.filter(tab =>
-      tab.label.toLowerCase().includes(query) ||
-      tab.path.toLowerCase().includes(query) ||
-      (tab.keywords?.toLowerCase().includes(query) ?? false)
-    );
+  }
+
+  toggleFavoritesOnly(): void {
+    this.favoritesOnly.update(v => !v);
+  }
+
+  private filterByQuery<T extends { label: string; path: string; keywords?: string }>(tabs: ReadonlyArray<T>): ReadonlyArray<T> {
+    const favsOnly = this.favoritesOnly() && this.favoritePaths().length > 0;
+    const favSet = favsOnly ? new Set(this.favoritePaths()) : null;
+    const query = this.toolQuery().trim().toLowerCase();
+    return tabs.filter(tab => {
+      if (favSet && !favSet.has(tab.path)) return false;
+      if (!query) return true;
+      return (
+        tab.label.toLowerCase().includes(query) ||
+        tab.path.toLowerCase().includes(query) ||
+        (tab.keywords?.toLowerCase().includes(query) ?? false)
+      );
+    });
   }
 
   openCommandPalette(): void {
@@ -316,7 +339,37 @@ export class App implements OnInit {
     event?.stopPropagation();
     const next = toggleFavoritePath(this.favoritePaths(), path);
     this.favoritePaths.set(next);
+    if (next.length === 0) this.favoritesOnly.set(false);
     writeFavorites(next);
+  }
+
+  readonly allGroupsExpanded = computed(() =>
+    this.jsonExpanded() || this.textExpanded() || this.sqlExpanded() || this.dotnetExpanded()
+  );
+
+  toggleAllGroups(): void {
+    const next = !this.allGroupsExpanded();
+    this.jsonExpanded.set(next);
+    this.textExpanded.set(next);
+    this.sqlExpanded.set(next);
+    this.dotnetExpanded.set(next);
+    this.saveSectionState();
+  }
+
+  private expandGroupForPath(canonical: string): void {
+    if (this.jsonTabs.some(t => t.path === canonical)) this.jsonExpanded.set(true);
+    else if (this.textTabs.some(t => t.path === canonical)) this.textExpanded.set(true);
+    else if (this.sqlTabs.some(t => t.path === canonical)) this.sqlExpanded.set(true);
+    else if (this.dotnetTabs.some(t => t.path === canonical)) this.dotnetExpanded.set(true);
+
+    if (typeof window !== 'undefined') {
+      setTimeout(() => {
+        const activeEl = window.document.querySelector('.sidebar .nav-item.active') as HTMLElement | null;
+        if (activeEl && typeof activeEl.scrollIntoView === 'function') {
+          activeEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        }
+      }, 40);
+    }
   }
 
   toggleJsonExpanded(): void {
@@ -407,6 +460,9 @@ export class App implements OnInit {
       if (window.localStorage.getItem('dev-tools-sidebar-collapsed') === 'true') {
         this.sidebarCollapsed.set(true);
       }
+      if (window.localStorage.getItem('dev-tools-sidebar-compact') === 'true') {
+        this.sidebarCompact.set(true);
+      }
       try {
         const rawSec = window.localStorage.getItem('dev-tools-sections');
         if (rawSec) {
@@ -422,6 +478,7 @@ export class App implements OnInit {
       }
       const validPaths = new Set(this.allTabs().map(tab => tab.path));
       this.favoritePaths.set(readFavorites(validPaths));
+      this.expandGroupForPath(this.canonicalPath());
       try {
         const rawRecent = window.localStorage.getItem('dev-tools-recent');
         if (rawRecent) {
@@ -448,15 +505,36 @@ export class App implements OnInit {
           event.preventDefault();
           if (this.paletteOpen()) this.closeCommandPalette();
           else this.openCommandPalette();
+          return;
+        }
+        if (event.altKey && !event.ctrlKey && !event.metaKey) {
+          const key = event.key.toLowerCase();
+          if (key === 'l' && this.canToggleLineNumbers()) {
+            event.preventDefault();
+            this.toggleLineNumbers();
+          } else if (key === 'w' && this.canToggleLineNumbers()) {
+            event.preventDefault();
+            this.toggleWrap();
+          } else if (key === 's') {
+            event.preventDefault();
+            this.toggleRememberDrafts();
+          }
         }
       };
       window.document.addEventListener('click', onDocClick, true);
       window.document.addEventListener('keydown', onGlobalKey);
       const unsubCopy = onCopySuccess(({ length }) => this.triggerCopyFeedback(length));
+      const unsubDraft = onDraftSaved(() => {
+        this.draftSavedRecently.set(true);
+        if (this.draftSaveTimer) clearTimeout(this.draftSaveTimer);
+        this.draftSaveTimer = setTimeout(() => this.draftSavedRecently.set(false), 2200);
+      });
       this.destroyRef.onDestroy(() => {
         window.document.removeEventListener('click', onDocClick, true);
         window.document.removeEventListener('keydown', onGlobalKey);
         unsubCopy();
+        unsubDraft();
+        if (this.draftSaveTimer) clearTimeout(this.draftSaveTimer);
         this.clearToastTimers();
       });
     }

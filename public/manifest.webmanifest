@@ -1,0 +1,19 @@
+{
+  "name": "Dev Tools — JSON, SQL, Angular & .NET Toolkit",
+  "short_name": "Dev Tools",
+  "description": "100% client-side developer utilities for JSON, SQL, Angular, .NET, Regex, JWT, and Security.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#060811",
+  "theme_color": "#060811",
+  "icons": [
+    {
+      "src": "icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

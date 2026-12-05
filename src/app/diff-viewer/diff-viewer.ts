@@ -1,30 +1,49 @@
-import { AfterViewInit, Component, computed, ElementRef, inject, OnInit, signal, ViewChild } from '@angular/core';
+import { AfterViewInit, Component, computed, ElementRef, HostListener, inject, OnDestroy, OnInit, signal, ViewChild } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
-import { copyToClipboard } from '../shared/clipboard';
-import { ToolHandoffService } from '../shared/tool-handoff';
+import { copyToClipboard, pasteFromClipboard } from '../shared/clipboard';
+import { downloadTextFile } from '../shared/download';
+import { SendToMenuComponent } from '../shared/send-to';
+import { HandoffTarget, ToolHandoffService } from '../shared/tool-handoff';
 import { SyntaxHighlightInputDirective } from '../syntax-highlight/syntax-highlight-input.directive';
-import { computeLineDiff, DiffLine } from '../text-diff/text-diff';
-
-interface TableDiffRow {
-  type: 'added' | 'removed' | 'changed' | 'same';
-  key: string;
-  left?: string;
-  right?: string;
-}
+import { DiffLine } from '../text-diff/text-diff';
+import {
+  computeEditorMetrics,
+  formatBytes,
+  JsonParseErrorInfo,
+  parseIgnoreList,
+  parseJsonWithLocation,
+  repairRelaxedJson,
+} from '../json-converter/json-converter.util';
+import {
+  buildUnifiedPatch,
+  collapseUnchangedRuns,
+  computeTextDiffWithOptions,
+  diffAstObjects,
+  enrichDiffLines,
+  formatLosslessNode,
+  JsonAstNode,
+  parseLosslessJson,
+  prepareAstPair,
+  TableDiffRow,
+} from './diff-viewer.util';
 
 const SAMPLE_JSON_A = `{
   "service": "orders-api",
   "version": "1.2.0",
-  "features": { "darkGlass": false, "retries": 3 },
+  "price": 91.0,
+  "retries": "3",
+  "features": { "darkGlass": false, "cache": false },
   "tags": ["stable", "v1"]
 }`;
 
 const SAMPLE_JSON_B = `{
   "service": "orders-api",
   "version": "1.3.0",
-  "features": { "darkGlass": true, "retries": 3, "cache": true },
+  "price": 91,
+  "retries": 3,
+  "features": { "darkGlass": true, "cache": true },
   "tags": ["stable", "v2"]
 }`;
 
@@ -38,67 +57,94 @@ port=5432
 ssl=require
 log_level=warn`;
 
-function sortJsonKeysDeep(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(sortJsonKeysDeep);
-  if (value !== null && typeof value === 'object') {
-    const sorted: Record<string, unknown> = {};
-    for (const key of Object.keys(value as Record<string, unknown>).sort()) {
-      sorted[key] = sortJsonKeysDeep((value as Record<string, unknown>)[key]);
-    }
-    return sorted;
-  }
-  return value;
-}
-
 @Component({
   selector: 'app-diff-viewer',
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightInputDirective],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightInputDirective, SendToMenuComponent],
   standalone: true,
   templateUrl: './diff-viewer.html',
   styleUrl: './diff-viewer.scss'
 })
-export class DiffViewerTool implements OnInit, AfterViewInit {
+export class DiffViewerTool implements OnInit, AfterViewInit, OnDestroy {
   private readonly route = inject(ActivatedRoute, { optional: true });
   private readonly handoff = inject(ToolHandoffService);
+
   @ViewChild('leftPre') leftPre?: ElementRef<HTMLElement>;
   @ViewChild('rightPre') rightPre?: ElementRef<HTMLElement>;
+  @ViewChild('leftText') leftTextEl?: ElementRef<HTMLTextAreaElement>;
+  @ViewChild('rightText') rightTextEl?: ElementRef<HTMLTextAreaElement>;
+  @ViewChild('diffResultEl') diffResultEl?: ElementRef<HTMLElement>;
 
   readonly mode = signal<'json' | 'text'>('json');
   readonly leftRaw = signal('');
   readonly rightRaw = signal('');
-  readonly leftError = signal('');
-  readonly rightError = signal('');
-  readonly viewMode = signal<'line' | 'table'>('line');
+  readonly leftParseError = signal<JsonParseErrorInfo | null>(null);
+  readonly rightParseError = signal<JsonParseErrorInfo | null>(null);
+
+  readonly viewMode = signal<'line' | 'side' | 'table'>('line');
   readonly showSame = signal(true);
-  readonly sortKeys = signal(true);
+  readonly sortKeys = signal(false);
+  readonly syncScroll = signal(true);
+  readonly showTypeChanges = signal(true);
+
+  readonly ignoreArrayOrder = signal(false);
+  readonly ignoreKeysInput = signal('');
+  readonly toleranceInput = signal('');
+  readonly showCompareOptions = signal(false);
+
+  // Text diff options
+  readonly ignoreCase = signal(false);
+  readonly ignoreWhitespace = signal(false);
+  readonly ignoreBlankLines = signal(false);
+
+  readonly isDraggingLeft = signal(false);
+  readonly isDraggingRight = signal(false);
+  readonly editorHeight = signal(235);
+  readonly pasteNextSide = signal<'left' | 'right'>('left');
+
+  readonly expandedHunks = signal<ReadonlySet<string>>(new Set());
+  readonly activeChangeIdx = signal(-1);
+  readonly copyMenuOpen = signal(false);
   readonly copied = signal(false);
+  readonly copyLabel = signal('Copy Diff');
 
-  ngOnInit(): void {
-    const modeData = this.route?.snapshot?.data?.['mode'];
-    if (modeData === 'text' || modeData === 'json') {
-      this.mode.set(modeData);
-    }
-  }
+  readonly sendTargets: HandoffTarget[] = [
+    { path: 'text-format', label: 'Text Formatter', icon: 'format_list_bulleted' },
+    { path: 'encode', label: 'Encode / Decode', icon: 'lock_open' },
+    { path: 'clean', label: 'Clean JSON', icon: 'cleaning_services' },
+    { path: 'converter', label: 'Key Converter', icon: 'transform' },
+  ];
 
-  ngAfterViewInit(): void {
-    const incoming = this.handoff.consume('diff');
-    if (incoming && !this.leftRaw()) {
-      const t = incoming.trimStart();
-      if (!t.startsWith('{') && !t.startsWith('[')) {
-        this.mode.set('text');
-      }
-      if (this.leftPre?.nativeElement) this.leftPre.nativeElement.innerText = incoming;
-      this.updateSide('left', incoming);
-    }
-  }
+  private isSyncingScroll = false;
+  private resizeStartY = 0;
+  private resizeStartH = 235;
+  private isResizing = false;
+  private pasteSeqTimer: ReturnType<typeof setTimeout> | null = null;
 
-  private readonly parsedPair = computed<{ left: unknown; right: unknown } | null>(() => {
+  readonly leftStats = computed(() => {
+    const m = computeEditorMetrics(this.leftRaw());
+    return `${m.lines} ${m.lines === 1 ? 'line' : 'lines'} · ${m.chars.toLocaleString()} chars · ${formatBytes(m.bytes)}`;
+  });
+  readonly rightStats = computed(() => {
+    const m = computeEditorMetrics(this.rightRaw());
+    return `${m.lines} ${m.lines === 1 ? 'line' : 'lines'} · ${m.chars.toLocaleString()} chars · ${formatBytes(m.bytes)}`;
+  });
+
+  readonly parsedPair = computed<{ left: JsonAstNode; right: JsonAstNode } | null>(() => {
     if (this.mode() !== 'json') return null;
     const l = this.leftRaw();
     const r = this.rightRaw();
     if (!l.trim() || !r.trim()) return null;
     try {
-      return { left: JSON.parse(l), right: JSON.parse(r) };
+      const leftAst = parseLosslessJson(l);
+      const rightAst = parseLosslessJson(r);
+      const tolRaw = this.toleranceInput().trim();
+      const tol = tolRaw && Number.isFinite(Number(tolRaw)) && Number(tolRaw) >= 0 ? Number(tolRaw) : null;
+      return prepareAstPair(leftAst, rightAst, {
+        sortKeys: this.sortKeys(),
+        ignoreArrayOrder: this.ignoreArrayOrder(),
+        ignoreKeys: parseIgnoreList(this.ignoreKeysInput()),
+        numberTolerance: tol,
+      });
     } catch {
       return null;
     }
@@ -106,19 +152,98 @@ export class DiffViewerTool implements OnInit, AfterViewInit {
 
   readonly lineDiff = computed<DiffLine[]>(() => {
     if (this.mode() === 'text') {
-      return computeLineDiff(this.leftRaw(), this.rightRaw());
+      return computeTextDiffWithOptions(this.leftRaw(), this.rightRaw(), {
+        ignoreCase: this.ignoreCase(),
+        ignoreWhitespace: this.ignoreWhitespace(),
+        ignoreBlankLines: this.ignoreBlankLines(),
+      });
     }
     const pair = this.parsedPair();
     if (!pair) return [];
-    const lObj = this.sortKeys() ? sortJsonKeysDeep(pair.left) : pair.left;
-    const rObj = this.sortKeys() ? sortJsonKeysDeep(pair.right) : pair.right;
-    return computeLineDiff(JSON.stringify(lObj, null, 2), JSON.stringify(rObj, null, 2));
+    return computeTextDiffWithOptions(
+      formatLosslessNode(pair.left),
+      formatLosslessNode(pair.right),
+      { ignoreCase: false, ignoreWhitespace: false, ignoreBlankLines: false }
+    );
+  });
+
+  readonly enriched = computed(() => enrichDiffLines(this.lineDiff(), this.mode()));
+
+  readonly visibleUnifiedRows = computed(() =>
+    collapseUnchangedRuns(
+      this.enriched().unified,
+      row => row.type === 'same',
+      this.expandedHunks(),
+      this.showSame()
+    )
+  );
+
+  readonly visibleSideRows = computed(() =>
+    collapseUnchangedRuns(
+      this.enriched().sideBySide,
+      row => row.leftType === 'same' && row.rightType === 'same',
+      this.expandedHunks(),
+      this.showSame()
+    )
+  );
+
+  readonly collapsibleIds = computed(() => {
+    const base = this.viewMode() === 'side'
+      ? collapseUnchangedRuns(this.enriched().sideBySide, r => r.leftType === 'same' && r.rightType === 'same', new Set(), this.showSame())
+      : collapseUnchangedRuns(this.enriched().unified, r => r.type === 'same', new Set(), this.showSame());
+    return base.filter(r => r.kind === 'collapsed').map(r => r.id);
+  });
+
+  readonly anyHunkCollapsed = computed(() => {
+    const ids = this.collapsibleIds();
+    const expanded = this.expandedHunks();
+    return ids.some(id => !expanded.has(id));
   });
 
   readonly tableDiff = computed<TableDiffRow[]>(() => {
     const pair = this.parsedPair();
     if (!pair) return [];
-    return this.diffObjects(pair.left, pair.right, '');
+    return diffAstObjects(pair.left, pair.right, '', this.showTypeChanges());
+  });
+
+  readonly changeAnchorIndices = computed<number[]>(() => {
+    if (this.mode() === 'json' && this.viewMode() === 'table') {
+      return this.tableDiff()
+        .map((r, i) => (r.type !== 'same' ? i : -1))
+        .filter(i => i !== -1);
+    }
+    const rows = this.viewMode() === 'side' ? this.visibleSideRows() : this.visibleUnifiedRows();
+    const indices: number[] = [];
+    for (const r of rows) {
+      if (r.kind === 'line' && r.isChangeStart) indices.push(r.idx);
+    }
+    return indices;
+  });
+
+  readonly activeAnchorPos = computed(() => {
+    const idx = this.activeChangeIdx();
+    if (idx === -1) return -1;
+    return this.changeAnchorIndices().indexOf(idx);
+  });
+
+  readonly canPrev = computed(() => {
+    const anchors = this.changeAnchorIndices();
+    if (!anchors.length) return false;
+    return this.activeAnchorPos() > 0;
+  });
+
+  readonly canNext = computed(() => {
+    const anchors = this.changeAnchorIndices();
+    if (!anchors.length) return false;
+    const pos = this.activeAnchorPos();
+    return pos === -1 || pos < anchors.length - 1;
+  });
+
+  readonly navCounterLabel = computed(() => {
+    const total = this.changeAnchorIndices().length;
+    if (!total) return '';
+    const pos = this.activeAnchorPos();
+    return pos === -1 ? `0 of ${total}` : `${pos + 1} of ${total}`;
   });
 
   readonly stats = computed(() => {
@@ -145,15 +270,82 @@ export class DiffViewerTool implements OnInit, AfterViewInit {
     return s.added > 0 || s.removed > 0 || s.changed > 0;
   });
 
+  readonly diffPayloadText = computed(() => this.formatDiffText(this.showSame()));
+
+  @HostListener('document:click', ['$event'])
+  onDocumentClick(event: Event): void {
+    const target = event.target as HTMLElement | null;
+    if (!target?.closest('.split-copy')) {
+      this.copyMenuOpen.set(false);
+    }
+  }
+
+  @HostListener('window:mousemove', ['$event'])
+  onWindowMouseMove(event: MouseEvent): void {
+    if (!this.isResizing) return;
+    const delta = event.clientY - this.resizeStartY;
+    this.editorHeight.set(Math.max(140, Math.min(580, Math.round(this.resizeStartH + delta))));
+  }
+
+  @HostListener('window:mouseup')
+  onWindowMouseUp(): void {
+    this.isResizing = false;
+  }
+
+  ngOnInit(): void {
+    const modeData = this.route?.snapshot?.data?.['mode'];
+    if (modeData === 'text' || modeData === 'json') {
+      this.mode.set(modeData);
+    }
+  }
+
+  ngAfterViewInit(): void {
+    const incoming = this.handoff.consume('diff');
+    if (incoming && !this.leftRaw()) {
+      const cleaned = incoming.replace(/\n+$/, '');
+      const t = cleaned.trimStart();
+      if (!t.startsWith('{') && !t.startsWith('[')) {
+        this.mode.set('text');
+      }
+      this.setSingleSide('left', cleaned);
+    }
+  }
+
+  ngOnDestroy(): void {
+    if (this.pasteSeqTimer) clearTimeout(this.pasteSeqTimer);
+  }
+
+  startResize(event: MouseEvent): void {
+    event.preventDefault();
+    this.isResizing = true;
+    this.resizeStartY = event.clientY;
+    this.resizeStartH = this.editorHeight();
+  }
+
+  onEditorScroll(sourceSide: 'left' | 'right', event: Event): void {
+    if (!this.syncScroll() || this.isSyncingScroll) return;
+    const src = event.target as HTMLElement;
+    const target = this.getEditorEl(sourceSide === 'left' ? 'right' : 'left');
+    if (!target) return;
+    this.isSyncingScroll = true;
+    target.scrollTop = src.scrollTop;
+    target.scrollLeft = src.scrollLeft;
+    requestAnimationFrame(() => {
+      this.isSyncingScroll = false;
+    });
+  }
+
   setMode(mode: 'json' | 'text'): void {
     this.mode.set(mode);
     if (mode === 'text') {
-      this.leftError.set('');
-      this.rightError.set('');
+      this.leftParseError.set(null);
+      this.rightParseError.set(null);
+      if (this.viewMode() === 'table') this.viewMode.set('line');
     } else {
       this.validateSide('left', this.leftRaw());
       this.validateSide('right', this.rightRaw());
     }
+    this.resetNav();
   }
 
   onPreInput(side: 'left' | 'right', event: Event): void {
@@ -173,10 +365,98 @@ export class DiffViewerTool implements OnInit, AfterViewInit {
     this.updateSide(side, (event.target as HTMLTextAreaElement).value);
   }
 
+  async pasteSide(side: 'left' | 'right'): Promise<void> {
+    const text = await pasteFromClipboard();
+    if (text === null) return;
+    this.setSingleSide(side, text);
+    this.resetEditorScrolls();
+  }
+
+  async pasteSequence(): Promise<void> {
+    const side = this.pasteNextSide();
+    const text = await pasteFromClipboard();
+    if (text === null) return;
+    this.setSingleSide(side, text);
+    if (this.pasteSeqTimer) clearTimeout(this.pasteSeqTimer);
+    if (side === 'left') {
+      this.pasteNextSide.set('right');
+      this.pasteSeqTimer = setTimeout(() => this.pasteNextSide.set('left'), 10000);
+    } else {
+      this.pasteNextSide.set('left');
+      this.resetEditorScrolls();
+    }
+  }
+
+  clearSide(side: 'left' | 'right'): void {
+    this.setSingleSide(side, '');
+  }
+
+  formatSide(side: 'left' | 'right'): void {
+    const raw = side === 'left' ? this.leftRaw() : this.rightRaw();
+    if (!raw.trim()) return;
+    try {
+      const ast = parseLosslessJson(raw);
+      this.setSingleSide(side, formatLosslessNode(ast));
+      this.resetEditorScrolls();
+    } catch {
+      // Keep invalid JSON untouched
+    }
+  }
+
+  fixJsonSide(side: 'left' | 'right'): void {
+    const raw = side === 'left' ? this.leftRaw() : this.rightRaw();
+    if (!raw.trim()) return;
+    const repaired = repairRelaxedJson(raw);
+    this.setSingleSide(side, repaired);
+    this.resetEditorScrolls();
+  }
+
+  onSideDragOver(side: 'left' | 'right', event: DragEvent): void {
+    if (!event.dataTransfer?.types?.includes('Files')) return;
+    event.preventDefault();
+    if (side === 'left') this.isDraggingLeft.set(true);
+    else this.isDraggingRight.set(true);
+  }
+
+  onSideDragLeave(side: 'left' | 'right', event: DragEvent): void {
+    const current = event.currentTarget as HTMLElement;
+    const related = event.relatedTarget as Node | null;
+    if (related && current.contains(related)) return;
+    if (side === 'left') this.isDraggingLeft.set(false);
+    else this.isDraggingRight.set(false);
+  }
+
+  onSideDrop(side: 'left' | 'right', event: DragEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    if (side === 'left') this.isDraggingLeft.set(false);
+    else this.isDraggingRight.set(false);
+    const file = event.dataTransfer?.files?.[0];
+    if (file) this.readDroppedFile(side, file);
+  }
+
+  onFileSelected(side: 'left' | 'right', event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (file) this.readDroppedFile(side, file);
+    input.value = '';
+  }
+
+  private readDroppedFile(side: 'left' | 'right', file: File): void {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const content = typeof reader.result === 'string' ? reader.result : '';
+      this.setSingleSide(side, content);
+      this.resetEditorScrolls();
+    };
+    reader.readAsText(file);
+  }
+
   loadExample(): void {
     const l = this.mode() === 'json' ? SAMPLE_JSON_A : SAMPLE_TEXT_A;
     const r = this.mode() === 'json' ? SAMPLE_JSON_B : SAMPLE_TEXT_B;
     this.setBothSides(l, r);
+    this.resetEditorScrolls();
   }
 
   swap(): void {
@@ -184,93 +464,161 @@ export class DiffViewerTool implements OnInit, AfterViewInit {
     const r = this.rightRaw();
     if (!l && !r) return;
     this.setBothSides(r, l);
+    this.resetEditorScrolls();
   }
 
   clear(): void {
     this.setBothSides('', '');
   }
 
+  expandHunk(id: string): void {
+    this.expandedHunks.update(set => {
+      const next = new Set(set);
+      next.add(id);
+      return next;
+    });
+  }
+
+  toggleExpandAll(): void {
+    if (this.anyHunkCollapsed()) {
+      this.expandedHunks.set(new Set(this.collapsibleIds()));
+    } else {
+      this.expandedHunks.set(new Set());
+    }
+  }
+
+  stepChange(delta: 1 | -1): void {
+    const anchors = this.changeAnchorIndices();
+    if (!anchors.length) return;
+    const curPos = this.activeAnchorPos();
+    const nextPos = curPos === -1
+      ? (delta > 0 ? 0 : anchors.length - 1)
+      : Math.max(0, Math.min(anchors.length - 1, curPos + delta));
+
+    const targetIdx = anchors[nextPos];
+    this.activeChangeIdx.set(targetIdx);
+    const host = this.diffResultEl?.nativeElement;
+    const el = host?.querySelector<HTMLElement>(`[data-diff-idx="${targetIdx}"]`);
+    el?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+  }
+
+  toggleCopyMenu(event: Event): void {
+    event.stopPropagation();
+    this.copyMenuOpen.update(v => !v);
+  }
+
   async copyDiff(): Promise<void> {
-    let text = '';
+    this.copyMenuOpen.set(false);
+    await this.flashCopied(this.formatDiffText(this.showSame()), 'Copied');
+  }
+
+  async copyChangesOnly(): Promise<void> {
+    this.copyMenuOpen.set(false);
+    await this.flashCopied(this.formatDiffText(false), 'Changes Copied');
+  }
+
+  async copyPatch(): Promise<void> {
+    this.copyMenuOpen.set(false);
+    const labelA = this.mode() === 'json' ? 'a/input.json' : 'a/input.txt';
+    const labelB = this.mode() === 'json' ? 'b/input.json' : 'b/input.txt';
+    const patch = buildUnifiedPatch(this.lineDiff(), labelA, labelB);
+    await this.flashCopied(patch, 'Patch Copied');
+  }
+
+  downloadDiff(): void {
+    this.copyMenuOpen.set(false);
+    const labelA = this.mode() === 'json' ? 'a/input.json' : 'a/input.txt';
+    const labelB = this.mode() === 'json' ? 'b/input.json' : 'b/input.txt';
+    const patch = buildUnifiedPatch(this.lineDiff(), labelA, labelB);
+    if (patch) downloadTextFile('changes.diff', patch, 'text/plain');
+  }
+
+  onIgnoreInput(e: Event): void {
+    this.ignoreKeysInput.set((e.target as HTMLInputElement).value);
+    this.resetNav();
+  }
+
+  onToleranceInput(e: Event): void {
+    this.toleranceInput.set((e.target as HTMLInputElement).value);
+    this.resetNav();
+  }
+
+  private formatDiffText(includeSame: boolean): string {
     if (this.mode() === 'json' && this.viewMode() === 'table') {
-      text = this.tableDiff()
-        .filter(row => this.showSame() || row.type !== 'same')
+      return this.tableDiff()
+        .filter(row => includeSame || row.type !== 'same')
         .map(row => `[${row.type.toUpperCase()}] ${row.key}: ${row.left ?? '—'} -> ${row.right ?? '—'}`)
         .join('\n');
-    } else {
-      text = this.lineDiff()
-        .filter(line => this.showSame() || line.type !== 'same')
-        .map(line => `${line.type === 'added' ? '+' : line.type === 'removed' ? '-' : ' '} ${line.text}`)
-        .join('\n');
     }
+    return this.lineDiff()
+      .filter(line => includeSame || line.type !== 'same')
+      .map(line => `${line.type === 'added' ? '+' : line.type === 'removed' ? '-' : ' '} ${line.text}`)
+      .join('\n');
+  }
+
+  private getEditorEl(side: 'left' | 'right'): HTMLElement | null {
+    if (this.mode() === 'json') {
+      return (side === 'left' ? this.leftPre?.nativeElement : this.rightPre?.nativeElement) ?? null;
+    }
+    return (side === 'left' ? this.leftTextEl?.nativeElement : this.rightTextEl?.nativeElement) ?? null;
+  }
+
+  private resetEditorScrolls(): void {
+    setTimeout(() => {
+      for (const el of [this.getEditorEl('left'), this.getEditorEl('right')]) {
+        if (el) {
+          el.scrollTop = 0;
+          el.scrollLeft = 0;
+        }
+      }
+    });
+  }
+
+  private async flashCopied(text: string, label: string): Promise<void> {
+    if (!text) return;
     if (await copyToClipboard(text)) {
+      this.copyLabel.set(label);
       this.copied.set(true);
-      setTimeout(() => this.copied.set(false), 2000);
+      setTimeout(() => {
+        this.copied.set(false);
+        this.copyLabel.set('Copy Diff');
+      }, 2000);
     }
   }
 
   private setBothSides(left: string, right: string): void {
-    if (this.leftPre?.nativeElement) this.leftPre.nativeElement.innerText = left;
-    if (this.rightPre?.nativeElement) this.rightPre.nativeElement.innerText = right;
-    this.updateSide('left', left);
-    this.updateSide('right', right);
+    this.setSingleSide('left', left);
+    this.setSingleSide('right', right);
+  }
+
+  private setSingleSide(side: 'left' | 'right', val: string): void {
+    const el = this.getEditorEl(side);
+    if (el) {
+      if (el instanceof HTMLTextAreaElement) el.value = val;
+      else el.innerText = val;
+    }
+    this.updateSide(side, val);
   }
 
   private updateSide(side: 'left' | 'right', val: string): void {
     if (side === 'left') this.leftRaw.set(val);
     else this.rightRaw.set(val);
     this.validateSide(side, val);
+    this.resetNav();
   }
 
   private validateSide(side: 'left' | 'right', val: string): void {
-    const errSig = side === 'left' ? this.leftError : this.rightError;
+    const errSig = side === 'left' ? this.leftParseError : this.rightParseError;
     if (this.mode() === 'text' || !val.trim()) {
-      errSig.set('');
+      errSig.set(null);
       return;
     }
-    try {
-      JSON.parse(val);
-      errSig.set('');
-    } catch {
-      errSig.set('Invalid JSON');
-    }
+    const parsed = parseJsonWithLocation(val);
+    errSig.set(parsed.ok ? null : parsed);
   }
 
-  private diffObjects(left: any, right: any, prefix: string): TableDiffRow[] {
-    if (
-      left === null || right === null ||
-      typeof left !== 'object' || typeof right !== 'object' ||
-      Array.isArray(left) !== Array.isArray(right)
-    ) {
-      const lv = JSON.stringify(left);
-      const rv = JSON.stringify(right);
-      return [{ type: lv === rv ? 'same' : 'changed', key: prefix || '$', left: lv, right: rv }];
-    }
-
-    const lines: TableDiffRow[] = [];
-    const allKeys = new Set([...Object.keys(left), ...Object.keys(right)]);
-
-    for (const key of allKeys) {
-      const fullKey = prefix ? `${prefix}.${key}` : key;
-      const hasLeft = Object.hasOwn(left, key);
-      const hasRight = Object.hasOwn(right, key);
-
-      if (!hasLeft) {
-        lines.push({ type: 'added', key: fullKey, right: JSON.stringify(right[key]) });
-      } else if (!hasRight) {
-        lines.push({ type: 'removed', key: fullKey, left: JSON.stringify(left[key]) });
-      } else if (
-        typeof left[key] === 'object' && left[key] !== null &&
-        typeof right[key] === 'object' && right[key] !== null &&
-        !Array.isArray(left[key]) && !Array.isArray(right[key])
-      ) {
-        lines.push(...this.diffObjects(left[key], right[key], fullKey));
-      } else {
-        const lv = JSON.stringify(left[key]);
-        const rv = JSON.stringify(right[key]);
-        lines.push({ type: lv === rv ? 'same' : 'changed', key: fullKey, left: lv, right: rv });
-      }
-    }
-    return lines;
+  private resetNav(): void {
+    this.expandedHunks.set(new Set());
+    this.activeChangeIdx.set(-1);
   }
 }
