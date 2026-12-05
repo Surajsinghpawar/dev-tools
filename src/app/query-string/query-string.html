@@ -56,6 +56,12 @@
         {{ outputLabel() }}
         @if (output()) {
           <div class="btn-group">
+            @if (mode() === 'query-to-json') {
+              <button class="copy-btn" (click)="viewMode.set(viewMode() === 'code' ? 'tree' : 'code')">
+                <mat-icon>{{ viewMode() === 'tree' ? 'code' : 'account_tree' }}</mat-icon>
+                {{ viewMode() === 'tree' ? 'Code' : 'Tree' }}
+              </button>
+            }
             <button class="copy-btn" (click)="copy()">
               <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
               {{ copied() ? 'Copied' : 'Copy' }}
@@ -64,12 +70,19 @@
               <mat-icon>download</mat-icon>
               Download
             </button>
+            @if (mode() === 'query-to-json') {
+              <app-send-to [payload]="output()" [targets]="sendTargets" />
+            }
           </div>
         }
       </div>
       @if (output()) {
         @if (mode() === 'query-to-json') {
-          <pre class="compact-pre">@for (part of output() | syntaxHighlight:'json'; track $index) {<span [class]="'json-' + part.type">{{ part.text }}</span>}</pre>
+          @if (viewMode() === 'tree') {
+            <app-json-tree [json]="output()" />
+          } @else {
+            <pre class="compact-pre">@for (part of output() | syntaxHighlight:'json'; track $index) {<span [class]="'json-' + part.type">{{ part.text }}</span>}</pre>
+          }
         } @else {
           <pre class="compact-pre">{{ output() }}</pre>
         }

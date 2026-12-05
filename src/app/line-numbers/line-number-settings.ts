@@ -4,6 +4,7 @@ import { Injectable, signal } from '@angular/core';
 export class LineNumberSettings {
   private readonly activeToolState = signal('');
   private readonly enabledToolsState = signal<ReadonlySet<string>>(new Set());
+  private readonly wrapToolsState = signal<ReadonlySet<string>>(new Set());
 
   readonly activeTool = this.activeToolState.asReadonly();
 
@@ -23,6 +24,19 @@ export class LineNumberSettings {
       } else {
         next.add(tool);
       }
+      return next;
+    });
+  }
+
+  isWrapEnabled(tool: string): boolean {
+    return this.wrapToolsState().has(tool);
+  }
+
+  toggleWrap(tool: string): void {
+    this.wrapToolsState.update(wrapTools => {
+      const next = new Set(wrapTools);
+      if (next.has(tool)) next.delete(tool);
+      else next.add(tool);
       return next;
     });
   }

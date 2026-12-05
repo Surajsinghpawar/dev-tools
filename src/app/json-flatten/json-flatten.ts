@@ -5,7 +5,9 @@ import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
 import { SyntaxHighlightInputDirective } from '../syntax-highlight/syntax-highlight-input.directive';
 import { copyToClipboard } from '../shared/clipboard';
 import { downloadTextFile } from '../shared/download';
-import { ToolHandoffService } from '../shared/tool-handoff';
+import { JsonTreeComponent } from '../shared/json-tree';
+import { SendToMenuComponent } from '../shared/send-to';
+import { HandoffTarget, ToolHandoffService } from '../shared/tool-handoff';
 
 const SAMPLE_NESTED = `{
   "app": {
@@ -73,7 +75,7 @@ export function unflattenJson(obj: unknown, sep: string): unknown {
 
 @Component({
   selector: 'app-json-flatten',
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective, JsonTreeComponent, SendToMenuComponent],
   standalone: true,
   templateUrl: './json-flatten.html',
   styleUrl: './json-flatten.scss'
@@ -81,6 +83,13 @@ export function unflattenJson(obj: unknown, sep: string): unknown {
 export class JsonFlatten implements AfterViewInit {
   private readonly handoff = inject(ToolHandoffService);
   @ViewChild('inputPre') inputPre?: ElementRef<HTMLElement>;
+  readonly viewMode = signal<'code' | 'tree'>('code');
+  readonly sendTargets: HandoffTarget[] = [
+    { path: 'converter', label: 'Key Converter', icon: 'transform' },
+    { path: 'clean', label: 'Clean JSON', icon: 'cleaning_services' },
+    { path: 'json-models', label: 'JSON → Models', icon: 'code' },
+    { path: 'yaml', label: 'YAML ↔ JSON', icon: 'swap_vert' },
+  ];
 
   ngAfterViewInit(): void {
     const incoming = this.handoff.consume('flatten');

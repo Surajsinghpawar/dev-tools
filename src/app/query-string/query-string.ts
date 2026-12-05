@@ -1,22 +1,45 @@
-import { Component, computed, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
 import { copyToClipboard } from '../shared/clipboard';
 import { downloadTextFile } from '../shared/download';
+import { JsonTreeComponent } from '../shared/json-tree';
+import { SendToMenuComponent } from '../shared/send-to';
+import { HandoffTarget, ToolHandoffService } from '../shared/tool-handoff';
 import { jsonToQueryString, parseQueryToJson, QueryParamEntry } from './query-string.util';
 
 type QueryMode = 'query-to-json' | 'json-to-query';
 
 @Component({
   selector: 'app-query-string',
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, JsonTreeComponent, SendToMenuComponent],
   standalone: true,
   templateUrl: './query-string.html',
   styleUrl: './query-string.scss'
 })
-export class QueryStringTool {
+export class QueryStringTool implements OnInit {
+  private readonly handoff = inject(ToolHandoffService);
   readonly mode = signal<QueryMode>('query-to-json');
+  readonly viewMode = signal<'code' | 'tree'>('code');
+  readonly sendTargets: HandoffTarget[] = [
+    { path: 'converter', label: 'Key Converter', icon: 'transform' },
+    { path: 'jsonpath', label: 'JSONPath Tester', icon: 'filter_alt' },
+    { path: 'json-models', label: 'JSON → Models', icon: 'code' },
+    { path: 'mock-data', label: 'Mock Data Seeder', icon: 'dataset' },
+  ];
+
+  ngOnInit(): void {
+    const incoming = this.handoff.consume('query-string');
+    if (incoming && !this.input()) {
+      const trimmed = incoming.trimStart();
+      if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+        this.mode.set('json-to-query');
+      }
+      this.input.set(incoming);
+      this.convert();
+    }
+  }
   readonly input = signal('');
   readonly baseUrl = signal('');
   readonly output = signal('');

@@ -9,6 +9,8 @@ import { LineNumberManagerDirective } from './line-numbers/line-number-manager.d
 import { LineNumberSettings } from './line-numbers/line-number-settings';
 import { onCopySuccess } from './shared/clipboard';
 import { normalizeToolPath, readFavorites, toggleFavoritePath, writeFavorites } from './shared/favorites';
+import { EditorAssistDirective } from './shared/editor-assist.directive';
+import { isDraftMemoryEnabled, setDraftMemoryEnabled } from './shared/tool-handoff';
 import { ToolGuideComponent } from './tool-guide/tool-guide';
 
 @Component({
@@ -21,6 +23,7 @@ import { ToolGuideComponent } from './tool-guide/tool-guide';
     MatIconModule,
     MatButtonModule,
     LineNumberManagerDirective,
+    EditorAssistDirective,
     ToolGuideComponent
   ],
   templateUrl: './app.html',
@@ -49,6 +52,7 @@ export class App implements OnInit {
   readonly paletteOpen = signal(false);
   readonly paletteQuery = signal('');
   readonly paletteIndex = signal(0);
+  readonly rememberDrafts = signal(isDraftMemoryEnabled());
   readonly copyToast = signal<{ id: number; meta: string; leaving: boolean } | null>(null);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
@@ -81,7 +85,9 @@ export class App implements OnInit {
     { path: 'hash',         icon: 'tag',                  label: 'Hash Generator',        keywords: 'sha256 sha384 sha512 hmac' },
     { path: 'lorem',        icon: 'article',              label: 'Lorem Ipsum',           keywords: 'placeholder text words' },
     { path: 'timestamp',    icon: 'schedule',             label: 'Timestamp',             keywords: 'unix epoch date iso timezone' },
-    { path: 'uuid',         icon: 'key',                  label: 'UUID / Token',          keywords: 'guid ulid hex random secret' },
+    { path: 'uuid',           icon: 'key',           label: 'UUID / Token',      keywords: 'guid ulid hex random secret' },
+    { path: 'color-contrast', icon: 'palette',       label: 'Color & Contrast',  keywords: 'hex rgb hsl wcag accessibility a11y' },
+    { path: 'cert-decoder',   icon: 'verified_user', label: 'X.509 / PEM Cert',  keywords: 'ssl tls certificate x509 pem jwk thumbprint' },
   ];
 
   readonly sqlTabs = [
@@ -104,6 +110,7 @@ export class App implements OnInit {
     { path: 'log-unescape',   icon: 'bug_report',   label: 'Stack Trace / Unescape', keywords: 'serilog exception logs' },
     { path: 'ng-form',        icon: 'dynamic_form', label: 'Reactive Form Gen',      keywords: 'angular formgroup validators csharp dto' },
     { path: 'openapi-client', icon: 'api',          label: 'OpenAPI → Angular',      keywords: 'swagger openapi service httpclient' },
+    { path: 'cidr',           icon: 'lan',          label: 'CIDR / IP Subnet',       keywords: 'ipv4 subnet netmask azure docker range' },
   ];
 
   readonly currentPath = signal(this.pathFromUrl(this.router.url) || 'converter');
@@ -171,6 +178,7 @@ export class App implements OnInit {
     this.allTabs().some(tab => tab.path === this.canonicalPath())
   );
   readonly lineNumbersEnabled = computed(() => this.lineNumberSettings.isEnabled(this.currentPath()));
+  readonly wrapEnabled = computed(() => this.lineNumberSettings.isWrapEnabled(this.currentPath()));
 
   constructor() {
     this.lineNumberSettings.setActiveTool(this.currentPath());
@@ -193,6 +201,16 @@ export class App implements OnInit {
 
   toggleLineNumbers(): void {
     this.lineNumberSettings.toggle(this.currentPath());
+  }
+
+  toggleWrap(): void {
+    this.lineNumberSettings.toggleWrap(this.currentPath());
+  }
+
+  toggleRememberDrafts(): void {
+    const next = !this.rememberDrafts();
+    this.rememberDrafts.set(next);
+    setDraftMemoryEnabled(next);
   }
 
   toggleSidebar(): void {
@@ -286,6 +304,7 @@ export class App implements OnInit {
 
   toggleFavoritesExpanded(): void {
     this.favoritesExpanded.update(expanded => !expanded);
+    this.saveSectionState();
   }
 
   isFavorite(path: string): boolean {
@@ -302,18 +321,37 @@ export class App implements OnInit {
 
   toggleJsonExpanded(): void {
     this.jsonExpanded.update(expanded => !expanded);
+    this.saveSectionState();
   }
 
   toggleTextExpanded(): void {
     this.textExpanded.update(expanded => !expanded);
+    this.saveSectionState();
   }
 
   toggleSqlExpanded(): void {
     this.sqlExpanded.update(expanded => !expanded);
+    this.saveSectionState();
   }
 
   toggleDotnetExpanded(): void {
     this.dotnetExpanded.update(expanded => !expanded);
+    this.saveSectionState();
+  }
+
+  private saveSectionState(): void {
+    if (typeof window === 'undefined') return;
+    try {
+      window.localStorage.setItem('dev-tools-sections', JSON.stringify({
+        fav: this.favoritesExpanded(),
+        json: this.jsonExpanded(),
+        text: this.textExpanded(),
+        sql: this.sqlExpanded(),
+        dotnet: this.dotnetExpanded(),
+      }));
+    } catch {
+      // Ignore storage errors.
+    }
   }
 
   private triggerCopyFeedback(length: number): void {
@@ -368,6 +406,19 @@ export class App implements OnInit {
       this.setTheme(window.localStorage.getItem('dev-tools-theme') !== 'light', false);
       if (window.localStorage.getItem('dev-tools-sidebar-collapsed') === 'true') {
         this.sidebarCollapsed.set(true);
+      }
+      try {
+        const rawSec = window.localStorage.getItem('dev-tools-sections');
+        if (rawSec) {
+          const s = JSON.parse(rawSec) as Record<string, unknown>;
+          if (typeof s['fav'] === 'boolean') this.favoritesExpanded.set(s['fav']);
+          if (typeof s['json'] === 'boolean') this.jsonExpanded.set(s['json']);
+          if (typeof s['text'] === 'boolean') this.textExpanded.set(s['text']);
+          if (typeof s['sql'] === 'boolean') this.sqlExpanded.set(s['sql']);
+          if (typeof s['dotnet'] === 'boolean') this.dotnetExpanded.set(s['dotnet']);
+        }
+      } catch {
+        // Ignore malformed section state.
       }
       const validPaths = new Set(this.allTabs().map(tab => tab.path));
       this.favoritePaths.set(readFavorites(validPaths));

@@ -1,0 +1,92 @@
+<div class="page">
+  <mat-card class="options-card">
+    <div class="input-row">
+      <label class="main-field">
+        <span>IPv4 CIDR or IP + Subnet Mask</span>
+        <input
+          type="text"
+          class="cidr-input"
+          [value]="input()"
+          placeholder="e.g. 10.24.0.0/22 or 192.168.1.10 255.255.255.0"
+          (input)="onInput($event)" />
+      </label>
+
+      <label class="check-field">
+        <span>Check IP in Subnet</span>
+        <input
+          type="text"
+          class="cidr-input"
+          [value]="checkIp()"
+          placeholder="e.g. 10.24.2.15"
+          (input)="onCheckIp($event)" />
+      </label>
+
+      @if (containment().status !== 'idle') {
+        <span class="match-pill" [class]="containment().status">{{ containment().msg }}</span>
+      }
+    </div>
+
+    <div class="preset-row">
+      <span class="lbl">Presets:</span>
+      @for (p of presets; track p.value) {
+        <button type="button" class="pill-btn" [class.active]="input() === p.value" (click)="applyPreset(p.value)">
+          {{ p.label }}
+        </button>
+      }
+    </div>
+  </mat-card>
+
+  @if (parsed().error) {
+    <div class="error-bar">{{ parsed().error }}</div>
+  } @else if (parsed().info; as info) {
+    <div class="metrics-grid">
+      <mat-card class="metric-card">
+        <span class="m-lbl">Canonical CIDR</span>
+        <strong class="m-val">{{ info.cidr }}</strong>
+        <button class="copy-btn" (click)="copyField('cidr', info.cidr)">{{ copied() === 'cidr' ? 'Copied' : 'Copy' }}</button>
+      </mat-card>
+      <mat-card class="metric-card">
+        <span class="m-lbl">Usable Hosts</span>
+        <strong class="m-val">{{ info.usableHosts.toLocaleString() }}</strong>
+        <span class="m-sub">{{ info.totalAddresses.toLocaleString() }} total IPs</span>
+      </mat-card>
+      <mat-card class="metric-card">
+        <span class="m-lbl">Network Scope</span>
+        <strong class="m-val">{{ info.scope }}</strong>
+        <span class="m-sub">{{ info.ipClass }}</span>
+      </mat-card>
+    </div>
+
+    <div class="io-row">
+      <mat-card class="io-card">
+        <div class="card-title">Subnet Details</div>
+        <div class="kv-list">
+          <div class="kv-row"><span>Network Address</span><code>{{ info.network }}</code><button class="copy-btn" (click)="copyField('net', info.network)">{{ copied() === 'net' ? 'Copied' : 'Copy' }}</button></div>
+          <div class="kv-row"><span>First Usable IP</span><code>{{ info.firstHost }}</code><button class="copy-btn" (click)="copyField('first', info.firstHost)">{{ copied() === 'first' ? 'Copied' : 'Copy' }}</button></div>
+          <div class="kv-row"><span>Last Usable IP</span><code>{{ info.lastHost }}</code><button class="copy-btn" (click)="copyField('last', info.lastHost)">{{ copied() === 'last' ? 'Copied' : 'Copy' }}</button></div>
+          <div class="kv-row"><span>Broadcast Address</span><code>{{ info.broadcast }}</code><button class="copy-btn" (click)="copyField('bcast', info.broadcast)">{{ copied() === 'bcast' ? 'Copied' : 'Copy' }}</button></div>
+          <div class="kv-row"><span>Subnet Mask</span><code>{{ info.netmask }}</code><button class="copy-btn" (click)="copyField('mask', info.netmask)">{{ copied() === 'mask' ? 'Copied' : 'Copy' }}</button></div>
+          <div class="kv-row"><span>Wildcard / ACL Mask</span><code>{{ info.wildcardMask }}</code><button class="copy-btn" (click)="copyField('wild', info.wildcardMask)">{{ copied() === 'wild' ? 'Copied' : 'Copy' }}</button></div>
+        </div>
+      </mat-card>
+
+      <mat-card class="io-card">
+        <div class="card-title">Binary Breakdown &amp; Subnet Split (/{{ info.prefix + 1 }})</div>
+        <div class="kv-list">
+          <div class="kv-row"><span>IPv4 Binary</span><code>{{ info.binaryIp }}</code></div>
+          <div class="kv-row"><span>Netmask Binary</span><code>{{ info.binaryMask }}</code></div>
+        </div>
+        @if (info.splitSubnets.length) {
+          <div class="split-box">
+            <span class="lbl">Next-Level Equal Subnets (click to inspect)</span>
+            <div class="split-row">
+              @for (s of info.splitSubnets; track s) {
+                <button type="button" class="pill-btn" (click)="applyPreset(s)">{{ s }}</button>
+              }
+            </div>
+          </div>
+        }
+      </mat-card>
+    </div>
+  }
+</div>

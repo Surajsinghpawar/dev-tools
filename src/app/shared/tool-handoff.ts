@@ -9,12 +9,14 @@ export interface HandoffTarget {
 }
 
 const DRAFT_PREFIX = 'dev-tools-draft:';
+const DRAFT_MEMORY_KEY = 'dev-tools-remember-drafts';
 const MAX_DRAFT_CHARS = 200_000;
 
 @Injectable({ providedIn: 'root' })
 export class ToolHandoffService {
   private readonly router = inject(Router);
   private readonly pending = new Map<string, string>();
+  private recentConsumeAt = new Map<string, number>();
 
   /** Queues payload for target route and navigates immediately. */
   send(targetPath: string, payload: string): void {
@@ -29,12 +31,40 @@ export class ToolHandoffService {
     const val = this.pending.get(canonical) ?? this.pending.get(toolPath) ?? null;
     this.pending.delete(canonical);
     this.pending.delete(toolPath);
+    if (val !== null) {
+      this.recentConsumeAt.set(canonical, Date.now());
+    }
     return val;
+  }
+
+  hasPendingOrRecent(toolPath: string): boolean {
+    const canonical = normalizeToolPath(toolPath);
+    if (this.pending.has(canonical) || this.pending.has(toolPath)) return true;
+    const ts = this.recentConsumeAt.get(canonical);
+    return ts !== undefined && Date.now() - ts < 600;
+  }
+}
+
+export function isDraftMemoryEnabled(): boolean {
+  if (typeof window === 'undefined') return true;
+  try {
+    return window.localStorage.getItem(DRAFT_MEMORY_KEY) !== 'false';
+  } catch {
+    return true;
+  }
+}
+
+export function setDraftMemoryEnabled(enabled: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(DRAFT_MEMORY_KEY, String(enabled));
+  } catch {
+    // Ignore storage errors.
   }
 }
 
 export function saveToolDraft(path: string, value: string): void {
-  if (typeof window === 'undefined') return;
+  if (typeof window === 'undefined' || !isDraftMemoryEnabled()) return;
   try {
     const key = DRAFT_PREFIX + normalizeToolPath(path);
     if (!value || value.length > MAX_DRAFT_CHARS) {
@@ -48,7 +78,7 @@ export function saveToolDraft(path: string, value: string): void {
 }
 
 export function readToolDraft(path: string): string | null {
-  if (typeof window === 'undefined') return null;
+  if (typeof window === 'undefined' || !isDraftMemoryEnabled()) return null;
   try {
     return window.localStorage.getItem(DRAFT_PREFIX + normalizeToolPath(path));
   } catch {

@@ -38,7 +38,21 @@
         (click)="toggleLineNumbers()">
         <mat-icon>format_list_numbered</mat-icon>
       </button>
+      <button mat-icon-button class="line-number-toggle" [class.enabled]="wrapEnabled()"
+        [attr.aria-label]="wrapEnabled() ? 'Disable word wrap' : 'Enable word wrap'"
+        [attr.aria-pressed]="wrapEnabled()"
+        [attr.title]="wrapEnabled() ? 'Disable word wrap' : 'Wrap long lines'"
+        (click)="toggleWrap()">
+        <mat-icon>wrap_text</mat-icon>
+      </button>
     }
+    <button mat-icon-button class="line-number-toggle" [class.enabled]="rememberDrafts()"
+      [attr.aria-label]="rememberDrafts() ? 'Auto-save drafts is ON' : 'Auto-save drafts is OFF'"
+      [attr.aria-pressed]="rememberDrafts()"
+      [attr.title]="rememberDrafts() ? 'Auto-save inputs in browser (ON)' : 'Auto-save inputs in browser (OFF)'"
+      (click)="toggleRememberDrafts()">
+      <mat-icon>{{ rememberDrafts() ? 'save' : 'save_as' }}</mat-icon>
+    </button>
     <button mat-icon-button class="theme-toggle"
       [attr.aria-label]="isDark() ? 'Switch to light theme' : 'Switch to dark theme'"
       [attr.title]="isDark() ? 'Switch to light theme' : 'Switch to dark theme'"
@@ -261,7 +275,7 @@
       </footer>
     </aside>
 
-    <main class="outlet" appLineNumberManager>
+    <main class="outlet" appLineNumberManager [appEditorAssist]="currentPath()" [class.editor-wrap-on]="wrapEnabled()">
       <app-tool-guide [toolPath]="currentPath()" />
       <router-outlet />
     </main>

@@ -4,20 +4,30 @@ import { MatIconModule } from '@angular/material/icon';
 import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
 import { copyToClipboard } from '../shared/clipboard';
 import { downloadTextFile } from '../shared/download';
-import { ToolHandoffService } from '../shared/tool-handoff';
+import { JsonTreeComponent } from '../shared/json-tree';
+import { SendToMenuComponent } from '../shared/send-to';
+import { HandoffTarget, ToolHandoffService } from '../shared/tool-handoff';
 import { jsonToYaml, yamlToJson } from './yaml.util';
 
 type YamlMode = 'yaml-to-json' | 'json-to-yaml';
 
 @Component({
   selector: 'app-yaml-converter',
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, JsonTreeComponent, SendToMenuComponent],
   standalone: true,
   templateUrl: './yaml-converter.html',
   styleUrl: './yaml-converter.scss'
 })
 export class YamlConverter implements OnInit {
   private readonly handoff = inject(ToolHandoffService);
+  readonly viewMode = signal<'code' | 'tree'>('code');
+  readonly sendTargets: HandoffTarget[] = [
+    { path: 'converter', label: 'Key Converter', icon: 'transform' },
+    { path: 'clean', label: 'Clean JSON', icon: 'cleaning_services' },
+    { path: 'jsonpath', label: 'JSONPath Tester', icon: 'filter_alt' },
+    { path: 'json-models', label: 'JSON → Models', icon: 'code' },
+    { path: 'appsettings-env', label: 'appsettings ↔ Env', icon: 'settings' },
+  ];
 
   ngOnInit(): void {
     const incoming = this.handoff.consume('yaml');

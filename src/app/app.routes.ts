@@ -29,6 +29,8 @@ export const routes: Routes = [
   { path: 'lorem', loadComponent: () => import('./lorem/lorem').then(m => m.LoremIpsum) },
   { path: 'timestamp', loadComponent: () => import('./timestamp/timestamp').then(m => m.TimestampTool) },
   { path: 'uuid', loadComponent: () => import('./uuid-generator/uuid-generator').then(m => m.UuidGenerator) },
+  { path: 'color-contrast', loadComponent: () => import('./color-contrast/color-contrast').then(m => m.ColorContrastTool) },
+  { path: 'cert-decoder', loadComponent: () => import('./cert-decoder/cert-decoder').then(m => m.CertDecoderTool) },
   { path: 'sql-formatter', loadComponent: () => import('./sql-tools/sql-formatter/sql-formatter').then(m => m.SqlFormatterTool) },
   { path: 'sql-in', loadComponent: () => import('./sql-tools/sql-in/sql-in').then(m => m.SqlInBuilder) },
   { path: 'sql-insert', loadComponent: () => import('./sql-tools/sql-insert/sql-insert').then(m => m.SqlInsertTool) },
@@ -45,4 +47,5 @@ export const routes: Routes = [
   { path: 'log-unescape', loadComponent: () => import('./dotnet-tools/log-unescape/log-unescape').then(m => m.LogUnescapeTool) },
   { path: 'ng-form', loadComponent: () => import('./dotnet-tools/ng-form/ng-form').then(m => m.NgFormTool) },
   { path: 'openapi-client', loadComponent: () => import('./dotnet-tools/openapi-client/openapi-client').then(m => m.OpenApiClientTool) },
+  { path: 'cidr', loadComponent: () => import('./dotnet-tools/cidr/cidr').then(m => m.CidrTool) },
 ];

@@ -7,6 +7,9 @@ import { convertSqlDialect } from './sql-tools/sql-dialect/sql-dialect.util';
 import { convertStoredProcToDapper } from './sql-tools/sql-sp-dapper/sql-sp-dapper.util';
 import { generateAngularForm } from './dotnet-tools/ng-form/ng-form.util';
 import { generateAngularOpenApiClient } from './dotnet-tools/openapi-client/openapi-client.util';
+import { evaluateContrast } from './color-contrast/color-contrast.util';
+import { isIpInCidr, parseCidr } from './dotnet-tools/cidr/cidr.util';
+import { buildSamplePemCertificate, parseCertificateOrJwk } from './cert-decoder/cert-decoder.util';
 
 describe('new developer tools', () => {
   it('evaluates JSONPath wildcards, slices, recursive descent, and filter predicates', () => {
@@ -174,5 +177,44 @@ components:
 
     const filteredRows = flattenJsonTree(data, new Set(['$.user']), 'ada');
     expect(filteredRows.some(r => r.path === '$.user.name' && r.matched)).toBe(true);
+  });
+
+  it('computes WCAG contrast ratios and HEX/RGB/HSL conversions', () => {
+    const bw = evaluateContrast('#000000', '#ffffff');
+    expect(bw.ratio).toBe(21);
+    expect(bw.aaNormal && bw.aaaNormal).toBe(true);
+
+    const hsl = evaluateContrast('hsl(0, 0%, 100%)', 'rgb(98, 100, 167)');
+    expect(hsl.fgFormats.hex).toBe('#ffffff');
+    expect(hsl.bgFormats.hex).toBe('#6264a7');
+    expect(hsl.aaNormal).toBe(true);
+  });
+
+  it('calculates IPv4 CIDR ranges, masks, scopes, and containment', () => {
+    const info = parseCidr('10.24.0.0/22');
+    expect(info.network).toBe('10.24.0.0');
+    expect(info.broadcast).toBe('10.24.3.255');
+    expect(info.netmask).toBe('255.255.252.0');
+    expect(info.usableHosts).toBe(1022);
+    expect(info.scope).toBe('Private (RFC 1918)');
+    expect(info.splitSubnets).toEqual(['10.24.0.0/23', '10.24.2.0/23']);
+
+    expect(isIpInCidr('10.24.2.15', '10.24.0.0/22')).toBe(true);
+    expect(isIpInCidr('10.24.4.1', '10.24.0.0/22')).toBe(false);
+  });
+
+  it('decodes PEM X.509 v3 certificates and JWK payloads', () => {
+    const pem = buildSamplePemCertificate();
+    const cert = parseCertificateOrJwk(pem);
+    expect(cert.kind).toBe('x509');
+    expect(cert.version).toBe('v3');
+    expect(cert.validityStatus).toBe('valid');
+    expect(cert.subject.some(s => s.key === 'CN' && s.value === 'api.devtools.local')).toBe(true);
+    expect(cert.sans).toContain('DNS:api.devtools.local');
+    expect(cert.sans).toContain('IP:127.0.0.1');
+
+    const jwk = parseCertificateOrJwk(JSON.stringify({ kty: 'EC', crv: 'P-256', alg: 'ES256', kid: 'k1' }));
+    expect(jwk.kind).toBe('jwk');
+    expect(jwk.serialNumber).toBe('k1');
   });
 });

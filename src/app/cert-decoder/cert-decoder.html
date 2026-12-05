@@ -1,0 +1,74 @@
+<div class="page">
+  <mat-card class="options-card">
+    <span class="opt-label">X.509 PEM / DER Certificate &amp; JWK Inspector (100% Client-Side)</span>
+    <div class="opt-group right">
+      <button class="pill-btn" (click)="loadSamplePem()"><mat-icon>auto_fix_high</mat-icon> Sample PEM Cert</button>
+      <button class="pill-btn" (click)="loadSampleJwk()">Sample JWK</button>
+      @if (input()) {
+        <button class="pill-btn" (click)="clear()"><mat-icon>delete_outline</mat-icon> Clear</button>
+      }
+    </div>
+  </mat-card>
+
+  <div class="io-row">
+    <mat-card class="io-card">
+      <div class="card-title">PEM Certificate, Base64 DER, or JWK JSON</div>
+      <textarea
+        class="code-textarea"
+        spellcheck="false"
+        [value]="input()"
+        [class.has-error]="error()"
+        placeholder="Paste -----BEGIN CERTIFICATE----- ... or JWK JSON..."
+        (input)="onInput($event)"></textarea>
+      @if (error()) { <div class="error-bar">{{ error() }}</div> }
+    </mat-card>
+
+    <mat-card class="io-card">
+      <div class="card-title">
+        Decoded Details
+        @if (parsed(); as c) {
+          <span class="status-pill" [class]="c.validityStatus">{{ c.validityText }}</span>
+          <button class="copy-btn" style="margin-left:auto" (click)="copyJson()">
+            <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+            {{ copied() ? 'Copied' : 'Copy JSON' }}
+          </button>
+        }
+      </div>
+
+      @if (parsed(); as c) {
+        <div class="details-scroll">
+          <div class="kv-grid">
+            <div class="kv-item"><span>Format / Version</span><code>{{ c.version }}</code></div>
+            <div class="kv-item"><span>Serial / Key ID</span><code>{{ c.serialNumber }}</code></div>
+            <div class="kv-item"><span>Signature Alg</span><code>{{ c.signatureAlgorithm }}</code></div>
+            <div class="kv-item"><span>Public Key</span><code>{{ c.publicKeyAlgorithm }}</code></div>
+            @if (c.kind === 'x509') {
+              <div class="kv-item"><span>Valid From</span><code>{{ c.notBefore }}</code></div>
+              <div class="kv-item"><span>Valid Until</span><code>{{ c.notAfter }}</code></div>
+            }
+            @if (thumbprints(); as tp) {
+              <div class="kv-item full"><span>SHA-256 Thumbprint</span><code>{{ tp.sha256 }}</code></div>
+              <div class="kv-item full"><span>SHA-1 Thumbprint</span><code>{{ tp.sha1 }}</code></div>
+            }
+          </div>
+
+          @if (c.sans.length) {
+            <div class="san-section">
+              <span class="sec-lbl">Subject Alternative Names (SAN)</span>
+              <div class="san-chips">
+                @for (san of c.sans; track san) { <code class="san-chip">{{ san }}</code> }
+              </div>
+            </div>
+          }
+
+          <pre class="summary-pre">@for (part of c.rawSummaryJson | syntaxHighlight:'json'; track $index) {<span [class]="'json-' + part.type">{{ part.text }}</span>}</pre>
+        </div>
+      } @else {
+        <div class="empty-state">
+          <mat-icon>verified_user</mat-icon>
+          <span>Paste a PEM X.509 certificate or JWK key to inspect</span>
+        </div>
+      }
+    </mat-card>
+  </div>
+</div>

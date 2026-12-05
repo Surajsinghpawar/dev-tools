@@ -574,5 +574,44 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
     ],
     formats: ['OpenAPI 3.0 & Swagger 2.0', 'JSON & YAML Support', 'inject(HttpClient) Service', 'Path / Query / Body Types'],
     tip: 'Schema $ref references, enums, nullable properties, and query parameter objects are typed automatically.'
+  },
+  'color-contrast': {
+    path: 'color-contrast',
+    category: 'Text Tools',
+    title: 'Color & WCAG Contrast Checker',
+    icon: 'palette',
+    summary: 'Convert HEX, RGB, and HSL colors, preview text legibility live, and check WCAG 2.1 AA/AAA contrast compliance.',
+    howToUse: [
+      'Pick or enter foreground and background colors in HEX, rgb(), or hsl() format.',
+      'Check AA/AAA badges, test presets, or copy CSS custom properties directly.'
+    ],
+    formats: ['HEX / RGB / HSL', 'WCAG AA & AAA', 'Alpha Compositing', 'CSS Variables Export'],
+    tip: 'Foreground alpha values (e.g. rgba) are composited over the background color before computing luminance.'
+  },
+  'cert-decoder': {
+    path: 'cert-decoder',
+    category: 'Text Tools',
+    title: 'X.509 PEM Certificate & JWK Inspector',
+    icon: 'verified_user',
+    summary: 'Parse PEM or Base64 X.509 certificates and JWK JSON keys locally to inspect Subject, Issuer, SANs, expiry, and SHA-256/SHA-1 thumbprints.',
+    howToUse: [
+      'Paste a -----BEGIN CERTIFICATE----- block, DER Base64 string, or JWK JSON key.',
+      'Inspect validity countdown, SAN domains/IPs, serial number, and copy structured JSON.'
+    ],
+    formats: ['ASN.1 DER X.509 v3', 'PEM & Base64', 'SubjectAltName (SAN)', 'SHA-256 / SHA-1 Thumbprint & JWK'],
+    tip: 'Decoding uses a pure client-side ASN.1 parser and Web Crypto hashing — certificates never leave your browser.'
+  },
+  cidr: {
+    path: 'cidr',
+    category: 'Angular / .NET',
+    title: 'IPv4 CIDR & Subnet Calculator',
+    icon: 'lan',
+    summary: 'Calculate IPv4 network ranges, broadcast addresses, usable hosts, subnet/wildcard masks, binary bits, and subnet splits.',
+    howToUse: [
+      'Enter an IPv4 CIDR block (e.g. 10.24.0.0/22) or IP + subnet mask, and optionally check whether a specific IP falls inside it.',
+      'Click either next-level /n+1 subnet split button to drill down into sub-ranges.'
+    ],
+    formats: ['CIDR & Dotted Netmask', 'RFC 1918 Scope Detection', 'Binary Mask Breakdown', '/n+1 Subnet Split'],
+    tip: 'Great for sizing Azure VNets, Docker bridge networks, or firewall IP allowlist ranges.'
   }
 };

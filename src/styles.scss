@@ -389,6 +389,17 @@ html.dark-theme .field-box:hover {
   border-color: rgba(255, 255, 255, 0.22);
 }
 
+.drop-target-hover {
+  box-shadow: inset 0 0 0 2px var(--app-purple), 0 0 0 3px rgba(100, 181, 255, 0.25) !important;
+}
+
+.outlet.editor-wrap-on pre:not(.token-preview),
+.outlet.editor-wrap-on textarea:not(.token-input) {
+  white-space: pre-wrap !important;
+  overflow-wrap: anywhere !important;
+  word-break: break-word !important;
+}
+
 .line-number-host {
   position: relative;
 }
@@ -567,6 +578,13 @@ router-outlet + * {
 .text-card > .match-list,
 .text-card > .empty-state {
   flex: 1 0 auto;
+}
+
+.card-title .btn-group,
+.json-title .btn-group {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 5px;
 }
 
 .output-pre,
