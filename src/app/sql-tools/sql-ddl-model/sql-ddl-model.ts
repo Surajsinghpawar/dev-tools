@@ -1,9 +1,12 @@
-import { Component, ElementRef, signal, ViewChild } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, inject, OnInit, signal, ViewChild } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { SyntaxHighlightInputDirective } from '../../syntax-highlight/syntax-highlight-input.directive';
 import { SyntaxHighlightPipe } from '../../syntax-highlight/syntax-highlight.pipe';
 import { copyToClipboard } from '../../shared/clipboard';
+import { downloadTextFile } from '../../shared/download';
+import { SendToMenuComponent } from '../../shared/send-to';
+import { HandoffTarget, ToolHandoffService } from '../../shared/tool-handoff';
 import { ddlToModel, DdlTargetMode } from './sql-ddl-model.util';
 
 const SAMPLE_TSQL_DDL = `CREATE TABLE [dbo].[Orders] (
@@ -18,13 +21,29 @@ const SAMPLE_TSQL_DDL = `CREATE TABLE [dbo].[Orders] (
 
 @Component({
   selector: 'app-sql-ddl-model',
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective, SendToMenuComponent],
   standalone: true,
   templateUrl: './sql-ddl-model.html',
   styleUrl: './sql-ddl-model.scss'
 })
-export class SqlDdlModelTool {
+export class SqlDdlModelTool implements AfterViewInit {
+  private readonly handoff = inject(ToolHandoffService);
   @ViewChild('ddlPre') ddlPre?: ElementRef<HTMLElement>;
+
+  readonly sendTargets: HandoffTarget[] = [
+    { path: 'csharp-ts', label: 'C# ↔ TS DTO', icon: 'sync_alt' },
+    { path: 'ng-form', label: 'Reactive Form Gen', icon: 'dynamic_form' },
+    { path: 'mock-data', label: 'Mock Data Seeder', icon: 'dataset' },
+  ];
+
+  ngAfterViewInit(): void {
+    const incoming = this.handoff.consume('sql-ddl-model');
+    if (incoming && !this.rawDdl()) {
+      this.rawDdl.set(incoming);
+      if (this.ddlPre?.nativeElement) this.ddlPre.nativeElement.innerText = incoming;
+      this.convert();
+    }
+  }
 
   readonly target = signal<DdlTargetMode>('csharp');
   readonly namespace = signal('MyApp.Models');
@@ -75,11 +94,30 @@ export class SqlDdlModelTool {
     this.convert();
   }
 
+  clear(): void {
+    this.rawDdl.set('');
+    if (this.ddlPre?.nativeElement) {
+      this.ddlPre.nativeElement.innerText = '';
+    }
+    this.output.set('');
+    this.error.set('');
+  }
+
   async copy(): Promise<void> {
     if (await copyToClipboard(this.output())) {
       this.copied.set(true);
       setTimeout(() => this.copied.set(false), 2000);
     }
+  }
+
+  download(): void {
+    if (!this.output()) return;
+    const extMap: Record<DdlTargetMode, string> = {
+      csharp: 'Model.cs',
+      typescript: 'model.ts',
+      json: 'sample.json',
+    };
+    downloadTextFile(extMap[this.target()], this.output());
   }
 
   private convert(): void {

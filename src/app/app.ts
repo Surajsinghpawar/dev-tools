@@ -1,4 +1,4 @@
-import { Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, DestroyRef, ElementRef, inject, OnInit, signal, ViewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
@@ -8,7 +8,7 @@ import { APP_BUILD_DATE, APP_VERSION } from './app-version';
 import { LineNumberManagerDirective } from './line-numbers/line-number-manager.directive';
 import { LineNumberSettings } from './line-numbers/line-number-settings';
 import { onCopySuccess } from './shared/clipboard';
-import { readFavorites, toggleFavoritePath, writeFavorites } from './shared/favorites';
+import { normalizeToolPath, readFavorites, toggleFavoritePath, writeFavorites } from './shared/favorites';
 import { ToolGuideComponent } from './tool-guide/tool-guide';
 
 @Component({
@@ -43,7 +43,12 @@ export class App implements OnInit {
   readonly textExpanded = signal(true);
   readonly sqlExpanded = signal(true);
   readonly dotnetExpanded = signal(true);
+  @ViewChild('paletteInput') paletteInput?: ElementRef<HTMLInputElement>;
   readonly favoritePaths = signal<string[]>([]);
+  readonly recentPaths = signal<string[]>([]);
+  readonly paletteOpen = signal(false);
+  readonly paletteQuery = signal('');
+  readonly paletteIndex = signal(0);
   readonly copyToast = signal<{ id: number; meta: string; leaving: boolean } | null>(null);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
@@ -54,63 +59,92 @@ export class App implements OnInit {
   private toastCounter = 0;
 
   readonly jsonTabs = [
-    { path: 'converter', icon: 'transform',         label: 'Key Converter' },
-    { path: 'diff',      icon: 'difference',        label: 'JSON Diff' },
-    { path: 'schema',    icon: 'rule',              label: 'Schema Validator' },
-    { path: 'ts',        icon: 'code',              label: 'JSON → TS' },
-    { path: 'csharp',    icon: 'terminal',          label: 'JSON → C#' },
-    { path: 'clean',     icon: 'cleaning_services', label: 'Clean JSON' },
-    { path: 'flatten',      icon: 'unfold_more',       label: 'Flatten' },
-    { path: 'csv-xml',      icon: 'swap_horiz',        label: 'CSV / XML' },
-    { path: 'yaml',         icon: 'swap_vert',         label: 'YAML ↔ JSON' },
-    { path: 'query-string', icon: 'manage_search',     label: 'Query ↔ JSON' },
+    { path: 'converter',    icon: 'transform',         label: 'Key Converter',     keywords: 'pascal camel snake case json' },
+    { path: 'diff',         icon: 'difference',        label: 'Diff Viewer',       keywords: 'json text compare lcs' },
+    { path: 'schema',       icon: 'rule',              label: 'Schema Validator',  keywords: 'json schema validate' },
+    { path: 'json-models',  icon: 'code',              label: 'JSON → Models',     keywords: 'typescript interface csharp class record' },
+    { path: 'clean',        icon: 'cleaning_services', label: 'Clean JSON',        keywords: 'strip null empty sort minify' },
+    { path: 'flatten',      icon: 'unfold_more',       label: 'Flatten',           keywords: 'unflatten dot separator' },
+    { path: 'csv-xml',      icon: 'swap_horiz',        label: 'CSV / XML',         keywords: 'excel table xml json' },
+    { path: 'yaml',         icon: 'swap_vert',         label: 'YAML ↔ JSON',       keywords: 'k8s docker config' },
+    { path: 'query-string', icon: 'manage_search',     label: 'Query ↔ JSON',      keywords: 'url params query string' },
+    { path: 'jsonpath',     icon: 'filter_alt',        label: 'JSONPath Tester',   keywords: 'jsonpath query filter jq find' },
+    { path: 'mock-data',    icon: 'dataset',           label: 'Mock Data Seeder',  keywords: 'fake seed rows sql insert json' },
   ];
 
   readonly textTabs = [
-    { path: 'text-diff',              icon: 'difference',           label: 'Text Diff' },
-    { path: 'text-case',              icon: 'text_fields',          label: 'Case Converter' },
-    { path: 'text-format',            icon: 'format_list_bulleted', label: 'Text Formatter' },
-    { path: 'base64',                 icon: 'lock_open',            label: 'Base64' },
-    { path: 'url-encode',             icon: 'link',                 label: 'URL Encode' },
-    { path: 'jwt',                    icon: 'token',                label: 'JWT Decoder' },
-    { path: 'regex',                  icon: 'search',               label: 'Regex Tester' },
-    { path: 'hash',                   icon: 'tag',                  label: 'Hash Generator' },
-    { path: 'lorem',                  icon: 'article',              label: 'Lorem Ipsum' },
-    { path: 'line-transformer',       icon: 'transform',            label: 'Line Transformer' },
-    { path: 'timestamp',              icon: 'schedule',             label: 'Timestamp' },
-    { path: 'uuid',                   icon: 'key',                  label: 'UUID / Token' },
-    { path: 'html-entities',          icon: 'code_blocks',          label: 'HTML Entities' },
+    { path: 'text-format',  icon: 'format_list_bulleted', label: 'Text & Line Formatter', keywords: 'trim sort dedupe prefix suffix join' },
+    { path: 'text-case',    icon: 'text_fields',          label: 'Case Converter',        keywords: 'upper lower camel snake kebab' },
+    { path: 'encode',       icon: 'lock_open',            label: 'Encode / Decode',       keywords: 'base64 url html entities' },
+    { path: 'jwt',          icon: 'token',                label: 'JWT Decoder',           keywords: 'token header payload exp' },
+    { path: 'regex',        icon: 'search',               label: 'Regex Tester',          keywords: 'regexp match replace presets' },
+    { path: 'hash',         icon: 'tag',                  label: 'Hash Generator',        keywords: 'sha256 sha384 sha512 hmac' },
+    { path: 'lorem',        icon: 'article',              label: 'Lorem Ipsum',           keywords: 'placeholder text words' },
+    { path: 'timestamp',    icon: 'schedule',             label: 'Timestamp',             keywords: 'unix epoch date iso timezone' },
+    { path: 'uuid',         icon: 'key',                  label: 'UUID / Token',          keywords: 'guid ulid hex random secret' },
   ];
 
   readonly sqlTabs = [
-    { path: 'sql-formatter', icon: 'format_align_left',  label: 'SQL Formatter' },
-    { path: 'sql-in',        icon: 'playlist_add_check', label: 'IN Clause Builder' },
-    { path: 'sql-insert',    icon: 'table_chart',        label: 'JSON → SQL / DDL' },
-    { path: 'sql-ddl-model', icon: 'code',               label: 'DDL → C# / TS' },
-    { path: 'sql-params',    icon: 'tune',               label: 'Param Binder' },
-    { path: 'sql-conn',      icon: 'settings_ethernet',  label: 'Connection Strings' },
+    { path: 'sql-formatter', icon: 'format_align_left',  label: 'SQL Formatter',      keywords: 'beautify minify tsql postgres mysql' },
+    { path: 'sql-in',        icon: 'playlist_add_check', label: 'IN Clause Builder',  keywords: 'sql in not in values chunk' },
+    { path: 'sql-insert',    icon: 'table_chart',        label: 'JSON → SQL / DDL',   keywords: 'create table insert update' },
+    { path: 'sql-ddl-model', icon: 'code',               label: 'DDL → C# / TS',      keywords: 'create table entity model' },
+    { path: 'sql-params',    icon: 'tune',               label: 'Param Binder',       keywords: 'bind parameter dapper sqlcommand' },
+    { path: 'sql-conn',      icon: 'settings_ethernet',       label: 'Connection Strings', keywords: 'ado odbc jdbc uri sqlserver postgres' },
+    { path: 'sql-dialect',   icon: 'translate',               label: 'SQL Dialect Conv',   keywords: 'tsql postgres mysql sqlite translate' },
+    { path: 'sql-sp-dapper', icon: 'integration_instructions', label: 'SP → C# Dapper',    keywords: 'stored procedure dapper repository exec' },
   ];
 
   readonly dotnetTabs = [
-    { path: 'csharp-ts',       icon: 'sync_alt',   label: 'C# ↔ TS DTO' },
-    { path: 'appsettings-env', icon: 'settings',   label: 'appsettings ↔ Env' },
-    { path: 'curl-client',     icon: 'http',       label: 'cURL → HttpClient' },
-    { path: 'cron',            icon: 'schedule',   label: 'CRON Parser' },
-    { path: 'enum-converter',  icon: 'list_alt',   label: 'Enum ↔ TS Options' },
-    { path: 'log-unescape',    icon: 'bug_report', label: 'Stack Trace / Unescape' },
+    { path: 'csharp-ts',       icon: 'sync_alt',   label: 'C# ↔ TS DTO',          keywords: 'record class interface angular dotnet' },
+    { path: 'appsettings-env', icon: 'settings',   label: 'appsettings ↔ Env',    keywords: 'docker azure keyvault env' },
+    { path: 'curl-client',     icon: 'http',       label: 'cURL → HttpClient',    keywords: 'angular fetch http request' },
+    { path: 'cron',            icon: 'schedule',   label: 'CRON Parser',          keywords: 'hangfire ncrontab schedule' },
+    { path: 'enum-converter',  icon: 'list_alt',   label: 'Enum ↔ TS Options',    keywords: 'dropdown description display' },
+    { path: 'log-unescape',   icon: 'bug_report',   label: 'Stack Trace / Unescape', keywords: 'serilog exception logs' },
+    { path: 'ng-form',        icon: 'dynamic_form', label: 'Reactive Form Gen',      keywords: 'angular formgroup validators csharp dto' },
+    { path: 'openapi-client', icon: 'api',          label: 'OpenAPI → Angular',      keywords: 'swagger openapi service httpclient' },
   ];
 
   readonly currentPath = signal(this.pathFromUrl(this.router.url) || 'converter');
+  readonly canonicalPath = computed(() => normalizeToolPath(this.currentPath()));
   readonly activeToolLabel = computed(() =>
-    [...this.jsonTabs, ...this.textTabs, ...this.sqlTabs, ...this.dotnetTabs]
-      .find(tab => tab.path === this.currentPath())?.label ?? ''
+    this.allTabs().find(tab => tab.path === this.canonicalPath())?.label ?? ''
   );
   readonly allTabs = computed(() => [
-    ...this.jsonTabs,
-    ...this.textTabs,
-    ...this.sqlTabs,
-    ...this.dotnetTabs
+    ...this.jsonTabs.map(t => ({ ...t, category: 'JSON Tools' })),
+    ...this.textTabs.map(t => ({ ...t, category: 'Text Tools' })),
+    ...this.sqlTabs.map(t => ({ ...t, category: 'SQL Tools' })),
+    ...this.dotnetTabs.map(t => ({ ...t, category: 'Angular / .NET' })),
   ]);
+  readonly recentTabs = computed(() => {
+    const byPath = new Map(this.allTabs().map(tab => [tab.path, tab]));
+    return this.recentPaths()
+      .map(path => byPath.get(path))
+      .filter((tab): tab is NonNullable<typeof tab> => Boolean(tab));
+  });
+  readonly paletteResults = computed(() => {
+    const q = this.paletteQuery().trim().toLowerCase();
+    const tabs = this.allTabs();
+    if (!q) {
+      const favSet = new Set(this.favoritePaths());
+      const recentSet = new Set(this.recentPaths());
+      const prioritized = [
+        ...this.favoriteTabs().map(t => ({ ...t, badge: 'Favorite' })),
+        ...this.recentTabs().filter(t => !favSet.has(t.path)).map(t => ({ ...t, badge: 'Recent' })),
+        ...tabs.filter(t => !favSet.has(t.path) && !recentSet.has(t.path)).map(t => ({ ...t, badge: t.category })),
+      ];
+      return prioritized;
+    }
+    return tabs
+      .filter(t =>
+        t.label.toLowerCase().includes(q) ||
+        t.path.toLowerCase().includes(q) ||
+        t.category.toLowerCase().includes(q) ||
+        t.keywords.toLowerCase().includes(q)
+      )
+      .map(t => ({ ...t, badge: t.category }));
+  });
   readonly favoriteTabs = computed(() => {
     const byPath = new Map(this.allTabs().map(tab => [tab.path, tab]));
     return this.favoritePaths()
@@ -122,22 +156,19 @@ export class App implements OnInit {
   readonly filteredTextTabs = computed(() => this.filterByQuery(this.textTabs));
   readonly filteredSqlTabs = computed(() => this.filterByQuery(this.sqlTabs));
   readonly filteredDotnetTabs = computed(() => this.filterByQuery(this.dotnetTabs));
-  readonly isCurrentFavorite = computed(() => this.favoritePaths().includes(this.currentPath()));
+  readonly isCurrentFavorite = computed(() => this.favoritePaths().includes(this.canonicalPath()));
   readonly totalMatchingTools = computed(() =>
     this.filteredJsonTabs().length + this.filteredTextTabs().length +
     this.filteredSqlTabs().length + this.filteredDotnetTabs().length
   );
-  readonly activeJsonTool = computed(() => this.jsonTabs.find(tab => tab.path === this.currentPath())?.label ?? 'Choose a tool');
-  readonly activeTextTool = computed(() => this.textTabs.find(tab => tab.path === this.currentPath())?.label ?? 'Choose a tool');
-  readonly activeGroup = computed(() => this.jsonTabs.some(tab => tab.path === this.currentPath()) ? 'json' :
-    this.textTabs.some(tab => tab.path === this.currentPath()) ? 'text' :
-      this.sqlTabs.some(tab => tab.path === this.currentPath()) ? 'sql' :
-        this.dotnetTabs.some(tab => tab.path === this.currentPath()) ? 'dotnet' : '');
+  readonly activeJsonTool = computed(() => this.jsonTabs.find(tab => tab.path === this.canonicalPath())?.label ?? 'Choose a tool');
+  readonly activeTextTool = computed(() => this.textTabs.find(tab => tab.path === this.canonicalPath())?.label ?? 'Choose a tool');
+  readonly activeGroup = computed(() => this.jsonTabs.some(tab => tab.path === this.canonicalPath()) ? 'json' :
+    this.textTabs.some(tab => tab.path === this.canonicalPath()) ? 'text' :
+      this.sqlTabs.some(tab => tab.path === this.canonicalPath()) ? 'sql' :
+        this.dotnetTabs.some(tab => tab.path === this.canonicalPath()) ? 'dotnet' : '');
   readonly canToggleLineNumbers = computed(() =>
-    this.jsonTabs.some(tab => tab.path === this.currentPath()) ||
-    this.textTabs.some(tab => tab.path === this.currentPath()) ||
-    this.sqlTabs.some(tab => tab.path === this.currentPath()) ||
-    this.dotnetTabs.some(tab => tab.path === this.currentPath())
+    this.allTabs().some(tab => tab.path === this.canonicalPath())
   );
   readonly lineNumbersEnabled = computed(() => this.lineNumberSettings.isEnabled(this.currentPath()));
 
@@ -148,6 +179,7 @@ export class App implements OnInit {
         const path = this.pathFromUrl(event.urlAfterRedirects);
         this.currentPath.set(path);
         this.lineNumberSettings.setActiveTool(path);
+        this.recordRecent(normalizeToolPath(path));
       });
   }
 
@@ -187,12 +219,69 @@ export class App implements OnInit {
     }
   }
 
-  private filterByQuery<T extends { label: string; path: string }>(tabs: ReadonlyArray<T>): ReadonlyArray<T> {
+  private filterByQuery<T extends { label: string; path: string; keywords?: string }>(tabs: ReadonlyArray<T>): ReadonlyArray<T> {
     const query = this.toolQuery().trim().toLowerCase();
     if (!query) {
       return tabs;
     }
-    return tabs.filter(tab => tab.label.toLowerCase().includes(query) || tab.path.toLowerCase().includes(query));
+    return tabs.filter(tab =>
+      tab.label.toLowerCase().includes(query) ||
+      tab.path.toLowerCase().includes(query) ||
+      (tab.keywords?.toLowerCase().includes(query) ?? false)
+    );
+  }
+
+  openCommandPalette(): void {
+    this.paletteQuery.set('');
+    this.paletteIndex.set(0);
+    this.paletteOpen.set(true);
+    setTimeout(() => this.paletteInput?.nativeElement.focus(), 20);
+  }
+
+  closeCommandPalette(): void {
+    this.paletteOpen.set(false);
+  }
+
+  onPaletteQuery(event: Event): void {
+    this.paletteQuery.set((event.target as HTMLInputElement).value);
+    this.paletteIndex.set(0);
+  }
+
+  onPaletteKeydown(event: KeyboardEvent): void {
+    const results = this.paletteResults();
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      this.closeCommandPalette();
+    } else if (event.key === 'ArrowDown' && results.length) {
+      event.preventDefault();
+      this.paletteIndex.update(idx => (idx + 1) % results.length);
+    } else if (event.key === 'ArrowUp' && results.length) {
+      event.preventDefault();
+      this.paletteIndex.update(idx => (idx - 1 + results.length) % results.length);
+    } else if (event.key === 'Enter' && results.length) {
+      event.preventDefault();
+      const chosen = results[this.paletteIndex()] ?? results[0];
+      if (chosen) this.selectPaletteTool(chosen.path);
+    }
+  }
+
+  selectPaletteTool(path: string): void {
+    this.closeCommandPalette();
+    this.closeSidebar();
+    this.router.navigateByUrl('/' + path);
+  }
+
+  private recordRecent(path: string): void {
+    if (!this.allTabs().some(t => t.path === path)) return;
+    const next = [path, ...this.recentPaths().filter(p => p !== path)].slice(0, 5);
+    this.recentPaths.set(next);
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem('dev-tools-recent', JSON.stringify(next));
+      } catch {
+        // Ignore storage errors.
+      }
+    }
   }
 
   toggleFavoritesExpanded(): void {
@@ -282,6 +371,19 @@ export class App implements OnInit {
       }
       const validPaths = new Set(this.allTabs().map(tab => tab.path));
       this.favoritePaths.set(readFavorites(validPaths));
+      try {
+        const rawRecent = window.localStorage.getItem('dev-tools-recent');
+        if (rawRecent) {
+          const parsed = JSON.parse(rawRecent);
+          if (Array.isArray(parsed)) {
+            this.recentPaths.set(
+              parsed.map(p => normalizeToolPath(String(p))).filter(p => validPaths.has(p)).slice(0, 5)
+            );
+          }
+        }
+      } catch {
+        // Ignore corrupt recent history.
+      }
 
       const onDocClick = (event: MouseEvent) => {
         const target = event.target as HTMLElement | null;
@@ -290,10 +392,19 @@ export class App implements OnInit {
           this.lastCopyButton = { el: btn, time: Date.now() };
         }
       };
+      const onGlobalKey = (event: KeyboardEvent) => {
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+          event.preventDefault();
+          if (this.paletteOpen()) this.closeCommandPalette();
+          else this.openCommandPalette();
+        }
+      };
       window.document.addEventListener('click', onDocClick, true);
+      window.document.addEventListener('keydown', onGlobalKey);
       const unsubCopy = onCopySuccess(({ length }) => this.triggerCopyFeedback(length));
       this.destroyRef.onDestroy(() => {
         window.document.removeEventListener('click', onDocClick, true);
+        window.document.removeEventListener('keydown', onGlobalKey);
         unsubCopy();
         this.clearToastTimers();
       });

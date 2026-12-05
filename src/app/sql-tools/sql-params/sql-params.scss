@@ -51,7 +51,8 @@
 .io-row { @include s.two-col-grid(); }
 .io-card { @include s.card(); }
 .card-title { @include s.card-title(); }
-.copy-btn { @include s.copy-btn(); margin-left: auto; }
+.btn-group { margin-left: auto; display: flex; gap: 6px; }
+.copy-btn { @include s.copy-btn(); }
 .empty-state { @include s.empty-state(240px); }
 
 .stat-pill, .warn-pill {
@@ -65,8 +66,8 @@
 
 .stat-pill { background: var(--app-success-bg); color: var(--app-success); margin-left: auto; }
 .warn-pill { background: var(--app-warning-bg); color: var(--app-warning); }
-.card-title .stat-pill + .copy-btn,
-.card-title .warn-pill + .copy-btn { margin-left: 8px; }
+.card-title .stat-pill + .btn-group,
+.card-title .warn-pill + .btn-group { margin-left: 8px; }
 
 pre {
   @include s.code-pre(300px);

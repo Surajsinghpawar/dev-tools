@@ -1,10 +1,30 @@
 @use '../../shared' as s;
 :host { display: block; font-family: s.$font; }
 .page { @include s.page-layout(); width: 100%; box-sizing: border-box; }
+.options-card { @include s.card(); padding: 10px 16px !important; display: flex; flex-direction: row !important; align-items: center; flex-wrap: wrap; gap: 10px; }
+.mode-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.mode-btn, .pill-btn {
+  padding: 5px 11px; border-radius: 999px; border: 1px solid s.$border; background: s.$surface; color: s.$text-muted; font-family: s.$font; font-size: 12px; font-weight: 500; cursor: pointer;
+  &:hover { border-color: s.$purple; color: s.$purple; }
+  &.active { background: var(--app-btn-bg, s.$purple); color: #fff; border-color: var(--app-btn-bg, s.$purple); }
+}
+.verify-row { padding: 8px 14px 4px; }
+.secret-input { @include s.text-input(); width: 100%; padding: 7px 11px; font-family: s.$code-font; font-size: 12px; box-sizing: border-box; }
+.gen-area { width: 100%; height: clamp(260px, 50dvh, 420px); padding: 14px 16px; border: none; outline: none; resize: vertical; background: s.$code-bg; color: s.$code-fg; font-family: s.$code-font; font-size: 12.5px; line-height: 1.6; box-sizing: border-box; }
+.gen-out { height: clamp(260px, 50dvh, 420px); white-space: pre-wrap; word-break: break-all; }
 .io-row { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: 20px; min-width: 0; }
 .result-column { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .text-card { @include s.card(); min-width: 0; max-width: 100%; box-sizing: border-box; }
 .card-title { @include s.card-title(); gap: 8px; }
+.btn-group { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.copy-btn { @include s.copy-btn(); }
+.claim-pill {
+  padding: 2px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 600; text-transform: none; letter-spacing: 0;
+  &.valid { background: var(--app-success-bg); color: var(--app-success); }
+  &.expired { background: var(--app-error-bg); color: var(--app-error); }
+  &.pending { background: var(--app-warning-bg); color: var(--app-warning); }
+  &.info { background: s.$surface-2; color: s.$text-muted; }
+}
 .header-indicator, .payload-indicator, .signature-indicator, .segment-legend i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: 0 0 auto; }
 .header-indicator, .header-dot { background: #ff9a62; }
 .payload-indicator, .payload-dot { background: #a68cff; }

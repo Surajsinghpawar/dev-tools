@@ -1,12 +1,21 @@
 <div class="page">
 
   <mat-card class="options-card">
-    <div class="mode-group">
-      @for (m of modes; track m.value) {
-        <button class="mode-btn" [class.active]="mode() === m.value" (click)="setMode(m.value)">
-          {{ m.label }}
-        </button>
-      }
+    <div class="options-row">
+      <div class="mode-group">
+        @for (m of modes; track m.value) {
+          <button class="mode-btn" [class.active]="mode() === m.value" (click)="setMode(m.value)">
+            {{ m.label }}
+          </button>
+        }
+      </div>
+      <div class="btn-group">
+        <button class="copy-btn" (click)="loadExample()"><mat-icon>auto_fix_high</mat-icon> Example</button>
+        <button class="copy-btn" [disabled]="!output()" (click)="swap()"><mat-icon>swap_horiz</mat-icon> Swap</button>
+        @if (rawInput()) {
+          <button class="copy-btn" (click)="clear()"><mat-icon>clear</mat-icon> Clear</button>
+        }
+      </div>
     </div>
   </mat-card>
 
@@ -30,10 +39,16 @@
       <div class="json-title">
         {{ outputLabel() }}
         @if (output()) {
-          <button class="copy-btn" (click)="copy()">
-            <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
-            {{ copied() ? 'Copied' : 'Copy' }}
-          </button>
+          <div class="btn-group">
+            <button class="copy-btn" (click)="copy()">
+              <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+              {{ copied() ? 'Copied' : 'Copy' }}
+            </button>
+            <button class="copy-btn" (click)="download()">
+              <mat-icon>download</mat-icon>
+              Download
+            </button>
+          </div>
         }
       </div>
       @if (output()) {

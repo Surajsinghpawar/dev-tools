@@ -29,16 +29,15 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   diff: {
     path: 'diff',
     category: 'JSON Tools',
-    title: 'JSON Diff',
+    title: 'Diff Viewer (JSON & Text)',
     icon: 'difference',
-    summary: 'Compare two JSON documents structurally and inspect added, removed, and changed paths side-by-side.',
+    summary: 'Compare two JSON documents structurally (key-path table) or compare plain text, configs, and logs line-by-line.',
     howToUse: [
-      'Paste the baseline document in Original JSON and the updated document in Modified JSON.',
-      'Review the Diff Table below with color-coded added, removed, and modified keys.',
-      'Toggle Unchanged rows off to focus strictly on differences.'
+      'Choose JSON Diff or Text Diff in the toolbar and paste Original and Modified inputs.',
+      'Use Sort Keys for JSON, Swap to reverse inputs, and toggle Unchanged rows on or off.'
     ],
-    formats: ['Structural Path Diff', 'Objects & Arrays', 'Summary Badges'],
-    tip: 'Key ordering differences alone do not create false diffs — comparison is key-path based.'
+    formats: ['Structural JSON Diff', 'Key Table View', 'Line-by-Line Text Diff', 'Unified Diff Copy'],
+    tip: 'Key ordering differences alone do not create false diffs in JSON Diff mode.'
   },
   schema: {
     path: 'schema',
@@ -52,6 +51,19 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
     ],
     formats: ['type / integer', 'required', 'properties / items', 'min / max / length', 'enum & pattern'],
     tip: 'Deep object/array enum comparisons and invalid schema regex patterns are caught and reported safely.'
+  },
+  'json-models': {
+    path: 'json-models',
+    category: 'JSON Tools',
+    title: 'JSON → TS & C# Models',
+    icon: 'code',
+    summary: 'Generate TypeScript interfaces/types or C# classes/records with [JsonPropertyName] or [JsonProperty] attributes from any JSON payload.',
+    howToUse: [
+      'Switch between TypeScript and C# in the toolbar, choose interface vs type or class vs record, and configure attributes.',
+      'Paste JSON on the left and copy or download the generated models.'
+    ],
+    formats: ['TS interface / type', 'C# class / record', 'System.Text.Json / Newtonsoft', 'Optional & Nullable Merging'],
+    tip: 'When array items have differing fields or numeric widths, types widen and optional/nullable markers are inferred automatically.'
   },
   ts: {
     path: 'ts',
@@ -174,15 +186,28 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   'text-format': {
     path: 'text-format',
     category: 'Text Tools',
-    title: 'Text Formatter',
+    title: 'Text & Line Formatter',
     icon: 'format_list_bulleted',
-    summary: 'Clean, trim, deduplicate, sort, reverse, and number multi-line text lists interactively.',
+    summary: 'Clean, deduplicate, sort, reverse, wrap lines with prefix/suffix, join with custom separators, or transform word casing.',
     howToUse: [
-      'Paste lines on the left and toggle any combination of formatting rules above.',
-      'Copy the formatted output from the right panel.'
+      'Choose Line or Word scope, toggle trimming, dedupe, or sorting rules, and optionally set Prefix, Suffix, or Join separator.',
+      'Paste text on the left and copy or download the formatted output.'
     ],
-    formats: ['Trim Spaces', 'Remove Blank Lines', 'Deduplicate', 'Sort A–Z / Z–A', 'Number Lines'],
-    tip: 'Great for cleaning copied logs, emails, or config lists before pasting elsewhere.'
+    formats: ['Trim & Dedupe', 'Sort A–Z / Z–A', 'Line Prefix / Suffix', 'Custom Join', 'Word Title / Snake'],
+    tip: 'Combine Prefix/Suffix with Join ", " to turn raw ID lists into SQL or CSV-ready snippets.'
+  },
+  encode: {
+    path: 'encode',
+    category: 'Text Tools',
+    title: 'Encode / Decode Hub',
+    icon: 'lock_open',
+    summary: 'Encode or decode Base64 (including URL-safe), URL percent-encoding, and HTML entities from one unified tool.',
+    howToUse: [
+      'Pick Base64, URL, or HTML Entities and switch between Encode and Decode.',
+      'Use Swap to feed output back into input when unwrapping nested encodings.'
+    ],
+    formats: ['UTF-8 Base64 & Base64URL', 'encodeURIComponent / URI', 'Named & Numeric HTML Entities'],
+    tip: 'Base64 decode automatically supports unpadded Base64URL strings commonly found in JWTs.'
   },
   base64: {
     path: 'base64',
@@ -464,12 +489,90 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
     category: 'Angular / .NET',
     title: 'Stack Trace & Log Unescaper',
     icon: 'bug_report',
-    summary: 'Format Serilog / App Insights JSON logs and unescape \\r\\n stack traces into readable lines, or escape text for C#/JSON.',
+    summary: 'Format Serilog / App Insights JSON logs and unescape \\r\\n stack traces with syntax coloring, or escape text for C#/JSON.',
     howToUse: [
       'Paste a JSON log event, quoted JSON string, or escaped stack trace to expand newlines and count stack frames.',
       'Or switch to Escape as JSON / C# String to encode multi-line strings safely.'
     ],
-    formats: ['Serilog / App Insights JSON', '\\r\\n & \\u0022 Unescape', 'JSON String Escape', 'C# String Escape'],
+    formats: ['Serilog / App Insights JSON', 'Colorized Stack Traces', '\\r\\n & \\u0022 Unescape', 'JSON / C# Escape'],
     tip: 'Pasting a full Serilog JSON payload automatically extracts Timestamp, Level, TraceId, Message, and Exception.'
+  },
+  jsonpath: {
+    path: 'jsonpath',
+    category: 'JSON Tools',
+    title: 'JSONPath Evaluator & Filter',
+    icon: 'filter_alt',
+    summary: 'Query JSON documents with JSONPath selectors, wildcards, slices, recursive descent (..), and predicate filters.',
+    howToUse: [
+      'Paste JSON on the left and type a JSONPath query like $.items[?(@.price < 40)].title above.',
+      'Inspect matching values as JSON, collapsible Tree, or clickable path list.'
+    ],
+    formats: ['$.path / ..descend', '[*] / [0:-1] Slices', '[?(@.field == val)] Filters', 'Clickable JSONPath List'],
+    tip: 'Use "Send to" on matched JSON results to forward arrays directly to Clean JSON, SQL INSERT, or Models.'
+  },
+  'mock-data': {
+    path: 'mock-data',
+    category: 'JSON Tools',
+    title: 'Mock Test Data Seeder',
+    icon: 'dataset',
+    summary: 'Generate realistic test datasets as JSON arrays, SQL INSERT batches, C# List<T>, or CSV from JSON templates, Schemas, DTOs, or DDL.',
+    howToUse: [
+      'Paste a JSON object, JSON Schema, C# class, or CREATE TABLE DDL on the left.',
+      'Choose the output format and row count, then copy, download, or click Regenerate.'
+    ],
+    formats: ['JSON Array', 'SQL INSERT Values', 'C# List<T>', 'CSV Export'],
+    tip: 'Field names like email, fullName, guid, price, and createdAt automatically generate context-aware values.'
+  },
+  'sql-dialect': {
+    path: 'sql-dialect',
+    category: 'SQL Tools',
+    title: 'SQL Dialect Converter',
+    icon: 'translate',
+    summary: 'Translate queries and CREATE TABLE DDL between SQL Server (T-SQL), PostgreSQL, MySQL, and SQLite.',
+    howToUse: [
+      'Select source and target SQL dialects, then paste queries or CREATE TABLE statements.',
+      'Review applied translation rules above the output and click Swap to convert in reverse.'
+    ],
+    formats: ['[dbo] / "quotes" / `ticks`', 'TOP N ↔ LIMIT N', 'ISNULL ↔ COALESCE / IFNULL', 'IDENTITY / SERIAL / UNIQUEIDENTIFIER'],
+    tip: 'String literals and comments are skipped automatically so column values are never rewritten.'
+  },
+  'sql-sp-dapper': {
+    path: 'sql-sp-dapper',
+    category: 'SQL Tools',
+    title: 'Stored Proc → C# Dapper & EXEC',
+    icon: 'integration_instructions',
+    summary: 'Convert SQL Server CREATE PROCEDURE definitions into typed C# Dapper repository methods and ready-to-run EXEC scripts.',
+    howToUse: [
+      'Paste a CREATE OR ALTER PROCEDURE statement on the left.',
+      'Switch between C# Dapper Repository (with DynamicParameters & OUTPUT mapping) and Test EXEC Script.'
+    ],
+    formats: ['DynamicParameters & DbType', 'OUTPUT Param Mapping', 'Result Row Record', 'T-SQL EXEC Test Script'],
+    tip: 'Columns in the final SELECT statement inside the stored procedure automatically scaffold a sealed C# record.'
+  },
+  'ng-form': {
+    path: 'ng-form',
+    category: 'Angular / .NET',
+    title: 'Angular Reactive Form Generator',
+    icon: 'dynamic_form',
+    summary: 'Scaffold typed Angular NonNullableFormBuilder FormGroup code and HTML validation markup from C# DTOs or JSON.',
+    howToUse: [
+      'Paste a C# class (with DataAnnotations like [Required], [EmailAddress], [Range]) or a JSON object.',
+      'Copy both the TypeScript FormGroup and Material or plain HTML template with validation @if blocks.'
+    ],
+    formats: ['NonNullableFormBuilder', 'C# DataAnnotations Mapping', 'Angular Material mat-form-field', '@if Validation Errors'],
+    tip: 'C# [StringLength], [MinLength], [MaxLength], and [RegularExpression] attributes convert directly into Angular Validators.'
+  },
+  'openapi-client': {
+    path: 'openapi-client',
+    category: 'Angular / .NET',
+    title: 'OpenAPI / Swagger → Angular Client',
+    icon: 'api',
+    summary: 'Generate injectable Angular HttpClient API services and TypeScript DTO interfaces from OpenAPI 3.x or Swagger 2.0 JSON/YAML.',
+    howToUse: [
+      'Paste an OpenAPI or Swagger specification in JSON or YAML format.',
+      'Copy or download the full service + DTOs or view interfaces and service methods separately.'
+    ],
+    formats: ['OpenAPI 3.0 & Swagger 2.0', 'JSON & YAML Support', 'inject(HttpClient) Service', 'Path / Query / Body Types'],
+    tip: 'Schema $ref references, enums, nullable properties, and query parameter objects are typed automatically.'
   }
 };

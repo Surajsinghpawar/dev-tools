@@ -51,3 +51,15 @@ export async function copyToClipboard(text: string): Promise<boolean> {
     return false;
   }
 }
+
+/** Reads plain text from the clipboard, returning null if unavailable or denied. */
+export async function pasteFromClipboard(): Promise<string | null> {
+  try {
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.readText) {
+      return await navigator.clipboard.readText();
+    }
+  } catch {
+    // Clipboard read permission denied or unsupported.
+  }
+  return null;
+}

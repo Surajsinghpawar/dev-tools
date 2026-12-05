@@ -3,6 +3,7 @@ import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { SyntaxHighlightPipe } from '../../syntax-highlight/syntax-highlight.pipe';
 import { copyToClipboard } from '../../shared/clipboard';
+import { downloadTextFile } from '../../shared/download';
 import { buildSqlInClause, InOutputMode, InValueMode } from '../sql-tools.util';
 
 @Component({
@@ -68,11 +69,23 @@ export class SqlInBuilder {
     this.build();
   }
 
+  clear(): void {
+    this.input.set('');
+    this.columnName.set('');
+    this.output.set('');
+    this.error.set('');
+    this.stats.set({ totalParsed: 0, uniqueCount: 0, duplicatesRemoved: 0, chunkCount: 0 });
+  }
+
   async copy(): Promise<void> {
     if (await copyToClipboard(this.output())) {
       this.copied.set(true);
       setTimeout(() => this.copied.set(false), 2000);
     }
+  }
+
+  download(): void {
+    if (this.output()) downloadTextFile('in-clause.sql', this.output(), 'application/sql');
   }
 
   private build(): void {

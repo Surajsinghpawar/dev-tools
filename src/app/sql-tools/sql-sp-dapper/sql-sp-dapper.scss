@@ -1,0 +1,24 @@
+@use '../../../_shared' as s;
+
+:host { display: block; font-family: s.$font; }
+.page { @include s.page-layout(); }
+.options-card, .io-card { @include s.card(); }
+.options-card { padding: 12px 16px !important; display: flex; flex-direction: row !important; align-items: center; flex-wrap: wrap; gap: 10px; }
+.opt-group, .btn-group { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.right, .btn-group { margin-left: auto; }
+.field-label { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: s.$text-muted; }
+.text-input { @include s.text-input(); width: 150px; padding: 5px 9px; font-family: s.$code-font; font-size: 12px; }
+.mode-btn, .pill-btn {
+  display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; border-radius: 6px;
+  border: 1px solid s.$border; background: s.$surface; color: s.$text-muted; font-size: 12px; font-weight: 500; cursor: pointer;
+  mat-icon { font-size: 15px; width: 15px; height: 15px; }
+  &:hover { border-color: s.$purple; color: s.$purple; }
+  &.active { background: s.$purple; color: #fff; border-color: s.$purple; }
+}
+.card-title { @include s.card-title(); gap: 8px; }
+.copy-btn { @include s.copy-btn(); }
+.stat-pill { padding: 2px 8px; border-radius: 999px; background: s.$surface-2; color: s.$purple; font-size: 11px; font-weight: 600; text-transform: none; }
+.io-row { @include s.two-col-grid(); }
+pre { @include s.code-pre(500px); &.editable { @include s.editable-pre(); } }
+.empty-state { @include s.empty-state(500px); }
+.error-bar { padding: 8px 14px; background: var(--app-error-bg); color: var(--app-error); font-size: 12px; }

@@ -5,6 +5,7 @@ import { curlToCode, parseCurlCommand } from './curl-client/curl-client.util';
 import { parseCronExpression } from './cron-tool/cron.util';
 import { convertEnumCode } from './enum-converter/enum-converter.util';
 import { processLogOrString } from './log-unescape/log-unescape.util';
+import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
 
 describe('dotnet & angular tools', () => {
   it('converts C# classes/records to TypeScript interfaces and back', () => {
@@ -87,10 +88,21 @@ describe('dotnet & angular tools', () => {
     const payload = JSON.stringify({
       Level: 'Error',
       RenderedMessage: 'Boom',
-      Exception: 'System.Exception: fail\r\n   at App.Run()\r\n   at Program.Main()',
+      Exception: 'System.Exception: fail\r\n   at App.Run() in C:\\src\\App.cs:line 84\r\n   at Program.Main()',
+      TraceId: '4bf92f3577b34da6',
     });
     const res = processLogOrString(payload, 'unescape');
     expect(res.frameCount).toBe(2);
-    expect(res.output).toContain('[Exception]\nSystem.Exception: fail\n   at App.Run()');
+    expect(res.output).toContain('[Exception]\nSystem.Exception: fail\n   at App.Run() in C:\\src\\App.cs:line 84');
+
+    const pipe = new SyntaxHighlightPipe();
+    const tokens = pipe.transform(res.output, 'stacktrace');
+    expect(tokens.map(t => t.text).join('')).toBe(res.output);
+    expect(tokens.some(t => t.type === 'keyword' && t.text === 'Exception')).toBe(true);
+    expect(tokens.some(t => t.type === 'error' && t.text === 'System.Exception')).toBe(true);
+    expect(tokens.some(t => t.type === 'function' && t.text === 'Run')).toBe(true);
+    expect(tokens.some(t => t.type === 'string' && t.text === 'C:\\src\\App.cs')).toBe(true);
+    expect(tokens.some(t => t.type === 'number' && t.text === '84')).toBe(true);
+    expect(tokens.some(t => t.type === 'param' && t.text === '4bf92f3577b34da6')).toBe(true);
   });
 });

@@ -32,12 +32,20 @@ $font: 'Segoe UI', system-ui, -apple-system, sans-serif;
   border-radius: var(--app-card-radius, 12px) !important;
   border: var(--app-card-border, none) !important;
   box-shadow: var(--app-card-shadow, 0 2px 8px rgba(0,0,0,0.08), 0 0 0 1px rgba(0,0,0,0.04)) !important;
-  padding: 28px !important;
+  padding: 24px !important;
   background: var(--app-card-bg, $surface) !important;
-  backdrop-filter: var(--app-card-backdrop, none);
-  -webkit-backdrop-filter: var(--app-card-backdrop, none);
   overflow: visible !important;
+  &.compact { padding: 14px 20px !important; }
 }
+
+.upload-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.toolbar.no-top { margin-top: 0; }
 
 .section-label {
   font-size: 11px;
@@ -147,8 +155,6 @@ $font: 'Segoe UI', system-ui, -apple-system, sans-serif;
 
 .json-card {
   background: var(--app-card-bg, $surface) !important;
-  backdrop-filter: var(--app-card-backdrop, none);
-  -webkit-backdrop-filter: var(--app-card-backdrop, none);
   border-radius: var(--app-card-radius, 12px) !important;
   border: var(--app-card-border, none) !important;
   box-shadow: var(--app-card-shadow, 0 2px 8px rgba(0,0,0,0.08), 0 0 0 1px rgba(0,0,0,0.04)) !important;

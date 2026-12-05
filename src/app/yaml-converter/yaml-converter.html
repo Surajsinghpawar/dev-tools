@@ -16,6 +16,11 @@
       <button class="action-btn" [disabled]="!output()" (click)="swap()">
         <mat-icon>swap_horiz</mat-icon> Swap
       </button>
+      @if (input()) {
+        <button class="action-btn" (click)="clear()">
+          <mat-icon>clear</mat-icon> Clear
+        </button>
+      }
     </div>
   </mat-card>
 
@@ -38,10 +43,16 @@
       <div class="card-title">
         {{ outputLabel() }}
         @if (output()) {
-          <button class="copy-btn" (click)="copy()">
-            <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
-            {{ copied() ? 'Copied' : 'Copy' }}
-          </button>
+          <div class="btn-group">
+            <button class="copy-btn" (click)="copy()">
+              <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+              {{ copied() ? 'Copied' : 'Copy' }}
+            </button>
+            <button class="copy-btn" (click)="download()">
+              <mat-icon>download</mat-icon>
+              Download
+            </button>
+          </div>
         }
       </div>
       @if (output()) {

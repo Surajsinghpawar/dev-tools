@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FAVORITES_STORAGE_KEY, readFavorites, toggleFavoritePath, writeFavorites } from './favorites';
+import { FAVORITES_STORAGE_KEY, normalizeToolPath, readFavorites, toggleFavoritePath, writeFavorites } from './favorites';
 
 function createMemoryStorage(initial: Record<string, string> = {}) {
   const data = new Map<string, string>(Object.entries(initial));
@@ -13,26 +13,32 @@ function createMemoryStorage(initial: Record<string, string> = {}) {
 }
 
 describe('favorites persistence helpers', () => {
-  const validPaths = new Set(['converter', 'base64', 'sql-formatter', 'jwt']);
+  const validPaths = new Set(['converter', 'encode', 'json-models', 'diff', 'text-format', 'sql-formatter', 'jwt']);
 
-  it('toggles favorite paths while preserving insertion order', () => {
+  it('toggles favorite paths while preserving insertion order and migrating legacy aliases', () => {
     let favs: string[] = [];
     favs = toggleFavoritePath(favs, 'sql-formatter');
     favs = toggleFavoritePath(favs, 'base64');
-    expect(favs).toEqual(['sql-formatter', 'base64']);
+    expect(favs).toEqual(['sql-formatter', 'encode']);
 
     favs = toggleFavoritePath(favs, 'sql-formatter');
-    expect(favs).toEqual(['base64']);
+    expect(favs).toEqual(['encode']);
 
     favs = toggleFavoritePath(favs, '');
-    expect(favs).toEqual(['base64']);
+    expect(favs).toEqual(['encode']);
   });
 
-  it('reads only valid, deduplicated favorite paths and ignores corrupt storage', () => {
+  it('normalizes legacy routes and reads only valid, deduplicated favorite paths', () => {
+    expect(normalizeToolPath('ts')).toBe('json-models');
+    expect(normalizeToolPath('csharp')).toBe('json-models');
+    expect(normalizeToolPath('text-diff')).toBe('diff');
+    expect(normalizeToolPath('line-transformer')).toBe('text-format');
+    expect(normalizeToolPath('url-encode')).toBe('encode');
+
     const validStore = createMemoryStorage({
-      [FAVORITES_STORAGE_KEY]: JSON.stringify(['base64', 'unknown', 'base64', 123, 'sql-formatter']),
+      [FAVORITES_STORAGE_KEY]: JSON.stringify(['base64', 'url-encode', 'unknown', 123, 'ts', 'sql-formatter']),
     });
-    expect(readFavorites(validPaths, validStore)).toEqual(['base64', 'sql-formatter']);
+    expect(readFavorites(validPaths, validStore)).toEqual(['encode', 'json-models', 'sql-formatter']);
 
     const corruptStore = createMemoryStorage({ [FAVORITES_STORAGE_KEY]: '{bad json' });
     expect(readFavorites(validPaths, corruptStore)).toEqual([]);

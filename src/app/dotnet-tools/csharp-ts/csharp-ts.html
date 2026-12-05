@@ -33,6 +33,9 @@
       <button class="pill-btn" [disabled]="!output()" (click)="swap()">
         <mat-icon>swap_horiz</mat-icon> Swap
       </button>
+      <button class="pill-btn" (click)="clear()">
+        <mat-icon>delete_outline</mat-icon> Clear
+      </button>
     </div>
   </mat-card>
 
@@ -57,10 +60,15 @@
       <div class="card-title">
         {{ direction() === 'cs-to-ts' ? 'Angular TypeScript Output' : 'C# Model Output' }}
         @if (output()) {
-          <button class="copy-btn" (click)="copy()">
-            <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
-            {{ copied() ? 'Copied' : 'Copy' }}
-          </button>
+          <div class="btn-group">
+            <button class="copy-btn" (click)="copy()">
+              <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+              {{ copied() ? 'Copied' : 'Copy' }}
+            </button>
+            <button class="copy-btn" (click)="download()">
+              <mat-icon>download</mat-icon> Download
+            </button>
+          </div>
         }
       </div>
       @if (output()) {

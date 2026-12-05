@@ -1,0 +1,60 @@
+<div class="page">
+  <mat-card class="options-card">
+    <div class="opt-group">
+      <button class="mode-btn" [class.active]="outputMode() === 'ts'" (click)="outputMode.set('ts')">TypeScript FormGroup</button>
+      <button class="mode-btn" [class.active]="outputMode() === 'html'" (click)="outputMode.set('html')">HTML Template</button>
+    </div>
+
+    <button class="pill-btn" [class.active]="useMaterial()" (click)="toggleMaterial()">Angular Material</button>
+
+    <label class="field-label">Form Name
+      <input type="text" class="text-input" [value]="formName()" (input)="onFormName($event)" />
+    </label>
+
+    <div class="opt-group right">
+      <button class="pill-btn" (click)="loadExample('cs')"><mat-icon>auto_fix_high</mat-icon> C# DTO</button>
+      <button class="pill-btn" (click)="loadExample('json')">JSON</button>
+      <button class="pill-btn" (click)="clear()"><mat-icon>delete_outline</mat-icon> Clear</button>
+    </div>
+  </mat-card>
+
+  <div class="io-row">
+    <mat-card class="io-card">
+      <div class="card-title">C# DTO / JSON Input</div>
+      <pre
+        #inputPre
+        contenteditable="true"
+        class="editable"
+        [appSyntaxHighlightInput]="inputLang()"
+        [class.has-error]="error()"
+        (input)="onInput($event)"
+        (paste)="onPaste($event)"
+        [attr.data-placeholder]="'Paste a C# class (with [Required], [EmailAddress], [Range]...) or JSON object...'"></pre>
+      @if (error()) { <div class="error-bar">{{ error() }}</div> }
+    </mat-card>
+
+    <mat-card class="io-card">
+      <div class="card-title">
+        {{ outputMode() === 'ts' ? 'Reactive Form TypeScript' : 'Form Validation Template' }}
+        @if (fieldCount()) { <span class="stat-pill">{{ fieldCount() }} controls</span> }
+        @if (activeOutput()) {
+          <div class="btn-group">
+            <button class="copy-btn" (click)="copy()">
+              <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+              {{ copied() ? 'Copied' : 'Copy' }}
+            </button>
+            <button class="copy-btn" (click)="download()"><mat-icon>download</mat-icon> Download</button>
+          </div>
+        }
+      </div>
+      @if (activeOutput()) {
+        <pre>@for (part of activeOutput() | syntaxHighlight:(outputMode() === 'ts' ? 'typescript' : 'typescript'); track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
+      } @else {
+        <div class="empty-state">
+          <mat-icon>dynamic_form</mat-icon>
+          <span>Paste a C# DTO or JSON object to generate an Angular Reactive Form</span>
+        </div>
+      }
+    </mat-card>
+  </div>
+</div>

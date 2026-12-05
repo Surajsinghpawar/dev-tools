@@ -36,9 +36,15 @@
       <button class="pill-btn" (click)="loadExample()">
         <mat-icon>auto_fix_high</mat-icon> Example
       </button>
+      <button class="pill-btn" (click)="paste()">
+        <mat-icon>content_paste</mat-icon> Paste
+      </button>
       @if (input()) {
+        <button class="pill-btn" (click)="share()">
+          <mat-icon>{{ shared() ? 'check' : 'share' }}</mat-icon> {{ shared() ? 'Copied' : 'Share' }}
+        </button>
         <button class="pill-btn" (click)="clear()">
-          <mat-icon>clear</mat-icon> Clear
+          <mat-icon>delete_outline</mat-icon> Clear
         </button>
       }
     </div>
@@ -60,13 +66,30 @@
     <mat-card class="io-card">
       <div class="card-title">
         {{ mode() === 'beautify' ? 'Formatted SQL' : 'Minified SQL' }}
+        @if (lintWarnings().length) {
+          <span class="lint-pill">{{ lintWarnings().length }} lint {{ lintWarnings().length === 1 ? 'note' : 'notes' }}</span>
+        }
         @if (output()) {
-          <button class="copy-btn" (click)="copy()">
-            <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
-            {{ copied() ? 'Copied' : 'Copy' }}
-          </button>
+          <span class="stat-pill">{{ statementCount() }} stmt · {{ lineCount() }} lines</span>
+          <div class="btn-group">
+            <button class="copy-btn" (click)="copy()">
+              <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+              {{ copied() ? 'Copied' : 'Copy' }}
+            </button>
+            <button class="copy-btn" (click)="download()">
+              <mat-icon>download</mat-icon> Download
+            </button>
+            <app-send-to [payload]="output()" [targets]="sendTargets" />
+          </div>
         }
       </div>
+      @if (lintWarnings().length) {
+        <div class="lint-bar">
+          @for (w of lintWarnings(); track w.rule) {
+            <span class="lint-item" [class]="w.severity">{{ w.message }}</span>
+          }
+        </div>
+      }
       @if (output()) {
         <pre>@for (part of output() | syntaxHighlight:'sql'; track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
       } @else {

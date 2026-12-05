@@ -1,8 +1,10 @@
-import { Component, computed, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
 import { copyToClipboard } from '../shared/clipboard';
+import { downloadTextFile } from '../shared/download';
+import { ToolHandoffService } from '../shared/tool-handoff';
 import { jsonToYaml, yamlToJson } from './yaml.util';
 
 type YamlMode = 'yaml-to-json' | 'json-to-yaml';
@@ -14,7 +16,20 @@ type YamlMode = 'yaml-to-json' | 'json-to-yaml';
   templateUrl: './yaml-converter.html',
   styleUrl: './yaml-converter.scss'
 })
-export class YamlConverter {
+export class YamlConverter implements OnInit {
+  private readonly handoff = inject(ToolHandoffService);
+
+  ngOnInit(): void {
+    const incoming = this.handoff.consume('yaml');
+    if (incoming && !this.input()) {
+      const trimmed = incoming.trimStart();
+      if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+        this.mode.set('json-to-yaml');
+      }
+      this.input.set(incoming);
+      this.convert();
+    }
+  }
   readonly mode = signal<YamlMode>('yaml-to-json');
   readonly input = signal('');
   readonly output = signal('');
@@ -62,6 +77,17 @@ export class YamlConverter {
       );
     }
     this.convert();
+  }
+
+  clear(): void {
+    this.input.set('');
+    this.output.set('');
+    this.error.set('');
+  }
+
+  download(): void {
+    const ext = this.mode() === 'yaml-to-json' ? 'json' : 'yaml';
+    downloadTextFile(`converted.${ext}`, this.output());
   }
 
   async copy(): Promise<void> {

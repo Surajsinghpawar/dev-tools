@@ -90,6 +90,28 @@ export class SqlConnectionBuilder {
     this.parseStatus.set('');
   }
 
+  loadExample(): void {
+    this.setProvider('sqlserver');
+    this.patch({
+      host: 'sql.prod.internal',
+      port: '1433',
+      database: 'OrdersDb',
+      username: 'app_service',
+      password: 'StrongPassword!23',
+      appName: 'OrdersApi',
+      trustCert: true,
+      mars: true,
+    });
+    this.parseInput.set('');
+    this.parseStatus.set('Loaded sample SQL Server configuration.');
+  }
+
+  reset(): void {
+    this.config.set(defaultConnConfig(this.config().provider));
+    this.parseInput.set('');
+    this.parseStatus.set('');
+  }
+
   applyParse(): void {
     const raw = this.parseInput().trim();
     if (!raw) return;

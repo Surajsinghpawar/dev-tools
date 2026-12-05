@@ -37,6 +37,12 @@
   gap: 8px;
 }
 
+.tz-select {
+  @include s.text-input();
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
 .pill-btn, .unit-btn {
   display: inline-flex;
   align-items: center;

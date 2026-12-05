@@ -6,6 +6,11 @@
         <span>Current Unix Epoch</span>
       </div>
       <div class="now-actions">
+        <select class="tz-select" aria-label="Time zone" [value]="timeZone()" (change)="onTimeZoneChange($event)">
+          @for (tz of timeZones; track tz.value) {
+            <option [value]="tz.value">{{ tz.label }}</option>
+          }
+        </select>
         <button class="pill-btn" (click)="togglePause()">
           <mat-icon>{{ paused() ? 'play_arrow' : 'pause' }}</mat-icon>
           {{ paused() ? 'Resume' : 'Live' }}
@@ -49,7 +54,12 @@
 
   <div class="io-row">
     <mat-card class="tool-card">
-      <div class="card-title">Timestamp → Date</div>
+      <div class="card-title">
+        Timestamp → Date
+        @if (tsInput()) {
+          <button class="mini-copy" style="margin-left:auto" (click)="clearTs()" title="Clear timestamp"><mat-icon>clear</mat-icon></button>
+        }
+      </div>
       <div class="card-body">
         <div class="field-group">
           <input
@@ -63,6 +73,9 @@
               <button class="unit-btn" [class.active]="unit() === u.value" (click)="setUnit(u.value)">
                 {{ u.label }}
               </button>
+            }
+            @for (off of offsets; track off.label) {
+              <button class="unit-btn" (click)="applyOffset(off.deltaSec)">{{ off.label }}</button>
             }
           </div>
         </div>
@@ -90,9 +103,9 @@
               </button>
             </div>
             <div class="res-row">
-              <span class="res-key">Local Time</span>
-              <code class="res-val">{{ r.localString }}</code>
-              <button class="mini-copy" (click)="copyValue('ts-local', r.localString)">
+              <span class="res-key">{{ timeZone() === 'local' ? 'Local Time' : timeZone() }}</span>
+              <code class="res-val">{{ formatInSelectedZone(r.epochMs) }}</code>
+              <button class="mini-copy" (click)="copyValue('ts-local', formatInSelectedZone(r.epochMs))">
                 <mat-icon>{{ copiedKey() === 'ts-local' ? 'check' : 'content_copy' }}</mat-icon>
               </button>
             </div>
@@ -106,7 +119,12 @@
     </mat-card>
 
     <mat-card class="tool-card">
-      <div class="card-title">Date / ISO String → Timestamp</div>
+      <div class="card-title">
+        Date / ISO String → Timestamp
+        @if (dateInput()) {
+          <button class="mini-copy" style="margin-left:auto" (click)="clearDate()" title="Clear date"><mat-icon>clear</mat-icon></button>
+        }
+      </div>
       <div class="card-body">
         <div class="field-group">
           <input
@@ -147,8 +165,8 @@
               </button>
             </div>
             <div class="res-row">
-              <span class="res-key">Local Time</span>
-              <code class="res-val">{{ r.localString }}</code>
+              <span class="res-key">{{ timeZone() === 'local' ? 'Local Time' : timeZone() }}</span>
+              <code class="res-val">{{ formatInSelectedZone(r.epochMs) }}</code>
             </div>
             <div class="res-row">
               <span class="res-key">Relative</span>

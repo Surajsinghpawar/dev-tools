@@ -1,0 +1,90 @@
+<div class="page">
+  <mat-card class="options-card">
+    <div class="expr-row">
+      <span class="expr-label">JSONPath</span>
+      <input
+        type="text"
+        class="expr-input"
+        [value]="expression()"
+        placeholder="e.g. $.store.books[?(@.price < 40)].title"
+        (input)="onExpr($event)" />
+      <div class="btn-group">
+        <button class="pill-btn" (click)="loadExample()"><mat-icon>auto_fix_high</mat-icon> Example</button>
+        @if (rawInput()) {
+          <button class="pill-btn" (click)="clear()"><mat-icon>delete_outline</mat-icon> Clear</button>
+        }
+      </div>
+    </div>
+
+    <div class="preset-row">
+      <span class="opt-label">Presets:</span>
+      @for (p of presets; track p.label) {
+        <button class="pill-btn" [class.active]="expression() === p.expr" (click)="applyPreset(p.expr)">
+          {{ p.label }}
+        </button>
+      }
+    </div>
+  </mat-card>
+
+  <div class="io-row">
+    <mat-card class="io-card">
+      <div class="card-title">JSON Input</div>
+      <pre
+        #inputPre
+        contenteditable="true"
+        class="editable"
+        [appSyntaxHighlightInput]="'json'"
+        [class.has-error]="error()"
+        (input)="onInput($event)"
+        (paste)="onPaste($event)"
+        [attr.data-placeholder]="'Paste JSON payload here...'"></pre>
+      @if (error()) { <div class="error-bar">{{ error() }}</div> }
+    </mat-card>
+
+    <mat-card class="io-card">
+      <div class="card-title">
+        Matched Results
+        @if (paths().length) {
+          <span class="stat-pill">{{ paths().length }} {{ paths().length === 1 ? 'match' : 'matches' }}</span>
+        }
+        @if (output()) {
+          <div class="btn-group">
+            <button class="copy-btn" (click)="viewMode.set('code')" [class.active-mini]="viewMode() === 'code'">JSON</button>
+            <button class="copy-btn" (click)="viewMode.set('tree')" [class.active-mini]="viewMode() === 'tree'">Tree</button>
+            <button class="copy-btn" (click)="viewMode.set('paths')" [class.active-mini]="viewMode() === 'paths'">Paths</button>
+            <button class="copy-btn" (click)="copy()">
+              <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+              {{ copied() ? 'Copied' : 'Copy' }}
+            </button>
+            <button class="copy-btn" (click)="download()"><mat-icon>download</mat-icon></button>
+            <app-send-to [payload]="output()" [targets]="sendTargets" />
+          </div>
+        }
+      </div>
+
+      @if (output()) {
+        @if (viewMode() === 'tree') {
+          <app-json-tree [json]="output()" />
+        } @else if (viewMode() === 'paths') {
+          <div class="paths-list">
+            @for (p of paths(); track p) {
+              <button type="button" class="path-item" (click)="copySinglePath(p)">
+                <code>{{ p }}</code>
+                <span>{{ copiedPath() === p ? 'Copied!' : 'Copy' }}</span>
+              </button>
+            } @empty {
+              <div class="empty-state"><mat-icon>filter_alt_off</mat-icon><span>0 matched paths</span></div>
+            }
+          </div>
+        } @else {
+          <pre>@for (part of output() | syntaxHighlight:'json'; track $index) {<span [class]="'json-' + part.type">{{ part.text }}</span>}</pre>
+        }
+      } @else {
+        <div class="empty-state">
+          <mat-icon>filter_alt</mat-icon>
+          <span>Paste JSON and enter a JSONPath expression</span>
+        </div>
+      }
+    </mat-card>
+  </div>
+</div>

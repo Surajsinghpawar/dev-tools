@@ -1,0 +1,147 @@
+<div class="page">
+  <mat-card class="options-card">
+    <div class="opt-group">
+      <button class="mode-btn" [class.active]="mode() === 'json'" (click)="setMode('json')">JSON Diff</button>
+      <button class="mode-btn" [class.active]="mode() === 'text'" (click)="setMode('text')">Text Diff</button>
+    </div>
+
+    @if (mode() === 'json') {
+      <div class="view-group">
+        <button type="button" class="view-btn" [class.active]="viewMode() === 'line'" (click)="viewMode.set('line')">Line Diff</button>
+        <button type="button" class="view-btn" [class.active]="viewMode() === 'table'" (click)="viewMode.set('table')">Key Table</button>
+      </div>
+      @if (viewMode() === 'line') {
+        <label class="toggle-same">
+          <input type="checkbox" [checked]="sortKeys()" (change)="sortKeys.set(!sortKeys())" /> Sort keys
+        </label>
+      }
+    }
+
+    <label class="toggle-same">
+      <input type="checkbox" [checked]="showSame()" (change)="showSame.set(!showSame())" /> Show unchanged
+    </label>
+
+    <div class="opt-group right">
+      <button class="pill-btn" (click)="loadExample()"><mat-icon>auto_fix_high</mat-icon> Example</button>
+      <button class="pill-btn" [disabled]="!leftRaw() && !rightRaw()" (click)="swap()"><mat-icon>swap_horiz</mat-icon> Swap</button>
+      @if (leftRaw() || rightRaw()) {
+        <button class="pill-btn" (click)="clear()"><mat-icon>clear</mat-icon> Clear</button>
+      }
+    </div>
+  </mat-card>
+
+  @if (lineDiff().length) {
+    <div class="stats-bar">
+      <span class="stat added"><mat-icon>add</mat-icon>{{ stats().added }} added</span>
+      <span class="stat removed"><mat-icon>remove</mat-icon>{{ stats().removed }} removed</span>
+      @if (mode() === 'json' && viewMode() === 'table') {
+        <span class="stat changed"><mat-icon>edit</mat-icon>{{ stats().changed }} changed</span>
+      }
+      <span class="stat same"><mat-icon>check</mat-icon>{{ stats().same }} unchanged</span>
+    </div>
+  }
+
+  <div class="input-row">
+    <mat-card class="json-card">
+      <div class="json-title">{{ mode() === 'json' ? 'JSON A (Original)' : 'Text A (Original)' }}</div>
+      @if (mode() === 'json') {
+        <pre
+          #leftPre
+          contenteditable="true"
+          class="editable"
+          appSyntaxHighlightInput="json"
+          [class.has-error]="leftError()"
+          (input)="onPreInput('left', $event)"
+          (paste)="onPrePaste('left', $event)"
+          [attr.data-placeholder]="'Paste first JSON here...'"></pre>
+        @if (leftError()) { <div class="error-bar">{{ leftError() }}</div> }
+      } @else {
+        <textarea class="text-area" [value]="leftRaw()" placeholder="Paste first text here..." (input)="onTextAreaInput('left', $event)"></textarea>
+      }
+    </mat-card>
+
+    <mat-card class="json-card">
+      <div class="json-title">{{ mode() === 'json' ? 'JSON B (Modified)' : 'Text B (Modified)' }}</div>
+      @if (mode() === 'json') {
+        <pre
+          #rightPre
+          contenteditable="true"
+          class="editable"
+          appSyntaxHighlightInput="json"
+          [class.has-error]="rightError()"
+          (input)="onPreInput('right', $event)"
+          (paste)="onPrePaste('right', $event)"
+          [attr.data-placeholder]="'Paste second JSON here...'"></pre>
+        @if (rightError()) { <div class="error-bar">{{ rightError() }}</div> }
+      } @else {
+        <textarea class="text-area" [value]="rightRaw()" placeholder="Paste second text here..." (input)="onTextAreaInput('right', $event)"></textarea>
+      }
+    </mat-card>
+  </div>
+
+  @if (lineDiff().length && !hasDifferences() && !showSame()) {
+    <mat-card class="result-card">
+      <div class="no-diff">
+        <mat-icon>check_circle</mat-icon>
+        <span>No differences found — inputs are identical</span>
+      </div>
+    </mat-card>
+  } @else if ((mode() === 'text' || viewMode() === 'line') && lineDiff().length) {
+    <mat-card class="result-card">
+      <div class="json-title">
+        Diff Result
+        @if (!hasDifferences()) { <span class="identical-pill">Identical</span> }
+        <button class="copy-btn" (click)="copyDiff()">
+          <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+          {{ copied() ? 'Copied' : 'Copy Diff' }}
+        </button>
+      </div>
+      <div class="diff-view">
+        @for (line of lineDiff(); track $index) {
+          @if (line.type !== 'same' || showSame()) {
+            <div class="diff-line {{ line.type }}">
+              <span class="line-num">{{ line.lineA ?? '' }}</span>
+              <span class="line-num">{{ line.lineB ?? '' }}</span>
+              <span class="line-sign">{{ line.type === 'added' ? '+' : line.type === 'removed' ? '-' : ' ' }}</span>
+              <span class="line-text">{{ line.text }}</span>
+            </div>
+          }
+        }
+      </div>
+    </mat-card>
+  } @else if (mode() === 'json' && viewMode() === 'table' && tableDiff().length) {
+    <mat-card class="result-card">
+      <div class="json-title">
+        Key Diff Table
+        @if (!hasDifferences()) { <span class="identical-pill">Identical</span> }
+        <button class="copy-btn" (click)="copyDiff()">
+          <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+          {{ copied() ? 'Copied' : 'Copy Diff' }}
+        </button>
+      </div>
+      @if (hasDifferences() || showSame()) {
+        <div class="diff-table">
+          <div class="diff-header">
+            <span>Key Path</span>
+            <span>JSON A</span>
+            <span>JSON B</span>
+          </div>
+          @for (line of tableDiff(); track line.key) {
+            @if (line.type !== 'same' || showSame()) {
+              <div class="diff-row {{ line.type }}">
+                <span class="diff-key">{{ line.key }}</span>
+                <span class="diff-val left">{{ line.left ?? '—' }}</span>
+                <span class="diff-val right">{{ line.right ?? '—' }}</span>
+              </div>
+            }
+          }
+        </div>
+      } @else {
+        <div class="no-diff">
+          <mat-icon>check_circle</mat-icon>
+          <span>No differences found — JSONs are identical</span>
+        </div>
+      }
+    </mat-card>
+  }
+</div>

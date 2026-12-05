@@ -1,21 +1,50 @@
-import { Component, computed, ElementRef, signal, ViewChild } from '@angular/core';
+import { AfterViewInit, Component, computed, ElementRef, inject, OnInit, signal, ViewChild } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
 import { SyntaxHighlightInputDirective } from '../syntax-highlight/syntax-highlight-input.directive';
 import { copyToClipboard } from '../shared/clipboard';
+import { JsonTreeComponent } from '../shared/json-tree';
+import { SendToMenuComponent } from '../shared/send-to';
+import { buildShareUrl, clearToolDraft, HandoffTarget, readShareState, readToolDraft, saveToolDraft, ToolHandoffService } from '../shared/tool-handoff';
 
 type CaseMode = 'pascal' | 'camel' | 'snake' | 'upper_snake';
 
+const SAMPLE_CONVERTER_JSON = `{
+  "user_id": 42,
+  "first-name": "Ada",
+  "LastName": "Lovelace",
+  "account_settings": {
+    "email_verified": true,
+    "MAX_RETRIES": 3
+  }
+}`;
+
 @Component({
   selector: 'app-json-converter',
-  imports: [MatCardModule, MatButtonModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective],
+  imports: [MatCardModule, MatButtonModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective, JsonTreeComponent, SendToMenuComponent],
   standalone: true,
   templateUrl: './json-converter.html',
   styleUrl: './json-converter.scss'
 })
-export class JsonConverter {
+export class JsonConverter implements OnInit, AfterViewInit {
+  private readonly handoff = inject(ToolHandoffService);
+
+  readonly showUpload = signal(true);
+  readonly viewMode = signal<'code' | 'tree'>('code');
+  readonly shared = signal(false);
+
+  readonly sendTargets: HandoffTarget[] = [
+    { path: 'clean', label: 'Clean JSON', icon: 'cleaning_services' },
+    { path: 'json-models', label: 'JSON → Models', icon: 'code' },
+    { path: 'jsonpath', label: 'JSONPath Tester', icon: 'filter_alt' },
+    { path: 'mock-data', label: 'Mock Data Seeder', icon: 'dataset' },
+    { path: 'sql-insert', label: 'JSON → SQL / DDL', icon: 'table_chart' },
+    { path: 'flatten', label: 'Flatten JSON', icon: 'unfold_more' },
+    { path: 'yaml', label: 'YAML ↔ JSON', icon: 'swap_vert' },
+    { path: 'diff', label: 'Diff Viewer', icon: 'difference' },
+  ];
 
   readonly isDragging = signal(false);
   readonly pasteError = signal('');
@@ -38,6 +67,85 @@ export class JsonConverter {
   });
 
   @ViewChild('editablePre') editablePre?: ElementRef<HTMLElement>;
+
+  ngOnInit(): void {
+    if (typeof window !== 'undefined') {
+      try {
+        const stored = window.localStorage.getItem('dev-tools-show-upload');
+        if (stored !== null) this.showUpload.set(stored === 'true');
+      } catch {
+        // Ignore storage errors.
+      }
+    }
+  }
+
+  ngAfterViewInit(): void {
+    const incoming = this.handoff.consume('converter');
+    const sharedState = readShareState<{ caseMode?: CaseMode; json?: string }>();
+    if (sharedState?.caseMode) this.caseMode.set(sharedState.caseMode);
+    const initial = incoming ?? sharedState?.json ?? readToolDraft('converter');
+    if (initial && !this.originalJson()) {
+      this.applyJsonString(initial);
+    }
+  }
+
+  async share(): Promise<void> {
+    if (!this.originalJson()) return;
+    const url = buildShareUrl('converter', { caseMode: this.caseMode(), json: this.originalJson() });
+    if (await copyToClipboard(url)) {
+      this.shared.set(true);
+      setTimeout(() => this.shared.set(false), 2000);
+    }
+  }
+
+  toggleUpload(): void {
+    const next = !this.showUpload();
+    this.showUpload.set(next);
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem('dev-tools-show-upload', String(next));
+      } catch {
+        // Ignore storage errors.
+      }
+    }
+  }
+
+  loadExample(): void {
+    this.applyJsonString(SAMPLE_CONVERTER_JSON);
+  }
+
+  swapToInput(): void {
+    const out = this.convertedJson();
+    if (!out) return;
+    this.applyJsonString(out);
+  }
+
+  clear(): void {
+    this.originalJson.set('');
+    this.jsonContent.set(null);
+    this.hasParsed.set(false);
+    this.pasteError.set('');
+    clearToolDraft('converter');
+    if (this.editablePre?.nativeElement) {
+      this.editablePre.nativeElement.innerText = '';
+    }
+  }
+
+  private applyJsonString(text: string): void {
+    try {
+      const parsed = JSON.parse(text);
+      this.originalJson.set(text);
+      this.jsonContent.set(parsed);
+      this.hasParsed.set(true);
+      this.pasteError.set('');
+      saveToolDraft('converter', text);
+      if (this.editablePre?.nativeElement) {
+        this.editablePre.nativeElement.innerText = text;
+      }
+    } catch {
+      this.pasteError.set('Invalid JSON — please check your input.');
+    }
+  }
 
   readonly copiedOriginal = signal(false);
   readonly copiedConverted = signal(false);
@@ -88,6 +196,7 @@ export class JsonConverter {
       this.jsonContent.set(null);
       this.hasParsed.set(false);
       this.pasteError.set('');
+      clearToolDraft('converter');
       return;
     }
     try {
@@ -95,6 +204,7 @@ export class JsonConverter {
       this.hasParsed.set(true);
       this.originalJson.set(value);
       this.pasteError.set('');
+      saveToolDraft('converter', value);
     } catch {
       this.pasteError.set('Invalid JSON — please check your input.');
       this.jsonContent.set(null);

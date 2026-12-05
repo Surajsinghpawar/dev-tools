@@ -3,6 +3,7 @@ import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
 import { copyToClipboard } from '../shared/clipboard';
+import { downloadTextFile } from '../shared/download';
 import { jsonToQueryString, parseQueryToJson, QueryParamEntry } from './query-string.util';
 
 type QueryMode = 'query-to-json' | 'json-to-query';
@@ -55,6 +56,27 @@ export class QueryStringTool {
       }, null, 2));
     }
     this.convert();
+  }
+
+  swap(): void {
+    const out = this.output();
+    if (!out) return;
+    this.mode.set(this.mode() === 'query-to-json' ? 'json-to-query' : 'query-to-json');
+    this.input.set(out);
+    this.convert();
+  }
+
+  clear(): void {
+    this.input.set('');
+    this.output.set('');
+    this.entries.set([]);
+    this.detectedBaseUrl.set('');
+    this.error.set('');
+  }
+
+  download(): void {
+    const ext = this.mode() === 'query-to-json' ? 'json' : 'txt';
+    downloadTextFile(`query-result.${ext}`, this.output());
   }
 
   async copy(): Promise<void> {

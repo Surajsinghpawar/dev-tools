@@ -10,6 +10,7 @@
 .count-input { @include s.text-input(); width: 72px; padding: 7px; font-size: 13px; }
 .generate-btn { @include s.teams-btn(); }
 .card-title { @include s.card-title(); }
-.copy-btn { @include s.copy-btn(); margin-left: auto; }
+.btn-group { margin-left: auto; display: flex; gap: 6px; }
+.copy-btn { @include s.copy-btn(); }
 .output-pre { @include s.code-pre(480px); white-space: pre-wrap; word-break: break-word; }
 .empty-state { @include s.empty-state(480px); }

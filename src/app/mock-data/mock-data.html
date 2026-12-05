@@ -1,0 +1,76 @@
+<div class="page">
+  <mat-card class="options-card">
+    <div class="opt-row">
+      <div class="opt-group">
+        @for (f of formats; track f.value) {
+          <button class="mode-btn" [class.active]="format() === f.value" (click)="setFormat(f.value)">{{ f.label }}</button>
+        }
+      </div>
+
+      <label class="field-label">Rows
+        <input type="number" min="1" max="200" class="num-input" [value]="count()" (input)="onCountInput($event)" />
+      </label>
+
+      @if (format() === 'sql' || format() === 'csharp') {
+        <label class="field-label">{{ format() === 'sql' ? 'Table' : 'Class' }}
+          <input type="text" class="txt-input" [value]="tableName()" (input)="onTableInput($event)" />
+        </label>
+      }
+
+      <div class="opt-group right">
+        <button class="pill-btn" (click)="loadPreset('json')">JSON</button>
+        <button class="pill-btn" (click)="loadPreset('csharp')">C# DTO</button>
+        <button class="pill-btn" (click)="loadPreset('ddl')">SQL DDL</button>
+        <button class="pill-btn" (click)="regenerate()"><mat-icon>casino</mat-icon> Regenerate</button>
+        <button class="pill-btn" (click)="clear()"><mat-icon>delete_outline</mat-icon> Clear</button>
+      </div>
+    </div>
+  </mat-card>
+
+  <div class="io-row">
+    <mat-card class="io-card">
+      <div class="card-title">
+        Schema / Template Input
+        @if (sourceKind()) { <span class="stat-pill">{{ sourceKind() }}</span> }
+      </div>
+      <textarea
+        class="code-textarea"
+        spellcheck="false"
+        [value]="rawInput()"
+        [class.has-error]="error()"
+        placeholder="Paste JSON template, JSON Schema, C# class, or SQL CREATE TABLE..."
+        (input)="onInput($event)"></textarea>
+      @if (error()) { <div class="error-bar">{{ error() }}</div> }
+    </mat-card>
+
+    <mat-card class="io-card">
+      <div class="card-title">
+        Generated Test Data ({{ count() }} rows)
+        @if (output()) {
+          <div class="btn-group">
+            <button class="copy-btn" (click)="copy()">
+              <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+              {{ copied() ? 'Copied' : 'Copy' }}
+            </button>
+            <button class="copy-btn" (click)="download()"><mat-icon>download</mat-icon> Download</button>
+            @if (format() === 'json') {
+              <app-send-to [payload]="output()" [targets]="sendTargets" />
+            }
+          </div>
+        }
+      </div>
+      @if (output()) {
+        @if (format() === 'csv') {
+          <pre>{{ output() }}</pre>
+        } @else {
+          <pre>@for (part of output() | syntaxHighlight:outputLang(); track $index) {<span [class]="(outputLang() === 'json' ? 'json-' : 'syntax-') + part.type">{{ part.text }}</span>}</pre>
+        }
+      } @else {
+        <div class="empty-state">
+          <mat-icon>dataset</mat-icon>
+          <span>Provide a schema, JSON template, or DDL to generate rows</span>
+        </div>
+      }
+    </mat-card>
+  </div>
+</div>

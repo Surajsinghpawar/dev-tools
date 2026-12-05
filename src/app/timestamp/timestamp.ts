@@ -113,6 +113,24 @@ export class TimestampTool {
   readonly dateError = signal('');
 
   readonly copiedKey = signal('');
+  readonly timeZone = signal('local');
+
+  readonly timeZones = [
+    { value: 'local', label: 'Local' },
+    { value: 'UTC', label: 'UTC' },
+    { value: 'Asia/Kolkata', label: 'IST (Asia/Kolkata)' },
+    { value: 'America/New_York', label: 'EST/EDT (New York)' },
+    { value: 'Europe/London', label: 'GMT/BST (London)' },
+    { value: 'Asia/Tokyo', label: 'JST (Tokyo)' },
+  ];
+
+  readonly offsets = [
+    { label: '-1d', deltaSec: -86400 },
+    { label: '-1h', deltaSec: -3600 },
+    { label: '+1h', deltaSec: 3600 },
+    { label: '+1d', deltaSec: 86400 },
+    { label: '+7d', deltaSec: 604800 },
+  ];
 
   readonly units: { value: TimestampUnit; label: string }[] = [
     { value: 'auto', label: 'Auto' },
@@ -156,6 +174,48 @@ export class TimestampTool {
   onTsInput(e: Event): void {
     this.tsInput.set((e.target as HTMLInputElement).value);
     this.convertTimestamp();
+  }
+
+  onTimeZoneChange(e: Event): void {
+    this.timeZone.set((e.target as HTMLSelectElement).value);
+  }
+
+  formatInSelectedZone(epochMs: number): string {
+    const tz = this.timeZone();
+    try {
+      return new Intl.DateTimeFormat('en-US', {
+        dateStyle: 'medium',
+        timeStyle: 'long',
+        ...(tz !== 'local' ? { timeZone: tz } : {}),
+      }).format(new Date(epochMs));
+    } catch {
+      return new Date(epochMs).toLocaleString();
+    }
+  }
+
+  applyOffset(deltaSec: number): void {
+    const cur = this.tsResult()?.epochMs ?? this.nowMs();
+    const nextMs = cur + deltaSec * 1000;
+    const u = this.tsResult()?.detectedUnit ?? (this.unit() === 'auto' ? 's' : this.unit());
+    let nextVal: number;
+    if (u === 'ms') nextVal = Math.round(nextMs);
+    else if (u === 'us') nextVal = Math.round(nextMs * 1000);
+    else if (u === 'ns') nextVal = Math.round(nextMs * 1_000_000);
+    else nextVal = Math.floor(nextMs / 1000);
+    this.tsInput.set(String(nextVal));
+    this.convertTimestamp();
+  }
+
+  clearTs(): void {
+    this.tsInput.set('');
+    this.tsResult.set(null);
+    this.tsError.set('');
+  }
+
+  clearDate(): void {
+    this.dateInput.set('');
+    this.dateResult.set(null);
+    this.dateError.set('');
   }
 
   setUnit(u: TimestampUnit): void {

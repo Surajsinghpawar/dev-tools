@@ -1,21 +1,88 @@
 <div class="page">
   <mat-card class="options-card">
     <div class="pattern-row">
+      <div class="mode-group">
+        <button class="mode-btn" [class.active]="mode() === 'match'" (click)="setMode('match')">Match</button>
+        <button class="mode-btn" [class.active]="mode() === 'replace'" (click)="setMode('replace')">Replace</button>
+        <button class="mode-btn" [class.active]="mode() === 'code'" (click)="setMode('code')">Export Code</button>
+      </div>
       <span class="slash">/</span>
-      <input class="pattern-input" placeholder="Regular expression" (input)="onPattern($event)" />
+      <input class="pattern-input" [value]="pattern()" placeholder="Regular expression" (input)="onPattern($event)" />
       <span class="slash">/</span>
       <label><input type="checkbox" [checked]="flags().g" (change)="toggleFlag('g')" /> g</label>
       <label><input type="checkbox" [checked]="flags().i" (change)="toggleFlag('i')" /> i</label>
       <label><input type="checkbox" [checked]="flags().m" (change)="toggleFlag('m')" /> m</label>
       <label><input type="checkbox" [checked]="flags().s" (change)="toggleFlag('s')" /> s</label>
+
+      <div class="btn-group">
+        <button class="copy-btn" (click)="loadExample()"><mat-icon>auto_fix_high</mat-icon> Example</button>
+        @if (pattern()) {
+          <button class="copy-btn" (click)="share()"><mat-icon>{{ shared() ? 'check' : 'share' }}</mat-icon> {{ shared() ? 'Copied' : 'Share' }}</button>
+        }
+        @if (pattern() || text()) {
+          <button class="copy-btn" (click)="clear()"><mat-icon>clear</mat-icon> Clear</button>
+        }
+      </div>
+    </div>
+
+    <div class="preset-row">
+      <span class="preset-label">Presets:</span>
+      @for (p of presets; track p.label) {
+        <button class="pill-btn" (click)="applyPreset(p)">{{ p.label }}</button>
+      }
+      @if (mode() === 'code') {
+        <div class="mode-group" style="margin-left:auto">
+          <button class="pill-btn" [class.active]="codeTarget() === 'ts'" (click)="codeTarget.set('ts')">TypeScript / JS</button>
+          <button class="pill-btn" [class.active]="codeTarget() === 'csharp'" (click)="codeTarget.set('csharp')">C# (.NET)</button>
+        </div>
+      } @else if (mode() === 'replace') {
+        <input class="replace-input" [value]="replacement()" placeholder="Replacement text (supports $1, $2...)" (input)="onReplacement($event)" />
+      }
     </div>
   </mat-card>
   @if (error()) { <div class="error-bar">{{ error() }}</div> }
   <div class="io-row">
-    <mat-card class="text-card"><div class="card-title">Test String</div><textarea class="text-area" placeholder="Enter text to test..." (input)="onText($event)"></textarea></mat-card>
-    <mat-card class="text-card"><div class="card-title">Matches ({{ matches().length }})</div>
-      @if (matches().length) { <div class="match-list">@for (match of matches(); track $index) { <div class="match"><span class="match-index">Index {{ match.index }}</span><code>{{ match.value }}</code>@if (match.groups.length) { <small>Groups: {{ match.groups.join(', ') }}</small> }</div> }</div> }
-      @else { <div class="empty-state"><mat-icon>search</mat-icon><span>No matches</span></div> }
+    <mat-card class="text-card">
+      <div class="card-title">Test String</div>
+      <textarea class="text-area" [value]="text()" placeholder="Enter text to test..." (input)="onText($event)"></textarea>
+    </mat-card>
+    <mat-card class="text-card">
+      <div class="card-title">
+        {{ mode() === 'code' ? (codeTarget() === 'ts' ? 'TypeScript / JS Code' : 'C# Regex Code') : mode() === 'replace' ? 'Replaced Output' : 'Matches (' + matches().length + ')' }}
+        @if ((mode() === 'code' && exportedCode()) || (mode() === 'replace' && replacedText()) || (mode() === 'match' && matches().length)) {
+          <button class="copy-btn" style="margin-left:auto" (click)="copy()">
+            <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+            {{ copied() ? 'Copied' : 'Copy' }}
+          </button>
+        }
+      </div>
+      @if (mode() === 'code') {
+        @if (exportedCode()) {
+          <pre class="output-pre">@for (part of exportedCode() | syntaxHighlight:(codeTarget() === 'ts' ? 'typescript' : 'csharp'); track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
+        } @else {
+          <div class="empty-state"><mat-icon>code</mat-icon><span>Enter a pattern to generate TS / C# code</span></div>
+        }
+      } @else if (mode() === 'replace') {
+        @if (replacedText()) {
+          <pre class="output-pre">{{ replacedText() }}</pre>
+        } @else {
+          <div class="empty-state"><mat-icon>find_replace</mat-icon><span>Enter pattern &amp; test text</span></div>
+        }
+      } @else {
+        @if (matches().length) {
+          <div class="match-list">
+            @for (match of matches(); track $index) {
+              <div class="match">
+                <span class="match-index">Index {{ match.index }}</span>
+                <code>{{ match.value }}</code>
+                @if (match.groups.length) { <small>Groups: {{ match.groups.join(', ') }}</small> }
+              </div>
+            }
+          </div>
+        } @else {
+          <div class="empty-state"><mat-icon>search</mat-icon><span>No matches</span></div>
+        }
+      }
     </mat-card>
   </div>
 </div>

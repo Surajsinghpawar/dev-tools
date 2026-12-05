@@ -7,10 +7,64 @@
         [value]="expression()"
         placeholder="e.g. */5 * * * * or 0 */5 * * * * (.NET NCrontab)"
         (input)="onInput($event)" />
-      <button class="copy-btn" (click)="copy()">
-        <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
-        {{ copied() ? 'Copied' : 'Copy' }}
+      <div class="btn-group">
+        <button class="copy-btn" [disabled]="!expression()" (click)="share()">
+          <mat-icon>{{ shared() ? 'check' : 'share' }}</mat-icon>
+          {{ shared() ? 'Copied' : 'Share' }}
+        </button>
+        <button class="copy-btn" [disabled]="!expression()" (click)="clear()">
+          <mat-icon>delete_outline</mat-icon>
+          Clear
+        </button>
+        <button class="copy-btn" [disabled]="!expression()" (click)="copy()">
+          <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+          {{ copied() ? 'Copied' : 'Copy' }}
+        </button>
+      </div>
+    </div>
+
+    <div class="builder-row">
+      <button type="button" class="pill-btn" [class.active]="fieldParts().six" (click)="toggleSixField()">
+        6-Field (.NET Seconds)
       </button>
+      @if (fieldParts().six) {
+        <label class="builder-field">Sec
+          <select [value]="fieldParts().sec" (change)="updateBuilderField('sec', $event)">
+            @for (o of secondOpts; track o) { <option [value]="o">{{ o }}</option> }
+            @if (!secondOpts.includes(fieldParts().sec)) { <option [value]="fieldParts().sec">{{ fieldParts().sec }}</option> }
+          </select>
+        </label>
+      }
+      <label class="builder-field">Min
+        <select [value]="fieldParts().min" (change)="updateBuilderField('min', $event)">
+          @for (o of minuteOpts; track o) { <option [value]="o">{{ o }}</option> }
+          @if (!minuteOpts.includes(fieldParts().min)) { <option [value]="fieldParts().min">{{ fieldParts().min }}</option> }
+        </select>
+      </label>
+      <label class="builder-field">Hour
+        <select [value]="fieldParts().hour" (change)="updateBuilderField('hour', $event)">
+          @for (o of hourOpts; track o) { <option [value]="o">{{ o }}</option> }
+          @if (!hourOpts.includes(fieldParts().hour)) { <option [value]="fieldParts().hour">{{ fieldParts().hour }}</option> }
+        </select>
+      </label>
+      <label class="builder-field">Day
+        <select [value]="fieldParts().dom" (change)="updateBuilderField('dom', $event)">
+          @for (o of domOpts; track o) { <option [value]="o">{{ o }}</option> }
+          @if (!domOpts.includes(fieldParts().dom)) { <option [value]="fieldParts().dom">{{ fieldParts().dom }}</option> }
+        </select>
+      </label>
+      <label class="builder-field">Month
+        <select [value]="fieldParts().mon" (change)="updateBuilderField('mon', $event)">
+          @for (o of monthOpts; track o) { <option [value]="o">{{ o }}</option> }
+          @if (!monthOpts.includes(fieldParts().mon)) { <option [value]="fieldParts().mon">{{ fieldParts().mon }}</option> }
+        </select>
+      </label>
+      <label class="builder-field">Weekday
+        <select [value]="fieldParts().dow" (change)="updateBuilderField('dow', $event)">
+          @for (o of dowOpts; track o) { <option [value]="o">{{ o }}</option> }
+          @if (!dowOpts.includes(fieldParts().dow)) { <option [value]="fieldParts().dow">{{ fieldParts().dow }}</option> }
+        </select>
+      </label>
     </div>
 
     <div class="preset-row">
@@ -47,7 +101,13 @@
     </mat-card>
 
     <mat-card class="info-card">
-      <div class="card-title">Next 8 Scheduled Runs (UTC Reference)</div>
+      <div class="card-title">
+        <span>Next 8 Scheduled Runs (UTC Reference)</span>
+        <button class="copy-btn" (click)="copyRuns()">
+          <mat-icon>{{ copiedRuns() ? 'check' : 'content_copy' }}</mat-icon>
+          {{ copiedRuns() ? 'Copied Runs' : 'Copy Next Runs' }}
+        </button>
+      </div>
       <div class="runs-table">
         <div class="runs-header">
           <span>#</span>
@@ -62,6 +122,16 @@
           </div>
         }
       </div>
+    </mat-card>
+    <mat-card class="info-card">
+      <div class="card-title">
+        <span>C# .NET Attributes (Azure TimerTrigger &amp; Hangfire)</span>
+        <button class="copy-btn" (click)="copyCsharp()">
+          <mat-icon>{{ copiedCsharp() ? 'check' : 'content_copy' }}</mat-icon>
+          {{ copiedCsharp() ? 'Copied' : 'Copy C#' }}
+        </button>
+      </div>
+      <pre class="cs-pre">@for (part of csharpSnippet() | syntaxHighlight:'csharp'; track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
     </mat-card>
   }
 </div>

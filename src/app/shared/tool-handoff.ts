@@ -1,0 +1,103 @@
+import { inject, Injectable } from '@angular/core';
+import { Router } from '@angular/router';
+import { normalizeToolPath } from './favorites';
+
+export interface HandoffTarget {
+  path: string;
+  label: string;
+  icon: string;
+}
+
+const DRAFT_PREFIX = 'dev-tools-draft:';
+const MAX_DRAFT_CHARS = 200_000;
+
+@Injectable({ providedIn: 'root' })
+export class ToolHandoffService {
+  private readonly router = inject(Router);
+  private readonly pending = new Map<string, string>();
+
+  /** Queues payload for target route and navigates immediately. */
+  send(targetPath: string, payload: string): void {
+    const canonical = normalizeToolPath(targetPath);
+    if (payload) this.pending.set(canonical, payload);
+    this.router.navigate(['/' + targetPath]);
+  }
+
+  /** Consumes queued payload for a tool if present, otherwise returns null. */
+  consume(toolPath: string): string | null {
+    const canonical = normalizeToolPath(toolPath);
+    const val = this.pending.get(canonical) ?? this.pending.get(toolPath) ?? null;
+    this.pending.delete(canonical);
+    this.pending.delete(toolPath);
+    return val;
+  }
+}
+
+export function saveToolDraft(path: string, value: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const key = DRAFT_PREFIX + normalizeToolPath(path);
+    if (!value || value.length > MAX_DRAFT_CHARS) {
+      if (!value) window.localStorage.removeItem(key);
+      return;
+    }
+    window.localStorage.setItem(key, value);
+  } catch {
+    // Ignore storage quota / privacy errors.
+  }
+}
+
+export function readToolDraft(path: string): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage.getItem(DRAFT_PREFIX + normalizeToolPath(path));
+  } catch {
+    return null;
+  }
+}
+
+export function clearToolDraft(path: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(DRAFT_PREFIX + normalizeToolPath(path));
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+function toBase64Url(text: string): string {
+  const bytes = new TextEncoder().encode(text);
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function fromBase64Url(encoded: string): string {
+  const padded = encoded.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((encoded.length + 3) % 4);
+  const bin = atob(padded);
+  const bytes = Uint8Array.from(bin, ch => ch.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+}
+
+/** Encodes compact tool state into a shareable hash-route URL. */
+export function buildShareUrl(toolPath: string, state: unknown): string {
+  const encoded = toBase64Url(JSON.stringify(state));
+  if (typeof window === 'undefined') return `#/${toolPath}?s=${encoded}`;
+  return `${window.location.origin}${window.location.pathname}#/${toolPath}?s=${encoded}`;
+}
+
+/** Reads shared state from `?s=` in the hash or query string if present. */
+export function readShareState<T = Record<string, unknown>>(): T | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const hash = window.location.hash || '';
+    const qIdx = hash.indexOf('?');
+    const search = qIdx !== -1 ? hash.slice(qIdx + 1) : window.location.search.slice(1);
+    if (!search) return null;
+    const raw = new URLSearchParams(search).get('s');
+    if (!raw) return null;
+    return JSON.parse(fromBase64Url(raw)) as T;
+  } catch {
+    return null;
+  }
+}

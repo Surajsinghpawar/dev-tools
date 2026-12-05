@@ -1,0 +1,57 @@
+<div class="page">
+  <mat-card class="options-card">
+    <div class="opt-group">
+      <button class="mode-btn" [class.active]="mode() === 'csharp'" (click)="mode.set('csharp')">C# Dapper Repository</button>
+      <button class="mode-btn" [class.active]="mode() === 'exec'" (click)="mode.set('exec')">Test EXEC Script</button>
+    </div>
+
+    <label class="field-label">DTO Name
+      <input type="text" class="text-input" [value]="dtoName()" (input)="onDtoInput($event)" />
+    </label>
+
+    <div class="opt-group right">
+      <button class="pill-btn" (click)="loadExample()"><mat-icon>auto_fix_high</mat-icon> Example</button>
+      <button class="pill-btn" (click)="clear()"><mat-icon>delete_outline</mat-icon> Clear</button>
+    </div>
+  </mat-card>
+
+  <div class="io-row">
+    <mat-card class="io-card">
+      <div class="card-title">Stored Procedure (CREATE PROCEDURE)</div>
+      <pre
+        #sqlPre
+        contenteditable="true"
+        class="editable"
+        [appSyntaxHighlightInput]="'sql'"
+        [class.has-error]="error()"
+        (input)="onInput($event)"
+        (paste)="onPaste($event)"
+        [attr.data-placeholder]="'Paste CREATE OR ALTER PROCEDURE [dbo].[Name] @Param INT ... AS ...'"></pre>
+      @if (error()) { <div class="error-bar">{{ error() }}</div> }
+    </mat-card>
+
+    <mat-card class="io-card">
+      <div class="card-title">
+        {{ mode() === 'csharp' ? 'C# Dapper Method' : 'T-SQL EXEC Script' }}
+        @if (paramCount()) { <span class="stat-pill">{{ paramCount() }} params</span> }
+        @if (activeOutput()) {
+          <div class="btn-group">
+            <button class="copy-btn" (click)="copy()">
+              <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+              {{ copied() ? 'Copied' : 'Copy' }}
+            </button>
+            <button class="copy-btn" (click)="download()"><mat-icon>download</mat-icon> Download</button>
+          </div>
+        }
+      </div>
+      @if (activeOutput()) {
+        <pre>@for (part of activeOutput() | syntaxHighlight:(mode() === 'csharp' ? 'csharp' : 'sql'); track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
+      } @else {
+        <div class="empty-state">
+          <mat-icon>integration_instructions</mat-icon>
+          <span>Paste a SQL stored procedure to generate C# Dapper &amp; EXEC scripts</span>
+        </div>
+      }
+    </mat-card>
+  </div>
+</div>

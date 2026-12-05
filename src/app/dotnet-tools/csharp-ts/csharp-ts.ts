@@ -1,9 +1,11 @@
-import { Component, computed, ElementRef, signal, ViewChild } from '@angular/core';
+import { AfterViewInit, Component, computed, ElementRef, inject, signal, ViewChild } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { SyntaxHighlightInputDirective } from '../../syntax-highlight/syntax-highlight-input.directive';
 import { SyntaxHighlightPipe } from '../../syntax-highlight/syntax-highlight.pipe';
 import { copyToClipboard } from '../../shared/clipboard';
+import { downloadTextFile } from '../../shared/download';
+import { ToolHandoffService } from '../../shared/tool-handoff';
 import { csharpToTypeScript, typeScriptToCSharp } from './csharp-ts.util';
 
 const SAMPLE_CS = `public record CreateOrderRequest(Guid CustomerId, List<OrderItemDto> Items, string? CouponCode);
@@ -33,8 +35,21 @@ const SAMPLE_TS = `export interface OrderSummary {
   templateUrl: './csharp-ts.html',
   styleUrl: './csharp-ts.scss'
 })
-export class CsharpTsTool {
+export class CsharpTsTool implements AfterViewInit {
+  private readonly handoff = inject(ToolHandoffService);
   @ViewChild('inputPre') inputPre?: ElementRef<HTMLElement>;
+
+  ngAfterViewInit(): void {
+    const incoming = this.handoff.consume('csharp-ts');
+    if (incoming && !this.rawInput()) {
+      if (/\b(?:export\s+)?interface\b/.test(incoming)) {
+        this.direction.set('ts-to-cs');
+      }
+      this.rawInput.set(incoming);
+      if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = incoming;
+      this.convert();
+    }
+  }
 
   readonly direction = signal<'cs-to-ts' | 'ts-to-cs'>('cs-to-ts');
   readonly camelCase = signal(true);
@@ -110,11 +125,24 @@ export class CsharpTsTool {
     this.convert();
   }
 
+  clear(): void {
+    this.rawInput.set('');
+    if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = '';
+    this.output.set('');
+    this.error.set('');
+  }
+
   async copy(): Promise<void> {
     if (await copyToClipboard(this.output())) {
       this.copied.set(true);
       setTimeout(() => this.copied.set(false), 2000);
     }
+  }
+
+  download(): void {
+    if (!this.output()) return;
+    const isTs = this.direction() === 'cs-to-ts';
+    downloadTextFile(isTs ? 'models.ts' : 'Models.cs', this.output());
   }
 
   private convert(): void {

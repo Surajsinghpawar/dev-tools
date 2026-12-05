@@ -1,10 +1,13 @@
-import { Component, ElementRef, signal, ViewChild } from '@angular/core';
+import { AfterViewInit, Component, computed, ElementRef, inject, signal, ViewChild } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { SyntaxHighlightInputDirective } from '../../syntax-highlight/syntax-highlight-input.directive';
 import { SyntaxHighlightPipe } from '../../syntax-highlight/syntax-highlight.pipe';
-import { copyToClipboard } from '../../shared/clipboard';
-import { formatSql, minifySql, SqlIndentStyle, SqlKeywordCase } from '../sql-formatter.util';
+import { copyToClipboard, pasteFromClipboard } from '../../shared/clipboard';
+import { downloadTextFile } from '../../shared/download';
+import { SendToMenuComponent } from '../../shared/send-to';
+import { buildShareUrl, HandoffTarget, readShareState, ToolHandoffService } from '../../shared/tool-handoff';
+import { formatSql, lintSql, minifySql, SqlIndentStyle, SqlKeywordCase } from '../sql-formatter.util';
 import { SqlDialect } from '../sql-tools.util';
 
 type FormatterMode = 'beautify' | 'minify';
@@ -18,12 +21,13 @@ const SAMPLE_SQL_BY_DIALECT: Record<SqlDialect, string> = {
 
 @Component({
   selector: 'app-sql-formatter',
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective, SendToMenuComponent],
   standalone: true,
   templateUrl: './sql-formatter.html',
   styleUrl: './sql-formatter.scss'
 })
-export class SqlFormatterTool {
+export class SqlFormatterTool implements AfterViewInit {
+  private readonly handoff = inject(ToolHandoffService);
   @ViewChild('sqlPre') sqlPre?: ElementRef<HTMLElement>;
 
   readonly dialect = signal<SqlDialect>('tsql');
@@ -33,6 +37,35 @@ export class SqlFormatterTool {
   readonly input = signal('');
   readonly output = signal('');
   readonly copied = signal(false);
+  readonly shared = signal(false);
+  readonly lintWarnings = computed(() => lintSql(this.input()));
+  readonly sendTargets: HandoffTarget[] = [
+    { path: 'sql-dialect', label: 'SQL Dialect Converter', icon: 'translate' },
+    { path: 'sql-params', label: 'Param Binder', icon: 'tune' },
+    { path: 'sql-sp-dapper', label: 'SP → C# Dapper', icon: 'integration_instructions' },
+    { path: 'diff', label: 'Diff Viewer', icon: 'difference' },
+  ];
+
+  ngAfterViewInit(): void {
+    const incoming = this.handoff.consume('sql-formatter');
+    const sharedState = readShareState<{ sql?: string; dialect?: SqlDialect }>();
+    if (sharedState?.dialect) this.dialect.set(sharedState.dialect);
+    const initial = incoming ?? sharedState?.sql ?? '';
+    if (initial && !this.input()) {
+      this.input.set(initial);
+      if (this.sqlPre?.nativeElement) this.sqlPre.nativeElement.innerText = initial;
+      this.run();
+    }
+  }
+
+  async share(): Promise<void> {
+    if (!this.input().trim()) return;
+    const url = buildShareUrl('sql-formatter', { sql: this.input(), dialect: this.dialect() });
+    if (await copyToClipboard(url)) {
+      this.shared.set(true);
+      setTimeout(() => this.shared.set(false), 1800);
+    }
+  }
 
   readonly dialects: { value: SqlDialect; label: string }[] = [
     { value: 'tsql',     label: 'SQL Server' },
@@ -87,6 +120,16 @@ export class SqlFormatterTool {
     this.run();
   }
 
+  async paste(): Promise<void> {
+    const text = await pasteFromClipboard();
+    if (text === null) return;
+    this.input.set(text);
+    if (this.sqlPre?.nativeElement) {
+      this.sqlPre.nativeElement.innerText = text;
+    }
+    this.run();
+  }
+
   clear(): void {
     this.input.set('');
     this.output.set('');
@@ -100,6 +143,21 @@ export class SqlFormatterTool {
       this.copied.set(true);
       setTimeout(() => this.copied.set(false), 2000);
     }
+  }
+
+  download(): void {
+    if (this.output()) downloadTextFile('formatted.sql', this.output(), 'application/sql');
+  }
+
+  statementCount(): number {
+    const sql = this.output().trim();
+    if (!sql) return 0;
+    return sql.split(';').filter(s => s.trim().length > 0).length;
+  }
+
+  lineCount(): number {
+    const sql = this.output();
+    return sql ? sql.split('\n').length : 0;
   }
 
   private run(): void {

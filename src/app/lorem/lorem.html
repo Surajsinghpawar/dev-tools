@@ -13,7 +13,12 @@
   </mat-card>
   <mat-card class="text-card">
     <div class="card-title">Generated Text
-      @if (output()) { <button class="copy-btn" (click)="copy()"><mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>{{ copied() ? 'Copied' : 'Copy' }}</button> }
+      @if (output()) {
+        <div class="btn-group">
+          <button class="copy-btn" (click)="clear()"><mat-icon>delete_outline</mat-icon>Clear</button>
+          <button class="copy-btn" (click)="copy()"><mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>{{ copied() ? 'Copied' : 'Copy' }}</button>
+        </div>
+      }
     </div>
     @if (output()) { <pre class="output-pre">{{ output() }}</pre> }
     @else { <div class="empty-state"><mat-icon>article</mat-icon><span>Choose a type and generate placeholder text</span></div> }

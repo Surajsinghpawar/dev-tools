@@ -14,9 +14,14 @@
         <button class="pill-btn" [class.active]="valueMode() === 'number'" (click)="setValueMode('number')">Number</button>
       </div>
 
-      <button class="pill-btn right" (click)="loadExample()">
-        <mat-icon>auto_fix_high</mat-icon> Example
-      </button>
+      <div class="opt-group right">
+        <button class="pill-btn" (click)="loadExample()">
+          <mat-icon>auto_fix_high</mat-icon> Example
+        </button>
+        <button class="pill-btn" (click)="clear()">
+          <mat-icon>delete_outline</mat-icon> Clear
+        </button>
+      </div>
     </div>
 
     <div class="opt-row">
@@ -61,10 +66,15 @@
           <span class="stat-pill">{{ stats().chunkCount }} chunks</span>
         }
         @if (output()) {
-          <button class="copy-btn" (click)="copy()">
-            <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
-            {{ copied() ? 'Copied' : 'Copy' }}
-          </button>
+          <div class="btn-group">
+            <button class="copy-btn" (click)="copy()">
+              <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+              {{ copied() ? 'Copied' : 'Copy' }}
+            </button>
+            <button class="copy-btn" (click)="download()">
+              <mat-icon>download</mat-icon> Download
+            </button>
+          </div>
         }
       </div>
       @if (output()) {

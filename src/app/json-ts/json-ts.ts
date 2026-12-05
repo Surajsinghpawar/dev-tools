@@ -22,7 +22,7 @@ function isPlainObject(v: unknown): v is Record<string, unknown> {
 }
 
 /** Generates deduplicated TypeScript interfaces with union & optional field inference. */
-export function generateTypeScript(json: unknown, rootName = 'Root'): string {
+export function generateTypeScript(json: unknown, rootName = 'Root', useTypeAlias = false): string {
   const interfaces: string[] = [];
   const usedNames = new Set<string>();
 
@@ -52,14 +52,14 @@ export function generateTypeScript(json: unknown, rootName = 'Root'): string {
       }
     }
 
-    const lines: string[] = [`export interface ${name} {`];
+    const lines: string[] = [useTypeAlias ? `export type ${name} = {` : `export interface ${name} {`];
     for (const [key, values] of keyValues.entries()) {
       const optional = (keyCounts.get(key) ?? 0) < objects.length ? '?' : '';
       const propKey = /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(key) ? key : JSON.stringify(key);
       const tsType = inferUnionType(values, toPascalIdent(key));
       lines.push(`  ${propKey}${optional}: ${tsType};`);
     }
-    lines.push('}');
+    lines.push(useTypeAlias ? '};' : '}');
     interfaces.push(lines.join('\n'));
     return name;
   };

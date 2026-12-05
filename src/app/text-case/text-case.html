@@ -2,9 +2,18 @@
   <div class="layout">
 
     <mat-card class="input-card">
-      <div class="card-title">Input Text</div>
+      <div class="card-title">
+        Input Text
+        <div class="btn-group">
+          <button class="copy-btn" (click)="loadExample()"><mat-icon>auto_fix_high</mat-icon> Example</button>
+          @if (input()) {
+            <button class="copy-btn" (click)="clear()"><mat-icon>clear</mat-icon> Clear</button>
+          }
+        </div>
+      </div>
       <textarea
         class="text-area"
+        [value]="input()"
         placeholder="Type or paste text here..."
         (input)="onInput($event)"></textarea>
     </mat-card>

@@ -5,7 +5,8 @@
 
 .options-card, .io-card { @include s.card(); }
 .card-title { @include s.card-title(); }
-.copy-btn { @include s.copy-btn(); margin-left: auto; }
+.btn-group { margin-left: auto; display: flex; gap: 6px; }
+.copy-btn { @include s.copy-btn(); }
 .empty-state { @include s.empty-state(500px); }
 
 .options-card {

@@ -1,21 +1,28 @@
 <div class="page">
 
-  <mat-card class="upload-card">
-    <div class="section-label">Upload File</div>
-    <div
-      class="drop-zone"
-      [class.dragging]="isDragging()"
-      (dragover)="onDragOver($event)"
-      (dragleave)="onDragLeave()"
-      (drop)="onDrop($event)"
-      (click)="fileInput.click()">
-      <mat-icon>upload_file</mat-icon>
-      <div class="drop-text">Drag & drop your JSON file here</div>
-      <div class="drop-subtitle">or click to browse</div>
-      <input #fileInput type="file" accept=".json" hidden (change)="onFileSelected($event)" />
-    </div>
+  <mat-card class="upload-card" [class.compact]="!showUpload()">
+    @if (showUpload()) {
+      <div class="upload-head">
+        <div class="section-label" style="margin:0">Upload File</div>
+        <button type="button" class="copy-btn" (click)="toggleUpload()">
+          <mat-icon>expand_less</mat-icon> Hide Upload
+        </button>
+      </div>
+      <div
+        class="drop-zone"
+        [class.dragging]="isDragging()"
+        (dragover)="onDragOver($event)"
+        (dragleave)="onDragLeave()"
+        (drop)="onDrop($event)"
+        (click)="fileInput.click()">
+        <mat-icon>upload_file</mat-icon>
+        <div class="drop-text">Drag &amp; drop your JSON file here</div>
+        <div class="drop-subtitle">or click to browse</div>
+        <input #fileInput type="file" accept=".json" hidden (change)="onFileSelected($event)" />
+      </div>
+    }
 
-    <div class="toolbar">
+    <div class="toolbar" [class.no-top]="!showUpload()">
       <div class="case-modes">
         <span class="section-label" style="margin:0">Key Case:</span>
         @for (m of caseModes; track m.value) {
@@ -27,10 +34,33 @@
           </button>
         }
       </div>
-      <button class="teams-btn" [disabled]="!convertedJson()" (click)="download()">
-        <mat-icon>download</mat-icon>
-        Download
-      </button>
+      <div class="btn-group">
+        @if (!showUpload()) {
+          <button type="button" class="copy-btn" (click)="toggleUpload()">
+            <mat-icon>upload_file</mat-icon> Upload File
+          </button>
+        }
+        <button type="button" class="copy-btn" (click)="loadExample()">
+          <mat-icon>auto_fix_high</mat-icon> Example
+        </button>
+        @if (convertedJson()) {
+          <button type="button" class="copy-btn" (click)="swapToInput()">
+            <mat-icon>swap_horiz</mat-icon> Use Output
+          </button>
+        }
+        @if (originalJson()) {
+          <button type="button" class="copy-btn" (click)="share()">
+            <mat-icon>{{ shared() ? 'check' : 'share' }}</mat-icon> {{ shared() ? 'Link Copied' : 'Share' }}
+          </button>
+          <button type="button" class="copy-btn" (click)="clear()">
+            <mat-icon>clear</mat-icon> Clear
+          </button>
+        }
+        <button class="teams-btn" [disabled]="!convertedJson()" (click)="download()">
+          <mat-icon>download</mat-icon>
+          Download
+        </button>
+      </div>
     </div>
   </mat-card>
 
@@ -76,6 +106,10 @@
         Converted JSON
         @if (convertedJson()) {
           <div class="btn-group">
+            <button type="button" class="copy-btn" (click)="viewMode.set(viewMode() === 'code' ? 'tree' : 'code')">
+              <mat-icon>{{ viewMode() === 'tree' ? 'code' : 'account_tree' }}</mat-icon>
+              {{ viewMode() === 'tree' ? 'Code' : 'Tree' }}
+            </button>
             <button class="copy-btn" (click)="copy('converted')">
               <mat-icon>{{ copiedConverted() ? 'check' : 'content_copy' }}</mat-icon>
               {{ copiedConverted() ? 'Copied' : 'Copy' }}
@@ -84,11 +118,16 @@
               <mat-icon>{{ copiedMinified() ? 'check' : 'compress' }}</mat-icon>
               {{ copiedMinified() ? 'Copied' : 'Copy Minified' }}
             </button>
+            <app-send-to [payload]="convertedJson()" [targets]="sendTargets" />
           </div>
         }
       </div>
       @if (convertedJson()) {
-        <pre>@for (part of convertedJson() | syntaxHighlight:'json'; track $index) {<span [class]="'json-' + part.type">{{ part.text }}</span>}</pre>
+        @if (viewMode() === 'tree') {
+          <app-json-tree [json]="convertedJson()" />
+        } @else {
+          <pre>@for (part of convertedJson() | syntaxHighlight:'json'; track $index) {<span [class]="'json-' + part.type">{{ part.text }}</span>}</pre>
+        }
       } @else {
         <div class="empty-state">
           <mat-icon>arrow_back</mat-icon>

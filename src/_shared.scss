@@ -19,8 +19,6 @@ $code-font: var(--app-code-font, 'Cascadia Code', 'Consolas', monospace);
   border: var(--app-card-border, none) !important;
   box-shadow: var(--app-card-shadow, 0 2px 8px rgba(0,0,0,0.08), 0 0 0 1px rgba(0,0,0,0.04)) !important;
   background: var(--app-card-bg, $surface) !important;
-  backdrop-filter: var(--app-card-backdrop, none);
-  -webkit-backdrop-filter: var(--app-card-backdrop, none);
   overflow: hidden;
 }
 

@@ -18,9 +18,14 @@
         }
       </div>
 
-      <button class="pill-btn right" (click)="loadExample(jsonPre)">
-        <mat-icon>auto_fix_high</mat-icon> Example
-      </button>
+      <div class="opt-group right">
+        <button class="pill-btn" (click)="loadExample(jsonPre)">
+          <mat-icon>auto_fix_high</mat-icon> Example
+        </button>
+        <button class="pill-btn" (click)="clear()">
+          <mat-icon>delete_outline</mat-icon> Clear
+        </button>
+      </div>
     </div>
 
     <div class="opt-row">
@@ -65,10 +70,15 @@
       <div class="card-title">
         Generated SQL
         @if (output()) {
-          <button class="copy-btn" (click)="copy()">
-            <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
-            {{ copied() ? 'Copied' : 'Copy' }}
-          </button>
+          <div class="btn-group">
+            <button class="copy-btn" (click)="copy()">
+              <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+              {{ copied() ? 'Copied' : 'Copy' }}
+            </button>
+            <button class="copy-btn" (click)="download()">
+              <mat-icon>download</mat-icon> Download
+            </button>
+          </div>
         }
       </div>
       @if (output()) {

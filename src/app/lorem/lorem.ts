@@ -38,6 +38,10 @@ export class LoremIpsum {
     }
   }
 
+  clear(): void {
+    this.output.set('');
+  }
+
   async copy(): Promise<void> {
     if (await copyToClipboard(this.output())) {
       this.copied.set(true);

@@ -1,16 +1,44 @@
 <div class="page">
   <mat-card class="options-card">
-    <div class="mode-group">
-      @for (alg of algorithms; track alg) {
-        <button class="mode-btn" [class.active]="algorithm() === alg" (click)="setAlgorithm(alg)">{{ alg }}</button>
+    <div class="options-row">
+      <div class="mode-group">
+        @for (alg of algorithms; track alg) {
+          <button class="mode-btn" [class.active]="algorithm() === alg" (click)="setAlgorithm(alg)">{{ alg }}</button>
+        }
+      </div>
+
+      <div class="mode-group">
+        <button class="pill-btn" [class.active]="encoding() === 'hex'" (click)="setEncoding('hex')">Hex</button>
+        <button class="pill-btn" [class.active]="encoding() === 'base64'" (click)="setEncoding('base64')">Base64</button>
+      </div>
+
+      <button class="pill-btn" [class.active]="useHmac()" (click)="toggleHmac()">HMAC</button>
+      @if (useHmac()) {
+        <input class="secret-input" type="text" placeholder="HMAC secret key..." [value]="secret()" (input)="onSecret($event)" />
       }
+
+      <div class="btn-group">
+        <button class="copy-btn" (click)="loadExample()"><mat-icon>auto_fix_high</mat-icon> Example</button>
+        @if (input()) {
+          <button class="copy-btn" (click)="clear()"><mat-icon>clear</mat-icon> Clear</button>
+        }
+      </div>
     </div>
   </mat-card>
   <div class="io-row">
-    <mat-card class="text-card"><div class="card-title">Input Text</div><textarea class="text-area" placeholder="Enter text to hash..." (input)="onInput($event)"></textarea></mat-card>
     <mat-card class="text-card">
-      <div class="card-title">{{ algorithm() }} Hash
-        @if (output()) { <button class="copy-btn" (click)="copy()"><mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>{{ copied() ? 'Copied' : 'Copy' }}</button> }
+      <div class="card-title">Input Text</div>
+      <textarea class="text-area" [value]="input()" placeholder="Enter text to hash..." (input)="onInput($event)"></textarea>
+    </mat-card>
+    <mat-card class="text-card">
+      <div class="card-title">
+        {{ useHmac() ? 'HMAC-' + algorithm() : algorithm() }} ({{ encoding().toUpperCase() }})
+        @if (output()) {
+          <button class="copy-btn" style="margin-left:auto" (click)="copy()">
+            <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+            {{ copied() ? 'Copied' : 'Copy' }}
+          </button>
+        }
       </div>
       @if (processing()) { <div class="empty-state"><mat-icon>sync</mat-icon><span>Calculating...</span></div> }
       @else if (output()) { <pre class="output-pre">{{ output() }}</pre> }

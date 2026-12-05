@@ -16,12 +16,17 @@
         <span class="top-active-tool">{{ activeTool }}</span>
       }
     </span>
+    <button type="button" class="cmd-trigger" aria-label="Quick jump to tool (Ctrl+K)" title="Quick jump to tool (Ctrl+K)" (click)="openCommandPalette()">
+      <mat-icon>search</mat-icon>
+      <span>Quick Jump</span>
+      <kbd>Ctrl K</kbd>
+    </button>
     @if (activeToolLabel()) {
       <button mat-icon-button class="favorite-toggle" [class.favorited]="isCurrentFavorite()"
         [attr.aria-label]="isCurrentFavorite() ? 'Remove current tool from favorites' : 'Add current tool to favorites'"
         [attr.aria-pressed]="isCurrentFavorite()"
         [attr.title]="isCurrentFavorite() ? 'Remove from favorites' : 'Add to favorites'"
-        (click)="toggleFavorite(currentPath())">
+        (click)="toggleFavorite(canonicalPath())">
         <mat-icon>star</mat-icon>
       </button>
     }
@@ -41,6 +46,31 @@
       <mat-icon>{{ isDark() ? 'light_mode' : 'dark_mode' }}</mat-icon>
     </button>
   </header>
+
+  @if (paletteOpen()) {
+    <div class="cmd-backdrop" (click)="closeCommandPalette()">
+      <div class="cmd-palette" role="dialog" aria-modal="true" aria-label="Quick tool switcher" (click)="$event.stopPropagation()">
+        <div class="cmd-input-row">
+          <mat-icon>search</mat-icon>
+          <input #paletteInput type="search" class="cmd-input" placeholder="Jump to any tool (e.g. sql, jwt, yaml, base64)..."
+            [value]="paletteQuery()" (input)="onPaletteQuery($event)" (keydown)="onPaletteKeydown($event)" />
+          <kbd class="cmd-esc">ESC</kbd>
+        </div>
+        <div class="cmd-list" role="listbox">
+          @for (item of paletteResults(); track item.path; let i = $index) {
+            <button type="button" class="cmd-item" [class.selected]="paletteIndex() === i"
+              (mouseenter)="paletteIndex.set(i)" (click)="selectPaletteTool(item.path)">
+              <mat-icon>{{ item.icon }}</mat-icon>
+              <span class="cmd-label">{{ item.label }}</span>
+              <span class="cmd-badge" [class.is-fav]="item.badge === 'Favorite'" [class.is-recent]="item.badge === 'Recent'">{{ item.badge }}</span>
+            </button>
+          } @empty {
+            <div class="cmd-empty">No matching tools</div>
+          }
+        </div>
+      </div>
+    </div>
+  }
 
   @if (copyToast(); as toast) {
     <div class="copy-island-toast" [class.leaving]="toast.leaving" role="status" aria-live="polite">

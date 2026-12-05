@@ -118,4 +118,19 @@ describe('tool bug fixes and new utilities', () => {
     expect(decodeHtmlEntities(encoded)).toBe(raw);
     expect(decodeHtmlEntities('5 &times; 2 &mdash; &copy; 2026')).toBe('5 × 2 — © 2026');
   });
+
+  it('supports TypeScript type aliases and C# records with JsonPropertyName attributes', () => {
+    const tsType = generateTypeScript({ user_id: 1, role: 'admin' }, 'Account', true);
+    expect(tsType).toContain('export type Account = {');
+    expect(tsType).toContain('user_id: number;');
+
+    const csRecord = generateCSharp({ user_id: 1, full_name: 'Ada' }, 'Account', 'App.Models', {
+      useRecord: true,
+      jsonAttr: 'stj',
+    });
+    expect(csRecord).toContain('using System.Text.Json.Serialization;');
+    expect(csRecord).toContain('namespace App.Models;');
+    expect(csRecord).toContain('[JsonPropertyName("user_id")]');
+    expect(csRecord).toContain('public record Account');
+  });
 });

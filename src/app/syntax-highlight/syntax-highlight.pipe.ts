@@ -1,8 +1,8 @@
 import { Pipe, PipeTransform } from '@angular/core';
 
-export type SyntaxLanguage = 'json' | 'typescript' | 'csharp' | 'sql' | 'connstr';
+export type SyntaxLanguage = 'json' | 'typescript' | 'csharp' | 'sql' | 'connstr' | 'stacktrace';
 export type SyntaxTokenType = 'key' | 'string' | 'number' | 'boolean' | 'null' | 'punctuation' | 'whitespace'
-  | 'keyword' | 'type' | 'function' | 'property' | 'comment' | 'identifier' | 'param';
+  | 'keyword' | 'type' | 'function' | 'property' | 'comment' | 'identifier' | 'param' | 'error';
 
 export interface SyntaxToken {
   text: string;
@@ -87,6 +87,7 @@ export class SyntaxHighlightPipe implements PipeTransform {
     if (language === 'json') return this.tokenizeJson(source);
     if (language === 'sql') return this.tokenizeSqlSyntax(source);
     if (language === 'connstr') return this.tokenizeConnectionString(source);
+    if (language === 'stacktrace') return this.tokenizeStackTrace(source);
     return this.tokenizeCode(source, language);
   }
 
@@ -288,6 +289,239 @@ export class SyntaxHighlightPipe implements PipeTransform {
       if (lowerVal === 'true' || lowerVal === 'false') valType = 'boolean';
       else if (/^-?\d+(\.\d+)?$/.test(valTrim)) valType = 'number';
       tokens.push({ text: val, type: valType });
+    }
+  }
+
+  private tokenizeStackTrace(source: string): SyntaxToken[] {
+    const trimmed = source.trim();
+    if (
+      (trimmed.startsWith('{') && trimmed.endsWith('}')) ||
+      (trimmed.startsWith('[') && trimmed.endsWith(']') && !/^\[[A-Za-z0-9_ -]+\]\s*(?:\r?\n|$)/.test(trimmed))
+    ) {
+      return this.tokenizeJson(source);
+    }
+
+    const tokens: SyntaxToken[] = [];
+    const parts = source.split(/(\r?\n)/);
+    for (const part of parts) {
+      if (!part) continue;
+      if (part === '\n' || part === '\r\n') {
+        tokens.push({ text: part, type: 'whitespace' });
+        continue;
+      }
+      this.tokenizeStackLine(part, tokens);
+    }
+    return tokens;
+  }
+
+  private tokenizeStackLine(line: string, tokens: SyntaxToken[]): void {
+    const sectionMatch = /^(\s*)(\[)([^\]]+)(\])(\s*)$/.exec(line);
+    if (sectionMatch) {
+      if (sectionMatch[1]) tokens.push({ text: sectionMatch[1], type: 'whitespace' });
+      tokens.push({ text: '[', type: 'punctuation' });
+      tokens.push({ text: sectionMatch[3], type: 'keyword' });
+      tokens.push({ text: ']', type: 'punctuation' });
+      if (sectionMatch[5]) tokens.push({ text: sectionMatch[5], type: 'whitespace' });
+      return;
+    }
+
+    if (/^\s*---.*---\s*$/.test(line)) {
+      tokens.push({ text: line, type: 'comment' });
+      return;
+    }
+
+    const levelMatch = /^(\s*)([A-Za-z]+)(\s*)$/.exec(line);
+    if (levelMatch) {
+      const lvl = levelMatch[2].toLowerCase();
+      let lvlType: SyntaxTokenType | null = null;
+      if (lvl === 'error' || lvl === 'fatal' || lvl === 'critical' || lvl === 'err' || lvl === 'ftl') lvlType = 'error';
+      else if (lvl === 'warning' || lvl === 'warn' || lvl === 'wrn') lvlType = 'param';
+      else if (lvl === 'information' || lvl === 'info' || lvl === 'inf') lvlType = 'function';
+      else if (lvl === 'debug' || lvl === 'verbose' || lvl === 'trace' || lvl === 'dbg') lvlType = 'comment';
+      if (lvlType) {
+        if (levelMatch[1]) tokens.push({ text: levelMatch[1], type: 'whitespace' });
+        tokens.push({ text: levelMatch[2], type: lvlType });
+        if (levelMatch[3]) tokens.push({ text: levelMatch[3], type: 'whitespace' });
+        return;
+      }
+    }
+
+    const atMatch = /^(\s*)(at)(\s+)(.+)$/.exec(line);
+    if (atMatch) {
+      if (atMatch[1]) tokens.push({ text: atMatch[1], type: 'whitespace' });
+      tokens.push({ text: atMatch[2], type: 'keyword' });
+      tokens.push({ text: atMatch[3], type: 'whitespace' });
+      this.tokenizeFrameBody(atMatch[4], tokens);
+      return;
+    }
+
+    const pyMatch = /^(\s*)(File)(\s+)("[^"]+")(,\s*)(line)(\s+)(\d+)(,\s*)(in)(\s+)(.+)$/.exec(line);
+    if (pyMatch) {
+      if (pyMatch[1]) tokens.push({ text: pyMatch[1], type: 'whitespace' });
+      tokens.push({ text: pyMatch[2], type: 'keyword' });
+      tokens.push({ text: pyMatch[3], type: 'whitespace' });
+      tokens.push({ text: pyMatch[4], type: 'string' });
+      tokens.push({ text: pyMatch[5], type: 'punctuation' });
+      tokens.push({ text: pyMatch[6], type: 'keyword' });
+      tokens.push({ text: pyMatch[7], type: 'whitespace' });
+      tokens.push({ text: pyMatch[8], type: 'number' });
+      tokens.push({ text: pyMatch[9], type: 'punctuation' });
+      tokens.push({ text: pyMatch[10], type: 'keyword' });
+      tokens.push({ text: pyMatch[11], type: 'whitespace' });
+      tokens.push({ text: pyMatch[12], type: 'function' });
+      return;
+    }
+
+    const excMatch = /^(\s*(?:--->|Caused by:|Unhandled exception\.)?\s*)([A-Za-z_$][\w$.]*(?:Exception|Error|Fault|Failure))(?:\s*(:)(.*))?$/.exec(line);
+    if (excMatch) {
+      if (excMatch[1]) {
+        tokens.push({
+          text: excMatch[1],
+          type: excMatch[1].includes('Unhandled') ? 'error' : 'comment',
+        });
+      }
+      tokens.push({ text: excMatch[2], type: 'error' });
+      if (excMatch[3]) {
+        tokens.push({ text: ':', type: 'punctuation' });
+        if (excMatch[4]) this.tokenizeInlineLogText(excMatch[4], tokens);
+      }
+      return;
+    }
+
+    this.tokenizeInlineLogText(line, tokens);
+  }
+
+  private tokenizeFrameBody(body: string, tokens: SyntaxToken[]): void {
+    const dotnetLoc = /^(.+?)(\s+)(in)(\s+)(.+?)(:(?:line\s+)?)(\d+(?::\d+)?)$/.exec(body);
+    if (dotnetLoc) {
+      this.tokenizeMethodSignature(dotnetLoc[1], tokens);
+      tokens.push({ text: dotnetLoc[2], type: 'whitespace' });
+      tokens.push({ text: dotnetLoc[3], type: 'keyword' });
+      tokens.push({ text: dotnetLoc[4], type: 'whitespace' });
+      tokens.push({ text: dotnetLoc[5], type: 'string' });
+      this.pushLineMarker(dotnetLoc[6], dotnetLoc[7], tokens);
+      return;
+    }
+
+    const parenLoc = /^(.+?)(\s*)(\()([^()]+?)(?::(\d+(?::\d+)?))?(\))(\s*)$/.exec(body);
+    if (parenLoc && /[./\\:]|Native Method|Unknown Source/.test(parenLoc[4])) {
+      this.tokenizeMethodSignature(parenLoc[1], tokens);
+      if (parenLoc[2]) tokens.push({ text: parenLoc[2], type: 'whitespace' });
+      tokens.push({ text: '(', type: 'punctuation' });
+      tokens.push({
+        text: parenLoc[4],
+        type: /Native Method|Unknown Source/.test(parenLoc[4]) ? 'comment' : 'string',
+      });
+      if (parenLoc[5]) this.pushLineMarker(':', parenLoc[5], tokens);
+      tokens.push({ text: ')', type: 'punctuation' });
+      if (parenLoc[7]) tokens.push({ text: parenLoc[7], type: 'whitespace' });
+      return;
+    }
+
+    this.tokenizeMethodSignature(body, tokens);
+  }
+
+  private pushLineMarker(prefix: string, numbers: string, tokens: SyntaxToken[]): void {
+    const lineWord = /^(:)(line)(\s+)$/.exec(prefix);
+    if (lineWord) {
+      tokens.push({ text: ':', type: 'punctuation' });
+      tokens.push({ text: 'line', type: 'keyword' });
+      tokens.push({ text: lineWord[3], type: 'whitespace' });
+    } else {
+      tokens.push({ text: prefix, type: 'punctuation' });
+    }
+    const parts = numbers.split(/(:)/);
+    for (const p of parts) {
+      if (!p) continue;
+      tokens.push({ text: p, type: p === ':' ? 'punctuation' : 'number' });
+    }
+  }
+
+  private tokenizeMethodSignature(sig: string, tokens: SyntaxToken[]): void {
+    const parenIdx = sig.indexOf('(');
+    const target = parenIdx === -1 ? sig : sig.slice(0, parenIdx);
+    const rest = parenIdx === -1 ? '' : sig.slice(parenIdx);
+
+    const urlLoc = /^([^()\s]+?(?:\.[A-Za-z0-9]+|:[\\/][^()\s]+))(:)(\d+(?::\d+)?)$/.exec(target);
+    if (urlLoc && !rest) {
+      tokens.push({ text: urlLoc[1], type: 'string' });
+      this.pushLineMarker(urlLoc[2], urlLoc[3], tokens);
+      return;
+    }
+
+    const asyncMatch = /^(async\s+)(.+)$/.exec(target);
+    let callable = target;
+    if (asyncMatch) {
+      tokens.push({ text: asyncMatch[1], type: 'keyword' });
+      callable = asyncMatch[2];
+    }
+
+    const lastDot = callable.lastIndexOf('.');
+    if (lastDot > 0) {
+      tokens.push({ text: callable.slice(0, lastDot), type: 'type' });
+      tokens.push({ text: '.', type: 'punctuation' });
+      tokens.push({ text: callable.slice(lastDot + 1), type: 'function' });
+    } else {
+      tokens.push({ text: callable, type: 'function' });
+    }
+
+    if (!rest) return;
+    if (!rest.startsWith('(') || !rest.includes(')')) {
+      tokens.push({ text: rest, type: 'punctuation' });
+      return;
+    }
+
+    const closeIdx = rest.lastIndexOf(')');
+    const inner = rest.slice(1, closeIdx);
+    const after = rest.slice(closeIdx + 1);
+    tokens.push({ text: '(', type: 'punctuation' });
+    this.tokenizeParamList(inner, tokens);
+    tokens.push({ text: ')', type: 'punctuation' });
+    if (after) tokens.push({ text: after, type: 'punctuation' });
+  }
+
+  private tokenizeParamList(inner: string, tokens: SyntaxToken[]): void {
+    if (!inner) return;
+    const chunks = inner.split(/(,)/);
+    for (const chunk of chunks) {
+      if (!chunk) continue;
+      if (chunk === ',') {
+        tokens.push({ text: ',', type: 'punctuation' });
+        continue;
+      }
+      const pair = /^(\s*)(.+?)(\s+)([A-Za-z_]\w*)(\s*)$/.exec(chunk);
+      if (pair) {
+        if (pair[1]) tokens.push({ text: pair[1], type: 'whitespace' });
+        tokens.push({ text: pair[2], type: 'type' });
+        tokens.push({ text: pair[3], type: 'whitespace' });
+        tokens.push({ text: pair[4], type: 'param' });
+        if (pair[5]) tokens.push({ text: pair[5], type: 'whitespace' });
+      } else {
+        tokens.push({ text: chunk, type: 'type' });
+      }
+    }
+  }
+
+  private tokenizeInlineLogText(text: string, tokens: SyntaxToken[]): void {
+    const inlineRe = /\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?|https?:\/\/[^\s"'<>]+|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b[A-Za-z_][\w.]*(?:Exception|Error|Fault|Failure)\b|\b(?:0x)?[0-9a-fA-F]{12,64}\b|#\d+|\b\d+(?:\.\d+)?\b|[{}()[\],:=]/g;
+    let lastIndex = 0;
+    let match: RegExpExecArray | null;
+    while ((match = inlineRe.exec(text)) !== null) {
+      if (match.index > lastIndex) {
+        tokens.push({ text: text.slice(lastIndex, match.index), type: 'identifier' });
+      }
+      const val = match[0];
+      let type: SyntaxTokenType = 'identifier';
+      if (/^["']/.test(val) || /^https?:\/\//.test(val)) type = 'string';
+      else if (/^0x[0-9a-fA-F]+$|^(?=.*[a-fA-F])[0-9a-fA-F]{12,64}$/.test(val)) type = 'param';
+      else if (/^\d{4}-\d{2}-\d{2}[T ]/.test(val) || val.startsWith('#') || /^\d+(?:\.\d+)?$/.test(val)) type = 'number';
+      else if (/(?:Exception|Error|Fault|Failure)$/.test(val)) type = 'error';
+      else type = 'punctuation';
+      tokens.push({ text: val, type });
+      lastIndex = inlineRe.lastIndex;
+    }
+    if (lastIndex < text.length) {
+      tokens.push({ text: text.slice(lastIndex), type: 'identifier' });
     }
   }
 

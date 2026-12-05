@@ -4,8 +4,16 @@ import { MatIconModule } from '@angular/material/icon';
 import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
 import { SyntaxHighlightInputDirective } from '../syntax-highlight/syntax-highlight-input.directive';
 import { copyToClipboard } from '../shared/clipboard';
+import { downloadTextFile } from '../shared/download';
 
 type ConvertMode = 'json-to-csv' | 'csv-to-json' | 'json-to-xml' | 'xml-to-json';
+
+const SAMPLES_CSV_XML: Record<ConvertMode, string> = {
+  'json-to-csv': JSON.stringify([{ id: 1, name: 'Ada', role: 'Admin' }, { id: 2, name: 'Grace', role: 'Lead', note: 'COBOL' }], null, 2),
+  'csv-to-json': `id,name,role\n1,Ada,Admin\n2,"Grace, H.",Lead`,
+  'json-to-xml': JSON.stringify({ order: { id: 101, customer: 'Ada', paid: true } }, null, 2),
+  'xml-to-json': `<order>\n  <id>101</id>\n  <customer>Ada</customer>\n  <paid>true</paid>\n</order>`,
+};
 
 function escapeCsvCell(value: unknown): string {
   const s = value === null || value === undefined
@@ -142,6 +150,7 @@ export function jsonToXml(raw: string): string {
 })
 export class JsonCsvXml {
   readonly mode = signal<ConvertMode>('json-to-csv');
+  readonly rawInput = signal('');
   readonly parseError = signal('');
   readonly output = signal('');
   readonly copied = signal(false);
@@ -194,9 +203,46 @@ export class JsonCsvXml {
     this.output.set('');
     this.parseError.set('');
     this.inputRaw = '';
+    this.rawInput.set('');
     if (this.inputPre?.nativeElement) {
       this.inputPre.nativeElement.innerText = '';
     }
+  }
+
+  loadExample(): void {
+    const sample = SAMPLES_CSV_XML[this.mode()];
+    this.inputRaw = sample;
+    if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = sample;
+    this.generate();
+  }
+
+  swap(): void {
+    const out = this.output();
+    if (!out) return;
+    const inverse: Record<ConvertMode, ConvertMode> = {
+      'json-to-csv': 'csv-to-json',
+      'csv-to-json': 'json-to-csv',
+      'json-to-xml': 'xml-to-json',
+      'xml-to-json': 'json-to-xml',
+    };
+    this.mode.set(inverse[this.mode()]);
+    this.inputRaw = out;
+    if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = out;
+    this.generate();
+  }
+
+  clear(): void {
+    this.inputRaw = '';
+    this.rawInput.set('');
+    this.output.set('');
+    this.parseError.set('');
+    if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = '';
+  }
+
+  download(): void {
+    const m = this.mode();
+    const ext = m === 'json-to-csv' ? 'csv' : m === 'json-to-xml' ? 'xml' : 'json';
+    downloadTextFile(`converted.${ext}`, this.output());
   }
 
   async copy(): Promise<void> {
@@ -208,6 +254,7 @@ export class JsonCsvXml {
 
   private generate(): void {
     const raw = this.inputRaw;
+    this.rawInput.set(raw);
     if (!raw.trim()) { this.output.set(''); this.parseError.set(''); return; }
     try {
       let result = '';

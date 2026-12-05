@@ -1,9 +1,26 @@
-import { Component, signal } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, inject, signal, ViewChild } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
 import { SyntaxHighlightInputDirective } from '../syntax-highlight/syntax-highlight-input.directive';
 import { copyToClipboard } from '../shared/clipboard';
+import { downloadTextFile } from '../shared/download';
+import { ToolHandoffService } from '../shared/tool-handoff';
+
+const SAMPLE_NESTED = `{
+  "app": {
+    "name": "DevTools",
+    "server": { "host": "localhost", "port": 4200 }
+  },
+  "tags": ["angular", "glass"]
+}`;
+
+const SAMPLE_FLAT = `{
+  "app.name": "DevTools",
+  "app.server.host": "localhost",
+  "app.server.port": 4200,
+  "tags": ["angular", "glass"]
+}`;
 
 const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
@@ -61,9 +78,20 @@ export function unflattenJson(obj: unknown, sep: string): unknown {
   templateUrl: './json-flatten.html',
   styleUrl: './json-flatten.scss'
 })
-export class JsonFlatten {
+export class JsonFlatten implements AfterViewInit {
+  private readonly handoff = inject(ToolHandoffService);
+  @ViewChild('inputPre') inputPre?: ElementRef<HTMLElement>;
+
+  ngAfterViewInit(): void {
+    const incoming = this.handoff.consume('flatten');
+    if (incoming && !this.rawInput()) {
+      if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = incoming;
+      this.process(incoming);
+    }
+  }
   readonly mode = signal<'flatten' | 'unflatten'>('flatten');
   readonly separator = signal('.');
+  readonly rawInput = signal('');
   readonly parseError = signal('');
   readonly output = signal('');
   readonly copied = signal(false);
@@ -92,6 +120,29 @@ export class JsonFlatten {
     if (this.hasParsed) this.generate();
   }
 
+  loadExample(): void {
+    const sample = this.mode() === 'flatten' ? SAMPLE_NESTED : SAMPLE_FLAT;
+    if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = sample;
+    this.process(sample);
+  }
+
+  swap(): void {
+    const out = this.output();
+    if (!out) return;
+    this.mode.set(this.mode() === 'flatten' ? 'unflatten' : 'flatten');
+    if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = out;
+    this.process(out);
+  }
+
+  clear(): void {
+    if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = '';
+    this.process('');
+  }
+
+  download(): void {
+    downloadTextFile(`${this.mode()}ed.json`, this.output(), 'application/json;charset=utf-8');
+  }
+
   async copy(): Promise<void> {
     if (await copyToClipboard(this.output())) {
       this.copied.set(true);
@@ -100,6 +151,7 @@ export class JsonFlatten {
   }
 
   private process(raw: string): void {
+    this.rawInput.set(raw);
     if (!raw.trim()) {
       this.parseError.set('');
       this.output.set('');

@@ -29,6 +29,8 @@ export class TextCase {
   ];
 
   onInput(e: Event): void { this.input.set((e.target as HTMLTextAreaElement).value); }
+  loadExample(): void { this.input.set('customer_order_summary_v2'); }
+  clear(): void { this.input.set(''); }
 
   convert(type: CaseType): string {
     const text = this.input();

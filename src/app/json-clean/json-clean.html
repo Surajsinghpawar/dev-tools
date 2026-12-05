@@ -1,7 +1,15 @@
 <div class="page">
 
   <mat-card class="options-card">
-    <div class="options-title">Cleanup Options</div>
+    <div class="options-head">
+      <div class="options-title" style="margin:0">Cleanup &amp; Format Options</div>
+      <div class="btn-group">
+        <button class="copy-btn" (click)="loadExample()"><mat-icon>auto_fix_high</mat-icon> Example</button>
+        @if (rawInput()) {
+          <button class="copy-btn" (click)="clear()"><mat-icon>clear</mat-icon> Clear</button>
+        }
+      </div>
+    </div>
     <div class="options-row">
       <label class="toggle">
         <input type="checkbox" [checked]="removeNulls()" (change)="toggleOption('removeNulls')" />
@@ -19,6 +27,14 @@
         <input type="checkbox" [checked]="removeEmptyObjects()" (change)="toggleOption('removeEmptyObjects')" />
         Remove empty objects
       </label>
+      <label class="toggle">
+        <input type="checkbox" [checked]="sortKeys()" (change)="toggleOption('sortKeys')" />
+        Sort keys A–Z
+      </label>
+      <label class="toggle">
+        <input type="checkbox" [checked]="minify()" (change)="toggleOption('minify')" />
+        Minify output
+      </label>
     </div>
   </mat-card>
 
@@ -27,6 +43,7 @@
     <mat-card class="json-card">
       <div class="json-title">Input JSON</div>
       <pre
+        #inputPre
         contenteditable="true"
         class="editable"
         appSyntaxHighlightInput="json"
@@ -41,14 +58,29 @@
       <div class="json-title">
         Cleaned JSON
         @if (output()) {
-          <button class="copy-btn" (click)="copy()">
-            <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
-            {{ copied() ? 'Copied' : 'Copy' }}
-          </button>
+          <div class="btn-group">
+            <button class="copy-btn" (click)="viewMode.set(viewMode() === 'code' ? 'tree' : 'code')">
+              <mat-icon>{{ viewMode() === 'tree' ? 'code' : 'account_tree' }}</mat-icon>
+              {{ viewMode() === 'tree' ? 'Code' : 'Tree' }}
+            </button>
+            <button class="copy-btn" (click)="copy()">
+              <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+              {{ copied() ? 'Copied' : 'Copy' }}
+            </button>
+            <button class="copy-btn" (click)="download()">
+              <mat-icon>download</mat-icon>
+              Download
+            </button>
+            <app-send-to [payload]="output()" [targets]="sendTargets" />
+          </div>
         }
       </div>
       @if (output()) {
-        <pre>@for (part of output() | syntaxHighlight:'json'; track $index) {<span [class]="'json-' + part.type">{{ part.text }}</span>}</pre>
+        @if (viewMode() === 'tree') {
+          <app-json-tree [json]="output()" />
+        } @else {
+          <pre>@for (part of output() | syntaxHighlight:'json'; track $index) {<span [class]="'json-' + part.type">{{ part.text }}</span>}</pre>
+        }
       } @else {
         <div class="empty-state">
           <mat-icon>arrow_back</mat-icon>

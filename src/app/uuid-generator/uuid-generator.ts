@@ -2,6 +2,7 @@ import { Component, signal } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { copyToClipboard } from '../shared/clipboard';
+import { downloadTextFile } from '../shared/download';
 
 export type TokenFormat = 'uuid' | 'ulid' | 'hex' | 'base64url' | 'alnum';
 
@@ -160,5 +161,9 @@ export class UuidGenerator {
       this.copiedIndex.set('all');
       setTimeout(() => this.copiedIndex.set(null), 1800);
     }
+  }
+
+  download(): void {
+    downloadTextFile(`${this.format()}-tokens.txt`, this.items().join('\n'));
   }
 }

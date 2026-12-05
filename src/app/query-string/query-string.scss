@@ -61,12 +61,14 @@
 .io-row { @include s.two-col-grid(); }
 .io-card { @include s.card(); }
 .card-title { @include s.card-title(); }
-.copy-btn { @include s.copy-btn(); margin-left: auto; }
+.action-group { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+.btn-group { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.copy-btn { @include s.copy-btn(); }
 .empty-state { @include s.empty-state(360px); }
 
 .code-textarea {
   width: 100%;
-  height: 360px;
+  height: clamp(260px, 50dvh, 360px);
   margin: 0;
   padding: 18px;
   border: none;

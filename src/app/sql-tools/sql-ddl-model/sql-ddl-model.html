@@ -15,9 +15,14 @@
       </label>
     }
 
-    <button class="pill-btn right" (click)="loadExample()">
-      <mat-icon>auto_fix_high</mat-icon> SQL Server Example
-    </button>
+    <div class="mode-group right">
+      <button class="pill-btn" (click)="loadExample()">
+        <mat-icon>auto_fix_high</mat-icon> SQL Server Example
+      </button>
+      <button class="pill-btn" (click)="clear()">
+        <mat-icon>delete_outline</mat-icon> Clear
+      </button>
+    </div>
   </mat-card>
 
   <div class="io-row">
@@ -41,10 +46,16 @@
       <div class="card-title">
         Generated {{ target() === 'csharp' ? 'C#' : target() === 'typescript' ? 'TypeScript' : 'JSON' }} Output
         @if (output()) {
-          <button class="copy-btn" (click)="copy()">
-            <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
-            {{ copied() ? 'Copied' : 'Copy' }}
-          </button>
+          <div class="btn-group">
+            <button class="copy-btn" (click)="copy()">
+              <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+              {{ copied() ? 'Copied' : 'Copy' }}
+            </button>
+            <button class="copy-btn" (click)="download()">
+              <mat-icon>download</mat-icon> Download
+            </button>
+            <app-send-to [payload]="output()" [targets]="sendTargets" />
+          </div>
         }
       </div>
       @if (output()) {

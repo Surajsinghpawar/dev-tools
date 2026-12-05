@@ -1,5 +1,20 @@
 export const FAVORITES_STORAGE_KEY = 'dev-tools-favorites';
 
+const PATH_ALIASES: Record<string, string> = {
+  ts: 'json-models',
+  csharp: 'json-models',
+  'text-diff': 'diff',
+  'line-transformer': 'text-format',
+  base64: 'encode',
+  'url-encode': 'encode',
+  'html-entities': 'encode',
+};
+
+/** Maps legacy alias routes to their consolidated canonical sidebar path. */
+export function normalizeToolPath(path: string): string {
+  return PATH_ALIASES[path] ?? path;
+}
+
 /** Reads saved favorite tool paths from storage, keeping only valid known paths. */
 export function readFavorites(
   validPaths: ReadonlySet<string>,
@@ -14,9 +29,11 @@ export function readFavorites(
     const seen = new Set<string>();
     const result: string[] = [];
     for (const item of parsed) {
-      if (typeof item === 'string' && validPaths.has(item) && !seen.has(item)) {
-        seen.add(item);
-        result.push(item);
+      if (typeof item !== 'string') continue;
+      const canonical = normalizeToolPath(item);
+      if (validPaths.has(canonical) && !seen.has(canonical)) {
+        seen.add(canonical);
+        result.push(canonical);
       }
     }
     return result;
@@ -40,8 +57,9 @@ export function writeFavorites(
 
 /** Toggles a tool path in the favorite list, preserving insertion order. */
 export function toggleFavoritePath(current: readonly string[], path: string): string[] {
-  if (!path) return [...current];
-  return current.includes(path) ? current.filter(p => p !== path) : [...current, path];
+  const canonical = normalizeToolPath(path);
+  if (!canonical) return [...current];
+  return current.includes(canonical) ? current.filter(p => p !== canonical) : [...current, canonical];
 }
 
 function getDefaultStorage(): Storage | null {

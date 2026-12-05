@@ -4,6 +4,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { SyntaxHighlightInputDirective } from '../../syntax-highlight/syntax-highlight-input.directive';
 import { SyntaxHighlightPipe } from '../../syntax-highlight/syntax-highlight.pipe';
 import { copyToClipboard } from '../../shared/clipboard';
+import { downloadTextFile } from '../../shared/download';
 import { convertEnumCode, EnumTargetMode } from './enum-converter.util';
 
 const SAMPLE_CS_ENUM = `public enum OrderStatus
@@ -79,11 +80,32 @@ export class EnumConverterTool {
     this.convert();
   }
 
+  clear(): void {
+    this.rawInput.set('');
+    if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = '';
+    this.output.set('');
+    this.error.set('');
+  }
+
+  swap(): void {
+    const out = this.output();
+    if (!out) return;
+    this.mode.set(this.mode() === 'ts-to-cs' ? 'ts-enum-options' : 'ts-to-cs');
+    this.rawInput.set(out);
+    if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = out;
+    this.convert();
+  }
+
   async copy(): Promise<void> {
     if (await copyToClipboard(this.output())) {
       this.copied.set(true);
       setTimeout(() => this.copied.set(false), 2000);
     }
+  }
+
+  download(): void {
+    if (!this.output()) return;
+    downloadTextFile(this.mode() === 'ts-to-cs' ? 'Enum.cs' : 'enum-options.ts', this.output());
   }
 
   private convert(): void {

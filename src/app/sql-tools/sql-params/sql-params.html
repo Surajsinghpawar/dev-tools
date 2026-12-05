@@ -9,9 +9,17 @@
       }
     </div>
 
-    <button class="pill-btn" [class.active]="autoFormat()" (click)="toggleFormat()">
-      Format Output
-    </button>
+    <div class="opt-group">
+      <button class="pill-btn" [class.active]="outputMode() === 'sql'" (click)="setOutputMode('sql')">
+        Executable SQL
+      </button>
+      <button class="pill-btn" [class.active]="outputMode() === 'dapper'" (click)="setOutputMode('dapper')">
+        C# Dapper
+      </button>
+      <button class="pill-btn" [class.active]="autoFormat()" (click)="toggleFormat()">
+        Format Output
+      </button>
+    </div>
 
     <div class="opt-group right">
       @if (detectedParams().length) {
@@ -21,6 +29,9 @@
       }
       <button class="pill-btn" (click)="loadExample()">
         <mat-icon>auto_fix_high</mat-icon> Example
+      </button>
+      <button class="pill-btn" (click)="clear()">
+        <mat-icon>delete_outline</mat-icon> Clear
       </button>
     </div>
   </mat-card>
@@ -57,7 +68,7 @@
 
   <mat-card class="io-card">
     <div class="card-title">
-      Executable SQL Output
+      {{ outputMode() === 'dapper' ? 'C# Dapper Snippet Output' : 'Executable SQL Output' }}
       @if (boundCount()) {
         <span class="stat-pill">{{ boundCount() }} bound</span>
       }
@@ -65,14 +76,19 @@
         <span class="warn-pill">Unbound: {{ missingParams().join(', ') }}</span>
       }
       @if (output()) {
-        <button class="copy-btn" (click)="copy()">
-          <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
-          {{ copied() ? 'Copied' : 'Copy' }}
-        </button>
+        <div class="btn-group">
+          <button class="copy-btn" (click)="copy()">
+            <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+            {{ copied() ? 'Copied' : 'Copy' }}
+          </button>
+          <button class="copy-btn" (click)="download()">
+            <mat-icon>download</mat-icon> Download
+          </button>
+        </div>
       }
     </div>
     @if (output()) {
-      <pre>@for (part of output() | syntaxHighlight:'sql'; track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
+      <pre>@for (part of output() | syntaxHighlight:(outputMode() === 'dapper' ? 'csharp' : 'sql'); track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
     } @else {
       <div class="empty-state">
         <mat-icon>tune</mat-icon>

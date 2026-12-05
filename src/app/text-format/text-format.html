@@ -1,14 +1,43 @@
 <div class="page">
-
   <mat-card class="options-card">
+    <div class="opt-row">
+      <div class="opt-group">
+        <button class="mode-btn" [class.active]="scope() === 'line'" (click)="setScope('line')">Each Line</button>
+        <button class="mode-btn" [class.active]="scope() === 'word'" (click)="setScope('word')">Each Word</button>
+      </div>
+
+      <label class="field-label">
+        Prefix
+        <input class="small-input" type="text" placeholder="e.g. '" [value]="prefix()" (input)="onPrefix($event)" />
+      </label>
+      <label class="field-label">
+        Suffix
+        <input class="small-input" type="text" placeholder="e.g. '," [value]="suffix()" (input)="onSuffix($event)" />
+      </label>
+      <label class="toggle">
+        <input type="checkbox" [checked]="joinLines()" (change)="toggleJoin()" /> Join
+      </label>
+      @if (joinLines()) {
+        <input class="small-input" type="text" placeholder="Separator" aria-label="Join separator" [value]="joinSeparator()" (input)="onJoinSeparator($event)" />
+      }
+
+      <div class="opt-group right">
+        <button class="pill-btn" (click)="loadExample()"><mat-icon>auto_fix_high</mat-icon> Example</button>
+        <button class="pill-btn" (click)="paste()"><mat-icon>content_paste</mat-icon> Paste</button>
+        @if (input()) {
+          <button class="pill-btn" (click)="clear()"><mat-icon>clear</mat-icon> Clear</button>
+        }
+      </div>
+    </div>
+
     <div class="options-row">
-      <label class="toggle"><input type="checkbox" [checked]="options.trimTrailingSpaces()" (change)="toggle('trimTrailingSpaces')" /> Trim trailing spaces</label>
-      <label class="toggle"><input type="checkbox" [checked]="options.trimLeadingSpaces()" (change)="toggle('trimLeadingSpaces')" /> Trim leading spaces</label>
+      <label class="toggle"><input type="checkbox" [checked]="options.trimTrailingSpaces()" (change)="toggle('trimTrailingSpaces')" /> Trim trailing</label>
+      <label class="toggle"><input type="checkbox" [checked]="options.trimLeadingSpaces()" (change)="toggle('trimLeadingSpaces')" /> Trim leading</label>
       <label class="toggle"><input type="checkbox" [checked]="options.removeBlankLines()" (change)="toggle('removeBlankLines')" /> Remove blank lines</label>
       <label class="toggle"><input type="checkbox" [checked]="options.removeDuplicates()" (change)="toggle('removeDuplicates')" /> Remove duplicates</label>
-      <label class="toggle"><input type="checkbox" [checked]="options.sortLines()" (change)="toggle('sortLines')" /> Sort lines</label>
+      <label class="toggle"><input type="checkbox" [checked]="options.sortLines()" (change)="toggle('sortLines')" /> Sort A–Z</label>
       <label class="toggle"><input type="checkbox" [checked]="options.sortDesc()" (change)="toggle('sortDesc')" /> Sort descending</label>
-      <label class="toggle"><input type="checkbox" [checked]="options.reverseLines()" (change)="toggle('reverseLines')" /> Reverse lines</label>
+      <label class="toggle"><input type="checkbox" [checked]="options.reverseLines()" (change)="toggle('reverseLines')" /> Reverse</label>
       <label class="toggle"><input type="checkbox" [checked]="options.numberLines()" (change)="toggle('numberLines')" /> Number lines</label>
     </div>
   </mat-card>
@@ -16,25 +45,30 @@
   <div class="io-row">
     <mat-card class="text-card">
       <div class="card-title">Input</div>
-      <textarea class="text-area" placeholder="Paste text here..." (input)="onInput($event)"></textarea>
+      <textarea class="text-area" [value]="input()" placeholder="Paste text here..." (input)="onInput($event)"></textarea>
     </mat-card>
 
     <mat-card class="text-card">
       <div class="card-title">
         Output
         @if (output()) {
-          <button class="copy-btn" (click)="copy()">
-            <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
-            {{ copied() ? 'Copied' : 'Copy' }}
-          </button>
+          <div class="btn-group">
+            <button class="copy-btn" (click)="copy()">
+              <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+              {{ copied() ? 'Copied' : 'Copy' }}
+            </button>
+            <button class="copy-btn" (click)="download()">
+              <mat-icon>download</mat-icon>
+              Download
+            </button>
+          </div>
         }
       </div>
       @if (output()) {
         <pre class="output-pre">{{ output() }}</pre>
       } @else {
-        <div class="empty-state"><mat-icon>arrow_back</mat-icon><span>Paste text to format</span></div>
+        <div class="empty-state"><mat-icon>arrow_back</mat-icon><span>Paste text to format or transform</span></div>
       }
     </mat-card>
   </div>
-
 </div>

@@ -94,6 +94,12 @@
       <div class="result-header">
         <mat-icon>{{ result()!.valid ? 'check_circle' : 'cancel' }}</mat-icon>
         <span>{{ result()!.valid ? 'Valid — JSON matches the schema' : result()!.errors.length + ' error(s) found' }}</span>
+        @if (!result()!.valid) {
+          <button class="copy-btn" style="margin-left:auto" (click)="copyErrors()">
+            <mat-icon>{{ copiedErrors() ? 'check' : 'content_copy' }}</mat-icon>
+            {{ copiedErrors() ? 'Copied' : 'Copy Errors' }}
+          </button>
+        }
       </div>
       @if (!result()!.valid) {
         <ul class="error-list">

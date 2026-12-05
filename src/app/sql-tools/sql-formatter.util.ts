@@ -715,3 +715,73 @@ export function minifySql(sql: string, keywordCase: SqlKeywordCase = 'preserve')
   }
   return out.trim();
 }
+
+export interface SqlLintWarning {
+  rule: string;
+  message: string;
+  severity: 'warn' | 'info';
+}
+
+/** Detects common SQL safety and performance anti-patterns without false positives inside strings/comments. */
+export function lintSql(sql: string): SqlLintWarning[] {
+  if (!sql.trim()) return [];
+  const tokens = tokenizeSql(sql).filter(t => t.type !== 'line-comment' && t.type !== 'block-comment');
+  const statements: SqlToken[][] = [[]];
+  for (const tok of tokens) {
+    if (tok.type === 'punct' && tok.value === ';') {
+      statements.push([]);
+    } else {
+      statements[statements.length - 1].push(tok);
+    }
+  }
+
+  const warnings: SqlLintWarning[] = [];
+  const seen = new Set<string>();
+  const add = (rule: string, message: string, severity: 'warn' | 'info' = 'warn') => {
+    if (!seen.has(rule)) {
+      seen.add(rule);
+      warnings.push({ rule, message, severity });
+    }
+  };
+
+  for (const stmt of statements) {
+    if (!stmt.length) continue;
+    const words = stmt.filter(t => t.type === 'word').map(t => t.upper);
+    const hasWhere = words.includes('WHERE');
+
+    if (stmt[0].type === 'word' && stmt[0].upper === 'UPDATE' && !hasWhere) {
+      add('update-no-where', 'UPDATE statement has no WHERE clause.', 'warn');
+    }
+    if (stmt[0].type === 'word' && stmt[0].upper === 'DELETE' && !hasWhere) {
+      add('delete-no-where', 'DELETE statement has no WHERE clause.', 'warn');
+    }
+    if (words.includes('NOLOCK')) {
+      add('nolock', 'NOLOCK hint can return uncommitted or skipped rows.', 'info');
+    }
+
+    for (let i = 0; i < stmt.length; i++) {
+      const cur = stmt[i];
+      const next = stmt[i + 1];
+      const next2 = stmt[i + 2];
+      const next3 = stmt[i + 3];
+      if (cur.type === 'word' && cur.upper === 'SELECT' && next?.value === '*') {
+        add('select-star', 'Avoid SELECT * in production queries; specify columns.', 'info');
+      }
+      if (
+        cur.type === 'word' && cur.upper === 'NOT' &&
+        next?.type === 'word' && next.upper === 'IN' &&
+        next2?.value === '(' &&
+        next3?.type === 'word' && next3.upper === 'SELECT'
+      ) {
+        add('not-in-subquery', 'NOT IN (SELECT ...) fails if subquery contains NULL; prefer NOT EXISTS.', 'warn');
+      }
+      if (
+        cur.type === 'word' && (cur.upper === 'LIKE' || cur.upper === 'ILIKE') &&
+        next?.type === 'string' && /^N?'%/.test(next.value)
+      ) {
+        add('leading-wildcard', 'Leading wildcard LIKE "%..." prevents index seeks.', 'info');
+      }
+    }
+  }
+  return warnings;
+}

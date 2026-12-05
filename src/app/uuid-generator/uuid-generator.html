@@ -41,10 +41,16 @@
     <div class="card-title">
       <span>Generated Output ({{ items().length }})</span>
       @if (items().length) {
-        <button class="copy-btn" (click)="copyAll()">
-          <mat-icon>{{ copiedIndex() === 'all' ? 'check' : 'content_copy' }}</mat-icon>
-          {{ copiedIndex() === 'all' ? 'Copied All' : 'Copy All' }}
-        </button>
+        <div class="btn-group">
+          <button class="copy-btn" (click)="copyAll()">
+            <mat-icon>{{ copiedIndex() === 'all' ? 'check' : 'content_copy' }}</mat-icon>
+            {{ copiedIndex() === 'all' ? 'Copied All' : 'Copy All' }}
+          </button>
+          <button class="copy-btn" (click)="download()">
+            <mat-icon>download</mat-icon>
+            Download
+          </button>
+        </div>
       }
     </div>
 

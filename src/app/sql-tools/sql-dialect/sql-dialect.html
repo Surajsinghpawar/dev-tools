@@ -1,0 +1,74 @@
+<div class="page">
+  <mat-card class="options-card">
+    <div class="opt-row">
+      <div class="opt-group">
+        <span class="opt-label">From:</span>
+        @for (d of dialects; track d.value) {
+          <button class="pill-btn" [class.active]="fromDialect() === d.value" (click)="setFrom(d.value)">{{ d.label }}</button>
+        }
+      </div>
+
+      <span class="arrow-sep">→</span>
+
+      <div class="opt-group">
+        <span class="opt-label">To:</span>
+        @for (d of dialects; track d.value) {
+          <button class="pill-btn" [class.active]="toDialect() === d.value" (click)="setTo(d.value)">{{ d.label }}</button>
+        }
+      </div>
+
+      <div class="opt-group right">
+        <button class="pill-btn" [class.active]="formatOutput()" (click)="toggleFormat()">Format</button>
+        <button class="pill-btn" (click)="loadExample()"><mat-icon>auto_fix_high</mat-icon> Example</button>
+        <button class="pill-btn" [disabled]="!output()" (click)="swap()"><mat-icon>swap_horiz</mat-icon> Swap</button>
+        <button class="pill-btn" (click)="clear()"><mat-icon>delete_outline</mat-icon> Clear</button>
+      </div>
+    </div>
+  </mat-card>
+
+  <div class="io-row">
+    <mat-card class="io-card">
+      <div class="card-title">Source SQL ({{ fromDialect().toUpperCase() }})</div>
+      <pre
+        #sqlPre
+        contenteditable="true"
+        class="editable"
+        [appSyntaxHighlightInput]="'sql'"
+        (input)="onInput($event)"
+        (paste)="onPaste($event)"
+        [attr.data-placeholder]="'Paste SELECT or CREATE TABLE SQL to translate...'"></pre>
+    </mat-card>
+
+    <mat-card class="io-card">
+      <div class="card-title">
+        Translated SQL ({{ toDialect().toUpperCase() }})
+        @if (notes().length) {
+          <span class="stat-pill">{{ notes().length }} rules applied</span>
+        }
+        @if (output()) {
+          <div class="btn-group">
+            <button class="copy-btn" (click)="copy()">
+              <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+              {{ copied() ? 'Copied' : 'Copy' }}
+            </button>
+            <button class="copy-btn" (click)="download()"><mat-icon>download</mat-icon> Download</button>
+            <app-send-to [payload]="output()" [targets]="sendTargets" />
+          </div>
+        }
+      </div>
+      @if (notes().length) {
+        <div class="notes-bar">
+          @for (n of notes(); track n) { <span class="note-chip">{{ n }}</span> }
+        </div>
+      }
+      @if (output()) {
+        <pre>@for (part of output() | syntaxHighlight:'sql'; track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
+      } @else {
+        <div class="empty-state">
+          <mat-icon>translate</mat-icon>
+          <span>Paste SQL on the left to convert across dialects</span>
+        </div>
+      }
+    </mat-card>
+  </div>
+</div>

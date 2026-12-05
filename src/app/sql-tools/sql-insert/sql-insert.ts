@@ -1,9 +1,11 @@
-import { Component, signal } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, inject, signal, ViewChild } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { SyntaxHighlightInputDirective } from '../../syntax-highlight/syntax-highlight-input.directive';
 import { SyntaxHighlightPipe } from '../../syntax-highlight/syntax-highlight.pipe';
 import { copyToClipboard } from '../../shared/clipboard';
+import { downloadTextFile } from '../../shared/download';
+import { ToolHandoffService } from '../../shared/tool-handoff';
 import { generateSqlFromJson, JsonToSqlMode, SqlDialect } from '../sql-tools.util';
 
 const SAMPLE_JSON = JSON.stringify([
@@ -18,7 +20,8 @@ const SAMPLE_JSON = JSON.stringify([
   templateUrl: './sql-insert.html',
   styleUrl: './sql-insert.scss'
 })
-export class SqlInsertTool {
+export class SqlInsertTool implements AfterViewInit {
+  private readonly handoff = inject(ToolHandoffService);
   readonly mode = signal<JsonToSqlMode>('both');
   readonly dialect = signal<SqlDialect>('tsql');
   readonly tableName = signal('users');
@@ -42,7 +45,17 @@ export class SqlInsertTool {
     { value: 'sqlite',   label: 'SQLite' },
   ];
 
+  @ViewChild('jsonPre') jsonPre?: ElementRef<HTMLElement>;
   private rawJson = '';
+
+  ngAfterViewInit(): void {
+    const incoming = this.handoff.consume('sql-insert');
+    if (incoming && !this.rawJson) {
+      this.rawJson = incoming;
+      if (this.jsonPre?.nativeElement) this.jsonPre.nativeElement.innerText = incoming;
+      this.generate();
+    }
+  }
 
   onInput(e: Event): void {
     setTimeout(() => {
@@ -92,11 +105,22 @@ export class SqlInsertTool {
     this.generate();
   }
 
+  clear(): void {
+    this.rawJson = '';
+    if (this.jsonPre?.nativeElement) this.jsonPre.nativeElement.innerText = '';
+    this.output.set('');
+    this.parseError.set('');
+  }
+
   async copy(): Promise<void> {
     if (await copyToClipboard(this.output())) {
       this.copied.set(true);
       setTimeout(() => this.copied.set(false), 2000);
     }
+  }
+
+  download(): void {
+    if (this.output()) downloadTextFile(`${this.tableName() || 'table'}.sql`, this.output(), 'application/sql');
   }
 
   private generate(): void {

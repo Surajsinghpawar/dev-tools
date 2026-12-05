@@ -1,9 +1,11 @@
-import { Component, computed, ElementRef, signal, ViewChild } from '@angular/core';
+import { AfterViewInit, Component, computed, ElementRef, inject, signal, ViewChild } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { SyntaxHighlightInputDirective } from '../../syntax-highlight/syntax-highlight-input.directive';
 import { SyntaxHighlightPipe, SyntaxLanguage } from '../../syntax-highlight/syntax-highlight.pipe';
 import { copyToClipboard } from '../../shared/clipboard';
+import { downloadTextFile } from '../../shared/download';
+import { ToolHandoffService } from '../../shared/tool-handoff';
 import { formatSql } from '../sql-formatter.util';
 import { bindSqlParameters, extractSqlParameters, SqlDialect } from '../sql-tools.util';
 
@@ -14,14 +16,26 @@ import { bindSqlParameters, extractSqlParameters, SqlDialect } from '../sql-tool
   templateUrl: './sql-params.html',
   styleUrl: './sql-params.scss'
 })
-export class SqlParamsTool {
+export class SqlParamsTool implements AfterViewInit {
+  private readonly handoff = inject(ToolHandoffService);
   @ViewChild('sqlPre') sqlPre?: ElementRef<HTMLElement>;
   @ViewChild('paramsPre') paramsPre?: ElementRef<HTMLElement>;
+
+  ngAfterViewInit(): void {
+    const incoming = this.handoff.consume('sql-params');
+    if (incoming && !this.sqlInput()) {
+      this.sqlInput.set(incoming);
+      if (this.sqlPre?.nativeElement) this.sqlPre.nativeElement.innerText = incoming;
+      this.detectedParams.set(extractSqlParameters(incoming));
+      this.run();
+    }
+  }
 
   readonly sqlInput = signal('');
   readonly paramsInput = signal('');
   readonly dialect = signal<SqlDialect>('tsql');
   readonly autoFormat = signal(true);
+  readonly outputMode = signal<'sql' | 'dapper'>('sql');
 
   readonly paramsLang = computed<SyntaxLanguage>(() => {
     const trimmed = this.paramsInput().trim();
@@ -90,6 +104,11 @@ export class SqlParamsTool {
     this.run();
   }
 
+  setOutputMode(mode: 'sql' | 'dapper'): void {
+    this.outputMode.set(mode);
+    this.run();
+  }
+
   scaffoldParams(): void {
     const names = this.detectedParams();
     if (!names.length) return;
@@ -122,11 +141,29 @@ export class SqlParamsTool {
     this.run();
   }
 
+  clear(): void {
+    this.sqlInput.set('');
+    this.paramsInput.set('');
+    if (this.sqlPre?.nativeElement) this.sqlPre.nativeElement.innerText = '';
+    if (this.paramsPre?.nativeElement) this.paramsPre.nativeElement.innerText = '';
+    this.detectedParams.set([]);
+    this.output.set('');
+    this.boundCount.set(0);
+    this.missingParams.set([]);
+    this.error.set('');
+  }
+
   async copy(): Promise<void> {
     if (await copyToClipboard(this.output())) {
       this.copied.set(true);
       setTimeout(() => this.copied.set(false), 2000);
     }
+  }
+
+  download(): void {
+    if (!this.output()) return;
+    const isDapper = this.outputMode() === 'dapper';
+    downloadTextFile(isDapper ? 'DapperQuery.cs' : 'bound-query.sql', this.output());
   }
 
   private run(): void {
@@ -143,7 +180,11 @@ export class SqlParamsTool {
       const finalSql = this.autoFormat()
         ? formatSql(res.boundSql, { keywordCase: 'upper', indent: '2', blankLinesBetweenStatements: true })
         : res.boundSql;
-      this.output.set(finalSql);
+      if (this.outputMode() === 'dapper') {
+        this.output.set(this.buildDapperSnippet(sql));
+      } else {
+        this.output.set(finalSql);
+      }
       this.boundCount.set(res.boundCount);
       this.missingParams.set(res.missing);
       this.error.set('');
@@ -151,5 +192,46 @@ export class SqlParamsTool {
       this.error.set(e instanceof Error ? e.message : 'Parameter parsing error');
       this.output.set('');
     }
+  }
+
+  private buildDapperSnippet(rawSql: string): string {
+    const formattedSql = this.autoFormat()
+      ? formatSql(rawSql, { keywordCase: 'upper', indent: '2', blankLinesBetweenStatements: true })
+      : rawSql.trim();
+    const escapedSql = formattedSql.replace(/"/g, '""');
+    const entries = this.extractDapperParams();
+    const paramLines = entries.map(([k, v]) => `    ${k} = ${v}`).join(',\n');
+    const paramBlock = entries.length
+      ? `var parameters = new\n{\n${paramLines}\n};\n\n`
+      : '';
+    const arg = entries.length ? ', parameters' : '';
+    return `const string sql = @"\n${escapedSql}\n";\n\n${paramBlock}var rows = (await connection.QueryAsync<dynamic>(sql${arg})).ToList();`;
+  }
+
+  private extractDapperParams(): [string, string][] {
+    const names = this.detectedParams().map(n => n.replace(/^[@:$]/, '')).filter(Boolean);
+    let parsed: Record<string, unknown> = {};
+    const raw = this.paramsInput().trim();
+    if (raw.startsWith('{')) {
+      try {
+        const obj = JSON.parse(raw);
+        if (obj && typeof obj === 'object' && !Array.isArray(obj)) parsed = obj as Record<string, unknown>;
+      } catch {
+        // Ignore partial JSON while typing; fall back to detected parameter names
+      }
+    } else if (raw) {
+      for (const line of raw.split(/\r?\n/)) {
+        const eq = line.indexOf('=');
+        if (eq > 0) parsed[line.slice(0, eq).trim().replace(/^[@:$]/, '')] = line.slice(eq + 1).trim();
+      }
+    }
+    const keys = names.length ? names : Object.keys(parsed);
+    return keys.map(k => [k.replace(/[^A-Za-z0-9_]/g, '_'), this.toCSharpLiteral(parsed[k])]);
+  }
+
+  private toCSharpLiteral(val: unknown): string {
+    if (val === null || val === undefined) return 'null';
+    if (typeof val === 'number' || typeof val === 'boolean') return String(val);
+    return JSON.stringify(String(val));
   }
 }

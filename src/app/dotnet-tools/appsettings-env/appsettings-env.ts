@@ -4,6 +4,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { SyntaxHighlightInputDirective } from '../../syntax-highlight/syntax-highlight-input.directive';
 import { SyntaxHighlightPipe } from '../../syntax-highlight/syntax-highlight.pipe';
 import { copyToClipboard } from '../../shared/clipboard';
+import { downloadTextFile } from '../../shared/download';
 import { appsettingsToEnv, EnvOutputFormat, envToAppsettings } from './appsettings-env.util';
 
 const SAMPLE_JSON = JSON.stringify({
@@ -89,11 +90,33 @@ export class AppsettingsEnvTool {
     this.convert();
   }
 
+  clear(): void {
+    this.rawInput.set('');
+    if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = '';
+    this.output.set('');
+    this.error.set('');
+  }
+
+  swap(): void {
+    const out = this.output();
+    if (!out) return;
+    this.direction.set(this.direction() === 'json-to-env' ? 'env-to-json' : 'json-to-env');
+    this.rawInput.set(out);
+    if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = out;
+    this.convert();
+  }
+
   async copy(): Promise<void> {
     if (await copyToClipboard(this.output())) {
       this.copied.set(true);
       setTimeout(() => this.copied.set(false), 2000);
     }
+  }
+
+  download(): void {
+    if (!this.output()) return;
+    const isJson = this.outputLang() === 'json';
+    downloadTextFile(isJson ? 'appsettings.json' : '.env', this.output(), isJson ? 'application/json' : 'text/plain;charset=utf-8');
   }
 
   private convert(): void {

@@ -3,6 +3,7 @@ import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { SyntaxHighlightPipe, SyntaxLanguage } from '../../syntax-highlight/syntax-highlight.pipe';
 import { copyToClipboard } from '../../shared/clipboard';
+import { downloadTextFile } from '../../shared/download';
 import { curlToCode, HttpClientTarget } from './curl-client.util';
 
 const SAMPLE_CURL = `curl -X POST "https://api.example.com/v1/orders" \\
@@ -53,11 +54,28 @@ export class CurlClientTool {
     this.convert();
   }
 
+  clear(): void {
+    this.input.set('');
+    this.output.set('');
+    this.error.set('');
+  }
+
   async copy(): Promise<void> {
     if (await copyToClipboard(this.output())) {
       this.copied.set(true);
       setTimeout(() => this.copied.set(false), 2000);
     }
+  }
+
+  download(): void {
+    if (!this.output()) return;
+    const ext: Record<HttpClientTarget, string> = {
+      angular: 'client.ts',
+      csharp: 'ApiClient.cs',
+      dothttp: 'request.http',
+      fetch: 'request.js',
+    };
+    downloadTextFile(ext[this.target()], this.output());
   }
 
   private convert(): void {

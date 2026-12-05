@@ -21,8 +21,15 @@ function isPlainObj(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
+export interface CSharpGenOptions {
+  useRecord?: boolean;
+  jsonAttr?: 'none' | 'stj' | 'newtonsoft';
+}
+
 /** Generates deduplicated C# POCO classes inspecting all array items. */
-export function generateCSharp(json: unknown, rootName = 'Root', namespace = ''): string {
+export function generateCSharp(json: unknown, rootName = 'Root', namespace = '', options: CSharpGenOptions = {}): string {
+  const useRecord = Boolean(options.useRecord);
+  const jsonAttr = options.jsonAttr ?? 'none';
   const classes: string[] = [];
   const usedNames = new Set<string>();
 
@@ -52,7 +59,8 @@ export function generateCSharp(json: unknown, rootName = 'Root', namespace = '')
       }
     }
 
-    const lines: string[] = [`public class ${name}`, '{'];
+    const decl = useRecord ? `public record ${name}` : `public class ${name}`;
+    const lines: string[] = [decl, '{'];
     const usedProps = new Set<string>();
     for (const [key, values] of keyValues.entries()) {
       let propName = toCSharpIdent(key, 'Property');
@@ -66,6 +74,11 @@ export function generateCSharp(json: unknown, rootName = 'Root', namespace = '')
       const csType = inferCSharpType(values, propName);
       const missingInSome = (keyCounts.get(key) ?? 0) < objects.length;
       const finalType = missingInSome && !csType.endsWith('?') ? `${csType}?` : csType;
+      if (jsonAttr === 'stj') {
+        lines.push(`    [JsonPropertyName(${JSON.stringify(key)})]`);
+      } else if (jsonAttr === 'newtonsoft') {
+        lines.push(`    [JsonProperty(${JSON.stringify(key)})]`);
+      }
       lines.push(`    public ${finalType} ${propName} { get; set; }`);
     }
     lines.push('}');
@@ -122,7 +135,11 @@ export function generateCSharp(json: unknown, rootName = 'Root', namespace = '')
   }
 
   const body = classes.join('\n\n');
-  return namespace ? `namespace ${namespace};\n\n${body}` : body;
+  const usings: string[] = [];
+  if (jsonAttr === 'stj') usings.push('using System.Text.Json.Serialization;');
+  else if (jsonAttr === 'newtonsoft') usings.push('using Newtonsoft.Json;');
+  const header = [usings.join('\n'), namespace ? `namespace ${namespace};` : ''].filter(Boolean).join('\n\n');
+  return header ? `${header}\n\n${body}` : body;
 }
 
 @Component({

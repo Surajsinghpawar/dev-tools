@@ -1,7 +1,40 @@
 <div class="page">
+  <mat-card class="options-card">
+    <div class="mode-group">
+      <button class="mode-btn" [class.active]="tab() === 'decode'" (click)="setTab('decode')">Decode &amp; Verify</button>
+      <button class="mode-btn" [class.active]="tab() === 'generate'" (click)="setTab('generate')">Sign / Generate JWT</button>
+    </div>
+    @if (tab() === 'decode') {
+      <div class="btn-group">
+        <button class="copy-btn" (click)="loadExample()"><mat-icon>auto_fix_high</mat-icon> Example</button>
+        @if (token()) {
+          <button class="copy-btn" (click)="clear()"><mat-icon>clear</mat-icon> Clear</button>
+        }
+      </div>
+    } @else {
+      <div class="mode-group">
+        <button class="pill-btn" [class.active]="genAlg() === 'HS256'" (click)="setGenAlg('HS256')">HS256</button>
+        <button class="pill-btn" [class.active]="genAlg() === 'HS384'" (click)="setGenAlg('HS384')">HS384</button>
+        <button class="pill-btn" [class.active]="genAlg() === 'HS512'" (click)="setGenAlg('HS512')">HS512</button>
+      </div>
+      <div class="btn-group">
+        <button class="pill-btn" (click)="applyTtl(900)">+15m</button>
+        <button class="pill-btn" (click)="applyTtl(3600)">+1h</button>
+        <button class="pill-btn" (click)="applyTtl(86400)">+24h</button>
+        <button class="pill-btn" (click)="applyTtl(604800)">+7d</button>
+      </div>
+    }
+  </mat-card>
+
+  @if (tab() === 'decode') {
   <div class="io-row">
     <mat-card class="text-card">
-      <div class="card-title">JWT Token</div>
+      <div class="card-title">
+        JWT Token
+        @if (claimStatus(); as status) {
+          <span class="claim-pill" [class]="status.kind">{{ status.text }}</span>
+        }
+      </div>
       <div class="token-editor">
         <pre class="token-preview" aria-hidden="true"><span class="token-content" [style.transform]="'translateY(-' + previewScrollTop() + 'px)'">@if (token()) {<span class="token-header">{{ tokenSegments().header }}</span><span class="token-dot">.</span><span class="token-payload">{{ tokenSegments().payload }}</span><span class="token-dot">.</span><span class="token-signature">{{ tokenSegments().signature }}</span>} @else {<span class="token-placeholder">Paste or type an encoded JWT...</span>}</span></pre>
         <textarea class="text-area token-input" [value]="token()" placeholder="" spellcheck="false" wrap="soft" aria-label="JWT token input" (input)="onInput($event)" (scroll)="syncPreviewScroll($event)"></textarea>
@@ -16,17 +49,91 @@
     </mat-card>
     <div class="result-column">
       <mat-card class="text-card">
-        <div class="card-title"><span class="header-indicator"></span>Header JSON</div>
+        <div class="card-title">
+          <span class="header-indicator"></span>Header JSON
+          @if (headerJson()) {
+            <button class="copy-btn" style="margin-left:auto" (click)="copyPart('header')">
+              <mat-icon>{{ copiedHeader() ? 'check' : 'content_copy' }}</mat-icon>
+              {{ copiedHeader() ? 'Copied' : 'Copy' }}
+            </button>
+          }
+        </div>
         <pre class="output-pre json-output">@if (headerJson()) {@for (part of headerJson() | syntaxHighlight:'json'; track $index) {<span [class]="'json-' + part.type">{{ part.text }}</span>}} @else {<span class="empty-message">Header JSON will appear here</span>}</pre>
       </mat-card>
       <mat-card class="text-card">
-        <div class="card-title"><span class="payload-indicator"></span>Payload JSON</div>
+        <div class="card-title">
+          <span class="payload-indicator"></span>Payload JSON
+          @if (payloadJson()) {
+            <button class="copy-btn" style="margin-left:auto" (click)="copyPart('payload')">
+              <mat-icon>{{ copiedPayload() ? 'check' : 'content_copy' }}</mat-icon>
+              {{ copiedPayload() ? 'Copied' : 'Copy' }}
+            </button>
+          }
+        </div>
         <pre class="output-pre payload-pre json-output">@if (payloadJson()) {@for (part of payloadJson() | syntaxHighlight:'json'; track $index) {<span [class]="'json-' + part.type">{{ part.text }}</span>}} @else {<span class="empty-message">Payload JSON will appear here</span>}</pre>
       </mat-card>
       <mat-card class="text-card">
-        <div class="card-title"><span class="signature-indicator"></span>Signature (not verified)</div>
+        <div class="card-title">
+          <span class="signature-indicator"></span>Signature
+          @if (verifyStatus() === 'valid') {
+            <span class="claim-pill valid">Signature Verified</span>
+          } @else if (verifyStatus() === 'invalid') {
+            <span class="claim-pill expired">Invalid Signature</span>
+          } @else if (verifyStatus() === 'unsupported') {
+            <span class="claim-pill info">{{ decodedAlg() }} (HMAC only)</span>
+          } @else {
+            <span class="claim-pill info">Not Verified</span>
+          }
+        </div>
+        <div class="verify-row">
+          <input
+            type="text"
+            class="secret-input"
+            [value]="verifySecret()"
+            placeholder="Paste HMAC secret to verify HS256 / HS384 / HS512..."
+            (input)="onSecretInput($event)" />
+        </div>
         <pre class="signature-pre" [class.has-signature]="signature()">{{ signature() || 'Signature will appear here' }}</pre>
       </mat-card>
     </div>
   </div>
+  } @else {
+  <div class="io-row">
+    <mat-card class="text-card">
+      <div class="card-title">Payload Claims JSON &amp; HMAC Secret</div>
+      <div class="verify-row">
+        <input
+          type="text"
+          class="secret-input"
+          [value]="genSecret()"
+          placeholder="HMAC signing secret..."
+          (input)="onGenSecret($event)" />
+      </div>
+      <textarea
+        class="text-area gen-area"
+        spellcheck="false"
+        [value]="genPayload()"
+        placeholder="Enter JSON claims payload..."
+        (input)="onGenPayload($event)"></textarea>
+      @if (genError()) { <div class="error-bar">{{ genError() }}</div> }
+    </mat-card>
+    <mat-card class="text-card">
+      <div class="card-title">
+        Signed JWT Output
+        @if (generatedJwt()) {
+          <div class="btn-group">
+            <button class="copy-btn" (click)="copyGenerated()">
+              <mat-icon>{{ copiedGen() ? 'check' : 'content_copy' }}</mat-icon>
+              {{ copiedGen() ? 'Copied' : 'Copy' }}
+            </button>
+            <button class="copy-btn" (click)="inspectGenerated()">
+              <mat-icon>visibility</mat-icon> Inspect
+            </button>
+          </div>
+        }
+      </div>
+      <pre class="output-pre gen-out">{{ generatedJwt() || 'Signed JWT token will appear here...' }}</pre>
+    </mat-card>
+  </div>
+  }
 </div>

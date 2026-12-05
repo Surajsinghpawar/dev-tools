@@ -1,0 +1,70 @@
+<div class="page">
+  <mat-card class="options-card">
+    <div class="opt-group">
+      <button class="mode-btn" [class.active]="codec() === 'base64'" (click)="setCodec('base64')">Base64</button>
+      <button class="mode-btn" [class.active]="codec() === 'url'" (click)="setCodec('url')">URL</button>
+      <button class="mode-btn" [class.active]="codec() === 'html'" (click)="setCodec('html')">HTML Entities</button>
+    </div>
+
+    <div class="opt-group">
+      <button class="pill-btn" [class.active]="mode() === 'encode'" (click)="setMode('encode')">
+        <mat-icon>lock</mat-icon> Encode
+      </button>
+      <button class="pill-btn" [class.active]="mode() === 'decode'" (click)="setMode('decode')">
+        <mat-icon>lock_open</mat-icon> Decode
+      </button>
+      @if (codec() === 'base64') {
+        <button class="pill-btn" [class.active]="urlSafe()" (click)="toggleUrlSafe()">
+          <mat-icon>link</mat-icon> URL-safe (- / _)
+        </button>
+      }
+      @if (codec() === 'html' && mode() === 'encode') {
+        <button class="pill-btn" [class.active]="encodeNonAscii()" (click)="toggleNonAscii()">
+          Encode Non-ASCII
+        </button>
+      }
+    </div>
+
+    <div class="opt-group right">
+      <button class="pill-btn" (click)="loadExample()"><mat-icon>auto_fix_high</mat-icon> Example</button>
+      <button class="pill-btn" (click)="paste()"><mat-icon>content_paste</mat-icon> Paste</button>
+      <button class="pill-btn" [disabled]="!output()" (click)="swap()"><mat-icon>swap_horiz</mat-icon> Swap</button>
+      @if (input()) {
+        <button class="pill-btn" (click)="clear()"><mat-icon>clear</mat-icon> Clear</button>
+      }
+    </div>
+  </mat-card>
+
+  <div class="io-row">
+    <mat-card class="text-card">
+      <div class="card-title">{{ inputLabel() }}</div>
+      <textarea class="text-area" [value]="input()" [placeholder]="placeholderText()" (input)="onInput($event)"></textarea>
+    </mat-card>
+
+    <mat-card class="text-card">
+      <div class="card-title">
+        {{ mode() === 'encode' ? 'Encoded Output' : 'Decoded Output' }}
+        @if (output()) {
+          <div class="btn-group">
+            <button class="copy-btn" (click)="copy()">
+              <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+              {{ copied() ? 'Copied' : 'Copy' }}
+            </button>
+            <button class="copy-btn" (click)="download()">
+              <mat-icon>download</mat-icon>
+              Download
+            </button>
+            <app-send-to [payload]="output()" [targets]="sendTargets" />
+          </div>
+        }
+      </div>
+      @if (error()) {
+        <div class="error-bar"><mat-icon>error_outline</mat-icon>{{ error() }}</div>
+      } @else if (output()) {
+        <pre class="output-pre">{{ output() }}</pre>
+      } @else {
+        <div class="empty-state"><mat-icon>arrow_back</mat-icon><span>Paste input to {{ mode() }}</span></div>
+      }
+    </mat-card>
+  </div>
+</div>

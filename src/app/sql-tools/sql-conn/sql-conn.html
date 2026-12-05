@@ -18,6 +18,12 @@
       <button class="pill-btn" [disabled]="!parseInput().trim()" (click)="applyParse()">
         <mat-icon>download</mat-icon> Parse Into Fields
       </button>
+      <button class="pill-btn" (click)="loadExample()">
+        <mat-icon>auto_fix_high</mat-icon> Example
+      </button>
+      <button class="pill-btn" (click)="reset()">
+        <mat-icon>restart_alt</mat-icon> Reset
+      </button>
       @if (parseStatus()) {
         <span class="status-pill">{{ parseStatus() }}</span>
       }

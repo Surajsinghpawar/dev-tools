@@ -2,6 +2,7 @@ import { Component, ElementRef, signal, ViewChild, ViewChildren, QueryList } fro
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { SyntaxHighlightInputDirective } from '../syntax-highlight/syntax-highlight-input.directive';
+import { copyToClipboard } from '../shared/clipboard';
 
 interface ValidationResult {
   valid: boolean;
@@ -145,6 +146,7 @@ export class JsonSchema {
   readonly jsonError = signal('');
   readonly schemaError = signal('');
   readonly result = signal<ValidationResult | null>(null);
+  readonly copiedErrors = signal(false);
 
   readonly canValidate = () =>
     !!this.jsonRaw().trim() && !!this.schemaRaw().trim() &&
@@ -188,6 +190,15 @@ export class JsonSchema {
     this.dataPre.nativeElement.innerText = EXAMPLE_DATA;
     this.schemaPre.nativeElement.innerText = EXAMPLE_SCHEMA;
     this.result.set(null);
+  }
+
+  async copyErrors(): Promise<void> {
+    const errors = this.result()?.errors;
+    if (!errors?.length) return;
+    if (await copyToClipboard(errors.join('\n'))) {
+      this.copiedErrors.set(true);
+      setTimeout(() => this.copiedErrors.set(false), 2000);
+    }
   }
 
   validate(): void {
