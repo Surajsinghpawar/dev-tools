@@ -1,0 +1,1 @@
+function r(n,t,d=`text/plain;charset=utf-8`){if(typeof document>`u`||!t)return;let c=new Blob([t],{type:d}),o=URL.createObjectURL(c),e=document.createElement(`a`);e.href=o,e.download=n,document.body.appendChild(e),e.click(),document.body.removeChild(e),setTimeout(()=>URL.revokeObjectURL(o),1e3)}export{r as t};
