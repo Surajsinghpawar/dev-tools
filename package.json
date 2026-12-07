@@ -1,14 +1,14 @@
 {
-  "name": "json-key-converter",
+  "name": "dev-tools",
   "version": "1.2.6",
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
     "build": "ng build",
-    "deploy": "ng deploy --base-href=/json-key-converter/",
+    "deploy": "ng deploy --base-href=/dev-tools/",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
-    "serve:ssr:json-key-converter": "node dist/json-key-converter/server/server.mjs"
+    "serve:ssr:dev-tools": "node dist/dev-tools/server/server.mjs"
   },
   "private": true,
   "packageManager": "npm@11.17.0",

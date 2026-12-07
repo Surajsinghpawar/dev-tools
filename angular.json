@@ -6,7 +6,7 @@
   },
   "newProjectRoot": "projects",
   "projects": {
-    "json-key-converter": {
+    "dev-tools": {
       "projectType": "application",
       "schematics": {
         "@schematics/angular:component": {
@@ -59,10 +59,10 @@
           "builder": "@angular/build:dev-server",
           "configurations": {
             "production": {
-              "buildTarget": "json-key-converter:build:production"
+              "buildTarget": "dev-tools:build:production"
             },
             "development": {
-              "buildTarget": "json-key-converter:build:development"
+              "buildTarget": "dev-tools:build:development"
             }
           },
           "defaultConfiguration": "development"

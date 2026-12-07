@@ -4,18 +4,18 @@
   "version": "1.0.0",
   "id": "f534e9e9-cae5-40cd-a611-f22c4271ef5b",
   "name": {
-    "short": "JSON Key Converter",
-    "full": "JSON Key Converter"
+    "short": "Dev Tools",
+    "full": "Dev Tools"
   },
   "description": {
-    "short": "Convert JSON keys to PascalCase",
-    "full": "Upload a JSON file and convert all property names to PascalCase instantly."
+    "short": "Client-side developer utilities",
+    "full": "100% client-side developer toolkit for JSON, SQL, Auth/Crypto, APIs, Config, Text & Frameworks."
   },
   "developer": {
     "name": "Johnson Controls",
-    "websiteUrl": "https://surajsinghpawar.github.io/json-key-converter/",
-    "privacyUrl": "https://surajsinghpawar.github.io/json-key-converter/",
-    "termsOfUseUrl": "https://surajsinghpawar.github.io/json-key-converter/"
+    "websiteUrl": "https://surajsinghpawar.github.io/dev-tools/",
+    "privacyUrl": "https://surajsinghpawar.github.io/dev-tools/",
+    "termsOfUseUrl": "https://surajsinghpawar.github.io/dev-tools/"
   },
   "icons": {
     "color": "color.png",
@@ -24,10 +24,10 @@
   "accentColor": "#6264A7",
   "staticTabs": [
     {
-      "entityId": "jsonConverter",
-      "name": "JSON Key Converter",
-      "contentUrl": "https://surajsinghpawar.github.io/json-key-converter/",
-      "websiteUrl": "https://surajsinghpawar.github.io/json-key-converter/",
+      "entityId": "devTools",
+      "name": "Dev Tools",
+      "contentUrl": "https://surajsinghpawar.github.io/dev-tools/",
+      "websiteUrl": "https://surajsinghpawar.github.io/dev-tools/",
       "scopes": ["personal"]
     }
   ],

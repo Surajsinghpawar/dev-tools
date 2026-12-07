@@ -32,7 +32,7 @@ import { ToolGuideComponent } from './tool-guide/tool-guide';
   styleUrl: './app.scss'
 })
 export class App implements OnInit {
-  protected readonly title = signal('json-key-converter');
+  protected readonly title = signal('dev-tools');
   readonly version = APP_VERSION;
   readonly buildDate = APP_BUILD_DATE;
   readonly groups = TOOL_CATEGORY_GROUPS;
