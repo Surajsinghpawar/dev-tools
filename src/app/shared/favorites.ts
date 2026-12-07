@@ -1,4 +1,6 @@
+import { Injectable, signal } from '@angular/core';
 import { getSafeStorage } from './clipboard';
+import { TOOL_CATALOG } from './tool-catalog';
 
 export const FAVORITES_STORAGE_KEY = 'dev-tools-favorites';
 
@@ -75,4 +77,27 @@ export function toggleFavoritePath(current: string[], path: string): string[] {
 
 function getDefaultStorage(): StorageLike | null {
   return getSafeStorage();
+}
+
+const VALID_TOOL_PATHS = new Set(TOOL_CATALOG.map(t => t.path));
+
+/** Shared reactive favorites store synchronized between sidebar, top bar, and directory hub. */
+@Injectable({ providedIn: 'root' })
+export class FavoritesService {
+  readonly favoritePaths = signal<string[]>(readFavorites(VALID_TOOL_PATHS));
+
+  isFavorite(path: string): boolean {
+    return this.favoritePaths().includes(normalizeToolPath(path));
+  }
+
+  toggle(path: string): string[] {
+    const next = toggleFavoritePath(this.favoritePaths(), path);
+    this.favoritePaths.set(next);
+    writeFavorites(next);
+    return next;
+  }
+
+  reload(): void {
+    this.favoritePaths.set(readFavorites(VALID_TOOL_PATHS));
+  }
 }

@@ -10,6 +10,7 @@ export const routes: Routes = [
   { path: 'diff', data: { mode: 'json' }, loadComponent: () => import('./diff-viewer/diff-viewer').then(m => m.DiffViewerTool) },
   { path: 'text-diff', data: { mode: 'text' }, loadComponent: () => import('./diff-viewer/diff-viewer').then(m => m.DiffViewerTool) },
   { path: 'schema', loadComponent: () => import('./json-schema/json-schema').then(m => m.JsonSchema) },
+  { path: 'json-schema', loadComponent: () => import('./json-schema/json-schema').then(m => m.JsonSchema) },
   { path: 'json-models', data: { lang: 'typescript' }, loadComponent: () => import('./json-models/json-models').then(m => m.JsonModelsTool) },
   { path: 'ts', data: { lang: 'typescript' }, loadComponent: () => import('./json-models/json-models').then(m => m.JsonModelsTool) },
   { path: 'csharp', data: { lang: 'csharp' }, loadComponent: () => import('./json-models/json-models').then(m => m.JsonModelsTool) },
@@ -68,4 +69,7 @@ export const routes: Routes = [
   { path: 'enum-converter', loadComponent: () => import('./dotnet-tools/enum-converter/enum-converter').then(m => m.EnumConverterTool) },
   { path: 'ng-form', loadComponent: () => import('./dotnet-tools/ng-form/ng-form').then(m => m.NgFormTool) },
   { path: 'maven-gradle', loadComponent: () => import('./java-tools/maven-gradle/maven-gradle').then(m => m.MavenGradleTool) },
+
+  // Fallback for unknown or stale URLs
+  { path: '**', redirectTo: () => resolveStartRoute() },
 ];

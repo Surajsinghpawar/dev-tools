@@ -151,7 +151,9 @@ export { flattenJsonTree, type JsonTreeRow, type JsonTreeValueType } from './jso
       opacity: 0;
       transition: opacity 0.12s;
     }
-    .tree-row:hover .path-pill { opacity: 1; }
+    .tree-row:hover .path-pill,
+    .path-pill:focus-visible { opacity: 1; }
+    .path-pill:focus-visible { outline: 2px solid var(--app-purple); outline-offset: 1px; }
     .path-pill:hover { color: #fff; border-color: var(--app-purple); }
     .tree-empty { padding: 24px; text-align: center; color: #858ba0; font-size: 12.5px; }
   `],

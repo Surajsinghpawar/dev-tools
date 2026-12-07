@@ -38,4 +38,22 @@ describe('App', () => {
     expect(app.prefsOpen()).toBe(true);
     expect(fixture.nativeElement.querySelector('.prefs-popover')).toBeTruthy();
   });
+
+  it('registers json-schema alias and wildcard fallback route', () => {
+    expect(routes.some(r => r.path === 'json-schema')).toBe(true);
+    expect(routes[routes.length - 1]?.path).toBe('**');
+  });
+
+  it('suppresses duplicate guide banner on tools landing page and syncs favorites with hub', () => {
+    const fixture = TestBed.createComponent(App);
+    const app = fixture.componentInstance;
+    app.currentPath.set('tools');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.guide-card')).toBeNull();
+
+    app.toggleFavorite('diff');
+    expect(app.isFavorite('diff')).toBe(true);
+    app.toggleFavorite('diff');
+    expect(app.isFavorite('diff')).toBe(false);
+  });
 });

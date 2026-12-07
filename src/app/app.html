@@ -7,9 +7,11 @@
       (click)="toggleSidebar()">
       <mat-icon>{{ sidebarOpen() ? 'close' : 'menu' }}</mat-icon>
     </button>
-    <mat-icon class="app-icon">data_object</mat-icon>
     <span class="app-title">
-      Dev Tools
+      <a class="brand-home" routerLink="/tools" title="Go to All Tools directory">
+        <mat-icon class="app-icon">data_object</mat-icon>
+        <span>Dev Tools</span>
+      </a>
       <span class="app-version" [attr.title]="versionSummary()">v{{ version }}</span>
       @if (activeToolLabel(); as activeTool) {
         <span class="top-crumb" aria-hidden="true">/</span>
@@ -93,7 +95,7 @@
             </div>
             <span class="prefs-hint">
               @if (prefs.startPageMode() === 'resume') { Opens your last used tool, or All Tools on first visit. }
-              @else if (prefs.startPageMode() === 'hub') { Always opens the 39-tool catalog overview. }
+              @else if (prefs.startPageMode() === 'hub') { Always opens the {{ totalToolsCount() }}-tool catalog overview. }
               @else { Opens Key Converter directly. }
             </span>
           </div>
@@ -292,7 +294,7 @@
     </aside>
 
     <main class="outlet" appLineNumberManager [appEditorAssist]="currentPath()" [class.editor-wrap-on]="wrapEnabled()">
-      <app-tool-guide [toolPath]="canonicalPath()" />
+      <app-tool-guide [toolPath]="canonicalPath() === 'tools' ? '' : canonicalPath()" />
       <router-outlet />
     </main>
   </div>

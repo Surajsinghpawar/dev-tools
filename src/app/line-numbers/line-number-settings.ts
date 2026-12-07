@@ -17,15 +17,24 @@ export class LineNumberSettings {
   }
 
   toggle(tool: string): void {
+    const wasDisabled = this.disabledToolsState().has(tool);
     this.disabledToolsState.update(disabledTools => {
       const next = new Set(disabledTools);
-      if (next.has(tool)) {
+      if (wasDisabled) {
         next.delete(tool);
       } else {
         next.add(tool);
       }
       return next;
     });
+    if (wasDisabled) {
+      this.wrapToolsState.update(wrapTools => {
+        if (!wrapTools.has(tool)) return wrapTools;
+        const next = new Set(wrapTools);
+        next.delete(tool);
+        return next;
+      });
+    }
   }
 
   isWrapEnabled(tool: string): boolean {
@@ -33,11 +42,20 @@ export class LineNumberSettings {
   }
 
   toggleWrap(tool: string): void {
+    const willEnableWrap = !this.wrapToolsState().has(tool);
     this.wrapToolsState.update(wrapTools => {
       const next = new Set(wrapTools);
-      if (next.has(tool)) next.delete(tool);
-      else next.add(tool);
+      if (willEnableWrap) next.add(tool);
+      else next.delete(tool);
       return next;
     });
+    if (willEnableWrap) {
+      this.disabledToolsState.update(disabledTools => {
+        if (disabledTools.has(tool)) return disabledTools;
+        const next = new Set(disabledTools);
+        next.add(tool);
+        return next;
+      });
+    }
   }
 }

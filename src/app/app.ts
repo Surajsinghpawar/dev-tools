@@ -7,9 +7,9 @@ import { filter } from 'rxjs';
 import { APP_BUILD_DATE, APP_VERSION } from './app-version';
 import { LineNumberManagerDirective } from './line-numbers/line-number-manager.directive';
 import { LineNumberSettings } from './line-numbers/line-number-settings';
-import { AppPreferencesService, clearAllSavedDrafts, RECENT_TOOLS_STORAGE_KEY, StartPageMode } from './shared/app-preferences';
+import { AppPreferencesService, clearAllSavedDrafts, resolveStartRoute, StartPageMode } from './shared/app-preferences';
 import { getSafeStorage, onCopySuccess } from './shared/clipboard';
-import { normalizeToolPath, readFavorites, toggleFavoritePath, writeFavorites } from './shared/favorites';
+import { FavoritesService, normalizeToolPath } from './shared/favorites';
 import { EditorAssistDirective } from './shared/editor-assist.directive';
 import { TOOL_CATALOG, TOOL_CATEGORY_GROUPS, ToolGroupId, toolSupportsEditorPrefs } from './shared/tool-catalog';
 import { onDraftSaved, isDraftMemoryEnabled, setDraftMemoryEnabled } from './shared/tool-handoff';
@@ -56,8 +56,8 @@ export class App implements OnInit {
   });
 
   @ViewChild('paletteInput') paletteInput?: ElementRef<HTMLInputElement>;
-  readonly favoritePaths = signal<string[]>([]);
-  readonly recentPaths = signal<string[]>([]);
+  private readonly favoritesService = inject(FavoritesService);
+  readonly favoritePaths = this.favoritesService.favoritePaths;
   readonly paletteOpen = signal(false);
   readonly paletteQuery = signal('');
   readonly paletteIndex = signal(0);
@@ -68,6 +68,7 @@ export class App implements OnInit {
   );
   readonly copyToast = signal<{ id: number; meta: string; leaving: boolean } | null>(null);
   readonly prefs = inject(AppPreferencesService);
+  readonly recentPaths = this.prefs.recentPaths;
   readonly prefsOpen = signal(false);
   readonly draftsClearedNote = signal('');
 
@@ -81,7 +82,7 @@ export class App implements OnInit {
   private toastHideTimer: ReturnType<typeof setTimeout> | null = null;
   private toastCounter = 0;
 
-  readonly currentPath = signal(this.pathFromUrl(this.router.url) || 'converter');
+  readonly currentPath = signal(this.pathFromUrl(this.router.url) || resolveStartRoute());
   readonly canonicalPath = computed(() => normalizeToolPath(this.currentPath()));
   readonly activeToolLabel = computed(() =>
     this.canonicalPath() === 'tools'
@@ -161,21 +162,21 @@ export class App implements OnInit {
   readonly canToggleLineNumbers = computed(() =>
     toolSupportsEditorPrefs(this.canonicalPath())
   );
-  readonly lineNumbersEnabled = computed(() => this.lineNumberSettings.isEnabled(this.currentPath()));
-  readonly wrapEnabled = computed(() => this.lineNumberSettings.isWrapEnabled(this.currentPath()));
+  readonly lineNumbersEnabled = computed(() => this.lineNumberSettings.isEnabled(this.canonicalPath()));
+  readonly wrapEnabled = computed(() => this.lineNumberSettings.isWrapEnabled(this.canonicalPath()));
 
   readonly allGroupsExpanded = computed(() =>
     Object.values(this.expandedGroups()).some(Boolean)
   );
 
   constructor() {
-    this.lineNumberSettings.setActiveTool(this.currentPath());
+    this.lineNumberSettings.setActiveTool(this.canonicalPath());
     this.router.events.pipe(filter((event): event is NavigationEnd => event instanceof NavigationEnd))
       .subscribe(event => {
         const path = this.pathFromUrl(event.urlAfterRedirects);
         this.currentPath.set(path);
-        this.lineNumberSettings.setActiveTool(path);
         const canonical = normalizeToolPath(path);
+        this.lineNumberSettings.setActiveTool(canonical);
         this.recordRecent(canonical);
         this.expandGroupForPath(canonical);
       });
@@ -190,11 +191,11 @@ export class App implements OnInit {
   }
 
   toggleLineNumbers(): void {
-    this.lineNumberSettings.toggle(this.currentPath());
+    this.lineNumberSettings.toggle(this.canonicalPath());
   }
 
   toggleWrap(): void {
-    this.lineNumberSettings.toggleWrap(this.currentPath());
+    this.lineNumberSettings.toggleWrap(this.canonicalPath());
   }
 
   toggleRememberDrafts(): void {
@@ -342,27 +343,18 @@ export class App implements OnInit {
   }
 
   private recordRecent(path: string): void {
-    if (!this.allTabs.some(t => t.path === path)) return;
-    const next = [path, ...this.recentPaths().filter(p => p !== path)].slice(0, 5);
-    this.recentPaths.set(next);
-    try {
-      getSafeStorage()?.setItem(RECENT_TOOLS_STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      // Ignore storage errors.
-    }
+    this.prefs.recordRecentTool(path);
   }
 
   isFavorite(path: string): boolean {
-    return this.favoritePaths().includes(path);
+    return this.favoritesService.isFavorite(path);
   }
 
   toggleFavorite(path: string, event?: Event): void {
     event?.preventDefault();
     event?.stopPropagation();
-    const next = toggleFavoritePath(this.favoritePaths(), path);
-    this.favoritePaths.set(next);
+    const next = this.favoritesService.toggle(path);
     if (next.length === 0) this.favoritesOnly.set(false);
-    writeFavorites(next);
   }
 
   private saveSectionState(): void {
@@ -439,22 +431,7 @@ export class App implements OnInit {
         // Ignore malformed section state.
       }
 
-      const validPaths = new Set(this.allTabs.map(tab => tab.path));
-      this.favoritePaths.set(readFavorites(validPaths));
       this.expandGroupForPath(this.canonicalPath());
-      try {
-        const rawRecent = storage?.getItem(RECENT_TOOLS_STORAGE_KEY);
-        if (rawRecent) {
-          const parsed = JSON.parse(rawRecent);
-          if (Array.isArray(parsed)) {
-            this.recentPaths.set(
-              parsed.map(p => normalizeToolPath(String(p))).filter(p => validPaths.has(p)).slice(0, 5)
-            );
-          }
-        }
-      } catch {
-        // Ignore corrupt recent history.
-      }
 
       const onDocClick = (event: MouseEvent) => {
         const target = event.target as HTMLElement | null;

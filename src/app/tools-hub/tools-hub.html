@@ -2,40 +2,99 @@
   <mat-card class="hub-header-card">
     <div class="hub-top-row">
       <div class="hub-title-block">
-        <h1>Developer Toolbox Directory</h1>
-        <p>Client-side tools for JSON, SQL, APIs, Auth/Crypto, Config &amp; Codegen — nothing leaves your browser.</p>
+        <div class="hub-eyebrow-row">
+          <span class="hub-badge privacy">
+            <mat-icon>lock</mat-icon>
+            100% Client-Side · Zero Server Calls
+          </span>
+          <span class="hub-badge count">{{ tools.length }} Tools · {{ groups.length }} Categories</span>
+        </div>
+        <h1>Developer Toolbox</h1>
+        <p>Fast browser-local utilities for JSON, Text, SQL, Auth/Crypto, APIs, DevOps configs &amp; Spring/Angular codegen.</p>
       </div>
-      <div class="hub-search-box">
-        <mat-icon>search</mat-icon>
-        <input
-          type="search"
-          [value]="query()"
-          placeholder="Search all 39 tools (e.g. spring, jwt, diff, yaml)..."
-          (input)="query.set($any($event.target).value)" />
-        @if (query()) {
-          <button type="button" class="hub-clear-btn" (click)="query.set('')" aria-label="Clear search">
-            <mat-icon>close</mat-icon>
-          </button>
+
+      <div class="hub-search-col">
+        <div class="hub-search-box">
+          <mat-icon>search</mat-icon>
+          <input
+            #hubSearchInput
+            type="search"
+            aria-label="Search developer tools"
+            [value]="query()"
+            [placeholder]="'Search all ' + tools.length + ' tools (e.g. spring, jwt, diff, yaml)...'"
+            (input)="query.set($any($event.target).value)"
+            (keydown.escape)="query.set('')" />
+          @if (query()) {
+            <button type="button" class="hub-clear-btn" (click)="query.set('')" aria-label="Clear search">
+              <mat-icon>close</mat-icon>
+            </button>
+          } @else {
+            <kbd class="hub-kbd-hint" title="Press / to focus search">/</kbd>
+          }
+        </div>
+
+        @if (latestTool(); as latest) {
+          <a class="hub-resume-btn" [routerLink]="'/' + latest.path" [title]="'Resume ' + latest.label">
+            <mat-icon>{{ latest.icon }}</mat-icon>
+            <span>Resume {{ latest.label }}</span>
+            <mat-icon class="resume-arrow">arrow_forward</mat-icon>
+          </a>
         }
       </div>
     </div>
 
-    <div class="hub-chips">
+    @if (!query().trim() && selectedGroup() === 'all') {
+      <div class="hub-workflows" aria-label="Popular developer workflows">
+        <span class="hub-workflows-label">Quick starts:</span>
+        @for (wf of workflows; track wf.id) {
+          <a class="hub-workflow-pill" [routerLink]="wf.path" [title]="wf.desc">
+            <mat-icon>{{ wf.icon }}</mat-icon>
+            <span>{{ wf.label }}</span>
+          </a>
+        }
+      </div>
+    }
+
+    <div class="hub-chips" role="tablist" aria-label="Filter tools by category">
       <button type="button" class="pill-btn" [class.active]="selectedGroup() === 'all'" (click)="selectedGroup.set('all')">
         All Tools ({{ tools.length }})
       </button>
       @if (favoritePaths().length > 0) {
-        <button type="button" class="pill-btn" [class.active]="selectedGroup() === 'starred'" (click)="selectedGroup.set('starred')">
+        <button type="button" class="pill-btn star-filter" [class.active]="selectedGroup() === 'starred'" (click)="selectedGroup.set('starred')">
           ★ Starred ({{ favoritePaths().length }})
         </button>
       }
       @for (g of groups; track g.id) {
         <button type="button" class="pill-btn" [class.active]="selectedGroup() === g.id" (click)="selectedGroup.set(g.id)">
-          {{ g.label }}
+          {{ g.label }} ({{ groupCount(g.id) }})
         </button>
       }
     </div>
   </mat-card>
+
+  @if (!query().trim() && selectedGroup() === 'all' && quickJumpTools().length > 0) {
+    <section class="hub-section" aria-label="Recent and starred tools">
+      <h2 class="hub-section-title">
+        <mat-icon>bolt</mat-icon>
+        <span>Jump Back In</span>
+        <span class="hub-count">{{ quickJumpTools().length }}</span>
+      </h2>
+      <div class="hub-quick-grid">
+        @for (item of quickJumpTools(); track item.entry.path) {
+          <a class="hub-quick-card" [routerLink]="'/' + item.entry.path">
+            <span class="hub-card-icon small"><mat-icon>{{ item.entry.icon }}</mat-icon></span>
+            <div class="hub-quick-copy">
+              <strong>{{ item.entry.label }}</strong>
+              <span>{{ item.entry.category }}</span>
+            </div>
+            <span class="hub-tag" [class.starred]="item.kind === 'starred'">
+              {{ item.kind === 'starred' ? '★ Starred' : 'Recent' }}
+            </span>
+          </a>
+        }
+      </div>
+    </section>
+  }
 
   @if (filteredSections().length === 0) {
     <mat-card class="hub-empty">
@@ -58,19 +117,34 @@
             <div class="hub-card-top">
               <span class="hub-card-icon"><mat-icon>{{ item.icon }}</mat-icon></span>
               <span class="hub-card-title">{{ item.label }}</span>
+              @if (isRecent(item.path) && !isFavorite(item.path)) {
+                <span class="hub-tag">Recent</span>
+              }
               <button
                 type="button"
                 class="hub-star-btn"
                 [class.favorited]="isFavorite(item.path)"
+                [attr.aria-pressed]="isFavorite(item.path)"
+                [attr.aria-label]="(isFavorite(item.path) ? 'Remove ' : 'Add ') + item.label + ' favorites'"
                 [title]="isFavorite(item.path) ? 'Remove from favorites' : 'Add to favorites'"
                 (click)="toggleFavorite(item.path, $event)">
                 <mat-icon>star</mat-icon>
               </button>
             </div>
             <p class="hub-card-desc">{{ item.summary }}</p>
+            <div class="hub-card-foot">
+              <span class="hub-card-route">/{{ item.path }}</span>
+              <mat-icon class="hub-card-arrow" aria-hidden="true">arrow_outward</mat-icon>
+            </div>
           </a>
         }
       </div>
     </section>
+  }
+
+  @if (totalShown() > 0) {
+    <div class="hub-footer-note">
+      Showing {{ totalShown() }} of {{ tools.length }} tools · Press <kbd>/</kbd> to search or <kbd>Ctrl+K</kbd> anytime to quick-jump
+    </div>
   }
 </div>

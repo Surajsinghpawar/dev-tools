@@ -6,7 +6,7 @@ describe('TOOL_GUIDES coverage', () => {
   it('defines a complete guide entry for every routed tool in app.routes.ts', () => {
     const toolPaths = routes
       .map(r => r.path)
-      .filter((p): p is string => Boolean(p));
+      .filter((p): p is string => Boolean(p) && p !== '**');
 
     expect(toolPaths.length).toBeGreaterThanOrEqual(30);
     for (const path of toolPaths) {

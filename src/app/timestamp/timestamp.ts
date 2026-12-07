@@ -216,10 +216,12 @@ export class TimestampTool implements OnInit {
 
   constructor() {
     const destroyRef = inject(DestroyRef);
-    const id = setInterval(() => {
-      if (!this.paused()) this.nowMs.set(Date.now());
-    }, 1000);
-    destroyRef.onDestroy(() => clearInterval(id));
+    if (typeof window !== 'undefined') {
+      const id = setInterval(() => {
+        if (!this.paused()) this.nowMs.set(Date.now());
+      }, 1000);
+      destroyRef.onDestroy(() => clearInterval(id));
+    }
   }
 
   ngOnInit(): void {

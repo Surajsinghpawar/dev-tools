@@ -79,4 +79,49 @@ describe('smart-hover.util', () => {
     expect(propHit).toEqual({ token: '5000', contextKey: 'spring.datasource.hikari.connection-timeout' });
   });
 
-  i
+  it('decodes .NET ticks, ISO timestamps, explicit durations/sizes, UUID v1/v4, JWTs, CIDRs, HTTP status, Base64, RGB/HSL, POSIX chmod, and CRON', () => {
+    const fixedNow = 1_765_000_000_000;
+
+    // .NET DateTime Ticks for 2025-12-06T06:40:00Z (epochMs = 1765003200000)
+    const ticks = String(1_765_003_200_000n * 10_000n + 621_355_968_000_000_000n);
+    const tickInfo = inspectHoverToken(ticks, '', fixedNow);
+    expect(tickInfo?.kind).toBe('timestamp');
+    expect(tickInfo?.badge).toBe('C# .NET Ticks');
+
+    const isoInfo = inspectHoverToken('2025-12-06T06:40:00Z', '', fixedNow);
+    expect(isoInfo?.kind).toBe('timestamp');
+    expect(isoInfo?.badge).toBe('ISO Date');
+    expect(isoInfo?.secondary).toContain('Unix 1765003200');
+
+    expect(inspectHoverToken('PT1H30M')?.primary).toBe('1h 30m');
+    expect(inspectHoverToken('512Mi')?.primary).toBe(`${(536_870_912).toLocaleString()} bytes`);
+
+    const uuid4 = inspectHoverToken('550e8400-e29b-41d4-a716-446655440000');
+    expect(uuid4?.kind).toBe('uuid');
+    expect(uuid4?.badge).toBe('UUID v4');
+
+    const cidr = inspectHoverToken('10.24.0.0/22');
+    expect(cidr?.kind).toBe('cidr');
+    expect(cidr?.primary).toBe('10.24.0.1 – 10.24.3.254');
+
+    const status = inspectHoverToken('429', 'statusCode');
+    expect(status?.kind).toBe('http');
+    expect(status?.primary).toBe('429 Too Many Requests');
+
+    const rgbHit = extractTokenAndKeyAtOffset('  "accent": "rgb(99, 102, 241)"', 18);
+    expect(rgbHit?.token).toBe('rgb(99, 102, 241)');
+    expect(inspectHoverToken(rgbHit!.token)?.primary).toBe('#6366F1');
+
+    const b64 = inspectHoverToken('eyJyb2xlIjoiYWRtaW4ifQ==');
+    expect(b64?.kind).toBe('base64');
+    expect(b64?.primary).toBe('{"role":"admin"}');
+
+    const mode = inspectHoverToken('0755', 'chmod');
+    expect(mode?.kind).toBe('chmod');
+    expect(mode?.primary).toBe('rwxr-xr-x');
+
+    const cronHit = extractTokenAndKeyAtOffset('  schedule: "*/15 * * * 1-5"', 16);
+    expect(cronHit?.token).toBe('*/15 * * * 1-5');
+    expect(inspectHoverToken(cronHit!.token, cronHit!.contextKey, fixedNow)?.kind).toBe('cron');
+  });
+});

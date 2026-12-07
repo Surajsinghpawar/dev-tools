@@ -4,11 +4,15 @@ import {
   clearAllSavedDrafts,
   getStartPageMode,
   isAutoLoadExamplesEnabled,
+  isSmartTooltipsEnabled,
+  readRecentTools,
   RECENT_TOOLS_STORAGE_KEY,
   resolveStartRoute,
   setAutoLoadExamplesEnabled,
+  setSmartTooltipsEnabled,
   setStartPageMode,
   shouldAutoLoadExample,
+  SMART_TOOLTIPS_STORAGE_KEY,
   START_PAGE_STORAGE_KEY,
 } from './app-preferences';
 import { TOOL_CATALOG, toolSupportsEditorPrefs } from './tool-catalog';
@@ -99,5 +103,25 @@ describe('Workspace Preferences & Editor Support', () => {
     expect(toolSupportsEditorPrefs('maven-gradle')).toBe(true);
     expect(toolSupportsEditorPrefs('config-env')).toBe(true);
     expect(toolSupportsEditorPrefs('tools')).toBe(false);
+  });
+
+  it('defaults smart tooltips to true and persists toggle changes', () => {
+    const mem = createMemoryStorage();
+    expect(isSmartTooltipsEnabled(mem)).toBe(true);
+
+    setSmartTooltipsEnabled(false, mem);
+    expect(mem.getItem(SMART_TOOLTIPS_STORAGE_KEY)).toBe('false');
+    expect(isSmartTooltipsEnabled(mem)).toBe(false);
+
+    setSmartTooltipsEnabled(true, mem);
+    expect(mem.getItem(SMART_TOOLTIPS_STORAGE_KEY)).toBe('true');
+    expect(isSmartTooltipsEnabled(mem)).toBe(true);
+  });
+
+  it('reads and deduplicates recent tools cleanly including alias normalization', () => {
+    const mem = createMemoryStorage({
+      [RECENT_TOOLS_STORAGE_KEY]: JSON.stringify(['spring-config', 'config-env', 'unknown', 'jwt']),
+    });
+    expect(readRecentTools(validPaths, mem)).toEqual(['config-env', 'jwt']);
   });
 });

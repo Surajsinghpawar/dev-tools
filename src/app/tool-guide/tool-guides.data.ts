@@ -58,6 +58,19 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
     formats: ['type / integer', 'required', 'properties / items', 'min / max / length', 'enum & pattern'],
     tip: 'Deep object/array enum comparisons and invalid schema regex patterns are caught and reported safely.'
   },
+  'json-schema': {
+    path: 'json-schema',
+    category: 'JSON & Data',
+    title: 'JSON Schema Validator',
+    icon: 'rule',
+    summary: 'Validate a JSON payload against a JSON Schema (types, required fields, ranges, lengths, enums, and regex patterns).',
+    howToUse: [
+      'Paste your JSON payload on the left and your JSON Schema on the right (or click Load Example).',
+      'Click Validate JSON to inspect pass/fail status and exact JSONPath error locations.'
+    ],
+    formats: ['type / integer', 'required', 'properties / items', 'min / max / length', 'enum & pattern'],
+    tip: 'Deep object/array enum comparisons and invalid schema regex patterns are caught and reported safely.'
+  },
   'json-models': {
     path: 'json-models',
     category: 'JSON & Data',

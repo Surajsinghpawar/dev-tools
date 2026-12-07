@@ -224,8 +224,8 @@ export class LineNumberManagerDirective implements AfterViewInit, OnDestroy {
   private updatePosition(record: EditorRecord): void {
     const editorRect = record.editor.getBoundingClientRect();
     const parentRect = record.parent.getBoundingClientRect();
-    this.renderer.setStyle(record.gutter, 'top', `${editorRect.top - parentRect.top}px`);
-    this.renderer.setStyle(record.gutter, 'left', `${editorRect.left - parentRect.left}px`);
+    this.renderer.setStyle(record.gutter, 'top', `${editorRect.top - parentRect.top - record.parent.clientTop + record.parent.scrollTop}px`);
+    this.renderer.setStyle(record.gutter, 'left', `${editorRect.left - parentRect.left - record.parent.clientLeft + record.parent.scrollLeft}px`);
     this.renderer.setStyle(record.gutter, 'height', `${record.editor.clientHeight}px`);
   }
 

@@ -57,10 +57,10 @@
           Live UI Preview
           <span class="ratio-badge" [class.pass]="r.aaNormal" [class.fail]="!r.aaNormal">{{ r.ratioLabel }}</span>
         </div>
-        <div class="preview-stage" [style.background]="r.bgFormats.rgb" [style.color]="r.fgFormats.rgb">
+        <div class="preview-stage" [style.background]="r.bgFormats.rgb" [style.color]="r.fgFormats.rgb" [attr.data-smart-hover]="r.fgFormats.hex">
           <div class="preview-large">Large Heading (18pt Bold / 24pt)</div>
           <p class="preview-body">Body text readability test: Clear contrast makes interfaces effortless to read in both bright daylight and dark glass themes.</p>
-          <div class="preview-chip" [style.borderColor]="r.fgFormats.rgb">Action Badge · {{ r.ratioLabel }}</div>
+          <div class="preview-chip" [style.borderColor]="r.fgFormats.rgb" [attr.data-smart-hover]="r.bgFormats.hex">Action Badge · {{ r.ratioLabel }}</div>
         </div>
         <div class="wcag-grid">
           <div class="wcag-box" [class.ok]="r.aaNormal">

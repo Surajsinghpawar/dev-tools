@@ -43,6 +43,9 @@ export class EditorAssistDirective implements OnChanges, AfterViewInit, OnDestro
   private readonly prefs = inject(AppPreferencesService, { optional: true });
   private hoverTarget: HTMLElement | null = null;
   private restoreTimer: ReturnType<typeof setTimeout> | null = null;
+  private inputEnhanceTimer: ReturnType<typeof setTimeout> | null = null;
+  private inputSaveTimer: ReturnType<typeof setTimeout> | null = null;
+  private clickMetricsTimer: ReturnType<typeof setTimeout> | null = null;
   private enhanceRafId: number | null = null;
   private hoverRafId: number | null = null;
   private lastHoverEvent: { x: number; y: number; target: HTMLElement } | null = null;
@@ -75,6 +78,9 @@ export class EditorAssistDirective implements OnChanges, AfterViewInit, OnDestro
   ngOnDestroy(): void {
     this.observer?.disconnect();
     if (this.restoreTimer) clearTimeout(this.restoreTimer);
+    if (this.inputEnhanceTimer) clearTimeout(this.inputEnhanceTimer);
+    if (this.inputSaveTimer) clearTimeout(this.inputSaveTimer);
+    if (this.clickMetricsTimer) clearTimeout(this.clickMetricsTimer);
     if (this.enhanceRafId !== null && typeof cancelAnimationFrame === 'function') {
       cancelAnimationFrame(this.enhanceRafId);
       this.enhanceRafId = null;
@@ -408,13 +414,15 @@ export class EditorAssistDirective implements OnChanges, AfterViewInit, OnDestro
 
   @HostListener('input', ['$event'])
   onAnyInput(event: Event): void {
-    setTimeout(() => this.syncAutoChromeAndMetrics(), 10);
+    if (this.inputEnhanceTimer) clearTimeout(this.inputEnhanceTimer);
+    this.inputEnhanceTimer = setTimeout(() => this.syncAutoChromeAndMetrics(), 15);
     const target = event.target as HTMLElement | null;
     if (!target || !this.isTrackableEditor(target)) return;
     if (!isDraftMemoryEnabled()) return;
     const path = normalizeToolPath(this.toolPath());
     if (!path) return;
-    setTimeout(() => this.saveEditors(path), 30);
+    if (this.inputSaveTimer) clearTimeout(this.inputSaveTimer);
+    this.inputSaveTimer = setTimeout(() => this.saveEditors(path), 80);
   }
 
   @HostListener('click', ['$event'])
@@ -422,8 +430,9 @@ export class EditorAssistDirective implements OnChanges, AfterViewInit, OnDestro
     const btn = (event.target as HTMLElement | null)?.closest('button');
     if (!btn) return;
     const label = (btn.textContent ?? '').trim().toLowerCase();
+    if (this.clickMetricsTimer) clearTimeout(this.clickMetricsTimer);
     if (label.includes('example')) {
-      setTimeout(() => {
+      this.clickMetricsTimer = setTimeout(() => {
         const nodes = this.el.nativeElement.querySelectorAll('pre, textarea');
         for (const n of Array.from(nodes)) {
           if (n instanceof HTMLElement) {
@@ -434,7 +443,7 @@ export class EditorAssistDirective implements OnChanges, AfterViewInit, OnDestro
         this.syncAutoChromeAndMetrics();
       }, 30);
     } else {
-      setTimeout(() => this.syncAutoChromeAndMetrics(), 30);
+      this.clickMetricsTimer = setTimeout(() => this.syncAutoChromeAndMetrics(), 30);
     }
     if (label === 'clear' || label === 'reset' || label.endsWith(' clear')) {
       const path = normalizeToolPath(this.toolPath());
@@ -521,7 +530,7 @@ export class EditorAssistDirective implements OnChanges, AfterViewInit, OnDestro
 
   private getEditors(): HTMLElement[] {
     const nodes = this.el.nativeElement.querySelectorAll(
-      'textarea:not(.token-input):not(.secret-input), pre[contenteditable="true"], textarea.token-input'
+      'textarea:not(.token-input):not(.secret-input):not([readonly]), pre[contenteditable="true"]'
     );
     return Array.from(nodes).filter((n): n is HTMLElement => n instanceof HTMLElement).slice(0, MAX_EDITORS_PER_TOOL);
   }
@@ -633,9 +642,14 @@ export class EditorAssistDirective implements OnChanges, AfterViewInit, OnDestro
     const val = el.value;
     if (!val || !val.trim()) return null;
 
+    const explicitLabel = el.id
+      ? (el.ownerDocument?.querySelector(`label[for="${el.id}"]`)?.textContent?.trim() ?? '')
+      : '';
     const labelText =
       el.closest('label')?.querySelector('span')?.textContent?.trim() ??
+      explicitLabel ??
       el.getAttribute('aria-label') ??
+      el.getAttribute('placeholder') ??
       '';
     const contextHint = el.classList.contains('cron-input') ? 'cron' : labelText;
 
@@ -779,4 +793,113 @@ export class EditorAssistDirective implements OnChanges, AfterViewInit, OnDestro
 
     const walker = window.document.createTreeWalker(block, NodeFilter.SHOW_TEXT, {
       acceptNode: (n: Node) =>
-   
+        (n.parentElement?.closest('.line-number-gutter, .ln-gutter, button') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT),
+    });
+    walker.currentNode = node;
+
+    let prev: Node | null;
+    while ((prev = walker.previousNode()) !== null && prefix.length < 140) {
+      const val = prev.textContent ?? '';
+      const nl = val.lastIndexOf('\n');
+      if (nl !== -1) {
+        prefix = val.slice(nl + 1) + prefix;
+        break;
+      }
+      prefix = val + prefix;
+    }
+
+    walker.currentNode = node;
+    let next: Node | null;
+    while ((next = walker.nextNode()) !== null && suffix.length < 100) {
+      const val = next.textContent ?? '';
+      const nl = val.indexOf('\n');
+      if (nl !== -1) {
+        suffix += val.slice(0, nl);
+        break;
+      }
+      suffix += val;
+    }
+
+    const lineText = prefix + text + suffix;
+    const lineOffset = prefix.length + offset;
+    const kvRow = target.closest('.kv-row, .kv-item, .res-row, .fmt-row, .metric-box');
+    const rowLabel = kvRow?.querySelector('.res-key, .fmt-lbl, .metric-label, span:first-child')?.textContent?.trim() ?? '';
+
+    const hit = extractTokenAndKeyAtOffset(lineText, lineOffset);
+    if (hit) {
+      const res = inspectHoverToken(hit.token, hit.contextKey || rowLabel);
+      if (res) return res;
+    }
+    return inspectHoverToken(lineText.trim(), rowLabel);
+  }
+
+  private measureCharWidth(style: CSSStyleDeclaration): number {
+    const key = `${style.fontFamily}|${style.fontSize}`;
+    const cached = this.charWidthCache.get(key);
+    if (cached) return cached;
+    const canvas = window.document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return 7.5;
+    ctx.font = `${style.fontSize} ${style.fontFamily}`;
+    const width = ctx.measureText('0000000000').width / 10;
+    this.charWidthCache.set(key, width);
+    return width;
+  }
+
+  private showSmartTooltip(info: SmartHoverInfo, clientX: number, clientY: number): void {
+    if (!this.hoverTooltipEl) {
+      const el = window.document.createElement('div');
+      el.className = 'smart-hover-pill';
+      el.setAttribute('aria-hidden', 'true');
+      window.document.body.appendChild(el);
+      this.hoverTooltipEl = el;
+    }
+
+    const el = this.hoverTooltipEl;
+    el.textContent = '';
+
+    const head = window.document.createElement('div');
+    head.className = 'smart-hover-head';
+
+    if (info.swatch) {
+      const swatch = window.document.createElement('span');
+      swatch.className = 'smart-hover-swatch';
+      swatch.style.background = info.swatch;
+      head.appendChild(swatch);
+    }
+
+    const badge = window.document.createElement('span');
+    badge.className = 'smart-hover-badge';
+    badge.textContent = info.badge;
+    head.appendChild(badge);
+    el.appendChild(head);
+
+    const primary = window.document.createElement('div');
+    primary.className = 'smart-hover-primary';
+    primary.textContent = info.primary;
+    el.appendChild(primary);
+
+    if (info.secondary) {
+      const sec = window.document.createElement('div');
+      sec.className = 'smart-hover-secondary';
+      sec.textContent = info.secondary;
+      el.appendChild(sec);
+    }
+
+    el.style.display = 'flex';
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const rect = el.getBoundingClientRect();
+    const left = Math.min(Math.max(8, clientX + 14), Math.max(8, vw - rect.width - 12));
+    const top = clientY - rect.height - 14 >= 8 ? clientY - rect.height - 14 : Math.min(vh - rect.height - 8, clientY + 18);
+    el.style.left = `${left}px`;
+    el.style.top = `${top}px`;
+  }
+
+  private hideSmartTooltip(): void {
+    this.lastHoverEvent = null;
+    if (this.hoverTooltipEl) {
+      this.hoverTooltipEl.style.display = 'none';
+    }
+  }
+}

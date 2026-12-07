@@ -52,7 +52,7 @@ export class JwtDecoder implements OnInit {
   readonly payloadSendTargets: HandoffTarget[] = [
     { path: 'converter', label: 'Key Converter', icon: 'transform' },
     { path: 'clean', label: 'Clean JSON', icon: 'cleaning_services' },
-    { path: 'json-schema', label: 'JSON Schema', icon: 'schema' },
+    { path: 'schema', label: 'JSON Schema', icon: 'rule' },
     { path: 'diff', label: 'Diff Viewer', icon: 'difference' },
   ];
 

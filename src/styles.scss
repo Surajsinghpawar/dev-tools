@@ -588,7 +588,9 @@ html.dark-theme .field-box:hover {
   font-variant-numeric: tabular-nums;
 }
 
-.line-numbered {
+.line-numbered,
+.outlet.editor-wrap-on pre.line-numbered:not(.token-preview),
+.outlet.editor-wrap-on textarea.line-numbered:not(.token-input) {
   position: relative;
   z-index: 1;
   white-space: pre !important;

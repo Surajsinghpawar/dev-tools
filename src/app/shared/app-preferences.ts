@@ -132,11 +132,40 @@ export function setSmartTooltipsEnabled(enabled: boolean, storage: Pick<Storage,
   }
 }
 
+/** Reads and validates recently used canonical tool paths from storage. */
+export function readRecentTools(
+  validPaths: Set<string> = VALID_TOOL_PATHS,
+  storage: Pick<Storage, 'getItem'> | null = getSafeStorage()
+): string[] {
+  if (!storage) return [];
+  try {
+    const raw = storage.getItem(RECENT_TOOLS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const seen = new Set<string>();
+    const result: string[] = [];
+    for (const item of parsed) {
+      if (typeof item !== 'string') continue;
+      const canonical = normalizeToolPath(item.trim());
+      if (validPaths.has(canonical) && !seen.has(canonical)) {
+        seen.add(canonical);
+        result.push(canonical);
+        if (result.length >= 6) break;
+      }
+    }
+    return result;
+  } catch {
+    return [];
+  }
+}
+
 @Injectable({ providedIn: 'root' })
 export class AppPreferencesService {
   readonly startPageMode = signal<StartPageMode>(getStartPageMode());
   readonly autoLoadExamples = signal<boolean>(isAutoLoadExamplesEnabled());
   readonly smartTooltips = signal<boolean>(isSmartTooltipsEnabled());
+  readonly recentPaths = signal<string[]>(readRecentTools());
 
   setStartPage(mode: StartPageMode): void {
     this.startPageMode.set(mode);
@@ -151,5 +180,17 @@ export class AppPreferencesService {
   setSmartTooltips(enabled: boolean): void {
     this.smartTooltips.set(enabled);
     setSmartTooltipsEnabled(enabled);
+  }
+
+  recordRecentTool(path: string): void {
+    const canonical = normalizeToolPath(path);
+    if (!VALID_TOOL_PATHS.has(canonical)) return;
+    const next = [canonical, ...this.recentPaths().filter(p => p !== canonical)].slice(0, 6);
+    this.recentPaths.set(next);
+    try {
+      getSafeStorage()?.setItem(RECENT_TOOLS_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage errors.
+    }
   }
 }

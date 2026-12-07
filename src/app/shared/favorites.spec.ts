@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FAVORITES_STORAGE_KEY, normalizeToolPath, readFavorites, toggleFavoritePath, writeFavorites } from './favorites';
+import { FAVORITES_STORAGE_KEY, FavoritesService, normalizeToolPath, readFavorites, toggleFavoritePath, writeFavorites } from './favorites';
 
 function createMemoryStorage(initial: Record<string, string> = {}) {
   const data = new Map<string, string>(Object.entries(initial));
@@ -48,5 +48,16 @@ describe('favorites persistence helpers', () => {
     const store = createMemoryStorage();
     writeFavorites(['jwt', 'converter'], store);
     expect(readFavorites(validPaths, store)).toEqual(['jwt', 'converter']);
+  });
+
+  it('keeps reactive FavoritesService state synced across toggles and alias paths', () => {
+    const svc = new FavoritesService();
+    const initialHasJwt = svc.isFavorite('jwt');
+    svc.toggle('base64');
+    expect(svc.isFavorite('encode')).toBe(true);
+    expect(svc.favoritePaths()).toContain('encode');
+    svc.toggle('encode');
+    expect(svc.isFavorite('encode')).toBe(false);
+    if (!initialHasJwt && svc.isFavorite('jwt')) svc.toggle('jwt');
   });
 });
