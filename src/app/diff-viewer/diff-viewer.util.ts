@@ -1,5 +1,5 @@
 import { SyntaxHighlightPipe, SyntaxLanguage } from '../syntax-highlight/syntax-highlight.pipe';
-import { computeLineDiff, DiffLine } from '../text-diff/text-diff';
+import { computeLineDiff, DiffLine } from './line-diff.util';
 
 export type JsonAstNode =
   | { kind: 'null' }

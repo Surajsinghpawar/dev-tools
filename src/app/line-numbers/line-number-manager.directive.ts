@@ -26,6 +26,7 @@ export class LineNumberManagerDirective implements AfterViewInit, OnDestroy {
   private observer?: MutationObserver;
   private resizeObserver?: ResizeObserver;
   private unlistenResize?: () => void;
+  private rafId: number | null = null;
   private readonly stopWatchingSettings: EffectRef;
 
   constructor(
@@ -43,7 +44,7 @@ export class LineNumberManagerDirective implements AfterViewInit, OnDestroy {
 
   ngAfterViewInit(): void {
     if (typeof MutationObserver !== 'undefined') {
-      this.observer = new MutationObserver(() => this.refresh());
+      this.observer = new MutationObserver(() => this.scheduleRefresh());
       this.observer.observe(this.root, { childList: true, subtree: true, characterData: true });
     }
     if (typeof window !== 'undefined') {
@@ -69,10 +70,26 @@ export class LineNumberManagerDirective implements AfterViewInit, OnDestroy {
     this.resizeObserver?.disconnect();
     this.unlistenResize?.();
     this.stopWatchingSettings.destroy();
+    if (this.rafId !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
     for (const record of this.records.values()) {
       this.dispose(record);
     }
     this.records.clear();
+  }
+
+  private scheduleRefresh(): void {
+    if (typeof requestAnimationFrame !== 'function') {
+      this.refresh();
+      return;
+    }
+    if (this.rafId !== null) return;
+    this.rafId = requestAnimationFrame(() => {
+      this.rafId = null;
+      this.refresh();
+    });
   }
 
   private refresh(): void {
@@ -97,7 +114,7 @@ export class LineNumberManagerDirective implements AfterViewInit, OnDestroy {
     if (!enabled) return;
 
     const editors = this.root.querySelectorAll<HTMLElement>(
-      'textarea.text-area:not(.token-input), pre:not(.token-preview):not(.faint-preview)'
+      'textarea.text-area:not(.token-input), pre:not(.token-preview):not(.faint-preview):not(.css-pre):not(.signature-pre)'
     );
     for (const editor of editors) {
       if (this.records.has(editor)) {

@@ -1,15 +1,17 @@
 import { AfterViewInit, Directive, ElementRef, HostListener, inject, input, OnChanges, OnDestroy, Renderer2 } from '@angular/core';
-import { pasteFromClipboard } from './clipboard';
+import { AppPreferencesService } from './app-preferences';
+import { getSafeStorage, pasteFromClipboard } from './clipboard';
 import { normalizeToolPath } from './favorites';
+import { extractTokenAndKeyAtOffset, inspectHoverToken, SmartHoverInfo } from './smart-hover.util';
 import { isDraftMemoryEnabled, notifyDraftSaved, ToolHandoffService } from './tool-handoff';
-import { computeEditorMetrics, formatBytes } from '../json-converter/json-converter.util';
+import { computeEditorMetrics, formatBytes } from './text-metrics.util';
 
 const WORKSPACE_DRAFT_PREFIX = 'dev-tools-edraft:';
 const MAX_EDITORS_PER_TOOL = 3;
 const MAX_DRAFT_LENGTH = 150_000;
 const RESIZABLE_PANE_SELECTOR =
   'pre:not(.token-preview):not(.faint-preview):not(.signature-pre):not(.conn-pre):not(.summary-pre):not(.css-pre):not(.cs-pre), ' +
-  'textarea:not(.token-input), .empty-state, .empty-preview-wrap, app-json-tree, .match-list, .paths-list';
+  'textarea:not(.token-input):not(.secret-input), .empty-state, .empty-preview-wrap, app-json-tree, .match-list, .paths-list';
 
 function tryFormatStructuredText(raw: string): string | null {
   const trimmed = raw.trim();
@@ -38,8 +40,14 @@ export class EditorAssistDirective implements OnChanges, AfterViewInit, OnDestro
   private readonly el = inject(ElementRef<HTMLElement>);
   private readonly renderer = inject(Renderer2);
   private readonly handoff = inject(ToolHandoffService);
+  private readonly prefs = inject(AppPreferencesService, { optional: true });
   private hoverTarget: HTMLElement | null = null;
   private restoreTimer: ReturnType<typeof setTimeout> | null = null;
+  private enhanceRafId: number | null = null;
+  private hoverRafId: number | null = null;
+  private lastHoverEvent: { x: number; y: number; target: HTMLElement } | null = null;
+  private hoverTooltipEl: HTMLElement | null = null;
+  private charWidthCache = new Map<string, number>();
   private observer?: MutationObserver;
 
   ngOnChanges(): void {
@@ -55,7 +63,7 @@ export class EditorAssistDirective implements OnChanges, AfterViewInit, OnDestro
   ngAfterViewInit(): void {
     this.enhanceEditors();
     if (typeof MutationObserver !== 'undefined') {
-      this.observer = new MutationObserver(() => this.enhanceEditors());
+      this.observer = new MutationObserver(() => this.scheduleEnhance());
       this.observer.observe(this.el.nativeElement, {
         childList: true,
         subtree: true,
@@ -67,6 +75,57 @@ export class EditorAssistDirective implements OnChanges, AfterViewInit, OnDestro
   ngOnDestroy(): void {
     this.observer?.disconnect();
     if (this.restoreTimer) clearTimeout(this.restoreTimer);
+    if (this.enhanceRafId !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(this.enhanceRafId);
+      this.enhanceRafId = null;
+    }
+    if (this.hoverRafId !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(this.hoverRafId);
+      this.hoverRafId = null;
+    }
+    this.hoverTooltipEl?.remove();
+    this.hoverTooltipEl = null;
+  }
+
+  private scheduleEnhance(): void {
+    if (typeof requestAnimationFrame !== 'function') {
+      this.enhanceEditors();
+      return;
+    }
+    if (this.enhanceRafId !== null) return;
+    this.enhanceRafId = requestAnimationFrame(() => {
+      this.enhanceRafId = null;
+      this.enhanceEditors();
+    });
+  }
+
+  @HostListener('mousemove', ['$event'])
+  onSmartHoverMove(event: MouseEvent): void {
+    if (typeof window === 'undefined' || !(event.target instanceof HTMLElement)) {
+      this.hideSmartTooltip();
+      return;
+    }
+    this.lastHoverEvent = { x: event.clientX, y: event.clientY, target: event.target };
+    if (typeof requestAnimationFrame !== 'function') {
+      this.processSmartHover();
+      return;
+    }
+    if (this.hoverRafId !== null) return;
+    this.hoverRafId = requestAnimationFrame(() => {
+      this.hoverRafId = null;
+      this.processSmartHover();
+    });
+  }
+
+  @HostListener('mouseleave')
+  onSmartHoverLeave(): void {
+    this.hideSmartTooltip();
+  }
+
+  @HostListener('scroll')
+  @HostListener('keydown')
+  onSmartHoverDismiss(): void {
+    this.hideSmartTooltip();
   }
 
   private enhanceEditors(): void {
@@ -122,7 +181,7 @@ export class EditorAssistDirective implements OnChanges, AfterViewInit, OnDestro
       if (!(pane instanceof HTMLElement)) continue;
 
       const editableInput = card.querySelector(
-        'pre[contenteditable="true"], textarea:not([readonly]):not(.token-input)'
+        'pre[contenteditable="true"], textarea:not([readonly]):not(.token-input):not(.secret-input)'
       );
 
       // 1. Add uniform [Format] [Paste] [Upload] [Clear] in input headers that lack a native .btn-group
@@ -152,7 +211,7 @@ export class EditorAssistDirective implements OnChanges, AfterViewInit, OnDestro
       }
 
       // 3. Ensure every editor card has a synchronized visible bottom resize bar
-      if (!card.querySelector('.editor-resize-bar')) {
+      if (!card.querySelector('.editor-resize-bar') && !card.closest('app-jwt-decoder')) {
         const bar = this.renderer.createElement('div') as HTMLElement;
         this.renderer.addClass(bar, 'editor-resize-bar');
         this.renderer.setAttribute(bar, 'role', 'separator');
@@ -271,6 +330,7 @@ export class EditorAssistDirective implements OnChanges, AfterViewInit, OnDestro
     const mkBtn = (role: string, icon: string, label: string, title: string): HTMLButtonElement => {
       const btn = this.renderer.createElement('button') as HTMLButtonElement;
       btn.type = 'button';
+      this.renderer.addClass(btn, 'copy-btn');
       this.renderer.addClass(btn, 'auto-header-btn');
       this.renderer.setAttribute(btn, 'data-auto-role', role);
       this.renderer.setAttribute(btn, 'title', title);
@@ -378,9 +438,9 @@ export class EditorAssistDirective implements OnChanges, AfterViewInit, OnDestro
     }
     if (label === 'clear' || label === 'reset' || label.endsWith(' clear')) {
       const path = normalizeToolPath(this.toolPath());
-      if (path && typeof window !== 'undefined') {
+      if (path) {
         try {
-          window.localStorage.removeItem(WORKSPACE_DRAFT_PREFIX + path);
+          getSafeStorage()?.removeItem(WORKSPACE_DRAFT_PREFIX + path);
         } catch {
           // Ignore storage errors.
         }
@@ -443,12 +503,17 @@ export class EditorAssistDirective implements OnChanges, AfterViewInit, OnDestro
     const card = node.closest('.io-card, .json-card, .text-card');
     if (!card) return null;
     return card.querySelector(
-      'textarea:not(.token-input):not([readonly]), pre[contenteditable="true"]'
+      'textarea:not(.token-input):not(.secret-input):not([readonly]), pre[contenteditable="true"]'
     ) as HTMLElement | null;
   }
 
   private isTrackableEditor(el: HTMLElement): boolean {
-    if (el instanceof HTMLTextAreaElement && !el.classList.contains('token-input') && !el.readOnly) {
+    if (
+      el instanceof HTMLTextAreaElement &&
+      !el.classList.contains('token-input') &&
+      !el.classList.contains('secret-input') &&
+      !el.readOnly
+    ) {
       return true;
     }
     return el instanceof HTMLPreElement && el.getAttribute('contenteditable') === 'true';
@@ -456,7 +521,7 @@ export class EditorAssistDirective implements OnChanges, AfterViewInit, OnDestro
 
   private getEditors(): HTMLElement[] {
     const nodes = this.el.nativeElement.querySelectorAll(
-      'textarea:not(.token-input), pre[contenteditable="true"], textarea.token-input'
+      'textarea:not(.token-input):not(.secret-input), pre[contenteditable="true"], textarea.token-input'
     );
     return Array.from(nodes).filter((n): n is HTMLElement => n instanceof HTMLElement).slice(0, MAX_EDITORS_PER_TOOL);
   }
@@ -477,17 +542,18 @@ export class EditorAssistDirective implements OnChanges, AfterViewInit, OnDestro
 
   private saveEditors(path: string): void {
     const editors = this.getEditors();
-    if (!editors.length) return;
+    const storage = getSafeStorage();
+    if (!editors.length || !storage) return;
     const values = editors.map(e => this.readEditorValue(e));
     const total = values.reduce((acc, v) => acc + v.length, 0);
     try {
       const key = WORKSPACE_DRAFT_PREFIX + path;
       if (total === 0) {
-        window.localStorage.removeItem(key);
+        storage.removeItem(key);
         return;
       }
       if (total <= MAX_DRAFT_LENGTH) {
-        window.localStorage.setItem(key, JSON.stringify(values));
+        storage.setItem(key, JSON.stringify(values));
         notifyDraftSaved();
       }
     } catch {
@@ -496,10 +562,11 @@ export class EditorAssistDirective implements OnChanges, AfterViewInit, OnDestro
   }
 
   private tryRestoreEditors(path: string): void {
-    if (!isDraftMemoryEnabled() || this.handoff.hasPendingOrRecent(path)) return;
+    const storage = getSafeStorage();
+    if (!storage || !isDraftMemoryEnabled() || this.handoff.hasPendingOrRecent(path)) return;
     let raw: string | null = null;
     try {
-      raw = window.localStorage.getItem(WORKSPACE_DRAFT_PREFIX + path);
+      raw = storage.getItem(WORKSPACE_DRAFT_PREFIX + path);
     } catch {
       return;
     }
@@ -522,4 +589,194 @@ export class EditorAssistDirective implements OnChanges, AfterViewInit, OnDestro
       // Ignore corrupt draft entry.
     }
   }
-}
+
+  private processSmartHover(): void {
+    if (this.prefs && !this.prefs.smartTooltips()) {
+      this.hideSmartTooltip();
+      return;
+    }
+    const evt = this.lastHoverEvent;
+    if (!evt) return;
+    const { x, y, target } = evt;
+
+    // Skip interactive buttons/inputs except monospace code/data fields
+    if (target.closest('button, a, mat-icon, .toolbar-card, .editor-statusbar, .smart-hover-pill')) {
+      this.hideSmartTooltip();
+      return;
+    }
+
+    let info: SmartHoverInfo | null = null;
+    if (target instanceof HTMLTextAreaElement) {
+      info = this.inspectTextareaHover(target, x, y);
+    } else if (target instanceof HTMLInputElement) {
+      info = this.inspectInputHover(target, x);
+    } else if (
+      target.closest(
+        'pre, code, .diff-view, .params-table, .diff-table, .match-list, .claim-pill, .paths-list, .kv-grid, .kv-list, .kv-row, .kv-item, .res-row, .formats-list, .fmt-row, .metric-box, .metric-card, .runs-row, .san-chip, app-json-tree, [data-smart-hover]'
+      )
+    ) {
+      info = this.inspectDomHover(target, x, y);
+    }
+
+    if (info) {
+      this.showSmartTooltip(info, x, y);
+    } else {
+      this.hideSmartTooltip();
+    }
+  }
+
+  private inspectInputHover(el: HTMLInputElement, clientX: number): SmartHoverInfo | null {
+    const t = (el.type || 'text').toLowerCase();
+    if (['password', 'checkbox', 'radio', 'file', 'color', 'range', 'hidden', 'submit', 'button'].includes(t)) {
+      return null;
+    }
+    const val = el.value;
+    if (!val || !val.trim()) return null;
+
+    const labelText =
+      el.closest('label')?.querySelector('span')?.textContent?.trim() ??
+      el.getAttribute('aria-label') ??
+      '';
+    const contextHint = el.classList.contains('cron-input') ? 'cron' : labelText;
+
+    // Try exact character offset first for multi-token inputs (e.g. URL, query, key=val pairs)
+    const style = window.getComputedStyle(el);
+    const padLeft = parseFloat(style.paddingLeft) || 0;
+    const rect = el.getBoundingClientRect();
+    const relX = clientX - rect.left - padLeft + el.scrollLeft;
+    const charWidth = this.measureCharWidth(style);
+    if (charWidth && relX >= 0) {
+      const col = Math.floor(relX / charWidth);
+      const hit = extractTokenAndKeyAtOffset(val, Math.min(col, val.length));
+      if (hit) {
+        const res = inspectHoverToken(hit.token, hit.contextKey || contextHint);
+        if (res) return res;
+      }
+    }
+
+    return inspectHoverToken(val, contextHint);
+  }
+
+  private inspectTextareaHover(el: HTMLTextAreaElement, clientX: number, clientY: number): SmartHoverInfo | null {
+    if (!el.value) return null;
+    const style = window.getComputedStyle(el);
+    const padLeft = parseFloat(style.paddingLeft) || 0;
+    const padTop = parseFloat(style.paddingTop) || 0;
+    const lineHeight = parseFloat(style.lineHeight) || (parseFloat(style.fontSize) * 1.6) || 20;
+    const charWidth = this.measureCharWidth(style);
+    if (!charWidth) return null;
+
+    const rect = el.getBoundingClientRect();
+    const row = Math.floor((clientY - rect.top - padTop + el.scrollTop) / lineHeight);
+    const col = Math.floor((clientX - rect.left - padLeft + el.scrollLeft) / charWidth);
+    if (row < 0 || col < 0) return null;
+
+    const lines = el.value.split('\n');
+    const wrapped = style.whiteSpace !== 'pre' && style.whiteSpace !== 'nowrap' && el.wrap !== 'off';
+    let targetLine = lines[row] ?? '';
+    let targetCol = col;
+
+    if (wrapped) {
+      const maxCols = Math.max(12, Math.floor((el.clientWidth - padLeft - 8) / charWidth));
+      let vRow = 0;
+      let matched = false;
+      for (const l of lines) {
+        const chunks = Math.max(1, Math.ceil(Math.max(1, l.length) / maxCols));
+        if (row < vRow + chunks) {
+          targetLine = l;
+          targetCol = (row - vRow) * maxCols + col;
+          matched = true;
+          break;
+        }
+        vRow += chunks;
+      }
+      if (!matched || targetCol > targetLine.length) return null;
+    } else if (row >= lines.length) {
+      return null;
+    }
+
+    const hit = extractTokenAndKeyAtOffset(targetLine, targetCol);
+    if (hit) {
+      const res = inspectHoverToken(hit.token, hit.contextKey);
+      if (res) return res;
+    }
+    // Whole-line fallback for multi-token tokens like CRON without outer quotes
+    return inspectHoverToken(targetLine, '');
+  }
+
+  private inspectDomHover(target: HTMLElement, clientX: number, clientY: number): SmartHoverInfo | null {
+    const explicitHost = target.closest('[data-smart-hover]') as HTMLElement | null;
+    const explicitVal = explicitHost?.getAttribute('data-smart-hover');
+    if (explicitVal) {
+      const explicitHit = inspectHoverToken(explicitVal);
+      if (explicitHit) return explicitHit;
+    }
+
+    // JSON Tree rows: pair .t-key with .t-val cleanly
+    const treeRow = target.closest('.tree-row') as HTMLElement | null;
+    if (treeRow) {
+      const valEl = treeRow.querySelector('.t-val') as HTMLElement | null;
+      if (valEl && (target === valEl || valEl.contains(target))) {
+        const keyText = treeRow.querySelector('.t-key')?.textContent?.trim() ?? '';
+        const valText = valEl.textContent?.trim() ?? '';
+        if (valText) {
+          const hit = inspectHoverToken(valText, keyText);
+          if (hit) return hit;
+        }
+      }
+    }
+
+    const doc = window.document as Document & {
+      caretRangeFromPoint?: (x: number, y: number) => Range | null;
+      caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null;
+    };
+
+    let node: Node | null = null;
+    let offset = 0;
+
+    if (typeof doc.caretRangeFromPoint === 'function') {
+      const r = doc.caretRangeFromPoint(clientX, clientY);
+      if (r) {
+        node = r.startContainer;
+        offset = r.startOffset;
+      }
+    } else if (typeof doc.caretPositionFromPoint === 'function') {
+      const pos = doc.caretPositionFromPoint(clientX, clientY);
+      if (pos) {
+        node = pos.offsetNode;
+        offset = pos.offset;
+      }
+    }
+
+    if (!node || node.nodeType !== Node.TEXT_NODE) {
+      const fallback = target.children.length === 0 ? target.textContent : '';
+      return fallback ? inspectHoverToken(fallback) : null;
+    }
+
+    const text = node.textContent ?? '';
+    if (!text) return null;
+
+    // Reject whitespace outside the hovered text glyph box
+    try {
+      const glyphRange = window.document.createRange();
+      const s = Math.max(0, Math.min(offset, Math.max(0, text.length - 1)));
+      const e = Math.min(text.length, s + 1);
+      glyphRange.setStart(node, s);
+      glyphRange.setEnd(node, e);
+      const box = glyphRange.getBoundingClientRect();
+      if (clientX < box.left - 10 || clientX > box.right + 10 || clientY < box.top - 8 || clientY > box.bottom + 8) {
+        return null;
+      }
+    } catch {
+      return null;
+    }
+
+    const block =
+      target.closest('pre, .diff-line, .sbs-cell, .diff-row, .params-row, .claim-pill, .match-item, .kv-row, .kv-item, .res-row, .fmt-row, .metric-box, .runs-row, p, div') ??
+      target;
+    let prefix = '';
+    let suffix = '';
+
+    const walker = window.document.createTreeWalker(block, NodeFilter.SHOW_TEXT, {
+      acceptNode: (n: Node) =>
+   

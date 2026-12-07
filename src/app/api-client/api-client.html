@@ -1,0 +1,100 @@
+<div class="page">
+  <mat-card class="options-card">
+    <div class="options-row">
+      <div class="mode-group">
+        <button class="mode-btn" [class.active]="inputMode() === 'curl'" (click)="setInputMode('curl')">cURL Command</button>
+        <button class="mode-btn" [class.active]="inputMode() === 'openapi'" (click)="setInputMode('openapi')">OpenAPI 3.x (JSON/YAML)</button>
+      </div>
+
+      @if (inputMode() === 'openapi' && target() === 'angular') {
+        <input type="text" class="secret-input" style="max-width:160px" [value]="serviceName()" placeholder="Service Name" (input)="onServiceName($event)" />
+        <div class="mode-group">
+          <button class="pill-btn" [class.active]="angularView() === 'full'" (click)="angularView.set('full')">Full</button>
+          <button class="pill-btn" [class.active]="angularView() === 'service'" (click)="angularView.set('service')">Service</button>
+          <button class="pill-btn" [class.active]="angularView() === 'models'" (click)="angularView.set('models')">DTOs</button>
+        </div>
+      } @else if (target().startsWith('spring-')) {
+        <input type="text" class="secret-input" style="max-width:170px" [value]="javaPackage()" placeholder="Java package" (input)="onJavaPackage($event)" />
+        @if (target() === 'spring-controller') {
+          <input type="text" class="secret-input" style="max-width:120px" [value]="controllerBasePath()" placeholder="/api" title="Base @RequestMapping path" (input)="onControllerBasePath($event)" />
+        }
+      }
+
+      <div class="btn-group right">
+        <label class="copy-btn" style="cursor:pointer" title="Upload OpenAPI JSON or YAML spec">
+          <mat-icon>upload_file</mat-icon> Upload Spec
+          <input type="file" accept=".json,.yaml,.yml,.txt" hidden (change)="onFileSelected($event)" />
+        </label>
+        <button class="copy-btn" (click)="loadExample('curl')"><mat-icon>terminal</mat-icon> cURL</button>
+        <button class="copy-btn" (click)="loadExample('openapi-yaml')"><mat-icon>auto_fix_high</mat-icon> OpenAPI YAML</button>
+        <button class="copy-btn" (click)="loadExample('openapi-json')">OpenAPI JSON</button>
+        @if (input()) {
+          <button class="copy-btn" (click)="clear()"><mat-icon>clear</mat-icon> Clear</button>
+        }
+      </div>
+    </div>
+
+    <div class="options-row" style="margin-top:8px">
+      <span class="preset-label">Target:</span>
+      <div class="mode-group">
+        @for (t of targets; track t.value) {
+          <button class="pill-btn" [class.active]="target() === t.value" (click)="setTarget(t.value)">
+            {{ t.label }}
+          </button>
+        }
+      </div>
+    </div>
+  </mat-card>
+
+  <div class="io-row">
+    <mat-card class="io-card">
+      <div class="card-title">{{ inputMode() === 'curl' ? 'cURL Command Input' : 'OpenAPI / Swagger Input' }}</div>
+      <textarea
+        class="code-textarea"
+        spellcheck="false"
+        [value]="input()"
+        [class.has-error]="error()"
+        [placeholder]="inputMode() === 'curl' ? 'Paste any curl command (auto-switches if you paste OpenAPI JSON/YAML)...' : 'Paste OpenAPI 3.0 YAML or JSON (auto-switches if you paste curl)...'"
+        (input)="onInput($event)"></textarea>
+      @if (error()) { <div class="error-bar">{{ error() }}</div> }
+    </mat-card>
+
+    <mat-card class="io-card">
+      <div class="card-title">
+        Generated Output
+        @if (stats(); as st) {
+          <span class="status-badge info" style="margin-left:8px">{{ st.endpoints }} endpoints · {{ st.models }} DTOs</span>
+        }
+        @if (displayedOutput()) {
+          <app-output-actions
+            [payload]="displayedOutput()"
+            [downloadFilename]="outputFilename()"
+            [targets]="sendTargets"
+            shareTool="api-client"
+            [shareState]="{
+              inputMode: inputMode(),
+              target: target(),
+              angularView: angularView(),
+              serviceName: serviceName(),
+              javaPackage: javaPackage(),
+              controllerBasePath: controllerBasePath(),
+              input: input()
+            }" />
+        }
+      </div>
+      @if (displayedOutput()) {
+        <pre>@for (part of displayedOutput() | syntaxHighlight:outputSyntax(); track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
+      } @else {
+        <div class="empty-state">
+          <mat-icon>api</mat-icon>
+          <span>Paste a cURL command or OpenAPI 3.x spec to generate code</span>
+          <div class="empty-state-cta">
+            <button type="button" class="copy-btn" (click)="loadExample(inputMode() === 'openapi' ? 'openapi-yaml' : 'curl')">
+              <mat-icon>auto_fix_high</mat-icon> Try Example
+            </button>
+          </div>
+        </div>
+      }
+    </mat-card>
+  </div>
+</div>

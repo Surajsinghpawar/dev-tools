@@ -183,17 +183,19 @@ function extractSans(extWrapper: Asn1Node | undefined): string[] {
   return sans;
 }
 
-/** Parses PEM / Base64 DER X.509 certificates or JWK JSON keys locally in browser memory. */
+/** Parses PEM X.509 certificate, standalone SPKI public key PEM, DER, JWK, or JWKS locally in browser memory. */
 export function parseCertificateOrJwk(rawInput: string, nowMs = Date.now()): ParsedCertificate {
   const trimmed = rawInput.trim();
-  if (!trimmed) throw new Error('Paste a PEM certificate (-----BEGIN CERTIFICATE-----) or JWK JSON.');
+  if (!trimmed) throw new Error('Paste a PEM certificate (-----BEGIN CERTIFICATE-----), Public Key PEM, or JWK JSON.');
 
   if (trimmed.startsWith('{')) {
-    const jwk = JSON.parse(trimmed) as Record<string, unknown>;
-    if (!jwk['kty']) throw new Error('JSON must be a valid JWK containing a "kty" field.');
+    const parsedJson = JSON.parse(trimmed) as Record<string, unknown>;
+    const keysArr = Array.isArray(parsedJson['keys']) ? (parsedJson['keys'] as Record<string, unknown>[]) : null;
+    const jwk = keysArr ? keysArr[0] : parsedJson;
+    if (!jwk || !jwk['kty']) throw new Error('JSON must be a valid JWK or JWKS containing a "kty" field.');
     return {
       kind: 'jwk',
-      version: 'JWK',
+      version: keysArr ? `JWKS (${keysArr.length} key${keysArr.length === 1 ? '' : 's'})` : 'JWK',
       serialNumber: String(jwk['kid'] ?? '—'),
       signatureAlgorithm: String(jwk['alg'] ?? '—'),
       publicKeyAlgorithm: `${String(jwk['kty'])}${jwk['crv'] ? ` (${jwk['crv']})` : ''}`,
@@ -204,9 +206,34 @@ export function parseCertificateOrJwk(rawInput: string, nowMs = Date.now()): Par
       notBefore: '—',
       notAfter: '—',
       validityStatus: 'unknown',
-      validityText: 'JSON Web Key (no fixed X.509 expiry)',
+      validityText: keysArr ? `JWKS · Showing key #1 of ${keysArr.length}` : 'JSON Web Key (no fixed X.509 expiry)',
       sans: [],
-      rawSummaryJson: JSON.stringify(jwk, null, 2),
+      rawSummaryJson: JSON.stringify(parsedJson, null, 2),
+    };
+  }
+
+  const spkiMatch = /-----BEGIN PUBLIC KEY-----([\s\S]+?)-----END PUBLIC KEY-----/.exec(trimmed);
+  if (spkiMatch) {
+    const derBytes = decodeBase64Bytes(spkiMatch[1]);
+    const root = parseAsn1Node(derBytes, 0).node;
+    const algOidNode = root.children?.[0]?.children?.[0];
+    const algName = algOidNode?.tag === 0x06 ? decodeOid(algOidNode.bytes) : 'Public Key';
+    const summary = { format: 'SPKI Public Key (PEM)', algorithm: algName, byteLength: derBytes.length };
+    return {
+      kind: 'x509',
+      version: 'SPKI Public Key',
+      serialNumber: '—',
+      signatureAlgorithm: '—',
+      publicKeyAlgorithm: algName,
+      subject: [{ key: 'Type', value: 'SubjectPublicKeyInfo (PEM)' }],
+      issuer: [],
+      notBefore: '—',
+      notAfter: '—',
+      validityStatus: 'valid',
+      validityText: `SPKI Public Key · ${derBytes.length} bytes`,
+      sans: [],
+      rawSummaryJson: JSON.stringify(summary, null, 2),
+      derBytes,
     };
   }
 

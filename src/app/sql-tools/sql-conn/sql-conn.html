@@ -24,6 +24,12 @@
       <button class="pill-btn" (click)="reset()">
         <mat-icon>restart_alt</mat-icon> Reset
       </button>
+      <button type="button" class="pill-btn" [class.active]="maskOutputs()" (click)="toggleMaskOutputs()" title="Mask password inside generated connection strings and share links">
+        <mat-icon>{{ maskOutputs() ? 'visibility_off' : 'shield' }}</mat-icon> {{ maskOutputs() ? 'Masked' : 'Mask Secret' }}
+      </button>
+      <button type="button" class="pill-btn" (click)="shareConfig()" title="Copy shareable link with connection configuration">
+        <mat-icon>{{ shared() ? 'check' : 'share' }}</mat-icon> {{ shared() ? 'Shared' : 'Share' }}
+      </button>
       @if (parseStatus()) {
         <span class="status-pill">{{ parseStatus() }}</span>
       }
@@ -157,10 +163,13 @@
         <mat-card class="out-card">
           <div class="card-title">
             <span>{{ fmt.label }}</span>
-            <button class="copy-btn" (click)="copyFormat(fmt.id, fmt.value)">
-              <mat-icon>{{ copiedId() === fmt.id ? 'check' : 'content_copy' }}</mat-icon>
-              {{ copiedId() === fmt.id ? 'Copied' : 'Copy' }}
-            </button>
+            <div class="btn-group">
+              <button class="copy-btn" (click)="copyFormat(fmt.id, fmt.value)">
+                <mat-icon>{{ copiedId() === fmt.id ? 'check' : 'content_copy' }}</mat-icon>
+                {{ copiedId() === fmt.id ? 'Copied' : 'Copy' }}
+              </button>
+              <app-send-to [payload]="fmt.value" [targets]="sendTargets" />
+            </div>
           </div>
           <pre class="conn-pre">@for (part of fmt.value | syntaxHighlight:fmt.syntax; track $index) {<span [class]="(fmt.syntax === 'json' ? 'json-' : 'syntax-') + part.type">{{ part.text }}</span>}</pre>
         </mat-card>

@@ -22,10 +22,13 @@
       }
 
       <div class="opt-group right">
-        <button class="pill-btn" (click)="loadExample()"><mat-icon>auto_fix_high</mat-icon> Example</button>
-        <button class="pill-btn" (click)="paste()"><mat-icon>content_paste</mat-icon> Paste</button>
+        <button class="copy-btn" (click)="loadExample()"><mat-icon>auto_fix_high</mat-icon> Example</button>
+        <button class="copy-btn" (click)="paste()"><mat-icon>content_paste</mat-icon> Paste</button>
+        <button class="copy-btn" [disabled]="!output()" (click)="swapOutputToInput()" title="Move formatted output back to input">
+          <mat-icon>swap_horiz</mat-icon> Output → Input
+        </button>
         @if (input()) {
-          <button class="pill-btn" (click)="clear()"><mat-icon>clear</mat-icon> Clear</button>
+          <button class="copy-btn" (click)="clear()"><mat-icon>clear</mat-icon> Clear</button>
         }
       </div>
     </div>
@@ -39,6 +42,7 @@
       <label class="toggle"><input type="checkbox" [checked]="options.sortDesc()" (change)="toggle('sortDesc')" /> Sort descending</label>
       <label class="toggle"><input type="checkbox" [checked]="options.reverseLines()" (change)="toggle('reverseLines')" /> Reverse</label>
       <label class="toggle"><input type="checkbox" [checked]="options.numberLines()" (change)="toggle('numberLines')" /> Number lines</label>
+      <label class="toggle"><input type="checkbox" [checked]="caseInsensitive()" (change)="toggleCaseInsensitive()" /> Case-insensitive</label>
     </div>
   </mat-card>
 
@@ -52,22 +56,26 @@
       <div class="card-title">
         Output
         @if (output()) {
-          <div class="btn-group">
-            <button class="copy-btn" (click)="copy()">
-              <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
-              {{ copied() ? 'Copied' : 'Copy' }}
-            </button>
-            <button class="copy-btn" (click)="download()">
-              <mat-icon>download</mat-icon>
-              Download
-            </button>
-          </div>
+          <app-output-actions
+            [payload]="output()"
+            downloadFilename="formatted-text.txt"
+            [targets]="sendTargets"
+            shareTool="text-format"
+            [shareState]="{ scope: scope(), prefix: prefix(), suffix: suffix(), joinLines: joinLines(), joinSeparator: joinSeparator(), caseInsensitive: caseInsensitive(), input: input() }" />
         }
       </div>
       @if (output()) {
         <pre class="output-pre">{{ output() }}</pre>
       } @else {
-        <div class="empty-state"><mat-icon>arrow_back</mat-icon><span>Paste text to format or transform</span></div>
+        <div class="empty-state">
+          <mat-icon>arrow_back</mat-icon>
+          <span>Paste text to format or transform</span>
+          <div class="empty-state-cta">
+            <button type="button" class="copy-btn" (click)="loadExample()">
+              <mat-icon>auto_fix_high</mat-icon> Try Example
+            </button>
+          </div>
+        </div>
       }
     </mat-card>
   </div>

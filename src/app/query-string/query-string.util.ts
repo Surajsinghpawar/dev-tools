@@ -13,8 +13,18 @@ export interface ParsedQueryResult {
   json: string;
 }
 
+export interface QueryParseOptions {
+  sortKeys?: boolean;
+}
+
+export interface QuerySerializeOptions {
+  sortKeys?: boolean;
+  skipEmpty?: boolean;
+  spaceAsPlus?: boolean;
+}
+
 /** Parses a full URL or raw query string into structured entries and grouped JSON. */
-export function parseQueryToJson(raw: string): ParsedQueryResult {
+export function parseQueryToJson(raw: string, options?: QueryParseOptions): ParsedQueryResult {
   let trimmed = raw.trim();
   let baseUrl = '';
   let hash = '';
@@ -50,6 +60,21 @@ export function parseQueryToJson(raw: string): ParsedQueryResult {
     }
   });
 
+  if (options?.sortKeys) {
+    entries.sort((a, b) => a.key.localeCompare(b.key));
+    const sortedObj: Record<string, string | string[]> = {};
+    for (const k of Object.keys(obj).sort()) {
+      sortedObj[k] = obj[k];
+    }
+    return {
+      baseUrl,
+      hash,
+      entries,
+      object: sortedObj,
+      json: JSON.stringify(sortedObj, null, 2),
+    };
+  }
+
   return {
     baseUrl,
     hash,
@@ -60,29 +85,41 @@ export function parseQueryToJson(raw: string): ParsedQueryResult {
 }
 
 /** Converts a JSON object (including array values for repeated keys) into a query string or URL. */
-export function jsonToQueryString(rawJson: string, baseUrl = ''): string {
+export function jsonToQueryString(rawJson: string, baseUrl = '', options?: QuerySerializeOptions): string {
   const parsed = JSON.parse(rawJson);
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
     throw new Error('JSON root must be an object (e.g. { "page": 1, "tag": ["a", "b"] })');
   }
 
+  const record = parsed as Record<string, unknown>;
+  const keys = options?.sortKeys ? Object.keys(record).sort() : Object.keys(record);
+  const skipEmpty = Boolean(options?.skipEmpty);
+
   const params = new URLSearchParams();
-  for (const [key, val] of Object.entries(parsed as Record<string, unknown>)) {
+  for (const key of keys) {
+    const val = record[key];
     if (val === undefined) continue;
     if (Array.isArray(val)) {
       for (const item of val) {
         if (item !== undefined) {
-          params.append(key, typeof item === 'object' && item !== null ? JSON.stringify(item) : String(item ?? ''));
+          const strVal = typeof item === 'object' && item !== null ? JSON.stringify(item) : String(item ?? '');
+          if (skipEmpty && (item === null || strVal === '')) continue;
+          params.append(key, strVal);
         }
       }
     } else if (typeof val === 'object' && val !== null) {
       params.append(key, JSON.stringify(val));
     } else {
-      params.append(key, String(val ?? ''));
+      const strVal = String(val ?? '');
+      if (skipEmpty && (val === null || strVal === '')) continue;
+      params.append(key, strVal);
     }
   }
 
-  const query = params.toString();
+  let query = params.toString();
+  if (options?.spaceAsPlus === false) {
+    query = query.replace(/\+/g, '%20');
+  }
   const cleanBase = baseUrl.trim().replace(/\?$/, '');
   if (!cleanBase) return query ? `?${query}` : '';
   return query ? `${cleanBase}${cleanBase.includes('?') ? '&' : '?'}${query}` : cleanBase;

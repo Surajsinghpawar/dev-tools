@@ -7,6 +7,7 @@
 .opt-group, .btn-group { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .right, .btn-group { margin-left: auto; }
 .field-label { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: s.$text-muted; }
+.opt-label { font-size: 12px; font-weight: 600; color: s.$text-muted; }
 .text-input { @include s.text-input(); width: 150px; padding: 5px 9px; font-family: s.$code-font; font-size: 12px; }
 .mode-btn, .pill-btn {
   display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; border-radius: 6px;

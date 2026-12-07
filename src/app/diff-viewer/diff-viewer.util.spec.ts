@@ -1,6 +1,5 @@
-import '@angular/compiler';
 import { describe, expect, it } from 'vitest';
-import { computeLineDiff } from '../text-diff/text-diff';
+import { computeLineDiff } from './line-diff.util';
 import {
   buildUnifiedPatch,
   collapseUnchangedRuns,

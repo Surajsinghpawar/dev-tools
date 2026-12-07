@@ -18,6 +18,7 @@ export class SyntaxHighlightInputDirective implements AfterViewInit, OnDestroy {
   private changedParentPosition = false;
   private lastSource?: string;
   private lastLanguage?: SyntaxLanguage | null;
+  private rafId: number | null = null;
 
   constructor(
     elementRef: ElementRef<HTMLElement>,
@@ -56,11 +57,8 @@ export class SyntaxHighlightInputDirective implements AfterViewInit, OnDestroy {
 
     if (typeof MutationObserver !== 'undefined') {
       this.observer = new MutationObserver(records => {
-        if (records.some(record => record.type !== 'attributes')) {
-          this.render();
-        } else {
-          this.updateLayout();
-        }
+        const shouldRender = records.some(record => record.type !== 'attributes');
+        this.scheduleSync(shouldRender);
       });
       this.observer.observe(this.editor, {
         attributes: true,
@@ -85,6 +83,10 @@ export class SyntaxHighlightInputDirective implements AfterViewInit, OnDestroy {
     this.observer?.disconnect();
     this.resizeObserver?.disconnect();
     this.unlisten.forEach(unlisten => unlisten());
+    if (this.rafId !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
+    }
     if (this.overlay?.parentElement) {
       this.renderer.removeChild(this.overlay.parentElement, this.overlay);
     }
@@ -93,6 +95,20 @@ export class SyntaxHighlightInputDirective implements AfterViewInit, OnDestroy {
     if (this.changedParentPosition && this.parent?.style.position === 'relative') {
       this.renderer.removeStyle(this.parent, 'position');
     }
+  }
+
+  private scheduleSync(shouldRender: boolean): void {
+    if (typeof requestAnimationFrame !== 'function') {
+      if (shouldRender) this.render();
+      else this.updateLayout();
+      return;
+    }
+    if (this.rafId !== null) return;
+    this.rafId = requestAnimationFrame(() => {
+      this.rafId = null;
+      if (shouldRender) this.render();
+      else this.updateLayout();
+    });
   }
 
   private render(): void {

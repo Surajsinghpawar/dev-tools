@@ -1,54 +1,26 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, ElementRef, inject, OnInit, signal, ViewChild } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
-import { copyToClipboard } from '../shared/clipboard';
-import { ToolHandoffService } from '../shared/tool-handoff';
+import { shouldAutoLoadExample } from '../shared/app-preferences';
+import { copyToClipboard, pasteFromClipboard } from '../shared/clipboard';
+import { OutputActionsComponent } from '../shared/output-actions';
+import { formatEpochReadable } from '../shared/smart-hover.util';
+import { HandoffTarget, readShareState, ToolHandoffService } from '../shared/tool-handoff';
 import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
+import { createSampleJwt, isSupportedJwtAlg, JwtVerifyStatus, signJwtHmac, toBase64UrlJson, verifyJwtToken } from './jwt.util';
 
-type HmacAlg = 'HS256' | 'HS384' | 'HS512';
-const HASH_FOR_ALG: Record<HmacAlg, 'SHA-256' | 'SHA-384' | 'SHA-512'> = {
-  HS256: 'SHA-256',
-  HS384: 'SHA-384',
-  HS512: 'SHA-512',
-};
-
-function toB64UrlBytes(bytes: Uint8Array): string {
-  let bin = '';
-  for (const b of bytes) bin += String.fromCharCode(b);
-  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-function toB64UrlJson(obj: unknown): string {
-  return toB64UrlBytes(new TextEncoder().encode(JSON.stringify(obj)));
-}
-
-async function signJwtHmac(signingInput: string, secret: string, alg: HmacAlg): Promise<string> {
-  const enc = new TextEncoder();
-  const key = await crypto.subtle.importKey(
-    'raw',
-    enc.encode(secret),
-    { name: 'HMAC', hash: HASH_FOR_ALG[alg] },
-    false,
-    ['sign']
-  );
-  const sig = await crypto.subtle.sign('HMAC', key, enc.encode(signingInput));
-  return toB64UrlBytes(new Uint8Array(sig));
-}
-
-function createSampleJwt(): string {
-  const b64u = (obj: unknown) =>
-    btoa(JSON.stringify(obj)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+function defaultGenClaims(): string {
   const now = Math.floor(Date.now() / 1000);
-  const header = b64u({ alg: 'HS256', typ: 'JWT' });
-  const payload = b64u({
+  return JSON.stringify({
     sub: 'usr_9042',
     name: 'Ada Lovelace',
     role: 'admin',
     iat: now,
     exp: now + 3600,
-  });
-  return `${header}.${payload}.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c`;
+  }, null, 2);
 }
+
+type HmacAlg = 'HS256' | 'HS384' | 'HS512';
 
 function formatDuration(seconds: number): string {
   const abs = Math.abs(Math.round(seconds));
@@ -58,15 +30,41 @@ function formatDuration(seconds: number): string {
   return `${Math.round(abs / 86400)}d`;
 }
 
+export interface ClaimTimestampBadge {
+  claim: string;
+  raw: number;
+  readable: string;
+  relative: string;
+}
+
 @Component({
   selector: 'app-jwt-decoder',
   standalone: true,
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, OutputActionsComponent],
   templateUrl: './jwt.html',
   styleUrl: './jwt.scss'
 })
 export class JwtDecoder implements OnInit {
   private readonly handoff = inject(ToolHandoffService);
+  @ViewChild('tokenPreview') tokenPreview?: ElementRef<HTMLElement>;
+  @ViewChild('tokenInput') tokenInput?: ElementRef<HTMLTextAreaElement>;
+
+  readonly payloadSendTargets: HandoffTarget[] = [
+    { path: 'converter', label: 'Key Converter', icon: 'transform' },
+    { path: 'clean', label: 'Clean JSON', icon: 'cleaning_services' },
+    { path: 'json-schema', label: 'JSON Schema', icon: 'schema' },
+    { path: 'diff', label: 'Diff Viewer', icon: 'difference' },
+  ];
+
+  readonly keySendTargets: HandoffTarget[] = [
+    { path: 'cert-decoder', label: 'Cert / Key Inspector', icon: 'verified_user' },
+    { path: 'timestamp', label: 'Epoch / Date Calc', icon: 'schedule' },
+  ];
+
+  readonly tokenSendTargets: HandoffTarget[] = [
+    { path: 'encode', label: 'Base64 / URL / Hex', icon: 'lock' },
+    { path: 'diff', label: 'Diff Viewer', icon: 'difference' },
+  ];
 
   readonly tab = signal<'decode' | 'generate'>('decode');
   readonly token = signal('');
@@ -75,25 +73,21 @@ export class JwtDecoder implements OnInit {
   readonly headerJson = signal('');
   readonly payloadJson = signal('');
   readonly verifySecret = signal('');
-  readonly verifyStatus = signal<'none' | 'valid' | 'invalid' | 'unsupported'>('none');
+  readonly verifyStatus = signal<JwtVerifyStatus>('none');
   readonly error = signal('');
   readonly previewScrollTop = signal(0);
   readonly claimStatus = signal<{ kind: 'valid' | 'expired' | 'pending' | 'info'; text: string } | null>(null);
+  readonly timeClaims = signal<ClaimTimestampBadge[]>([]);
   readonly copiedHeader = signal(false);
-  readonly copiedPayload = signal(false);
+  readonly copiedBearer = signal(false);
 
   readonly genAlg = signal<HmacAlg>('HS256');
+  readonly genKid = signal('');
   readonly genSecret = signal('your-256-bit-secret-key-change-me');
-  readonly genPayload = signal(JSON.stringify({
-    sub: 'usr_9042',
-    name: 'Ada Lovelace',
-    role: 'admin',
-    iat: Math.floor(Date.now() / 1000),
-    exp: Math.floor(Date.now() / 1000) + 3600,
-  }, null, 2));
+  readonly genPayload = signal(defaultGenClaims());
   readonly generatedJwt = signal('');
   readonly genError = signal('');
-  readonly copiedGen = signal(false);
+  readonly copiedGenBearer = signal(false);
 
   readonly decodedAlg = computed(() => {
     try {
@@ -104,9 +98,33 @@ export class JwtDecoder implements OnInit {
     }
   });
 
+  readonly isAlgSupported = computed(() => {
+    const alg = this.decodedAlg();
+    return !alg || isSupportedJwtAlg(alg);
+  });
+
   ngOnInit(): void {
     const incoming = this.handoff.consume('jwt');
-    if (incoming) this.setToken(incoming.trim());
+    const sharedState = readShareState<{
+      tab?: 'decode' | 'generate';
+      token?: string;
+      genAlg?: HmacAlg;
+      genKid?: string;
+      genPayload?: string;
+    }>();
+    if (sharedState?.genAlg) this.genAlg.set(sharedState.genAlg);
+    if (sharedState?.genKid !== undefined) this.genKid.set(sharedState.genKid);
+    if (sharedState?.genPayload) this.genPayload.set(sharedState.genPayload);
+
+    if (incoming) {
+      this.setToken(this.stripBearer(incoming));
+    } else if (sharedState?.tab === 'generate') {
+      this.setTab('generate');
+    } else if (sharedState?.token) {
+      this.setToken(this.stripBearer(sharedState.token));
+    } else if (shouldAutoLoadExample('jwt')) {
+      this.loadExample();
+    }
   }
 
   setTab(tab: 'decode' | 'generate'): void {
@@ -117,7 +135,7 @@ export class JwtDecoder implements OnInit {
   }
 
   onSecretInput(event: Event): void {
-    this.verifySecret.set((event.target as HTMLInputElement).value);
+    this.verifySecret.set((event.target as HTMLTextAreaElement | HTMLInputElement).value);
     void this.verifySignature();
   }
 
@@ -131,9 +149,30 @@ export class JwtDecoder implements OnInit {
     void this.buildJwt();
   }
 
+  onGenKid(event: Event): void {
+    this.genKid.set((event.target as HTMLInputElement).value);
+    void this.buildJwt();
+  }
+
   onGenPayload(event: Event): void {
     this.genPayload.set((event.target as HTMLTextAreaElement).value);
     void this.buildJwt();
+  }
+
+  resetGen(): void {
+    this.genAlg.set('HS256');
+    this.genKid.set('');
+    this.genSecret.set('your-256-bit-secret-key-change-me');
+    this.genPayload.set(defaultGenClaims());
+    void this.buildJwt();
+  }
+
+  clearGen(): void {
+    this.genKid.set('');
+    this.genSecret.set('');
+    this.genPayload.set('{}');
+    this.generatedJwt.set('');
+    this.genError.set('');
   }
 
   applyTtl(seconds: number): void {
@@ -151,10 +190,12 @@ export class JwtDecoder implements OnInit {
     void this.buildJwt();
   }
 
-  async copyGenerated(): Promise<void> {
-    if (await copyToClipboard(this.generatedJwt())) {
-      this.copiedGen.set(true);
-      setTimeout(() => this.copiedGen.set(false), 1800);
+  async copyBearer(raw: string, target: 'decode' | 'gen'): Promise<void> {
+    if (!raw) return;
+    if (await copyToClipboard(`Bearer ${raw}`)) {
+      const sig = target === 'decode' ? this.copiedBearer : this.copiedGenBearer;
+      sig.set(true);
+      setTimeout(() => sig.set(false), 1800);
     }
   }
 
@@ -175,8 +216,11 @@ export class JwtDecoder implements OnInit {
     }
     try {
       const claims = JSON.parse(this.genPayload());
-      const headerB64 = toB64UrlJson({ alg: this.genAlg(), typ: 'JWT' });
-      const payloadB64 = toB64UrlJson(claims);
+      const kid = this.genKid().trim();
+      const headerObj: Record<string, string> = { alg: this.genAlg(), typ: 'JWT' };
+      if (kid) headerObj['kid'] = kid;
+      const headerB64 = toBase64UrlJson(headerObj);
+      const payloadB64 = toBase64UrlJson(claims);
       const signingInput = `${headerB64}.${payloadB64}`;
       const sig = await signJwtHmac(signingInput, secret, this.genAlg());
       this.generatedJwt.set(`${signingInput}.${sig}`);
@@ -188,28 +232,18 @@ export class JwtDecoder implements OnInit {
   }
 
   private async verifySignature(): Promise<void> {
-    const secret = this.verifySecret();
-    const raw = this.token();
-    const parts = raw.split('.');
-    if (!secret || parts.length !== 3 || !this.signature()) {
-      this.verifyStatus.set('none');
-      return;
-    }
-    const alg = this.decodedAlg();
-    if (alg !== 'HS256' && alg !== 'HS384' && alg !== 'HS512') {
-      this.verifyStatus.set('unsupported');
-      return;
-    }
-    try {
-      const expected = await signJwtHmac(`${parts[0]}.${parts[1]}`, secret, alg);
-      this.verifyStatus.set(expected === parts[2] ? 'valid' : 'invalid');
-    } catch {
-      this.verifyStatus.set('invalid');
-    }
+    const status = await verifyJwtToken(this.token(), this.verifySecret());
+    this.verifyStatus.set(status);
   }
 
   onInput(event: Event): void {
-    this.setToken((event.target as HTMLTextAreaElement).value.trim());
+    this.setToken(this.stripBearer((event.target as HTMLTextAreaElement).value));
+  }
+
+  async pasteToken(): Promise<void> {
+    const text = await pasteFromClipboard();
+    if (text === null) return;
+    this.setToken(this.stripBearer(text));
   }
 
   loadExample(): void {
@@ -220,13 +254,15 @@ export class JwtDecoder implements OnInit {
     this.setToken('');
   }
 
-  async copyPart(part: 'header' | 'payload'): Promise<void> {
-    const val = part === 'header' ? this.headerJson() : this.payloadJson();
-    if (await copyToClipboard(val)) {
-      const sig = part === 'header' ? this.copiedHeader : this.copiedPayload;
-      sig.set(true);
-      setTimeout(() => sig.set(false), 2000);
+  async copyHeader(): Promise<void> {
+    if (await copyToClipboard(this.headerJson())) {
+      this.copiedHeader.set(true);
+      setTimeout(() => this.copiedHeader.set(false), 2000);
     }
+  }
+
+  private stripBearer(raw: string): string {
+    return raw.trim().replace(/^authorization:\s*/i, '').replace(/^bearer\s+/i, '').trim();
   }
 
   private setToken(token: string): void {
@@ -234,10 +270,21 @@ export class JwtDecoder implements OnInit {
     const [header = '', payload = '', ...signature] = token.split('.');
     this.tokenSegments.set({ header, payload, signature: signature.join('.') });
     this.decode(token);
+    setTimeout(() => {
+      if (this.tokenPreview?.nativeElement && this.tokenInput?.nativeElement) {
+        this.tokenPreview.nativeElement.scrollTop = this.tokenInput.nativeElement.scrollTop;
+        this.tokenPreview.nativeElement.scrollLeft = this.tokenInput.nativeElement.scrollLeft;
+      }
+    });
   }
 
   syncPreviewScroll(event: Event): void {
-    this.previewScrollTop.set((event.target as HTMLTextAreaElement).scrollTop);
+    const ta = event.target as HTMLTextAreaElement;
+    this.previewScrollTop.set(ta.scrollTop);
+    if (this.tokenPreview?.nativeElement) {
+      this.tokenPreview.nativeElement.scrollTop = ta.scrollTop;
+      this.tokenPreview.nativeElement.scrollLeft = ta.scrollLeft;
+    }
   }
 
   private decode(token: string): void {
@@ -245,6 +292,7 @@ export class JwtDecoder implements OnInit {
     this.headerJson.set('');
     this.payloadJson.set('');
     this.claimStatus.set(null);
+    this.timeClaims.set([]);
     if (!token) { this.error.set(''); return; }
     const parts = token.split('.');
     if (parts.length !== 3) {
@@ -270,6 +318,17 @@ export class JwtDecoder implements OnInit {
   private updateClaimStatus(payload: unknown): void {
     if (!payload || typeof payload !== 'object') return;
     const obj = payload as Record<string, unknown>;
+    const timeList: ClaimTimestampBadge[] = [];
+    for (const key of ['iat', 'nbf', 'exp', 'auth_time', 'updated_at']) {
+      const val = obj[key];
+      if (typeof val === 'number' && Number.isFinite(val)) {
+        const ms = val > 1e11 ? val : val * 1000;
+        const formatted = formatEpochReadable(ms);
+        timeList.push({ claim: key, raw: val, readable: formatted.local, relative: formatted.relative });
+      }
+    }
+    this.timeClaims.set(timeList);
+
     const now = Math.floor(Date.now() / 1000);
     if (typeof obj['nbf'] === 'number' && obj['nbf'] > now) {
       this.claimStatus.set({ kind: 'pending', text: `Not active for ${formatDuration(obj['nbf'] - now)}` });

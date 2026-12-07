@@ -14,6 +14,24 @@
           }
         </div>
         <div class="btn-group">
+          @if (jsonFixable()) {
+            <button class="copy-btn fix-btn" (click)="fixJson('json')" title="Auto-fix comments, trailing commas, single quotes">
+              <mat-icon>auto_fix_high</mat-icon> Fix JSON
+            </button>
+          }
+          @if (jsonRaw() && !jsonError()) {
+            <button class="copy-btn" (click)="formatSide('json')" title="Pretty-print JSON">
+              <mat-icon>format_align_left</mat-icon> Format
+            </button>
+            <button class="copy-btn" (click)="copySide('json')">
+              <mat-icon>{{ copiedData() ? 'check' : 'content_copy' }}</mat-icon>
+              {{ copiedData() ? 'Copied' : 'Copy' }}
+            </button>
+            <button class="copy-btn" (click)="downloadSide('json')" title="Download data.json">
+              <mat-icon>download</mat-icon>
+            </button>
+            <app-send-to [payload]="jsonRaw()" [targets]="sendTargets" />
+          }
           @if (jsonRaw()) {
             <button class="copy-btn" (click)="clear('json')">
               <mat-icon>close</mat-icon> Clear
@@ -29,7 +47,7 @@
         [class.has-error]="!!jsonError()"
         [class.has-success]="jsonRaw() && !jsonError()"
         (input)="onInput('json', $event)"
-        (paste)="onInput('json', $event)"
+        (paste)="onPaste('json', $event)"
         [attr.data-placeholder]="'Paste JSON data here...'"></pre>
       @if (jsonError()) {
         <div class="error-bar">
@@ -51,6 +69,24 @@
           }
         </div>
         <div class="btn-group">
+          @if (schemaFixable()) {
+            <button class="copy-btn fix-btn" (click)="fixJson('schema')" title="Auto-fix comments, trailing commas, single quotes">
+              <mat-icon>auto_fix_high</mat-icon> Fix JSON
+            </button>
+          }
+          @if (schemaRaw() && !schemaError()) {
+            <button class="copy-btn" (click)="formatSide('schema')" title="Pretty-print Schema">
+              <mat-icon>format_align_left</mat-icon> Format
+            </button>
+            <button class="copy-btn" (click)="copySide('schema')">
+              <mat-icon>{{ copiedSchema() ? 'check' : 'content_copy' }}</mat-icon>
+              {{ copiedSchema() ? 'Copied' : 'Copy' }}
+            </button>
+            <button class="copy-btn" (click)="downloadSide('schema')" title="Download schema.json">
+              <mat-icon>download</mat-icon>
+            </button>
+            <app-send-to [payload]="schemaRaw()" [targets]="sendTargets" />
+          }
           @if (schemaRaw()) {
             <button class="copy-btn" (click)="clear('schema')">
               <mat-icon>close</mat-icon> Clear
@@ -66,8 +102,8 @@
         [class.has-error]="!!schemaError()"
         [class.has-success]="schemaRaw() && !schemaError()"
         (input)="onInput('schema', $event)"
-        (paste)="onInput('schema', $event)"
-        [attr.data-placeholder]="'Paste JSON Schema here...'"></pre>
+        (paste)="onPaste('schema', $event)"
+        [attr.data-placeholder]="'Paste JSON Schema here or click Infer Schema...'"></pre>
       @if (schemaError()) {
         <div class="error-bar">
           <mat-icon>error_outline</mat-icon>
@@ -83,6 +119,19 @@
       <mat-icon>lightbulb</mat-icon>
       Load Example
     </button>
+    <button class="ghost-btn" [disabled]="!jsonRaw().trim() || !!jsonError()" (click)="inferSchemaFromData()">
+      <mat-icon>schema</mat-icon>
+      Infer Schema from JSON
+    </button>
+    <button class="ghost-btn" [disabled]="!jsonRaw() && !schemaRaw()" (click)="share()" title="Copy shareable link">
+      <mat-icon>{{ shared() ? 'check' : 'share' }}</mat-icon>
+      {{ shared() ? 'Link Copied' : 'Share' }}
+    </button>
+    @if (jsonRaw() || schemaRaw()) {
+      <button class="ghost-btn" (click)="clearAll()">
+        <mat-icon>clear</mat-icon> Clear All
+      </button>
+    }
     <button class="teams-btn" [disabled]="!canValidate()" (click)="validate()">
       <mat-icon>rule</mat-icon>
       Validate

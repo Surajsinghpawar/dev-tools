@@ -157,7 +157,9 @@ export function evaluateContrast(fgInput: string, bgInput: string): ContrastResu
   const fgFormats = formatColorFormats(fg);
   const bgFormats = formatColorFormats(bg);
 
-  const cssSnippet = `:root {\n  --surface-bg: ${bgFormats.hex};\n  --surface-fg: ${fgFormats.hex};\n  --surface-fg-rgb: ${fgFormats.rgb};\n  --surface-bg-hsl: ${bgFormats.hsl};\n}`;
+  const fgCss = fg.a < 1 ? fgFormats.rgb : fgFormats.hex;
+  const bgCss = bg.a < 1 ? bgFormats.rgb : bgFormats.hex;
+  const cssSnippet = `:root {\n  --surface-bg: ${bgCss};\n  --surface-fg: ${fgCss};\n  --surface-fg-rgb: ${fgFormats.rgb};\n  --surface-bg-hsl: ${bgFormats.hsl};\n}`;
 
   return {
     ratio: rounded,
@@ -172,4 +174,44 @@ export function evaluateContrast(fgInput: string, bgInput: string): ContrastResu
     bgFormats,
     cssSnippet,
   };
+}
+
+/** Lightens or darkens the foreground color cleanly toward the closest shade meeting targetRatio against bg. */
+export function suggestContrastForeground(fgInput: string, bgInput: string, targetRatio = 4.5): string | null {
+  const fg = parseColor(fgInput);
+  const bg = parseColor(bgInput);
+  if (!fg || !bg) return null;
+  const bgLum = relativeLuminance(bg);
+  const ratioForRgb = (c: RgbaColor) => {
+    const l1 = relativeLuminance(compositeOver(c, bg));
+    return (Math.max(l1, bgLum) + 0.05) / (Math.min(l1, bgLum) + 0.05);
+  };
+  if (ratioForRgb(fg) >= targetRatio) return formatColorFormats(fg).hex;
+
+  const tryDirection = (targetR: number, targetG: number, targetB: number): { hex: string; steps: number } | null => {
+    let low = 0;
+    let high = 1;
+    let bestHex: string | null = null;
+    for (let i = 0; i < 16; i++) {
+      const t = (low + high) / 2;
+      const cand: RgbaColor = {
+        r: clampByte(fg.r + (targetR - fg.r) * t),
+        g: clampByte(fg.g + (targetG - fg.g) * t),
+        b: clampByte(fg.b + (targetB - fg.b) * t),
+        a: 1,
+      };
+      if (ratioForRgb(cand) >= targetRatio) {
+        bestHex = formatColorFormats(cand).hex;
+        high = t;
+      } else {
+        low = t;
+      }
+    }
+    return bestHex ? { hex: bestHex, steps: high } : null;
+  };
+
+  const lighter = tryDirection(255, 255, 255);
+  const darker = tryDirection(0, 0, 0);
+  if (lighter && darker) return lighter.steps <= darker.steps ? lighter.hex : darker.hex;
+  return (lighter ?? darker)?.hex ?? null;
 }

@@ -1,8 +1,10 @@
-import { Component, computed, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { SyntaxHighlightPipe } from '../../syntax-highlight/syntax-highlight.pipe';
 import { copyToClipboard } from '../../shared/clipboard';
+import { SendToMenuComponent } from '../../shared/send-to';
+import { buildShareUrl, HandoffTarget, readShareState, ToolHandoffService } from '../../shared/tool-handoff';
 import {
   ConnConfig,
   ConnProvider,
@@ -16,17 +18,40 @@ import {
 
 @Component({
   selector: 'app-sql-conn',
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SendToMenuComponent],
   standalone: true,
   templateUrl: './sql-conn.html',
   styleUrl: './sql-conn.scss'
 })
-export class SqlConnectionBuilder {
+export class SqlConnectionBuilder implements OnInit {
+  private readonly handoff = inject(ToolHandoffService);
+
   readonly config = signal<ConnConfig>(defaultConnConfig('sqlserver'));
   readonly showPassword = signal(false);
+  readonly maskOutputs = signal(false);
   readonly parseInput = signal('');
   readonly parseStatus = signal('');
   readonly copiedId = signal('');
+  readonly shared = signal(false);
+
+  readonly sendTargets: HandoffTarget[] = [
+    { path: 'config-env', label: 'Env & Config Conv', icon: 'settings_ethernet' },
+    { path: 'diff', label: 'Diff Viewer', icon: 'difference' },
+  ];
+
+  ngOnInit(): void {
+    const incoming = this.handoff.consume('sql-conn');
+    const sharedState = readShareState<{ config?: Partial<ConnConfig>; maskOutputs?: boolean }>();
+    if (sharedState?.maskOutputs !== undefined) this.maskOutputs.set(sharedState.maskOutputs);
+    if (sharedState?.config) {
+      const p = sharedState.config.provider ?? 'sqlserver';
+      this.config.set({ ...defaultConnConfig(p), ...sharedState.config });
+    }
+    if (incoming) {
+      this.parseInput.set(incoming);
+      this.applyParse();
+    }
+  }
 
   readonly providers: { value: ConnProvider; label: string }[] = [
     { value: 'sqlserver', label: 'SQL Server' },
@@ -52,15 +77,28 @@ export class SqlConnectionBuilder {
     { value: 'verify-full', label: 'Verify Full' },
   ];
 
-  readonly formats = computed(() => generateConnectionStrings(this.config()));
+  readonly formats = computed(() => generateConnectionStrings(this.config(), this.maskOutputs()));
 
   setProvider(provider: ConnProvider): void {
     const prev = this.config();
-    const defaults = defaultConnConfig(provider);
+    const prevDefaults = defaultConnConfig(prev.provider);
+    const nextDefaults = defaultConnConfig(provider);
+    const keepUser = prev.username && prev.username !== prevDefaults.username;
+    const keepDb = prev.database && prev.database !== prevDefaults.database;
     this.config.set({
-      ...defaults,
+      ...prev,
+      ...nextDefaults,
+      provider,
       host: provider === 'sqlite' ? './app.db' : prev.provider === 'sqlite' ? 'localhost' : prev.host,
-      database: provider === 'oracle' ? 'FREEPDB1' : provider === 'redis' ? '0' : prev.database || defaults.database,
+      database: keepDb && provider !== 'redis' ? prev.database : nextDefaults.database,
+      username: keepUser ? prev.username : nextDefaults.username || prev.username,
+      password: prev.password,
+      appName: prev.appName,
+      extraParams: prev.extraParams,
+      pooling: prev.pooling,
+      minPool: prev.minPool,
+      maxPool: prev.maxPool,
+      timeout: prev.timeout,
       port: DEFAULT_PORTS[provider],
     });
   }
@@ -83,6 +121,20 @@ export class SqlConnectionBuilder {
 
   toggleShowPassword(): void {
     this.showPassword.set(!this.showPassword());
+  }
+
+  toggleMaskOutputs(): void {
+    this.maskOutputs.update(v => !v);
+  }
+
+  async shareConfig(): Promise<void> {
+    const cfg = this.config();
+    const safeCfg = this.maskOutputs() ? { ...cfg, password: '' } : cfg;
+    const url = buildShareUrl('sql-conn', { config: safeCfg, maskOutputs: this.maskOutputs() });
+    if (await copyToClipboard(url)) {
+      this.shared.set(true);
+      setTimeout(() => this.shared.set(false), 1800);
+    }
   }
 
   onParseInput(e: Event): void {

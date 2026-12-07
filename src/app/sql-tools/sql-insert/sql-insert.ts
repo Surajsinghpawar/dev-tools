@@ -3,9 +3,11 @@ import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { SyntaxHighlightInputDirective } from '../../syntax-highlight/syntax-highlight-input.directive';
 import { SyntaxHighlightPipe } from '../../syntax-highlight/syntax-highlight.pipe';
-import { copyToClipboard } from '../../shared/clipboard';
+import { shouldAutoLoadExample } from '../../shared/app-preferences';
+import { copyToClipboard, insertPlainTextAtSelection, pasteFromClipboard } from '../../shared/clipboard';
 import { downloadTextFile } from '../../shared/download';
-import { ToolHandoffService } from '../../shared/tool-handoff';
+import { OutputActionsComponent } from '../../shared/output-actions';
+import { HandoffTarget, readShareState, ToolHandoffService } from '../../shared/tool-handoff';
 import { generateSqlFromJson, JsonToSqlMode, SqlDialect } from '../sql-tools.util';
 
 const SAMPLE_JSON = JSON.stringify([
@@ -15,18 +17,26 @@ const SAMPLE_JSON = JSON.stringify([
 
 @Component({
   selector: 'app-sql-insert',
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightInputDirective, SyntaxHighlightPipe],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightInputDirective, SyntaxHighlightPipe, OutputActionsComponent],
   standalone: true,
   templateUrl: './sql-insert.html',
   styleUrl: './sql-insert.scss'
 })
 export class SqlInsertTool implements AfterViewInit {
   private readonly handoff = inject(ToolHandoffService);
+  readonly sendTargets: HandoffTarget[] = [
+    { path: 'sql-formatter', label: 'SQL Formatter', icon: 'format_align_left' },
+    { path: 'sql-ddl-model', label: 'DDL → Models', icon: 'code' },
+    { path: 'sql-dialect', label: 'SQL Dialect Conv', icon: 'translate' },
+    { path: 'diff', label: 'Diff Viewer', icon: 'difference' },
+  ];
   readonly mode = signal<JsonToSqlMode>('both');
   readonly dialect = signal<SqlDialect>('tsql');
   readonly tableName = signal('users');
   readonly whereKey = signal('id');
   readonly batchInsert = signal(true);
+  readonly ifNotExists = signal(false);
+  readonly snakeCaseColumns = signal(false);
   readonly parseError = signal('');
   readonly output = signal('');
   readonly copied = signal(false);
@@ -36,6 +46,8 @@ export class SqlInsertTool implements AfterViewInit {
     { value: 'ddl',    label: 'CREATE TABLE' },
     { value: 'insert', label: 'INSERT' },
     { value: 'update', label: 'UPDATE' },
+    { value: 'upsert', label: 'UPSERT / MERGE' },
+    { value: 'delete', label: 'DELETE' },
   ];
 
   readonly dialects: { value: SqlDialect; label: string }[] = [
@@ -46,14 +58,34 @@ export class SqlInsertTool implements AfterViewInit {
   ];
 
   @ViewChild('jsonPre') jsonPre?: ElementRef<HTMLElement>;
-  private rawJson = '';
+  rawJson = '';
 
   ngAfterViewInit(): void {
     const incoming = this.handoff.consume('sql-insert');
-    if (incoming && !this.rawJson) {
-      this.rawJson = incoming;
-      if (this.jsonPre?.nativeElement) this.jsonPre.nativeElement.innerText = incoming;
+    const sharedState = readShareState<{
+      json?: string;
+      mode?: JsonToSqlMode;
+      dialect?: SqlDialect;
+      tableName?: string;
+      whereKey?: string;
+      batchInsert?: boolean;
+      ifNotExists?: boolean;
+      snakeCaseColumns?: boolean;
+    }>();
+    if (sharedState?.mode) this.mode.set(sharedState.mode);
+    if (sharedState?.dialect) this.dialect.set(sharedState.dialect);
+    if (sharedState?.tableName) this.tableName.set(sharedState.tableName);
+    if (sharedState?.whereKey) this.whereKey.set(sharedState.whereKey);
+    if (sharedState?.batchInsert !== undefined) this.batchInsert.set(sharedState.batchInsert);
+    if (sharedState?.ifNotExists !== undefined) this.ifNotExists.set(sharedState.ifNotExists);
+    if (sharedState?.snakeCaseColumns !== undefined) this.snakeCaseColumns.set(sharedState.snakeCaseColumns);
+    const initial = incoming ?? sharedState?.json ?? '';
+    if (initial && !this.rawJson) {
+      this.rawJson = initial;
+      if (this.jsonPre?.nativeElement) this.jsonPre.nativeElement.innerText = initial;
       this.generate();
+    } else if (!this.rawJson && shouldAutoLoadExample('sql-insert') && this.jsonPre?.nativeElement) {
+      this.loadExample(this.jsonPre.nativeElement);
     }
   }
 
@@ -67,7 +99,7 @@ export class SqlInsertTool implements AfterViewInit {
   onPaste(e: ClipboardEvent): void {
     e.preventDefault();
     const text = e.clipboardData?.getData('text/plain') ?? '';
-    document.execCommand('insertText', false, text);
+    insertPlainTextAtSelection(e.target as HTMLElement, text);
     setTimeout(() => {
       this.rawJson = (e.target as HTMLElement).innerText;
       this.generate();
@@ -96,6 +128,24 @@ export class SqlInsertTool implements AfterViewInit {
 
   toggleBatch(): void {
     this.batchInsert.set(!this.batchInsert());
+    this.generate();
+  }
+
+  toggleIfNotExists(): void {
+    this.ifNotExists.update(v => !v);
+    this.generate();
+  }
+
+  toggleSnakeCase(): void {
+    this.snakeCaseColumns.update(v => !v);
+    this.generate();
+  }
+
+  async paste(el: HTMLElement): Promise<void> {
+    const text = await pasteFromClipboard();
+    if (text === null) return;
+    el.innerText = text;
+    this.rawJson = text;
     this.generate();
   }
 
@@ -137,6 +187,8 @@ export class SqlInsertTool implements AfterViewInit {
           mode: this.mode(),
           batchInsert: this.batchInsert(),
           whereKey: this.whereKey(),
+          ifNotExists: this.ifNotExists(),
+          snakeCaseColumns: this.snakeCaseColumns(),
         })
       );
       this.parseError.set('');

@@ -6,6 +6,8 @@
 .options-card, .form-card, .out-card { @include s.card(); }
 .card-title { @include s.card-title(); }
 .copy-btn { @include s.copy-btn(); margin-left: auto; }
+.out-card .card-title .btn-group { margin-left: auto; }
+.out-card .btn-group .copy-btn { margin-left: 0; }
 
 .options-card {
   padding: 14px 18px !important;

@@ -3,11 +3,13 @@ import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
 import { SyntaxHighlightInputDirective } from '../syntax-highlight/syntax-highlight-input.directive';
-import { copyToClipboard } from '../shared/clipboard';
+import { shouldAutoLoadExample } from '../shared/app-preferences';
+import { copyToClipboard, insertPlainTextAtSelection } from '../shared/clipboard';
 import { downloadTextFile } from '../shared/download';
 import { JsonTreeComponent } from '../shared/json-tree';
-import { SendToMenuComponent } from '../shared/send-to';
-import { HandoffTarget, ToolHandoffService } from '../shared/tool-handoff';
+import { OutputActionsComponent } from '../shared/output-actions';
+import { formatJsonError, parseJsonWithLocation, tryFixRelaxedJson } from '../shared/text-metrics.util';
+import { HandoffTarget, readShareState, ToolHandoffService } from '../shared/tool-handoff';
 
 const SAMPLE_NESTED = `{
   "app": {
@@ -26,15 +28,31 @@ const SAMPLE_FLAT = `{
 
 const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
-export function flattenJson(obj: unknown, sep: string, prefix = ''): unknown {
-  if (obj === null || typeof obj !== 'object' || Array.isArray(obj)) {
+export function flattenJson(obj: unknown, sep: string, prefix = '', flattenArrays = false): unknown {
+  if (obj === null || typeof obj !== 'object') {
     return prefix ? { [prefix]: obj } : obj;
+  }
+  if (Array.isArray(obj)) {
+    if (!flattenArrays) {
+      return prefix ? { [prefix]: obj } : obj;
+    }
+    if (obj.length === 0) return prefix ? { [prefix]: [] } : [];
+    const arrResult: Record<string, unknown> = {};
+    obj.forEach((item, idx) => {
+      const nextPrefix = prefix ? `${prefix}${sep}${idx}` : String(idx);
+      if (item !== null && typeof item === 'object' && (!Array.isArray(item) || flattenArrays)) {
+        Object.assign(arrResult, flattenJson(item, sep, nextPrefix, flattenArrays));
+      } else {
+        Object.defineProperty(arrResult, nextPrefix, { value: item, enumerable: true, configurable: true, writable: true });
+      }
+    });
+    return arrResult;
   }
   const result: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(obj)) {
     const newKey = prefix ? `${prefix}${sep}${key}` : key;
-    if (value && typeof value === 'object' && !Array.isArray(value)) {
-      Object.assign(result, flattenJson(value, sep, newKey));
+    if (value && typeof value === 'object' && (!Array.isArray(value) || flattenArrays)) {
+      Object.assign(result, flattenJson(value, sep, newKey, flattenArrays));
     } else {
       Object.defineProperty(result, newKey, {
         value,
@@ -75,7 +93,7 @@ export function unflattenJson(obj: unknown, sep: string): unknown {
 
 @Component({
   selector: 'app-json-flatten',
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective, JsonTreeComponent, SendToMenuComponent],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective, JsonTreeComponent, OutputActionsComponent],
   standalone: true,
   templateUrl: './json-flatten.html',
   styleUrl: './json-flatten.scss'
@@ -93,15 +111,24 @@ export class JsonFlatten implements AfterViewInit {
 
   ngAfterViewInit(): void {
     const incoming = this.handoff.consume('flatten');
-    if (incoming && !this.rawInput()) {
-      if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = incoming;
-      this.process(incoming);
+    const sharedState = readShareState<{ mode?: 'flatten' | 'unflatten'; sep?: string; flattenArrays?: boolean; json?: string }>();
+    if (sharedState?.mode) this.mode.set(sharedState.mode);
+    if (typeof sharedState?.sep === 'string') this.separator.set(sharedState.sep || '.');
+    if (typeof sharedState?.flattenArrays === 'boolean') this.flattenArrays.set(sharedState.flattenArrays);
+    const initial = incoming ?? sharedState?.json ?? '';
+    if (initial && !this.rawInput()) {
+      if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = initial;
+      this.process(initial);
+    } else if (!this.rawInput() && shouldAutoLoadExample('flatten')) {
+      this.loadExample();
     }
   }
   readonly mode = signal<'flatten' | 'unflatten'>('flatten');
   readonly separator = signal('.');
+  readonly flattenArrays = signal(false);
   readonly rawInput = signal('');
   readonly parseError = signal('');
+  readonly canFixJson = signal(false);
   readonly output = signal('');
   readonly copied = signal(false);
 
@@ -115,12 +142,25 @@ export class JsonFlatten implements AfterViewInit {
   onPaste(event: ClipboardEvent): void {
     event.preventDefault();
     const text = event.clipboardData?.getData('text/plain') ?? '';
-    document.execCommand('insertText', false, text);
-    setTimeout(() => this.process((event.target as HTMLElement).innerText));
+    const el = event.target as HTMLElement;
+    insertPlainTextAtSelection(el, text);
+    setTimeout(() => this.process(el.innerText));
+  }
+
+  fixInputJson(): void {
+    const fixed = tryFixRelaxedJson(this.rawInput());
+    if (fixed === null) return;
+    if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = fixed;
+    this.process(fixed);
   }
 
   onSepInput(event: Event): void {
     this.separator.set((event.target as HTMLInputElement).value || '.');
+    if (this.hasParsed) this.generate();
+  }
+
+  toggleFlattenArrays(): void {
+    this.flattenArrays.update(v => !v);
     if (this.hasParsed) this.generate();
   }
 
@@ -163,18 +203,22 @@ export class JsonFlatten implements AfterViewInit {
     this.rawInput.set(raw);
     if (!raw.trim()) {
       this.parseError.set('');
+      this.canFixJson.set(false);
       this.output.set('');
       this.jsonContent = null;
       this.hasParsed = false;
       return;
     }
-    try {
-      this.jsonContent = JSON.parse(raw);
+    const parsed = parseJsonWithLocation(raw);
+    if (parsed.ok) {
+      this.jsonContent = parsed.value;
       this.hasParsed = true;
       this.parseError.set('');
+      this.canFixJson.set(false);
       this.generate();
-    } catch {
-      this.parseError.set('Invalid JSON — please check your input.');
+    } else {
+      this.parseError.set(formatJsonError(parsed));
+      this.canFixJson.set(tryFixRelaxedJson(raw) !== null);
       this.output.set('');
       this.jsonContent = null;
       this.hasParsed = false;
@@ -184,7 +228,7 @@ export class JsonFlatten implements AfterViewInit {
   private generate(): void {
     try {
       const result = this.mode() === 'flatten'
-        ? flattenJson(this.jsonContent, this.separator())
+        ? flattenJson(this.jsonContent, this.separator(), '', this.flattenArrays())
         : unflattenJson(this.jsonContent, this.separator());
       this.output.set(JSON.stringify(result, null, 2));
       this.parseError.set('');

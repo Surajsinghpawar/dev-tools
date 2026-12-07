@@ -10,6 +10,21 @@
         }
       </div>
       <div class="btn-group">
+        @if (mode() === 'json-to-csv' || mode() === 'csv-to-json') {
+          <button type="button" class="copy-btn" [class.active-mini]="csvDelimiter() === ','" (click)="setCsvDelimiter(',')">,</button>
+          <button type="button" class="copy-btn" [class.active-mini]="csvDelimiter() === ';'" (click)="setCsvDelimiter(';')">;</button>
+          <button type="button" class="copy-btn" [class.active-mini]="csvDelimiter() === '\t'" (click)="setCsvDelimiter('\t')">Tab</button>
+          <button type="button" class="copy-btn" [class.active-mini]="csvDelimiter() === '|'" (click)="setCsvDelimiter('|')">|</button>
+        }
+        @if (mode() === 'csv-to-json') {
+          <button type="button" class="copy-btn" [class.active-mini]="csvTyped()" (click)="toggleCsvTyped()" title="Parse numbers and booleans instead of strings">Typed values</button>
+        }
+        @if (mode() === 'json-to-xml') {
+          <label class="sep-label" style="display:inline-flex;align-items:center;gap:4px;font-size:12px">
+            Root:
+            <input type="text" class="small-input" style="width:78px;padding:3px 8px" [value]="xmlRootTag()" (input)="onXmlRootInput($event)" />
+          </label>
+        }
         <button class="copy-btn" (click)="loadExample()"><mat-icon>auto_fix_high</mat-icon> Example</button>
         <button class="copy-btn" [disabled]="!output()" (click)="swap()"><mat-icon>swap_horiz</mat-icon> Swap</button>
         @if (rawInput()) {
@@ -22,12 +37,19 @@
   <div class="json-container">
 
     <mat-card class="json-card">
-      <div class="json-title">{{ inputLabel() }}</div>
+      <div class="json-title">
+        {{ inputLabel() }}
+        @if (canFixJson()) {
+          <button type="button" class="copy-btn fix-btn" style="margin-left:auto" (click)="fixInputJson()">
+            <mat-icon>auto_fix_high</mat-icon> Fix JSON
+          </button>
+        }
+      </div>
       <pre
         #inputPre
         contenteditable="true"
         class="editable"
-        [appSyntaxHighlightInput]="mode() === 'json-to-csv' || mode() === 'json-to-xml' ? 'json' : null"
+        [appSyntaxHighlightInput]="mode() === 'json-to-csv' || mode() === 'json-to-xml' ? 'json' : (mode() === 'xml-to-json' ? 'xml' : null)"
         [class.has-error]="parseError()"
         (input)="onInput($event)"
         (paste)="onPaste($event)"
@@ -40,20 +62,30 @@
         {{ outputLabel() }}
         @if (output()) {
           <div class="btn-group">
-            <button class="copy-btn" (click)="copy()">
-              <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
-              {{ copied() ? 'Copied' : 'Copy' }}
-            </button>
-            <button class="copy-btn" (click)="download()">
-              <mat-icon>download</mat-icon>
-              Download
-            </button>
+            @if (mode() === 'csv-to-json' || mode() === 'xml-to-json') {
+              <button class="copy-btn" (click)="viewMode.set(viewMode() === 'code' ? 'tree' : 'code')">
+                <mat-icon>{{ viewMode() === 'tree' ? 'code' : 'account_tree' }}</mat-icon>
+                {{ viewMode() === 'tree' ? 'Code' : 'Tree' }}
+              </button>
+            }
+            <app-output-actions
+              [payload]="output()"
+              [downloadFilename]="outputFilename()"
+              [targets]="sendTargets"
+              shareTool="csv-xml"
+              [shareState]="{ mode: mode(), input: rawInput() }" />
           </div>
         }
       </div>
       @if (output()) {
         @if (mode() === 'csv-to-json' || mode() === 'xml-to-json') {
-          <pre>@for (part of output() | syntaxHighlight:'json'; track $index) {<span [class]="'json-' + part.type">{{ part.text }}</span>}</pre>
+          @if (viewMode() === 'tree') {
+            <app-json-tree [json]="output()" />
+          } @else {
+            <pre>@for (part of output() | syntaxHighlight:'json'; track $index) {<span [class]="'json-' + part.type">{{ part.text }}</span>}</pre>
+          }
+        } @else if (mode() === 'json-to-xml') {
+          <pre>@for (part of output() | syntaxHighlight:'xml'; track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
         } @else {
           <pre>{{ output() }}</pre>
         }
@@ -61,6 +93,11 @@
         <div class="empty-state">
           <mat-icon>swap_horiz</mat-icon>
           <span>Paste input to convert</span>
+          <div class="empty-state-cta">
+            <button type="button" class="copy-btn" (click)="loadExample()">
+              <mat-icon>auto_fix_high</mat-icon> Try Example
+            </button>
+          </div>
         </div>
       }
     </mat-card>

@@ -62,26 +62,36 @@ export class ToolHandoffService {
 }
 
 export function isDraftMemoryEnabled(): boolean {
-  if (typeof window === 'undefined') return true;
   try {
-    return window.localStorage.getItem(DRAFT_MEMORY_KEY) !== 'false';
+    const storage = typeof window !== 'undefined' && typeof window.localStorage?.getItem === 'function'
+      ? window.localStorage
+      : null;
+    return storage ? storage.getItem(DRAFT_MEMORY_KEY) !== 'false' : true;
   } catch {
     return true;
   }
 }
 
 export function setDraftMemoryEnabled(enabled: boolean): void {
-  if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(DRAFT_MEMORY_KEY, String(enabled));
+    if (typeof window !== 'undefined' && typeof window.localStorage?.setItem === 'function') {
+      window.localStorage.setItem(DRAFT_MEMORY_KEY, String(enabled));
+    }
   } catch {
     // Ignore storage errors.
   }
 }
 
 export function saveToolDraft(path: string, value: string): void {
-  if (typeof window === 'undefined' || !isDraftMemoryEnabled()) return;
+  if (!isDraftMemoryEnabled()) return;
   try {
+    if (
+      typeof window === 'undefined' ||
+      typeof window.localStorage?.setItem !== 'function' ||
+      typeof window.localStorage?.removeItem !== 'function'
+    ) {
+      return;
+    }
     const key = DRAFT_PREFIX + normalizeToolPath(path);
     if (!value || value.length > MAX_DRAFT_CHARS) {
       if (!value) window.localStorage.removeItem(key);
@@ -95,8 +105,11 @@ export function saveToolDraft(path: string, value: string): void {
 }
 
 export function readToolDraft(path: string): string | null {
-  if (typeof window === 'undefined' || !isDraftMemoryEnabled()) return null;
+  if (!isDraftMemoryEnabled()) return null;
   try {
+    if (typeof window === 'undefined' || typeof window.localStorage?.getItem !== 'function') {
+      return null;
+    }
     return window.localStorage.getItem(DRAFT_PREFIX + normalizeToolPath(path));
   } catch {
     return null;
@@ -104,9 +117,10 @@ export function readToolDraft(path: string): string | null {
 }
 
 export function clearToolDraft(path: string): void {
-  if (typeof window === 'undefined') return;
   try {
-    window.localStorage.removeItem(DRAFT_PREFIX + normalizeToolPath(path));
+    if (typeof window !== 'undefined' && typeof window.localStorage?.removeItem === 'function') {
+      window.localStorage.removeItem(DRAFT_PREFIX + normalizeToolPath(path));
+    }
   } catch {
     // Ignore storage errors.
   }

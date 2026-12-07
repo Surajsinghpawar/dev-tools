@@ -7,7 +7,12 @@
     @if (tab() === 'decode') {
       <div class="btn-group">
         <button class="copy-btn" (click)="loadExample()"><mat-icon>auto_fix_high</mat-icon> Example</button>
+        <button class="copy-btn" (click)="pasteToken()"><mat-icon>content_paste</mat-icon> Paste</button>
         @if (token()) {
+          <button class="copy-btn" (click)="copyBearer(token(), 'decode')" title="Copy Authorization header value as Bearer &lt;token&gt;">
+            <mat-icon>{{ copiedBearer() ? 'check' : 'vpn_key' }}</mat-icon>
+            {{ copiedBearer() ? 'Copied' : 'Copy Bearer' }}
+          </button>
           <button class="copy-btn" (click)="clear()"><mat-icon>clear</mat-icon> Clear</button>
         }
       </div>
@@ -22,6 +27,8 @@
         <button class="pill-btn" (click)="applyTtl(3600)">+1h</button>
         <button class="pill-btn" (click)="applyTtl(86400)">+24h</button>
         <button class="pill-btn" (click)="applyTtl(604800)">+7d</button>
+        <button class="copy-btn" (click)="resetGen()"><mat-icon>restart_alt</mat-icon> Reset</button>
+        <button class="copy-btn" (click)="clearGen()"><mat-icon>clear</mat-icon> Clear</button>
       </div>
     }
   </mat-card>
@@ -36,8 +43,8 @@
         }
       </div>
       <div class="token-editor">
-        <pre class="token-preview" aria-hidden="true"><span class="token-content" [style.transform]="'translateY(-' + previewScrollTop() + 'px)'">@if (token()) {<span class="token-header">{{ tokenSegments().header }}</span><span class="token-dot">.</span><span class="token-payload">{{ tokenSegments().payload }}</span><span class="token-dot">.</span><span class="token-signature">{{ tokenSegments().signature }}</span>} @else {<span class="token-placeholder">Paste or type an encoded JWT...</span>}</span></pre>
-        <textarea class="text-area token-input" [value]="token()" placeholder="" spellcheck="false" wrap="soft" aria-label="JWT token input" (input)="onInput($event)" (scroll)="syncPreviewScroll($event)"></textarea>
+        <pre #tokenPreview class="token-preview" aria-hidden="true"><span class="token-content">@if (token()) {<span class="token-header">{{ tokenSegments().header }}</span><span class="token-dot">.</span><span class="token-payload">{{ tokenSegments().payload }}</span><span class="token-dot">.</span><span class="token-signature">{{ tokenSegments().signature }}</span>} @else {<span class="token-placeholder">Paste or type an encoded JWT...</span>}</span></pre>
+        <textarea #tokenInput class="text-area token-input" [value]="token()" placeholder="" spellcheck="false" wrap="soft" aria-label="JWT token input" (input)="onInput($event)" (scroll)="syncPreviewScroll($event)"></textarea>
       </div>
       @if (error()) { <div class="error-bar">{{ error() }}</div> }
       <div class="segment-legend" aria-label="JWT segment colors">
@@ -45,14 +52,14 @@
         <span><i class="payload-dot"></i>Payload</span>
         <span><i class="signature-dot"></i>Signature</span>
       </div>
-      <div class="security-note">Decoded in your browser. Signature verification is not performed.</div>
+      <div class="security-note">Decoded &amp; verified locally in your browser (HS256/384/512, RS256/384/512, ES256/384/512).</div>
     </mat-card>
     <div class="result-column">
       <mat-card class="text-card">
         <div class="card-title">
           <span class="header-indicator"></span>Header JSON
           @if (headerJson()) {
-            <button class="copy-btn" style="margin-left:auto" (click)="copyPart('header')">
+            <button class="copy-btn" style="margin-left:auto" (click)="copyHeader()">
               <mat-icon>{{ copiedHeader() ? 'check' : 'content_copy' }}</mat-icon>
               {{ copiedHeader() ? 'Copied' : 'Copy' }}
             </button>
@@ -64,13 +71,22 @@
         <div class="card-title">
           <span class="payload-indicator"></span>Payload JSON
           @if (payloadJson()) {
-            <button class="copy-btn" style="margin-left:auto" (click)="copyPart('payload')">
-              <mat-icon>{{ copiedPayload() ? 'check' : 'content_copy' }}</mat-icon>
-              {{ copiedPayload() ? 'Copied' : 'Copy' }}
-            </button>
+            <app-output-actions
+              [payload]="payloadJson()"
+              downloadFilename="jwt-payload.json"
+              [targets]="payloadSendTargets"
+              shareTool="jwt"
+              [shareState]="{ tab: 'decode', token: token() }" />
           }
         </div>
         <pre class="output-pre payload-pre json-output">@if (payloadJson()) {@for (part of payloadJson() | syntaxHighlight:'json'; track $index) {<span [class]="'json-' + part.type">{{ part.text }}</span>}} @else {<span class="empty-message">Payload JSON will appear here</span>}</pre>
+        @if (timeClaims().length) {
+          <div class="claim-times-bar" style="display:flex;flex-wrap:wrap;gap:6px;padding:8px 14px;border-top:1px solid var(--app-border)">
+            @for (tc of timeClaims(); track tc.claim) {
+              <span class="claim-pill info" [attr.title]="tc.raw + ' -> ' + tc.readable">{{ tc.claim }}: {{ tc.readable }} ({{ tc.relative }})</span>
+            }
+          </div>
+        }
       </mat-card>
       <mat-card class="text-card">
         <div class="card-title">
@@ -80,18 +96,19 @@
           } @else if (verifyStatus() === 'invalid') {
             <span class="claim-pill expired">Invalid Signature</span>
           } @else if (verifyStatus() === 'unsupported') {
-            <span class="claim-pill info">{{ decodedAlg() }} (HMAC only)</span>
+            <span class="claim-pill info">{{ decodedAlg() }} (unsupported alg)</span>
           } @else {
             <span class="claim-pill info">Not Verified</span>
           }
         </div>
         <div class="verify-row">
-          <input
-            type="text"
+          <textarea
+            rows="2"
             class="secret-input"
+            style="width:100%;resize:none;font-family:var(--app-code-font);font-size:12px"
             [value]="verifySecret()"
-            placeholder="Paste HMAC secret to verify HS256 / HS384 / HS512..."
-            (input)="onSecretInput($event)" />
+            placeholder="Paste HMAC secret, PEM SPKI public key (-----BEGIN PUBLIC KEY-----), or JWK / JWKS JSON..."
+            (input)="onSecretInput($event)"></textarea>
         </div>
         <pre class="signature-pre" [class.has-signature]="signature()">{{ signature() || 'Signature will appear here' }}</pre>
       </mat-card>
@@ -100,8 +117,15 @@
   } @else {
   <div class="io-row">
     <mat-card class="text-card">
-      <div class="card-title">Payload Claims JSON &amp; HMAC Secret</div>
-      <div class="verify-row">
+      <div class="card-title">Payload Claims JSON &amp; Signing Config</div>
+      <div class="verify-row" style="display:flex;gap:8px;flex-wrap:wrap">
+        <input
+          type="text"
+          class="secret-input"
+          style="flex:0 1 150px;min-width:120px"
+          [value]="genKid()"
+          placeholder="Optional kid header..."
+          (input)="onGenKid($event)" />
         <input
           type="text"
           class="secret-input"
@@ -122,13 +146,19 @@
         Signed JWT Output
         @if (generatedJwt()) {
           <div class="btn-group">
-            <button class="copy-btn" (click)="copyGenerated()">
-              <mat-icon>{{ copiedGen() ? 'check' : 'content_copy' }}</mat-icon>
-              {{ copiedGen() ? 'Copied' : 'Copy' }}
+            <button class="copy-btn" (click)="copyBearer(generatedJwt(), 'gen')" title="Copy as Bearer &lt;token&gt;">
+              <mat-icon>{{ copiedGenBearer() ? 'check' : 'vpn_key' }}</mat-icon>
+              {{ copiedGenBearer() ? 'Copied' : 'Bearer' }}
             </button>
             <button class="copy-btn" (click)="inspectGenerated()">
               <mat-icon>visibility</mat-icon> Inspect
             </button>
+            <app-output-actions
+              [payload]="generatedJwt()"
+              downloadFilename="token.jwt"
+              [targets]="tokenSendTargets"
+              shareTool="jwt"
+              [shareState]="{ tab: 'generate', genAlg: genAlg(), genKid: genKid(), genPayload: genPayload() }" />
           </div>
         }
       </div>

@@ -1,0 +1,76 @@
+<div class="hub-page">
+  <mat-card class="hub-header-card">
+    <div class="hub-top-row">
+      <div class="hub-title-block">
+        <h1>Developer Toolbox Directory</h1>
+        <p>Client-side tools for JSON, SQL, APIs, Auth/Crypto, Config &amp; Codegen — nothing leaves your browser.</p>
+      </div>
+      <div class="hub-search-box">
+        <mat-icon>search</mat-icon>
+        <input
+          type="search"
+          [value]="query()"
+          placeholder="Search all 39 tools (e.g. spring, jwt, diff, yaml)..."
+          (input)="query.set($any($event.target).value)" />
+        @if (query()) {
+          <button type="button" class="hub-clear-btn" (click)="query.set('')" aria-label="Clear search">
+            <mat-icon>close</mat-icon>
+          </button>
+        }
+      </div>
+    </div>
+
+    <div class="hub-chips">
+      <button type="button" class="pill-btn" [class.active]="selectedGroup() === 'all'" (click)="selectedGroup.set('all')">
+        All Tools ({{ tools.length }})
+      </button>
+      @if (favoritePaths().length > 0) {
+        <button type="button" class="pill-btn" [class.active]="selectedGroup() === 'starred'" (click)="selectedGroup.set('starred')">
+          ★ Starred ({{ favoritePaths().length }})
+        </button>
+      }
+      @for (g of groups; track g.id) {
+        <button type="button" class="pill-btn" [class.active]="selectedGroup() === g.id" (click)="selectedGroup.set(g.id)">
+          {{ g.label }}
+        </button>
+      }
+    </div>
+  </mat-card>
+
+  @if (filteredSections().length === 0) {
+    <mat-card class="hub-empty">
+      <mat-icon>search_off</mat-icon>
+      <span>No tools matched "{{ query() }}"</span>
+      <button type="button" class="copy-btn" (click)="query.set(''); selectedGroup.set('all')">Reset Filters</button>
+    </mat-card>
+  }
+
+  @for (sec of filteredSections(); track sec.id) {
+    <section class="hub-section">
+      <h2 class="hub-section-title">
+        <mat-icon>{{ sec.icon }}</mat-icon>
+        <span>{{ sec.label }}</span>
+        <span class="hub-count">{{ sec.items.length }}</span>
+      </h2>
+      <div class="hub-grid">
+        @for (item of sec.items; track item.path) {
+          <a class="hub-card" [routerLink]="'/' + item.path">
+            <div class="hub-card-top">
+              <span class="hub-card-icon"><mat-icon>{{ item.icon }}</mat-icon></span>
+              <span class="hub-card-title">{{ item.label }}</span>
+              <button
+                type="button"
+                class="hub-star-btn"
+                [class.favorited]="isFavorite(item.path)"
+                [title]="isFavorite(item.path) ? 'Remove from favorites' : 'Add to favorites'"
+                (click)="toggleFavorite(item.path, $event)">
+                <mat-icon>star</mat-icon>
+              </button>
+            </div>
+            <p class="hub-card-desc">{{ item.summary }}</p>
+          </a>
+        }
+      </div>
+    </section>
+  }
+</div>

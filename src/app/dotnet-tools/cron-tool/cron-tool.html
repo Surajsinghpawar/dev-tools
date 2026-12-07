@@ -84,7 +84,7 @@
     <mat-card class="info-card">
       <div class="summary-box">
         <span class="dialect-badge">
-          {{ r.dialect === 'ncrontab6' ? '6-field (.NET NCrontab / Hangfire / Azure)' : '5-field Standard CRON' }}
+          {{ r.dialect === 'ncrontab6' ? '6-field (.NET NCrontab / Spring @Scheduled)' : '5-field Standard CRON' }}
         </span>
         <h2>{{ r.summary }}</h2>
       </div>
@@ -102,36 +102,55 @@
 
     <mat-card class="info-card">
       <div class="card-title">
-        <span>Next 8 Scheduled Runs (UTC Reference)</span>
-        <button class="copy-btn" (click)="copyRuns()">
-          <mat-icon>{{ copiedRuns() ? 'check' : 'content_copy' }}</mat-icon>
-          {{ copiedRuns() ? 'Copied Runs' : 'Copy Next Runs' }}
-        </button>
+        <span>Next {{ runCount() }} Scheduled Runs ({{ timeZone() === 'local' ? 'Local' : timeZone() }})</span>
+        <div class="btn-group">
+          <div class="mode-group">
+            @for (cnt of runCountOptions; track cnt) {
+              <button type="button" class="pill-btn" [class.active]="runCount() === cnt" (click)="runCount.set(cnt)">{{ cnt }}</button>
+            }
+          </div>
+          <select class="builder-field" style="padding:4px 8px;border-radius:6px;border:1px solid var(--app-border);background:var(--app-surface);color:var(--app-text)" aria-label="Schedule time zone" [value]="timeZone()" (change)="onTimeZoneChange($event)">
+            @for (tz of timeZones; track tz.value) {
+              <option [value]="tz.value">{{ tz.label }}</option>
+            }
+          </select>
+          <button class="copy-btn" (click)="copyRuns()">
+            <mat-icon>{{ copiedRuns() ? 'check' : 'content_copy' }}</mat-icon>
+            {{ copiedRuns() ? 'Copied Runs' : 'Copy Next Runs' }}
+          </button>
+        </div>
       </div>
       <div class="runs-table">
         <div class="runs-header">
           <span>#</span>
           <span>UTC (ISO 8601)</span>
-          <span>Local Time</span>
+          <span>{{ timeZone() === 'local' ? 'Local Time' : timeZone() }}</span>
         </div>
         @for (run of r.nextRuns; track run.utc) {
           <div class="runs-row">
             <span class="run-idx">{{ $index + 1 }}</span>
             <code class="run-val">{{ run.utc }}</code>
-            <code class="run-local">{{ run.local }}</code>
+            <code class="run-local">{{ formatRunInZone(run.utc, run.local) }}</code>
           </div>
         }
       </div>
     </mat-card>
     <mat-card class="info-card">
       <div class="card-title">
-        <span>C# .NET Attributes (Azure TimerTrigger &amp; Hangfire)</span>
-        <button class="copy-btn" (click)="copyCsharp()">
-          <mat-icon>{{ copiedCsharp() ? 'check' : 'content_copy' }}</mat-icon>
-          {{ copiedCsharp() ? 'Copied' : 'Copy C#' }}
-        </button>
+        <div class="mode-group" style="margin-right:auto">
+          <button class="pill-btn" [class.active]="snippetTab() === 'csharp'" (click)="snippetTab.set('csharp')">C# (.NET)</button>
+          <button class="pill-btn" [class.active]="snippetTab() === 'spring'" (click)="snippetTab.set('spring')">Java (Spring &#64;Scheduled)</button>
+          <button class="pill-btn" [class.active]="snippetTab() === 'k8s'" (click)="snippetTab.set('k8s')">K8s CronJob</button>
+          <button class="pill-btn" [class.active]="snippetTab() === 'crontab'" (click)="snippetTab.set('crontab')">Linux crontab</button>
+        </div>
+        <app-output-actions
+          [payload]="activeSnippet()"
+          [downloadFilename]="snippetFilename()"
+          [targets]="sendTargets"
+          shareTool="cron"
+          [shareState]="{ expr: expression(), snippetTab: snippetTab(), runCount: runCount(), timeZone: timeZone() }" />
       </div>
-      <pre class="cs-pre">@for (part of csharpSnippet() | syntaxHighlight:'csharp'; track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
+      <pre class="cs-pre">@for (part of activeSnippet() | syntaxHighlight:snippetSyntax(); track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
     </mat-card>
   }
 </div>

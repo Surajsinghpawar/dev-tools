@@ -15,12 +15,17 @@
       </div>
 
       <div class="opt-group right">
-        <button class="pill-btn" (click)="loadExample()">
+        <button class="copy-btn" (click)="loadExample()">
           <mat-icon>auto_fix_high</mat-icon> Example
         </button>
-        <button class="pill-btn" (click)="clear()">
-          <mat-icon>delete_outline</mat-icon> Clear
+        <button class="copy-btn" (click)="paste()">
+          <mat-icon>content_paste</mat-icon> Paste
         </button>
+        @if (input()) {
+          <button class="copy-btn" (click)="clear()">
+            <mat-icon>clear</mat-icon> Clear
+          </button>
+        }
       </div>
     </div>
 
@@ -30,11 +35,26 @@
         <input type="text" class="text-input" [value]="columnName()" placeholder="e.g. o.user_id" (input)="onColumnInput($event)" />
       </label>
 
-      <label class="field-label">
-        Chunk limit (0 = off)
-        <input type="number" min="0" step="100" class="text-input short" [value]="chunkSize()" (input)="setChunkSize($event)" />
-      </label>
+      @if (outputMode() === 'values') {
+        <label class="field-label">
+          Alias (AS ...)
+          <input type="text" class="text-input" [value]="valuesAlias()" placeholder="e.g. v(id)" (input)="onValuesAliasInput($event)" />
+        </label>
+      } @else {
+        <label class="field-label">
+          Chunk limit
+          <input type="number" min="0" step="100" class="text-input short" [value]="chunkSize()" (input)="setChunkSize($event)" />
+        </label>
+        <div class="opt-group">
+          <button class="pill-btn" [class.active]="chunkSize() === 0" (click)="setChunkPreset(0)" title="No splitting">Off</button>
+          <button class="pill-btn" [class.active]="chunkSize() === 1000" (click)="setChunkPreset(1000)" title="Oracle 1,000-item IN clause limit">Oracle 1000</button>
+          <button class="pill-btn" [class.active]="chunkSize() === 2100" (click)="setChunkPreset(2100)" title="SQL Server 2,100-parameter limit">SQL 2100</button>
+        </div>
+      }
 
+      @if (valueMode() !== 'number') {
+        <button class="pill-btn" [class.active]="unicodePrefix()" (click)="toggleUnicode()" title="Prefix SQL strings with N'...' for NVARCHAR Unicode literals">N'...' Unicode</button>
+      }
       <button class="pill-btn" [class.active]="deduplicate()" (click)="toggleDeduplicate()">Deduplicate</button>
       <button class="pill-btn" [class.active]="multiline()" (click)="toggleMultiline()">Multi-line</button>
     </div>
@@ -66,15 +86,22 @@
           <span class="stat-pill">{{ stats().chunkCount }} chunks</span>
         }
         @if (output()) {
-          <div class="btn-group">
-            <button class="copy-btn" (click)="copy()">
-              <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
-              {{ copied() ? 'Copied' : 'Copy' }}
-            </button>
-            <button class="copy-btn" (click)="download()">
-              <mat-icon>download</mat-icon> Download
-            </button>
-          </div>
+          <app-output-actions
+            [payload]="output()"
+            downloadFilename="in-clause.sql"
+            [targets]="sendTargets"
+            shareTool="sql-in"
+            [shareState]="{
+              input: input(),
+              columnName: columnName(),
+              outputMode: outputMode(),
+              valueMode: valueMode(),
+              multiline: multiline(),
+              deduplicate: deduplicate(),
+              unicodePrefix: unicodePrefix(),
+              valuesAlias: valuesAlias(),
+              chunkSize: chunkSize()
+            }" />
         }
       </div>
       @if (output()) {
@@ -83,6 +110,11 @@
         <div class="empty-state">
           <mat-icon>playlist_add_check</mat-icon>
           <span>Paste values to build an IN clause</span>
+          <div class="empty-state-cta">
+            <button type="button" class="copy-btn" (click)="loadExample()">
+              <mat-icon>auto_fix_high</mat-icon> Try Example
+            </button>
+          </div>
         </div>
       }
     </mat-card>

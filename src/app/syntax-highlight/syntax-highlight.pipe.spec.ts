@@ -32,4 +32,22 @@ describe('SyntaxHighlightPipe', () => {
     expect(tokens.some(token => token.text === 'Name' && token.type === 'property')).toBe(true);
     expect(tokens.some(token => token.text === 'string' && token.type === 'type')).toBe(true);
   });
+
+  it('highlights YAML, XML, Spring properties, and Java annotations', () => {
+    const yaml = pipe.transform('server:\n  port: 8080 # http', 'yaml');
+    expect(yaml.some(t => t.text === 'port' && t.type === 'key')).toBe(true);
+    expect(yaml.some(t => t.text === '8080' && t.type === 'number')).toBe(true);
+    expect(yaml.some(t => t.text.includes('# http') && t.type === 'comment')).toBe(true);
+
+    const xml = pipe.transform('<dependency><artifactId>web</artifactId></dependency>', 'xml');
+    expect(xml.some(t => t.text === 'dependency' && t.type === 'keyword')).toBe(true);
+
+    const props = pipe.transform('app.timeout=${TIMEOUT:5000}', 'properties');
+    expect(props.some(t => t.text === 'app.timeout' && t.type === 'key')).toBe(true);
+    expect(props.some(t => t.text === '${TIMEOUT:5000}' && t.type === 'param')).toBe(true);
+
+    const java = pipe.transform('@RestController public record User(String name) {}', 'java');
+    expect(java.some(t => t.text === '@RestController' && t.type === 'param')).toBe(true);
+    expect(java.some(t => t.text === 'record' && t.type === 'keyword')).toBe(true);
+  });
 });

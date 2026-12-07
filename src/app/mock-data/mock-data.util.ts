@@ -1,4 +1,4 @@
-export type MockOutputFormat = 'json' | 'sql' | 'csharp' | 'csv';
+export type MockOutputFormat = 'json' | 'sql' | 'csharp' | 'typescript' | 'csv';
 
 interface MockFieldSpec {
   name: string;
@@ -139,6 +139,26 @@ function parseFromCSharp(raw: string): MockFieldSpec[] {
   return specs;
 }
 
+function parseFromTypeScript(raw: string): MockFieldSpec[] {
+  const specs: MockFieldSpec[] = [];
+  const openBrace = raw.indexOf('{');
+  const closeBrace = raw.lastIndexOf('}');
+  const body = openBrace !== -1 && closeBrace > openBrace ? raw.slice(openBrace + 1, closeBrace) : raw;
+  for (const line of body.split(/[;\r\n]+/)) {
+    const t = line.trim().replace(/^readonly\s+/, '');
+    if (!t || t.startsWith('//') || /^(?:export\s+)?(?:interface|type|class)\b/.test(t) || t === '{' || t === '}') continue;
+    const m = /^([A-Za-z_]\w*)\??\s*:\s*([^;=]+?)(?:[;,]|$)/.exec(t);
+    if (!m) continue;
+    const tsType = m[2].replace(/\|\s*(?:null|undefined)/g, '').trim().toLowerCase();
+    let type: MockFieldSpec['type'] = 'string';
+    if (tsType === 'boolean') type = 'bool';
+    else if (tsType === 'number' || tsType === 'bigint') type = 'decimal';
+    else if (tsType === 'date') type = 'date';
+    specs.push({ name: m[1], type });
+  }
+  return specs;
+}
+
 function sqlLiteral(v: unknown): string {
   if (v === null || v === undefined) return 'NULL';
   if (typeof v === 'boolean') return v ? '1' : '0';
@@ -182,13 +202,16 @@ export function generateMockDataset(
   } else if (/CREATE\s+TABLE\b/i.test(trimmed)) {
     sourceKind = 'SQL DDL';
     fields = parseFromSqlDdl(trimmed);
+  } else if (/(?:^|\n)\s*(?:export\s+)?(?:interface|type)\b|^\s*[A-Za-z_]\w*\??\s*:/m.test(trimmed)) {
+    sourceKind = 'TypeScript';
+    fields = parseFromTypeScript(trimmed);
   } else {
     sourceKind = 'C# DTO';
     fields = parseFromCSharp(trimmed);
   }
 
   if (!fields.length) {
-    throw new Error('Could not detect fields from JSON, JSON Schema, C# properties, or CREATE TABLE DDL.');
+    throw new Error('Could not detect fields from JSON, JSON Schema, TypeScript, C#, or CREATE TABLE DDL.');
   }
 
   const safeCount = Math.max(1, Math.min(200, Math.floor(count) || 1));
@@ -210,6 +233,9 @@ export function generateMockDataset(
     output = `INSERT INTO ${safeTbl} (${colList})\nVALUES\n${values};`;
   } else if (format === 'csv') {
     output = [cols.map(csvCell).join(','), ...rows.map(r => cols.map(c => csvCell(r[c])).join(','))].join('\n');
+  } else if (format === 'typescript') {
+    const varName = (tableName.trim() || 'mockItems').replace(/[^A-Za-z0-9_$]/g, '') || 'mockItems';
+    output = `export const ${varName} = ${JSON.stringify(rows, null, 2)} as const;`;
   } else {
     const cls = className.trim() || 'SampleRecord';
     const items = rows.map(r => {

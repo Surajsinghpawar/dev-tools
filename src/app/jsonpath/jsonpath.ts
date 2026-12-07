@@ -1,11 +1,13 @@
-import { AfterViewInit, Component, ElementRef, inject, signal, ViewChild } from '@angular/core';
+import { AfterViewInit, Component, computed, ElementRef, inject, signal, ViewChild } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
-import { copyToClipboard } from '../shared/clipboard';
+import { shouldAutoLoadExample } from '../shared/app-preferences';
+import { copyToClipboard, insertPlainTextAtSelection } from '../shared/clipboard';
 import { downloadTextFile } from '../shared/download';
 import { JsonTreeComponent } from '../shared/json-tree';
-import { SendToMenuComponent } from '../shared/send-to';
-import { clearToolDraft, HandoffTarget, readToolDraft, saveToolDraft, ToolHandoffService } from '../shared/tool-handoff';
+import { OutputActionsComponent } from '../shared/output-actions';
+import { formatJsonError, parseJsonWithLocation, tryFixRelaxedJson } from '../shared/text-metrics.util';
+import { clearToolDraft, HandoffTarget, readShareState, readToolDraft, saveToolDraft, ToolHandoffService } from '../shared/tool-handoff';
 import { SyntaxHighlightInputDirective } from '../syntax-highlight/syntax-highlight-input.directive';
 import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
 import { evaluateJsonPath } from './jsonpath.util';
@@ -33,7 +35,7 @@ const PRESETS = [
 @Component({
   selector: 'app-jsonpath',
   standalone: true,
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective, JsonTreeComponent, SendToMenuComponent],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective, JsonTreeComponent, OutputActionsComponent],
   templateUrl: './jsonpath.html',
   styleUrl: './jsonpath.scss',
 })
@@ -46,10 +48,19 @@ export class JsonPathTool implements AfterViewInit {
   readonly output = signal('');
   readonly paths = signal<string[]>([]);
   readonly error = signal('');
+  readonly canFixJson = signal(false);
   readonly viewMode = signal<'code' | 'tree' | 'paths'>('code');
+  readonly unwrapSingle = signal(false);
   readonly copied = signal(false);
   readonly copiedPath = signal('');
   readonly presets = PRESETS;
+
+  readonly activePayload = computed(() =>
+    this.viewMode() === 'paths' ? this.paths().join('\n') : this.output()
+  );
+  readonly activeDownloadFilename = computed(() =>
+    this.viewMode() === 'paths' ? 'jsonpath-paths.txt' : 'jsonpath-matches.json'
+  );
 
   readonly sendTargets: HandoffTarget[] = [
     { path: 'converter', label: 'Key Converter', icon: 'transform' },
@@ -59,12 +70,23 @@ export class JsonPathTool implements AfterViewInit {
   ];
 
   ngAfterViewInit(): void {
-    const incoming = this.handoff.consume('jsonpath') ?? readToolDraft('jsonpath');
-    if (incoming && !this.rawInput()) {
-      this.rawInput.set(incoming);
-      if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = incoming;
+    const incoming = this.handoff.consume('jsonpath');
+    const sharedState = readShareState<{ expr?: string; json?: string; unwrapSingle?: boolean }>();
+    if (sharedState?.expr) this.expression.set(sharedState.expr);
+    if (typeof sharedState?.unwrapSingle === 'boolean') this.unwrapSingle.set(sharedState.unwrapSingle);
+    const initial = incoming ?? sharedState?.json ?? readToolDraft('jsonpath');
+    if (initial && !this.rawInput()) {
+      this.rawInput.set(initial);
+      if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = initial;
       this.run();
+    } else if (!this.rawInput() && shouldAutoLoadExample('jsonpath')) {
+      this.loadExample();
     }
+  }
+
+  toggleUnwrap(): void {
+    this.unwrapSingle.update(v => !v);
+    this.run();
   }
 
   onInput(event: Event): void {
@@ -79,13 +101,23 @@ export class JsonPathTool implements AfterViewInit {
   onPaste(event: ClipboardEvent): void {
     event.preventDefault();
     const text = event.clipboardData?.getData('text/plain') ?? '';
-    document.execCommand('insertText', false, text);
+    const el = event.target as HTMLElement;
+    insertPlainTextAtSelection(el, text);
     setTimeout(() => {
-      const val = (event.target as HTMLElement).innerText;
+      const val = el.innerText;
       this.rawInput.set(val);
       saveToolDraft('jsonpath', val);
       this.run();
     });
+  }
+
+  fixInputJson(): void {
+    const fixed = tryFixRelaxedJson(this.rawInput());
+    if (fixed === null) return;
+    this.rawInput.set(fixed);
+    if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = fixed;
+    saveToolDraft('jsonpath', fixed);
+    this.run();
   }
 
   onExpr(event: Event): void {
@@ -111,6 +143,7 @@ export class JsonPathTool implements AfterViewInit {
     this.output.set('');
     this.paths.set([]);
     this.error.set('');
+    this.canFixJson.set(false);
     clearToolDraft('jsonpath');
     if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = '';
   }
@@ -139,21 +172,23 @@ export class JsonPathTool implements AfterViewInit {
       this.output.set('');
       this.paths.set([]);
       this.error.set('');
+      this.canFixJson.set(false);
       return;
     }
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(raw);
-    } catch {
-      this.error.set('Invalid JSON input');
+    const parsed = parseJsonWithLocation(raw);
+    if (!parsed.ok) {
+      this.error.set(formatJsonError(parsed));
+      this.canFixJson.set(tryFixRelaxedJson(raw) !== null);
       this.output.set('');
       this.paths.set([]);
       return;
     }
+    this.canFixJson.set(false);
     try {
-      const res = evaluateJsonPath(parsed, this.expression());
+      const res = evaluateJsonPath(parsed.value, this.expression());
       this.paths.set(res.paths);
-      this.output.set(JSON.stringify(res.values, null, 2));
+      const outVal = this.unwrapSingle() && res.values.length === 1 ? res.values[0] : res.values;
+      this.output.set(JSON.stringify(outVal, null, 2));
       this.error.set('');
     } catch (e: unknown) {
       this.error.set(e instanceof Error ? e.message : 'Invalid JSONPath expression');

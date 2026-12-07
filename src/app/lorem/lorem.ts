@@ -1,24 +1,64 @@
-import { Component, signal } from '@angular/core';
+import { Component, computed, OnInit, signal } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
+import { shouldAutoLoadExample } from '../shared/app-preferences';
 import { copyToClipboard } from '../shared/clipboard';
+import { OutputActionsComponent } from '../shared/output-actions';
+import { HandoffTarget, readShareState } from '../shared/tool-handoff';
+
+type LoremFormat = 'plain' | 'html' | 'markdown' | 'json';
 
 @Component({
   selector: 'app-lorem-ipsum',
   standalone: true,
-  imports: [MatCardModule, MatIconModule],
+  imports: [MatCardModule, MatIconModule, OutputActionsComponent],
   templateUrl: './lorem.html',
   styleUrl: './lorem.scss'
 })
-export class LoremIpsum {
+export class LoremIpsum implements OnInit {
   readonly count = signal(3);
   readonly type = signal<'chars' | 'words' | 'sentences' | 'paragraphs'>('paragraphs');
+  readonly format = signal<LoremFormat>('plain');
+  readonly startClassic = signal(true);
   readonly output = signal('');
   readonly copied = signal(false);
 
+  readonly sendTargets: HandoffTarget[] = [
+    { path: 'text-format', label: 'Text Formatter', icon: 'format_list_bulleted' },
+    { path: 'diff', label: 'Diff Viewer', icon: 'difference' },
+    { path: 'encode', label: 'Encode / Decode', icon: 'lock_open' },
+  ];
+
+  readonly statsLabel = computed(() => {
+    const out = this.output();
+    if (!out) return '';
+    const wc = out.trim().split(/\s+/).filter(Boolean).length;
+    return `${wc} words · ${out.length} chars`;
+  });
+
+  readonly downloadFilename = computed(() => {
+    const f = this.format();
+    return f === 'html' ? 'lorem.html' : f === 'markdown' ? 'lorem.md' : f === 'json' ? 'lorem.json' : 'lorem.txt';
+  });
+
   private readonly words = 'lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor incididunt ut labore et dolore magna aliqua enim ad minim veniam quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat nulla pariatur'.split(' ');
 
+  ngOnInit(): void {
+    const shared = readShareState<{ count?: number; type?: 'chars' | 'words' | 'sentences' | 'paragraphs'; format?: LoremFormat; startClassic?: boolean }>();
+    if (shared) {
+      if (shared.type) this.type.set(shared.type);
+      if (shared.format) this.format.set(shared.format);
+      if (typeof shared.count === 'number') this.count.set(Math.max(1, Math.min(1000, shared.count)));
+      if (typeof shared.startClassic === 'boolean') this.startClassic.set(shared.startClassic);
+      this.generate();
+    } else if (shouldAutoLoadExample('lorem')) {
+      this.generate();
+    }
+  }
+
   setType(type: 'chars' | 'words' | 'sentences' | 'paragraphs'): void { this.type.set(type); this.generate(); }
+  setFormat(fmt: LoremFormat): void { this.format.set(fmt); if (this.output()) this.generate(); }
+  toggleClassic(): void { this.startClassic.update(v => !v); this.generate(); }
   setCount(event: Event): void {
     this.count.set(Math.max(1, Math.min(1000, Number((event.target as HTMLInputElement).value) || 1)));
     this.generate();
@@ -26,15 +66,30 @@ export class LoremIpsum {
 
   generate(): void {
     const count = this.count();
+    let chunks: string[] = [];
     if (this.type() === 'chars') {
       const approxWords = Math.max(1, Math.ceil(count / 3));
-      this.output.set(this.makeWords(approxWords).slice(0, count));
+      const str = this.makeWords(approxWords, this.startClassic()).slice(0, count);
+      chunks = [str];
     } else if (this.type() === 'words') {
-      this.output.set(this.makeWords(count));
+      chunks = [this.makeWords(count, this.startClassic())];
     } else if (this.type() === 'sentences') {
-      this.output.set(Array.from({ length: count }, (_, i) => this.makeWords(12 + i % 8) + '.').join(' '));
+      chunks = Array.from({ length: count }, (_, i) => this.makeWords(12 + i % 8, i === 0 && this.startClassic()) + '.');
     } else {
-      this.output.set(Array.from({ length: count }, (_, i) => Array.from({ length: 3 + i % 3 }, (_, j) => this.makeWords(10 + j % 7) + '.').join(' ')).join('\n\n'));
+      chunks = Array.from({ length: count }, (_, i) =>
+        Array.from({ length: 3 + i % 3 }, (_, j) => this.makeWords(10 + j % 7, i === 0 && j === 0 && this.startClassic()) + '.').join(' ')
+      );
+    }
+
+    const fmt = this.format();
+    if (fmt === 'html') {
+      this.output.set(chunks.map(c => `<p>${c}</p>`).join('\n'));
+    } else if (fmt === 'json') {
+      this.output.set(JSON.stringify(chunks, null, 2));
+    } else if (fmt === 'markdown') {
+      this.output.set(this.type() === 'paragraphs' ? chunks.join('\n\n') : chunks.map(c => `- ${c}`).join('\n'));
+    } else {
+      this.output.set(this.type() === 'sentences' ? chunks.join(' ') : chunks.join('\n\n'));
     }
   }
 
@@ -49,8 +104,11 @@ export class LoremIpsum {
     }
   }
 
-  private makeWords(count: number): string {
-    const result = Array.from({ length: count }, () => this.words[Math.floor(Math.random() * this.words.length)]);
+  private makeWords(count: number, classicStart = false): string {
+    const result = Array.from({ length: count }, (_, idx) => {
+      if (classicStart && idx < 5) return this.words[idx];
+      return this.words[Math.floor(Math.random() * this.words.length)];
+    });
     if (result.length) result[0] = result[0].charAt(0).toUpperCase() + result[0].slice(1);
     return result.join(' ');
   }

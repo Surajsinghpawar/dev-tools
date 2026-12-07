@@ -2,10 +2,12 @@
   <mat-card class="options-card">
     <span class="opt-label">X.509 PEM / DER Certificate &amp; JWK Inspector (100% Client-Side)</span>
     <div class="opt-group right">
-      <button class="pill-btn" (click)="loadSamplePem()"><mat-icon>auto_fix_high</mat-icon> Sample PEM Cert</button>
-      <button class="pill-btn" (click)="loadSampleJwk()">Sample JWK</button>
+      <input #certFile type="file" accept=".pem,.crt,.cer,.key,.json,.txt" hidden (change)="onFileSelected($event)" />
+      <button type="button" class="copy-btn" (click)="certFile.click()"><mat-icon>upload_file</mat-icon> Upload PEM / JWK</button>
+      <button type="button" class="copy-btn" (click)="loadSamplePem()"><mat-icon>auto_fix_high</mat-icon> Sample PEM Cert</button>
+      <button type="button" class="copy-btn" (click)="loadSampleJwk()">Sample JWK</button>
       @if (input()) {
-        <button class="pill-btn" (click)="clear()"><mat-icon>delete_outline</mat-icon> Clear</button>
+        <button type="button" class="copy-btn" (click)="clear()"><mat-icon>clear</mat-icon> Clear</button>
       }
     </div>
   </mat-card>
@@ -28,10 +30,13 @@
         Decoded Details
         @if (parsed(); as c) {
           <span class="status-pill" [class]="c.validityStatus">{{ c.validityText }}</span>
-          <button class="copy-btn" style="margin-left:auto" (click)="copyJson()">
-            <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
-            {{ copied() ? 'Copied' : 'Copy JSON' }}
-          </button>
+          <app-output-actions
+            [payload]="c.rawSummaryJson"
+            downloadFilename="cert-summary.json"
+            [targets]="sendTargets"
+            copyLabel="Copy JSON"
+            shareTool="cert-decoder"
+            [shareState]="{ input: input() }" />
         }
       </div>
 
@@ -42,13 +47,19 @@
             <div class="kv-item"><span>Serial / Key ID</span><code>{{ c.serialNumber }}</code></div>
             <div class="kv-item"><span>Signature Alg</span><code>{{ c.signatureAlgorithm }}</code></div>
             <div class="kv-item"><span>Public Key</span><code>{{ c.publicKeyAlgorithm }}</code></div>
-            @if (c.kind === 'x509') {
+            @if (c.subject.length) {
+              <div class="kv-item full"><span>Subject</span><code>{{ subjectText() }}</code></div>
+            }
+            @if (c.issuer.length) {
+              <div class="kv-item full"><span>Issuer</span><code>{{ issuerText() }}</code></div>
+            }
+            @if (c.kind === 'x509' && c.notBefore !== '—') {
               <div class="kv-item"><span>Valid From</span><code>{{ c.notBefore }}</code></div>
               <div class="kv-item"><span>Valid Until</span><code>{{ c.notAfter }}</code></div>
             }
             @if (thumbprints(); as tp) {
-              <div class="kv-item full"><span>SHA-256 Thumbprint</span><code>{{ tp.sha256 }}</code></div>
-              <div class="kv-item full"><span>SHA-1 Thumbprint</span><code>{{ tp.sha1 }}</code></div>
+              <div class="kv-item full"><span>SHA-256 Thumbprint</span><code style="cursor:pointer" title="Click to copy" (click)="copyField(tp.sha256)">{{ tp.sha256 }}</code></div>
+              <div class="kv-item full"><span>SHA-1 Thumbprint</span><code style="cursor:pointer" title="Click to copy" (click)="copyField(tp.sha1)">{{ tp.sha1 }}</code></div>
             }
           </div>
 
@@ -66,7 +77,12 @@
       } @else {
         <div class="empty-state">
           <mat-icon>verified_user</mat-icon>
-          <span>Paste a PEM X.509 certificate or JWK key to inspect</span>
+          <span>Paste a PEM X.509 certificate, SPKI public key, or JWK / JWKS to inspect</span>
+          <div class="empty-state-cta">
+            <button type="button" class="copy-btn" (click)="loadSamplePem()">
+              <mat-icon>auto_fix_high</mat-icon> Try Sample Cert
+            </button>
+          </div>
         </div>
       }
     </mat-card>

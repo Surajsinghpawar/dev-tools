@@ -8,18 +8,38 @@
       }
     </div>
 
-    @if (target() === 'csharp') {
+    @if (target() === 'csharp' || target() === 'csharp-record' || target().startsWith('java')) {
       <label class="ns-label">
-        Namespace
+        {{ target().startsWith('csharp') ? 'Namespace' : 'Package' }}
         <input type="text" class="ns-input" [value]="namespace()" (input)="onNsInput($event)" />
       </label>
     }
 
-    <div class="mode-group right">
-      <button class="pill-btn" (click)="loadExample()">
-        <mat-icon>auto_fix_high</mat-icon> SQL Server Example
+    @if (target() === 'csharp' || target() === 'csharp-record') {
+      <button type="button" class="pill-btn" [class.active]="efAnnotations()" (click)="toggleEfAnnotations()" title="Add EF Core [Table], [Key], and [Column] data annotations">
+        EF Annotations
       </button>
-      <button class="pill-btn" (click)="clear()">
+    }
+
+    @if (target().startsWith('java')) {
+      <button type="button" class="pill-btn" [class.active]="includeJackson()" (click)="toggleJackson()" title="Add Jackson @JsonProperty annotations">
+        &#64;JsonProperty
+      </button>
+      <button type="button" class="pill-btn" [class.active]="includeValidation()" (click)="toggleValidation()" title="Add Jakarta @NotNull constraints">
+        &#64;NotNull
+      </button>
+    }
+
+    <div class="mode-group right">
+      <button type="button" class="pill-btn" (click)="loadExample('tsql')">
+        <mat-icon>auto_fix_high</mat-icon> T-SQL
+      </button>
+      <button type="button" class="pill-btn" (click)="loadExample('postgres')">PostgreSQL</button>
+      <button type="button" class="pill-btn" (click)="loadExample('mysql')">MySQL</button>
+      <button type="button" class="pill-btn" (click)="paste()">
+        <mat-icon>content_paste</mat-icon> Paste
+      </button>
+      <button type="button" class="pill-btn" (click)="clear()">
         <mat-icon>delete_outline</mat-icon> Clear
       </button>
     </div>
@@ -44,30 +64,36 @@
 
     <mat-card class="io-card">
       <div class="card-title">
-        Generated {{ target() === 'csharp' ? 'C#' : target() === 'typescript' ? 'TypeScript' : 'JSON' }} Output
+        Generated {{ outputTitle() }} Output
         @if (output()) {
-          <div class="btn-group">
-            <button class="copy-btn" (click)="copy()">
-              <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
-              {{ copied() ? 'Copied' : 'Copy' }}
-            </button>
-            <button class="copy-btn" (click)="download()">
-              <mat-icon>download</mat-icon> Download
-            </button>
-            <app-send-to [payload]="output()" [targets]="sendTargets" />
-          </div>
+          <app-output-actions
+            [payload]="output()"
+            [downloadFilename]="downloadFilename()"
+            [targets]="sendTargets"
+            shareTool="sql-ddl-model"
+            [shareState]="{
+              ddl: rawDdl(),
+              target: target(),
+              namespace: namespace(),
+              efAnnotations: efAnnotations(),
+              includeJackson: includeJackson(),
+              includeValidation: includeValidation()
+            }" />
         }
       </div>
       @if (output()) {
         @if (target() === 'json') {
           <pre>@for (part of output() | syntaxHighlight:'json'; track $index) {<span [class]="'json-' + part.type">{{ part.text }}</span>}</pre>
         } @else {
-          <pre>@for (part of output() | syntaxHighlight:target(); track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
+          <pre>@for (part of output() | syntaxHighlight:outputSyntax(); track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
         }
       } @else {
         <div class="empty-state">
           <mat-icon>schema</mat-icon>
           <span>Paste a CREATE TABLE statement to generate models</span>
+          <button type="button" class="copy-btn" (click)="loadExample('tsql')">
+            <mat-icon>auto_fix_high</mat-icon> Try Example
+          </button>
         </div>
       }
     </mat-card>

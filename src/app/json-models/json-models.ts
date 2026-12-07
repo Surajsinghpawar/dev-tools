@@ -2,12 +2,14 @@ import { AfterViewInit, Component, computed, ElementRef, inject, OnInit, signal,
 import { ActivatedRoute } from '@angular/router';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
-import { generateCSharp } from '../json-csharp/json-csharp';
-import { generateTypeScript } from '../json-ts/json-ts';
-import { copyToClipboard } from '../shared/clipboard';
+import { generateCSharp, generateTypeScript } from './models-gen.util';
+import { generateJavaModels, JavaModelStyle } from '../java-tools/java-entity/java-entity.util';
+import { shouldAutoLoadExample } from '../shared/app-preferences';
+import { copyToClipboard, insertPlainTextAtSelection } from '../shared/clipboard';
 import { downloadTextFile } from '../shared/download';
 import { SendToMenuComponent } from '../shared/send-to';
-import { HandoffTarget, ToolHandoffService } from '../shared/tool-handoff';
+import { formatJsonError, parseJsonWithLocation, tryFixRelaxedJson } from '../shared/text-metrics.util';
+import { buildShareUrl, HandoffTarget, readShareState, ToolHandoffService } from '../shared/tool-handoff';
 import { SyntaxHighlightInputDirective } from '../syntax-highlight/syntax-highlight-input.directive';
 import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
 
@@ -34,23 +36,30 @@ export class JsonModelsTool implements OnInit, AfterViewInit {
   private readonly handoff = inject(ToolHandoffService);
   @ViewChild('inputPre') inputPre?: ElementRef<HTMLElement>;
 
-  readonly sendTargets: HandoffTarget[] = [
-    { path: 'ng-form', label: 'Reactive Form Gen', icon: 'dynamic_form' },
-    { path: 'csharp-ts', label: 'C# ↔ TS DTO', icon: 'sync_alt' },
-    { path: 'mock-data', label: 'Mock Data Seeder', icon: 'dataset' },
-  ];
-
-  readonly lang = signal<'typescript' | 'csharp'>('typescript');
+  readonly lang = signal<'typescript' | 'csharp' | 'java'>('typescript');
   readonly rootName = signal('Root');
   readonly namespace = signal('MyApp.Models');
+  readonly javaPackage = signal('com.example.model');
+  readonly javaStyle = signal<JavaModelStyle>('record');
+  readonly javaJackson = signal(true);
+  readonly javaValidation = signal(true);
   readonly useTypeAlias = signal(false);
   readonly useRecord = signal(false);
   readonly jsonAttr = signal<'none' | 'stj' | 'newtonsoft'>('none');
 
   readonly parseError = signal('');
+  readonly canFixJson = signal(false);
   readonly rawInput = signal('');
   readonly output = signal('');
   readonly copied = signal(false);
+  readonly shared = signal(false);
+
+  readonly sendTargets: HandoffTarget[] = [
+    { path: 'ng-form', label: 'Reactive Form Gen', icon: 'dynamic_form' },
+    { path: 'csharp-ts', label: 'C# ↔ TS DTO', icon: 'sync_alt' },
+    { path: 'diff', label: 'Diff Viewer', icon: 'difference' },
+    { path: 'text-format', label: 'Text Formatter', icon: 'format_list_bulleted' },
+  ];
 
   readonly syntaxLang = computed(() => this.lang());
 
@@ -59,21 +68,60 @@ export class JsonModelsTool implements OnInit, AfterViewInit {
 
   ngOnInit(): void {
     const langData = this.route?.snapshot?.data?.['lang'];
-    if (langData === 'csharp' || langData === 'typescript') {
+    if (langData === 'csharp' || langData === 'typescript' || langData === 'java') {
       this.lang.set(langData);
     }
   }
 
   ngAfterViewInit(): void {
     const incoming = this.handoff.consume('json-models');
-    if (incoming && !this.rawInput()) {
-      if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = incoming;
-      this.process(incoming);
+    const sharedState = readShareState<{ lang?: 'typescript' | 'csharp' | 'java'; rootName?: string; json?: string }>();
+    if (sharedState?.lang) this.lang.set(sharedState.lang);
+    if (typeof sharedState?.rootName === 'string') this.rootName.set(sharedState.rootName);
+    const initial = incoming ?? sharedState?.json ?? '';
+    if (initial && !this.rawInput()) {
+      if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = initial;
+      this.process(initial);
+    } else if (!this.rawInput() && shouldAutoLoadExample('json-models')) {
+      this.loadExample();
     }
   }
 
-  setLang(lang: 'typescript' | 'csharp'): void {
+  async share(): Promise<void> {
+    if (!this.rawInput().trim()) return;
+    const url = buildShareUrl('json-models', {
+      lang: this.lang(),
+      rootName: this.rootName(),
+      json: this.rawInput(),
+    });
+    if (await copyToClipboard(url)) {
+      this.shared.set(true);
+      setTimeout(() => this.shared.set(false), 1800);
+    }
+  }
+
+  setLang(lang: 'typescript' | 'csharp' | 'java'): void {
     this.lang.set(lang);
+    if (this.hasParsed) this.generate();
+  }
+
+  setJavaStyle(style: JavaModelStyle): void {
+    this.javaStyle.set(style);
+    if (this.hasParsed) this.generate();
+  }
+
+  onJavaPkgInput(event: Event): void {
+    this.javaPackage.set((event.target as HTMLInputElement).value);
+    if (this.hasParsed) this.generate();
+  }
+
+  toggleJavaJackson(): void {
+    this.javaJackson.update(v => !v);
+    if (this.hasParsed) this.generate();
+  }
+
+  toggleJavaValidation(): void {
+    this.javaValidation.update(v => !v);
     if (this.hasParsed) this.generate();
   }
 
@@ -85,8 +133,16 @@ export class JsonModelsTool implements OnInit, AfterViewInit {
   onPaste(event: ClipboardEvent): void {
     event.preventDefault();
     const text = event.clipboardData?.getData('text/plain') ?? '';
-    document.execCommand('insertText', false, text);
-    setTimeout(() => this.process((event.target as HTMLElement).innerText));
+    const el = event.target as HTMLElement;
+    insertPlainTextAtSelection(el, text);
+    setTimeout(() => this.process(el.innerText));
+  }
+
+  fixInputJson(): void {
+    const fixed = tryFixRelaxedJson(this.rawInput());
+    if (fixed === null) return;
+    if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = fixed;
+    this.process(fixed);
   }
 
   onNameInput(event: Event): void {
@@ -136,7 +192,7 @@ export class JsonModelsTool implements OnInit, AfterViewInit {
   }
 
   download(): void {
-    const ext = this.lang() === 'csharp' ? 'cs' : 'ts';
+    const ext = this.lang() === 'csharp' ? 'cs' : this.lang() === 'java' ? 'java' : 'ts';
     const name = (this.rootName().trim() || 'Root').replace(/[^A-Za-z0-9_-]/g, '');
     downloadTextFile(`${name}.${ext}`, this.output());
   }
@@ -145,18 +201,22 @@ export class JsonModelsTool implements OnInit, AfterViewInit {
     this.rawInput.set(raw);
     if (!raw.trim()) {
       this.parseError.set('');
+      this.canFixJson.set(false);
       this.output.set('');
       this.jsonContent = null;
       this.hasParsed = false;
       return;
     }
-    try {
-      this.jsonContent = JSON.parse(raw);
+    const parsed = parseJsonWithLocation(raw);
+    if (parsed.ok) {
+      this.jsonContent = parsed.value;
       this.hasParsed = true;
       this.parseError.set('');
+      this.canFixJson.set(false);
       this.generate();
-    } catch {
-      this.parseError.set('Invalid JSON — please check your input.');
+    } else {
+      this.parseError.set(formatJsonError(parsed));
+      this.canFixJson.set(tryFixRelaxedJson(raw) !== null);
       this.output.set('');
       this.jsonContent = null;
       this.hasParsed = false;
@@ -167,13 +227,28 @@ export class JsonModelsTool implements OnInit, AfterViewInit {
     const root = this.rootName() || 'Root';
     if (this.lang() === 'typescript') {
       this.output.set(generateTypeScript(this.jsonContent, root, this.useTypeAlias()));
-    } else {
+    } else if (this.lang() === 'csharp') {
       this.output.set(
         generateCSharp(this.jsonContent, root, this.namespace(), {
           useRecord: this.useRecord(),
           jsonAttr: this.jsonAttr(),
         })
       );
+    } else {
+      try {
+        this.output.set(
+          generateJavaModels(JSON.stringify(this.jsonContent), 'json', {
+            packageName: this.javaPackage(),
+            className: root,
+            style: this.javaStyle(),
+            includeJackson: this.javaJackson(),
+            includeValidation: this.javaValidation(),
+          })
+        );
+      } catch (e: unknown) {
+        this.parseError.set(e instanceof Error ? e.message : 'Unable to generate Java model');
+        this.output.set('');
+      }
     }
   }
 }

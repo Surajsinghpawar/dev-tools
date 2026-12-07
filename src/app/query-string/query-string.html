@@ -22,8 +22,16 @@
     }
 
     <div class="action-group">
+      <button class="action-btn" [class.active]="sortKeys()" (click)="toggleSortKeys()" title="Sort parameters alphabetically by key">Sort Keys</button>
+      @if (mode() === 'json-to-query') {
+        <button class="action-btn" [class.active]="skipEmpty()" (click)="toggleSkipEmpty()" title="Omit null, undefined, and empty string keys">Skip Empty</button>
+        <button class="action-btn" [class.active]="!spaceAsPlus()" (click)="toggleSpaceAsPlus()" title="Encode spaces as %20 instead of + (RFC 3986)">Spaces: {{ spaceAsPlus() ? '+' : '%20' }}</button>
+      }
       <button class="action-btn" (click)="loadExample()">
         <mat-icon>auto_fix_high</mat-icon> Example
+      </button>
+      <button class="action-btn" (click)="paste()">
+        <mat-icon>content_paste</mat-icon> Paste
       </button>
       <button class="action-btn" [disabled]="!output()" (click)="swap()">
         <mat-icon>swap_horiz</mat-icon> Swap
@@ -62,17 +70,19 @@
                 {{ viewMode() === 'tree' ? 'Code' : 'Tree' }}
               </button>
             }
-            <button class="copy-btn" (click)="copy()">
-              <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
-              {{ copied() ? 'Copied' : 'Copy' }}
-            </button>
-            <button class="copy-btn" (click)="download()">
-              <mat-icon>download</mat-icon>
-              Download
-            </button>
-            @if (mode() === 'query-to-json') {
-              <app-send-to [payload]="output()" [targets]="sendTargets" />
-            }
+            <app-output-actions
+              [payload]="output()"
+              [downloadFilename]="mode() === 'query-to-json' ? 'query-result.json' : 'query-result.txt'"
+              [targets]="mode() === 'query-to-json' ? jsonSendTargets : querySendTargets"
+              shareTool="query-string"
+              [shareState]="{
+                mode: mode(),
+                input: input(),
+                baseUrl: baseUrl(),
+                sortKeys: sortKeys(),
+                skipEmpty: skipEmpty(),
+                spaceAsPlus: spaceAsPlus()
+              }" />
           </div>
         }
       </div>
@@ -90,17 +100,25 @@
         <div class="empty-state">
           <mat-icon>manage_search</mat-icon>
           <span>Paste a URL, query string, or JSON object</span>
+          <div class="empty-state-cta">
+            <button type="button" class="copy-btn" (click)="loadExample()">
+              <mat-icon>auto_fix_high</mat-icon> Try Example
+            </button>
+          </div>
         </div>
       }
     </mat-card>
   </div>
 
-  @if (entries().length) {
+  @if (entries().length || detectedHash()) {
     <mat-card class="io-card">
       <div class="card-title">
         Parsed Parameters ({{ entries().length }})
         @if (detectedBaseUrl()) {
           <span class="base-pill">{{ detectedBaseUrl() }}</span>
+        }
+        @if (detectedHash()) {
+          <span class="base-pill">{{ detectedHash() }}</span>
         }
       </div>
       <div class="params-table">

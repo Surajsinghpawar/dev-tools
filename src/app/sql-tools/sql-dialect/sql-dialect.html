@@ -20,6 +20,7 @@
       <div class="opt-group right">
         <button class="pill-btn" [class.active]="formatOutput()" (click)="toggleFormat()">Format</button>
         <button class="pill-btn" (click)="loadExample()"><mat-icon>auto_fix_high</mat-icon> Example</button>
+        <button class="pill-btn" (click)="paste()"><mat-icon>content_paste</mat-icon> Paste</button>
         <button class="pill-btn" [disabled]="!output()" (click)="swap()"><mat-icon>swap_horiz</mat-icon> Swap</button>
         <button class="pill-btn" (click)="clear()"><mat-icon>delete_outline</mat-icon> Clear</button>
       </div>
@@ -46,14 +47,12 @@
           <span class="stat-pill">{{ notes().length }} rules applied</span>
         }
         @if (output()) {
-          <div class="btn-group">
-            <button class="copy-btn" (click)="copy()">
-              <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
-              {{ copied() ? 'Copied' : 'Copy' }}
-            </button>
-            <button class="copy-btn" (click)="download()"><mat-icon>download</mat-icon> Download</button>
-            <app-send-to [payload]="output()" [targets]="sendTargets" />
-          </div>
+          <app-output-actions
+            [payload]="output()"
+            [downloadFilename]="'converted-' + toDialect() + '.sql'"
+            [targets]="sendTargets"
+            shareTool="sql-dialect"
+            [shareState]="{ sql: input(), from: fromDialect(), to: toDialect(), format: formatOutput() }" />
         }
       </div>
       @if (notes().length) {
@@ -67,6 +66,9 @@
         <div class="empty-state">
           <mat-icon>translate</mat-icon>
           <span>Paste SQL on the left to convert across dialects</span>
+          <button type="button" class="copy-btn" (click)="loadExample()">
+            <mat-icon>auto_fix_high</mat-icon> Try Example
+          </button>
         </div>
       }
     </mat-card>

@@ -4,6 +4,8 @@
       <button class="mode-btn" [class.active]="codec() === 'base64'" (click)="setCodec('base64')">Base64</button>
       <button class="mode-btn" [class.active]="codec() === 'url'" (click)="setCodec('url')">URL</button>
       <button class="mode-btn" [class.active]="codec() === 'html'" (click)="setCodec('html')">HTML Entities</button>
+      <button class="mode-btn" [class.active]="codec() === 'hex'" (click)="setCodec('hex')">Hex</button>
+      <button class="mode-btn" [class.active]="codec() === 'unicode'" (click)="setCodec('unicode')">Unicode (\u)</button>
     </div>
 
     <div class="opt-group">
@@ -17,11 +19,30 @@
         <button class="pill-btn" [class.active]="urlSafe()" (click)="toggleUrlSafe()">
           <mat-icon>link</mat-icon> URL-safe (- / _)
         </button>
+        <label class="pill-btn" style="cursor:pointer" title="Encode any file as Base64 Data URI">
+          <mat-icon>upload_file</mat-icon> File → Data URI
+          <input type="file" hidden (change)="onFileSelected($event)" />
+        </label>
+      }
+      @if (codec() === 'url') {
+        <button class="pill-btn" [class.active]="urlFullUri()" (click)="toggleUrlFullUri()" title="Keep URL separators (: / ? & =) intact (encodeURI)">
+          Full URL (encodeURI)
+        </button>
+        <button class="pill-btn" [class.active]="urlPlusSpace()" (click)="toggleUrlPlusSpace()" title="Use + for spaces (form-urlencoded)">
+          Space as +
+        </button>
       }
       @if (codec() === 'html' && mode() === 'encode') {
         <button class="pill-btn" [class.active]="encodeNonAscii()" (click)="toggleNonAscii()">
           Encode Non-ASCII
         </button>
+      }
+      @if (codec() === 'hex' && mode() === 'encode') {
+        <button class="pill-btn" [class.active]="hexUppercase()" (click)="toggleHexUppercase()">Uppercase</button>
+        <button class="pill-btn" [class.active]="hexSpaced()" (click)="toggleHexSpaced()">Spaced</button>
+      }
+      @if (codec() === 'unicode' && mode() === 'encode') {
+        <button class="pill-btn" [class.active]="unicodeEscapeAll()" (click)="toggleUnicodeEscapeAll()">Escape ASCII too</button>
       }
     </div>
 
@@ -36,7 +57,7 @@
   </mat-card>
 
   <div class="io-row">
-    <mat-card class="text-card">
+    <mat-card class="text-card" (dragover)="$event.preventDefault()" (drop)="onDropFile($event)">
       <div class="card-title">{{ inputLabel() }}</div>
       <textarea class="text-area" [value]="input()" [placeholder]="placeholderText()" (input)="onInput($event)"></textarea>
     </mat-card>
@@ -45,17 +66,23 @@
       <div class="card-title">
         {{ mode() === 'encode' ? 'Encoded Output' : 'Decoded Output' }}
         @if (output()) {
-          <div class="btn-group">
-            <button class="copy-btn" (click)="copy()">
-              <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
-              {{ copied() ? 'Copied' : 'Copy' }}
-            </button>
-            <button class="copy-btn" (click)="download()">
-              <mat-icon>download</mat-icon>
-              Download
-            </button>
-            <app-send-to [payload]="output()" [targets]="sendTargets" />
-          </div>
+          <app-output-actions
+            [payload]="output()"
+            [downloadFilename]="codec() + '-' + mode() + '.txt'"
+            [targets]="sendTargets"
+            shareTool="encode"
+            [shareState]="{
+              input: input(),
+              codec: codec(),
+              mode: mode(),
+              urlSafe: urlSafe(),
+              encodeNonAscii: encodeNonAscii(),
+              urlFullUri: urlFullUri(),
+              urlPlusSpace: urlPlusSpace(),
+              hexUppercase: hexUppercase(),
+              hexSpaced: hexSpaced(),
+              unicodeEscapeAll: unicodeEscapeAll()
+            }" />
         }
       </div>
       @if (error()) {
@@ -63,7 +90,13 @@
       } @else if (output()) {
         <pre class="output-pre">{{ output() }}</pre>
       } @else {
-        <div class="empty-state"><mat-icon>arrow_back</mat-icon><span>Paste input to {{ mode() }}</span></div>
+        <div class="empty-state">
+          <mat-icon>arrow_back</mat-icon>
+          <span>Paste input to {{ mode() }}</span>
+          <button type="button" class="copy-btn" (click)="loadExample()">
+            <mat-icon>auto_fix_high</mat-icon> Try Example
+          </button>
+        </div>
       }
     </mat-card>
   </div>

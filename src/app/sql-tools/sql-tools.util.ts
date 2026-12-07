@@ -8,6 +8,8 @@ export interface SqlInOptions {
   outputMode: InOutputMode;
   multiline: boolean;
   deduplicate: boolean;
+  unicodePrefix?: boolean;
+  valuesAlias?: string;
   columnName?: string;
   chunkSize?: number;
 }
@@ -20,8 +22,8 @@ export interface SqlInResult {
   chunkCount: number;
 }
 
-export function quoteSqlString(val: string): string {
-  return `'${val.replace(/'/g, "''")}'`;
+export function quoteSqlString(val: string, unicodePrefix = false): string {
+  return `${unicodePrefix ? 'N' : ''}'${val.replace(/'/g, "''")}'`;
 }
 
 export function quoteSqlIdent(ident: string, dialect: SqlDialect): string {
@@ -80,6 +82,7 @@ export function buildSqlInClause(raw: string, opts: SqlInOptions): SqlInResult {
   const isNumericAll = opts.valueMode === 'number' ||
     (opts.valueMode === 'auto' && finalItems.every(v => /^-?(0|[1-9]\d*)(\.\d+)?$/.test(v)));
 
+  const unicode = opts.unicodePrefix === true;
   const formatted = finalItems.map(item => {
     if (opts.valueMode === 'number') {
       const n = Number(item);
@@ -88,12 +91,21 @@ export function buildSqlInClause(raw: string, opts: SqlInOptions): SqlInResult {
       }
       return String(n);
     }
-    return isNumericAll ? item : quoteSqlString(item);
+    return isNumericAll ? item : quoteSqlString(item, unicode);
   });
 
   if (opts.outputMode === 'values') {
     const tuples = formatted.map(v => `(${v})`);
-    const sql = opts.multiline ? `VALUES\n  ${tuples.join(',\n  ')}` : `VALUES ${tuples.join(', ')}`;
+    const aliasRaw = opts.valuesAlias?.trim() ?? '';
+    const colTrim = opts.columnName?.trim() ?? '';
+    const aliasExpr = aliasRaw
+      ? (aliasRaw.includes('(') || !colTrim ? aliasRaw : `${aliasRaw}(${colTrim})`)
+      : '';
+    const sql = aliasExpr
+      ? (opts.multiline
+          ? `(\n  VALUES\n    ${tuples.join(',\n    ')}\n) AS ${aliasExpr}`
+          : `(VALUES ${tuples.join(', ')}) AS ${aliasExpr}`)
+      : (opts.multiline ? `VALUES\n  ${tuples.join(',\n  ')}` : `VALUES ${tuples.join(', ')}`);
     return {
       sql,
       totalParsed: parsed.length,
@@ -136,7 +148,7 @@ export function buildSqlInClause(raw: string, opts: SqlInOptions): SqlInResult {
   };
 }
 
-export type JsonToSqlMode = 'insert' | 'ddl' | 'both' | 'update';
+export type JsonToSqlMode = 'insert' | 'ddl' | 'both' | 'update' | 'upsert' | 'delete';
 
 export interface JsonToSqlOptions {
   dialect: SqlDialect;
@@ -144,6 +156,15 @@ export interface JsonToSqlOptions {
   mode: JsonToSqlMode;
   batchInsert: boolean;
   whereKey?: string;
+  ifNotExists?: boolean;
+  snakeCaseColumns?: boolean;
+}
+
+function toSnakeCaseCol(name: string): string {
+  return name
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .replace(/[\s-]+/g, '_')
+    .toLowerCase();
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -213,8 +234,10 @@ export function generateSqlFromJson(rawJson: string, opts: JsonToSqlOptions): st
     throw new Error('Objects have no columns to generate SQL from');
   }
 
-  const table = quoteSqlIdent(opts.tableName.trim() || 'my_table', opts.dialect);
-  const quotedCols = cols.map(c => quoteSqlIdent(c, opts.dialect));
+  const rawTable = opts.tableName.trim() || 'my_table';
+  const table = quoteSqlIdent(rawTable, opts.dialect);
+  const sqlColNames = cols.map(c => (opts.snakeCaseColumns ? toSnakeCaseCol(c) : c));
+  const quotedCols = sqlColNames.map(c => quoteSqlIdent(c, opts.dialect));
   const sections: string[] = [];
 
   if (opts.mode === 'ddl' || opts.mode === 'both') {
@@ -224,7 +247,16 @@ export function generateSqlFromJson(rawJson: string, opts: JsonToSqlOptions): st
       const sqlType = inferSqlColumnType(values, opts.dialect);
       return `  ${quotedCols[idx]} ${sqlType}${nullable ? '' : ' NOT NULL'}`;
     });
-    sections.push(`CREATE TABLE ${table} (\n${colDefs.join(',\n')}\n);`);
+    if (opts.ifNotExists) {
+      if (opts.dialect === 'tsql') {
+        const escapedName = rawTable.replace(/'/g, "''");
+        sections.push(`IF OBJECT_ID(N'${escapedName}', N'U') IS NULL\nCREATE TABLE ${table} (\n${colDefs.join(',\n')}\n);`);
+      } else {
+        sections.push(`CREATE TABLE IF NOT EXISTS ${table} (\n${colDefs.join(',\n')}\n);`);
+      }
+    } else {
+      sections.push(`CREATE TABLE ${table} (\n${colDefs.join(',\n')}\n);`);
+    }
   }
 
   if (opts.mode === 'insert' || opts.mode === 'both') {
@@ -242,22 +274,110 @@ export function generateSqlFromJson(rawJson: string, opts: JsonToSqlOptions): st
     }
   }
 
+  const resolveWhereKey = (): { rawKey: string; sqlCol: string } => {
+    const requested = opts.whereKey?.trim();
+    if (!requested) {
+      return { rawKey: cols[0], sqlCol: sqlColNames[0] };
+    }
+    const exactIdx = cols.indexOf(requested);
+    if (exactIdx !== -1) {
+      return { rawKey: cols[exactIdx], sqlCol: sqlColNames[exactIdx] };
+    }
+    const snakeIdx = sqlColNames.indexOf(requested);
+    if (snakeIdx !== -1) {
+      return { rawKey: cols[snakeIdx], sqlCol: sqlColNames[snakeIdx] };
+    }
+    return { rawKey: requested, sqlCol: opts.snakeCaseColumns ? toSnakeCaseCol(requested) : requested };
+  };
+
   if (opts.mode === 'update') {
-    const whereKey = (opts.whereKey?.trim() || cols[0]);
-    const whereQuoted = quoteSqlIdent(whereKey, opts.dialect);
-    const setCols = cols.filter(c => c !== whereKey);
-    if (!setCols.length) {
+    const { rawKey: whereKey, sqlCol: whereSqlCol } = resolveWhereKey();
+    const whereQuoted = quoteSqlIdent(whereSqlCol, opts.dialect);
+    const setEntries = cols
+      .map((rawCol, idx) => ({ rawCol, sqlCol: sqlColNames[idx] }))
+      .filter(entry => entry.rawCol !== whereKey);
+    if (!setEntries.length) {
       throw new Error('Need at least one non-key column to generate UPDATE statements');
     }
     const stmts = rows.map(row => {
-      const sets = setCols
-        .map(c => `${quoteSqlIdent(c, opts.dialect)} = ${serializeSqlLiteral(row[c], opts.dialect)}`)
+      const sets = setEntries
+        .map(e => `${quoteSqlIdent(e.sqlCol, opts.dialect)} = ${serializeSqlLiteral(row[e.rawCol], opts.dialect)}`)
         .join(', ');
       const whereVal = serializeSqlLiteral(row[whereKey], opts.dialect);
       const pred = row[whereKey] === null || row[whereKey] === undefined ? `${whereQuoted} IS NULL` : `${whereQuoted} = ${whereVal}`;
       return `UPDATE ${table} SET ${sets} WHERE ${pred};`;
     });
     sections.push(stmts.join('\n'));
+  }
+
+  if (opts.mode === 'upsert') {
+    const { rawKey: whereKey, sqlCol: whereSqlCol } = resolveWhereKey();
+    const whereQuoted = quoteSqlIdent(whereSqlCol, opts.dialect);
+    const updateEntries = cols
+      .map((rawCol, idx) => ({ rawCol, sqlCol: sqlColNames[idx], quoted: quotedCols[idx] }))
+      .filter(entry => entry.rawCol !== whereKey);
+
+    if (opts.dialect === 'tsql') {
+      const valueTuples = rows.map(row =>
+        `    (${cols.map(c => serializeSqlLiteral(row[c], opts.dialect)).join(', ')})`
+      );
+      const updateClause = updateEntries.length
+        ? `\nWHEN MATCHED THEN\n  UPDATE SET ${updateEntries.map(e => `target.${e.quoted} = source.${e.quoted}`).join(', ')}`
+        : '';
+      const insertClause = `\nWHEN NOT MATCHED THEN\n  INSERT (${quotedCols.join(', ')})\n  VALUES (${quotedCols.map(q => `source.${q}`).join(', ')});`;
+      sections.push(
+        `MERGE INTO ${table} AS target\nUSING (\n  VALUES\n${valueTuples.join(',\n')}\n) AS source (${quotedCols.join(', ')})\nON target.${whereQuoted} = source.${whereQuoted}${updateClause}${insertClause}`
+      );
+    } else {
+      const tuples = opts.batchInsert
+        ? `VALUES\n${rows.map(r => `  (${cols.map(c => serializeSqlLiteral(r[c], opts.dialect)).join(', ')})`).join(',\n')}`
+        : '';
+      const buildUpsert = (rowsSlice: Record<string, unknown>[]): string => {
+        const valsBlock = rowsSlice.length > 1
+          ? tuples
+          : `VALUES (${cols.map(c => serializeSqlLiteral(rowsSlice[0][c], opts.dialect)).join(', ')})`;
+        if (opts.dialect === 'mysql') {
+          const assignments = (updateEntries.length ? updateEntries : [{ quoted: whereQuoted }])
+            .map(e => `${e.quoted} = VALUES(${e.quoted})`)
+            .join(', ');
+          return `INSERT INTO ${table} (${quotedCols.join(', ')})\n${valsBlock}\nON DUPLICATE KEY UPDATE\n  ${assignments};`;
+        }
+        const conflictAction = updateEntries.length
+          ? `DO UPDATE SET\n  ${updateEntries.map(e => `${e.quoted} = EXCLUDED.${e.quoted}`).join(', ')}`
+          : 'DO NOTHING';
+        return `INSERT INTO ${table} (${quotedCols.join(', ')})\n${valsBlock}\nON CONFLICT (${whereQuoted}) ${conflictAction};`;
+      };
+      if (opts.batchInsert) {
+        sections.push(buildUpsert(rows));
+      } else {
+        sections.push(rows.map(r => buildUpsert([r])).join('\n\n'));
+      }
+    }
+  }
+
+  if (opts.mode === 'delete') {
+    const { rawKey: whereKey, sqlCol: whereSqlCol } = resolveWhereKey();
+    const whereQuoted = quoteSqlIdent(whereSqlCol, opts.dialect);
+    if (opts.batchInsert && rows.length > 1) {
+      const nonNullVals = rows
+        .map(r => r[whereKey])
+        .filter(v => v !== null && v !== undefined)
+        .map(v => serializeSqlLiteral(v, opts.dialect));
+      const hasNull = rows.some(r => r[whereKey] === null || r[whereKey] === undefined);
+      const predicates: string[] = [];
+      if (nonNullVals.length) predicates.push(`${whereQuoted} IN (${nonNullVals.join(', ')})`);
+      if (hasNull) predicates.push(`${whereQuoted} IS NULL`);
+      sections.push(`DELETE FROM ${table} WHERE ${predicates.join(' OR ')};`);
+    } else {
+      const stmts = rows.map(row => {
+        const whereVal = serializeSqlLiteral(row[whereKey], opts.dialect);
+        const pred = row[whereKey] === null || row[whereKey] === undefined
+          ? `${whereQuoted} IS NULL`
+          : `${whereQuoted} = ${whereVal}`;
+        return `DELETE FROM ${table} WHERE ${pred};`;
+      });
+      sections.push(stmts.join('\n'));
+    }
   }
 
   return sections.join('\n\n');

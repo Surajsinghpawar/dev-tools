@@ -1,23 +1,41 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { App } from './app';
+import { routes } from './app.routes';
 
 describe('App', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [App],
+      providers: [provideRouter(routes)],
     }).compileComponents();
   });
 
-  it('should create the app', () => {
+  it('should create the app shell with Dev Tools title and top bar', () => {
     const fixture = TestBed.createComponent(App);
     const app = fixture.componentInstance;
     expect(app).toBeTruthy();
+    fixture.detectChanges();
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.querySelector('.app-title')?.textContent).toContain('Dev Tools');
   });
 
-  it('should render title', async () => {
+  it('hides Lines/Wrap toggles on non-editor routes and opens preferences popover', () => {
     const fixture = TestBed.createComponent(App);
-    await fixture.whenStable();
-    const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.querySelector('h1')?.textContent).toContain('Hello, json-key-converter');
+    const app = fixture.componentInstance;
+    app.currentPath.set('converter');
+    fixture.detectChanges();
+    expect(app.canToggleLineNumbers()).toBe(true);
+
+    app.currentPath.set('uuid');
+    fixture.detectChanges();
+    expect(app.canToggleLineNumbers()).toBe(false);
+
+    const prefsBtn = fixture.nativeElement.querySelector('.prefs-toggle') as HTMLButtonElement | null;
+    expect(prefsBtn).toBeTruthy();
+    prefsBtn?.click();
+    fixture.detectChanges();
+    expect(app.prefsOpen()).toBe(true);
+    expect(fixture.nativeElement.querySelector('.prefs-popover')).toBeTruthy();
   });
 });

@@ -1,4 +1,4 @@
-export type NgFormOutputMode = 'ts' | 'html';
+export type NgFormOutputMode = 'ts' | 'html' | 'both';
 
 export interface FormFieldDef {
   key: string;
@@ -28,8 +28,125 @@ function toLabel(name: string): string {
     .trim();
 }
 
+function buildFieldDef(
+  propName: string,
+  rawType: string,
+  attrText: string,
+  isRequiredKeyword: boolean
+): FormFieldDef {
+  const nullable = rawType.endsWith('?');
+  const baseType = rawType.replace('?', '').toLowerCase();
+  const key = toCamel(propName);
+
+  let controlType: FormFieldDef['controlType'] = 'text';
+  let tsType = 'string';
+  let initialValue = "''";
+
+  if (baseType === 'bool' || baseType === 'boolean') {
+    controlType = 'checkbox';
+    tsType = 'boolean';
+    initialValue = 'false';
+  } else if (/^(int|long|short|byte|decimal|double|float|number|bigint)$/.test(baseType)) {
+    controlType = 'number';
+    tsType = 'number';
+    initialValue = '0';
+  }
+
+  const required = /\bRequired\b/.test(attrText) || isRequiredKeyword || (!nullable && baseType !== 'string');
+  const email = /\bEmailAddress\b/.test(attrText) || key.toLowerCase().includes('email');
+  if (email && controlType === 'text') controlType = 'email';
+  else if ((/\bUrl\b/.test(attrText) || key.toLowerCase().includes('url')) && controlType === 'text') controlType = 'url';
+
+  const validators: string[] = [];
+  if (required && controlType !== 'checkbox') validators.push('Validators.required');
+  if (email) validators.push('Validators.email');
+
+  let minLength: number | undefined;
+  let maxLength: number | undefined;
+  const strLen = /StringLength\s*\(\s*(\d+)(?:[^)]*MinimumLength\s*=\s*(\d+))?/.exec(attrText);
+  if (strLen) {
+    maxLength = Number(strLen[1]);
+    if (strLen[2]) minLength = Number(strLen[2]);
+  }
+  const maxM = /MaxLength\s*\(\s*(\d+)/.exec(attrText);
+  if (maxM) maxLength = Number(maxM[1]);
+  const minM = /MinLength\s*\(\s*(\d+)/.exec(attrText);
+  if (minM) minLength = Number(minM[1]);
+
+  if (minLength !== undefined) validators.push(`Validators.minLength(${minLength})`);
+  if (maxLength !== undefined) validators.push(`Validators.maxLength(${maxLength})`);
+
+  let min: number | undefined;
+  let max: number | undefined;
+  const rangeM = /Range\s*\(\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/.exec(attrText);
+  if (rangeM) {
+    min = Number(rangeM[1]);
+    max = Number(rangeM[2]);
+    validators.push(`Validators.min(${min})`, `Validators.max(${max})`);
+  }
+
+  let pattern: string | undefined;
+  const patM = /RegularExpression\s*\(\s*@?"([^"]+)"/.exec(attrText);
+  if (patM) {
+    pattern = patM[1];
+    validators.push(`Validators.pattern(${JSON.stringify(pattern)})`);
+  }
+
+  return {
+    key,
+    label: toLabel(propName),
+    controlType,
+    tsType,
+    initialValue,
+    validators,
+    required,
+    email,
+    minLength,
+    maxLength,
+    min,
+    max,
+    pattern,
+  };
+}
+
+function parseTypeScriptFields(raw: string): FormFieldDef[] {
+  const fields: FormFieldDef[] = [];
+  const openBrace = raw.indexOf('{');
+  const closeBrace = raw.lastIndexOf('}');
+  const body = openBrace !== -1 && closeBrace > openBrace ? raw.slice(openBrace + 1, closeBrace) : raw;
+  for (const line of body.split(/[;\r\n]+/)) {
+    const t = line.trim().replace(/^readonly\s+/, '');
+    if (!t || t.startsWith('//') || /^(?:export\s+)?(?:interface|type|class)\b/.test(t) || t === '{' || t === '}') continue;
+    const m = /^([A-Za-z_]\w*)(\?)?\s*:\s*([^;=]+?)(?:[;,]|$)/.exec(t);
+    if (!m) continue;
+    const propName = m[1];
+    const optional = Boolean(m[2]) || /\|\s*(?:null|undefined)\b/.test(m[3]);
+    const cleanType = m[3].replace(/\|\s*(?:null|undefined)/g, '').trim();
+    if (/^(?:Array<|\w+\[\])/.test(cleanType) || cleanType.startsWith('{')) continue;
+    fields.push(buildFieldDef(propName, optional ? `${cleanType}?` : cleanType, '', !optional));
+  }
+  return fields;
+}
+
 function parseCSharpFields(raw: string): FormFieldDef[] {
   const fields: FormFieldDef[] = [];
+
+  // Parse positional record parameters e.g. public record Foo(string FullName, [EmailAddress] string Email);
+  const recordMatch = /\brecord\s+[A-Za-z_]\w*\s*\(([\s\S]*?)\)/m.exec(raw);
+  if (recordMatch) {
+    for (const part of recordMatch[1].split(',')) {
+      const cleaned = part.trim();
+      if (!cleaned) continue;
+      const attrs = cleaned.match(/\[[^\]]+\]/g)?.join(' ') ?? '';
+      const noAttrs = cleaned.replace(/\[[^\]]+\]/g, '').trim();
+      const paramMatch = /^([\w<>?]+)\s+([A-Za-z_]\w*)(?:\s*=.*)?$/.exec(noAttrs);
+      if (paramMatch) {
+        fields.push(buildFieldDef(paramMatch[2], paramMatch[1], attrs, false));
+      }
+    }
+    if (fields.length > 0) return fields;
+  }
+
   const lines = raw.split(/\r?\n/);
   let pendingAttrs: string[] = [];
 
@@ -43,84 +160,9 @@ function parseCSharpFields(raw: string): FormFieldDef[] {
 
     const propMatch = /^public\s+(?:required\s+)?([\w<>?]+)\s+([A-Za-z_]\w*)\s*\{/.exec(t);
     if (propMatch && !/^(?:class|record|struct|interface|enum|namespace)$/i.test(propMatch[1])) {
-      const rawType = propMatch[1];
-      const propName = propMatch[2];
       const attrText = pendingAttrs.join(' ');
       pendingAttrs = [];
-
-      const nullable = rawType.endsWith('?');
-      const baseType = rawType.replace('?', '').toLowerCase();
-      const key = toCamel(propName);
-
-      let controlType: FormFieldDef['controlType'] = 'text';
-      let tsType = 'string';
-      let initialValue = "''";
-
-      if (baseType === 'bool' || baseType === 'boolean') {
-        controlType = 'checkbox';
-        tsType = 'boolean';
-        initialValue = 'false';
-      } else if (/^(int|long|short|byte|decimal|double|float)$/.test(baseType)) {
-        controlType = 'number';
-        tsType = 'number';
-        initialValue = '0';
-      }
-
-      const required = /\bRequired\b/.test(attrText) || /\brequired\b/.test(t) || (!nullable && baseType !== 'string');
-      const email = /\bEmailAddress\b/.test(attrText) || key.toLowerCase().includes('email');
-      if (email && controlType === 'text') controlType = 'email';
-      else if ((/\bUrl\b/.test(attrText) || key.toLowerCase().includes('url')) && controlType === 'text') controlType = 'url';
-
-      const validators: string[] = [];
-      if (required && controlType !== 'checkbox') validators.push('Validators.required');
-      if (email) validators.push('Validators.email');
-
-      let minLength: number | undefined;
-      let maxLength: number | undefined;
-      const strLen = /StringLength\s*\(\s*(\d+)(?:[^)]*MinimumLength\s*=\s*(\d+))?/.exec(attrText);
-      if (strLen) {
-        maxLength = Number(strLen[1]);
-        if (strLen[2]) minLength = Number(strLen[2]);
-      }
-      const maxM = /MaxLength\s*\(\s*(\d+)/.exec(attrText);
-      if (maxM) maxLength = Number(maxM[1]);
-      const minM = /MinLength\s*\(\s*(\d+)/.exec(attrText);
-      if (minM) minLength = Number(minM[1]);
-
-      if (minLength !== undefined) validators.push(`Validators.minLength(${minLength})`);
-      if (maxLength !== undefined) validators.push(`Validators.maxLength(${maxLength})`);
-
-      let min: number | undefined;
-      let max: number | undefined;
-      const rangeM = /Range\s*\(\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)/.exec(attrText);
-      if (rangeM) {
-        min = Number(rangeM[1]);
-        max = Number(rangeM[2]);
-        validators.push(`Validators.min(${min})`, `Validators.max(${max})`);
-      }
-
-      let pattern: string | undefined;
-      const patM = /RegularExpression\s*\(\s*@?"([^"]+)"/.exec(attrText);
-      if (patM) {
-        pattern = patM[1];
-        validators.push(`Validators.pattern(${JSON.stringify(pattern)})`);
-      }
-
-      fields.push({
-        key,
-        label: toLabel(propName),
-        controlType,
-        tsType,
-        initialValue,
-        validators,
-        required,
-        email,
-        minLength,
-        maxLength,
-        min,
-        max,
-        pattern,
-      });
+      fields.push(buildFieldDef(propMatch[2], propMatch[1], attrText, /\brequired\b/.test(t)));
     } else if (!t.startsWith('public class') && !t.startsWith('public record') && t !== '{' && t !== '}') {
       pendingAttrs = [];
     }
@@ -171,10 +213,12 @@ export function generateAngularForm(
 
   const fields = trimmed.startsWith('{') || trimmed.startsWith('[')
     ? parseJsonFields(trimmed)
-    : parseCSharpFields(trimmed);
+    : /(?:^|\n)\s*(?:export\s+)?(?:interface|type)\b|^\s*[A-Za-z_]\w*\??\s*:\s*[^=]+;/m.test(trimmed)
+      ? parseTypeScriptFields(trimmed)
+      : parseCSharpFields(trimmed);
 
   if (!fields.length) {
-    throw new Error('Could not parse fields from JSON object or C# DTO.');
+    throw new Error('Could not parse fields from JSON, TypeScript interface, or C# class/record.');
   }
 
   const formProp = (options.formName?.trim() || 'form').replace(/[^A-Za-z0-9_$]/g, '');

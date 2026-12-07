@@ -166,7 +166,7 @@ function readBlockScalar(
 }
 
 /** Parses a clean subset of YAML (mappings, sequences, flow collections, block scalars) to JSON. */
-export function yamlToJson(yamlStr: string): string {
+export function yamlToJson(yamlStr: string, indentSize = 2, sortKeys = false): string {
   const rawLines = yamlStr.replace(/\r\n?/g, '\n').split('\n');
   const lines: (YamlLine & { origIdx: number })[] = [];
 
@@ -317,7 +317,20 @@ export function yamlToJson(yamlStr: string): string {
   if (parsed.nextIdx < lines.length) {
     throw new Error(`Unexpected YAML content on line ${lines[parsed.nextIdx].origIdx + 1}`);
   }
-  return JSON.stringify(parsed.value, null, 2);
+  const finalVal = sortKeys ? sortObjectKeys(parsed.value) : parsed.value;
+  return JSON.stringify(finalVal, null, indentSize);
+}
+
+function sortObjectKeys(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(sortObjectKeys);
+  if (value && typeof value === 'object') {
+    const sorted: Record<string, unknown> = {};
+    for (const k of Object.keys(value as Record<string, unknown>).sort((a, b) => a.localeCompare(b))) {
+      sorted[k] = sortObjectKeys((value as Record<string, unknown>)[k]);
+    }
+    return sorted;
+  }
+  return value;
 }
 
 function formatYamlScalar(value: unknown, indent: number): string {
@@ -345,19 +358,20 @@ function formatYamlKey(key: string): string {
   return /^[A-Za-z_][A-Za-z0-9_-]*$/.test(key) ? key : JSON.stringify(key);
 }
 
-function serializeYaml(value: unknown, depth: number): string {
-  const indent = '  '.repeat(depth);
+function serializeYaml(value: unknown, depth: number, indentSize = 2): string {
+  const step = ' '.repeat(indentSize);
+  const indent = step.repeat(depth);
   if (Array.isArray(value)) {
     if (!value.length) return `${indent}[]`;
     return value.map(item => {
       if (item !== null && typeof item === 'object' && (!Array.isArray(item) || item.length > 0)) {
-        const nested = serializeYaml(item, depth + 1);
+        const nested = serializeYaml(item, depth + 1, indentSize);
         const firstNewline = nested.indexOf('\n');
         const strippedFirst = nested.trimStart();
         if (firstNewline === -1) return `${indent}- ${strippedFirst}`;
         return `${indent}- ${strippedFirst}`;
       }
-      return `${indent}- ${formatYamlScalar(item, depth * 2)}`;
+      return `${indent}- ${formatYamlScalar(item, depth * indentSize)}`;
     }).join('\n');
   }
   if (value !== null && typeof value === 'object') {
@@ -367,20 +381,20 @@ function serializeYaml(value: unknown, depth: number): string {
       const keyStr = formatYamlKey(k);
       if (Array.isArray(v)) {
         if (!v.length) return `${indent}${keyStr}: []`;
-        return `${indent}${keyStr}:\n${serializeYaml(v, depth + 1)}`;
+        return `${indent}${keyStr}:\n${serializeYaml(v, depth + 1, indentSize)}`;
       }
       if (v !== null && typeof v === 'object') {
         if (!Object.keys(v).length) return `${indent}${keyStr}: {}`;
-        return `${indent}${keyStr}:\n${serializeYaml(v, depth + 1)}`;
+        return `${indent}${keyStr}:\n${serializeYaml(v, depth + 1, indentSize)}`;
       }
-      return `${indent}${keyStr}: ${formatYamlScalar(v, depth * 2)}`;
+      return `${indent}${keyStr}: ${formatYamlScalar(v, depth * indentSize)}`;
     }).join('\n');
   }
-  return `${indent}${formatYamlScalar(value, depth * 2)}`;
+  return `${indent}${formatYamlScalar(value, depth * indentSize)}`;
 }
 
-/** Converts a valid JSON string to clean 2-space YAML. */
-export function jsonToYaml(jsonStr: string): string {
+/** Converts a valid JSON string to clean YAML with configurable indent (2 or 4 spaces). */
+export function jsonToYaml(jsonStr: string, indentSize = 2, sortKeys = false): string {
   const parsed = JSON.parse(jsonStr);
-  return serializeYaml(parsed, 0);
+  return serializeYaml(sortKeys ? sortObjectKeys(parsed) : parsed, 0, indentSize);
 }

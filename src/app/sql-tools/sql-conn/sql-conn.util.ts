@@ -25,7 +25,7 @@ export interface ConnConfig {
 export interface GeneratedConnFormat {
   id: string;
   label: string;
-  syntax: 'connstr' | 'json';
+  syntax: 'connstr' | 'json' | 'yaml';
   value: string;
 }
 
@@ -81,7 +81,37 @@ function toJsonAppSettings(name: string, connStr: string): string {
   return JSON.stringify({ ConnectionStrings: { [name]: connStr } }, null, 2);
 }
 
-export function generateConnectionStrings(cfg: ConnConfig): GeneratedConnFormat[] {
+function yamlScalar(v: string): string {
+  return `"${v.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+}
+
+function toSpringDatasource(
+  jdbcUrl: string,
+  driverClass: string,
+  user: string,
+  pass: string
+): GeneratedConnFormat[] {
+  const propsLines = [`spring.datasource.url=${jdbcUrl}`, `spring.datasource.driver-class-name=${driverClass}`];
+  if (user) propsLines.push(`spring.datasource.username=${user}`);
+  if (pass) propsLines.push(`spring.datasource.password=${pass}`);
+
+  const ymlLines = [
+    'spring:',
+    '  datasource:',
+    `    url: ${yamlScalar(jdbcUrl)}`,
+    `    driver-class-name: ${driverClass}`,
+  ];
+  if (user) ymlLines.push(`    username: ${yamlScalar(user)}`);
+  if (pass) ymlLines.push(`    password: ${yamlScalar(pass)}`);
+
+  return [
+    { id: 'spring-props', label: 'Spring Boot (application.properties)', syntax: 'connstr', value: propsLines.join('\n') },
+    { id: 'spring-yml', label: 'Spring Boot (application.yml)', syntax: 'yaml', value: ymlLines.join('\n') },
+  ];
+}
+
+export function generateConnectionStrings(rawCfg: ConnConfig, maskPassword = false): GeneratedConnFormat[] {
+  const cfg = maskPassword && rawCfg.password ? { ...rawCfg, password: '********' } : rawCfg;
   const host = cfg.host.trim() || 'localhost';
   const port = cfg.port.trim();
   const db = cfg.database.trim();
@@ -152,12 +182,14 @@ export function generateConnectionStrings(cfg: ConnConfig): GeneratedConnFormat[
     if (cfg.trustCert) urlQuery.push('trustServerCertificate=true');
     const url = `sqlserver://${urlAuth}${host}:${port || '1433'}${urlQuery.length ? `?${urlQuery.join('&')}` : ''}`;
 
+    const jdbcStr = `${jdbcParts.join(';')};`;
     formats.push(
       { id: 'ado', label: 'ADO.NET / .NET SqlClient / EF Core', syntax: 'connstr', value: ado },
       { id: 'odbc', label: 'ODBC Driver 18', syntax: 'connstr', value: `${odbcParts.join(';')};` },
-      { id: 'jdbc', label: 'JDBC', syntax: 'connstr', value: `${jdbcParts.join(';')};` },
+      { id: 'jdbc', label: 'JDBC', syntax: 'connstr', value: jdbcStr },
       { id: 'uri', label: 'URI (Prisma / Node)', syntax: 'connstr', value: url },
       { id: 'appsettings', label: 'appsettings.json', syntax: 'json', value: toJsonAppSettings('DefaultConnection', ado) },
+      ...toSpringDatasource(jdbcStr, 'com.microsoft.sqlserver.jdbc.SQLServerDriver', user, pass),
       { id: 'env', label: '.env', syntax: 'connstr', value: `MSSQL_CONNECTION_STRING="${ado}"\nDATABASE_URL="${url}"` },
     );
     return formats;
@@ -212,6 +244,7 @@ export function generateConnectionStrings(cfg: ConnConfig): GeneratedConnFormat[
       { id: 'jdbc', label: 'JDBC', syntax: 'connstr', value: jdbc },
       { id: 'libpq', label: 'libpq / psql DSN', syntax: 'connstr', value: libpq },
       { id: 'appsettings', label: 'appsettings.json', syntax: 'json', value: toJsonAppSettings('PostgresConnection', npgsql) },
+      ...toSpringDatasource(jdbc, 'org.postgresql.Driver', user, pass),
       { id: 'env', label: '.env', syntax: 'connstr', value: `DATABASE_URL="${uri}"` },
     );
     return formats;
@@ -255,6 +288,7 @@ export function generateConnectionStrings(cfg: ConnConfig): GeneratedConnFormat[
       { id: 'jdbc', label: 'JDBC', syntax: 'connstr', value: jdbc },
       { id: 'pdo', label: 'PHP PDO DSN', syntax: 'connstr', value: pdo },
       { id: 'appsettings', label: 'appsettings.json', syntax: 'json', value: toJsonAppSettings('MySqlConnection', ado) },
+      ...toSpringDatasource(jdbc, 'com.mysql.cj.jdbc.Driver', user, pass),
       { id: 'env', label: '.env', syntax: 'connstr', value: `DATABASE_URL="${uri}"` },
     );
     return formats;
@@ -275,6 +309,7 @@ export function generateConnectionStrings(cfg: ConnConfig): GeneratedConnFormat[
       { id: 'uri', label: 'Prisma / URI', syntax: 'connstr', value: uri },
       { id: 'jdbc', label: 'JDBC', syntax: 'connstr', value: jdbc },
       { id: 'appsettings', label: 'appsettings.json', syntax: 'json', value: toJsonAppSettings('SqliteConnection', ado) },
+      ...toSpringDatasource(jdbc, 'org.sqlite.JDBC', '', ''),
       { id: 'env', label: '.env', syntax: 'connstr', value: `DATABASE_URL="${uri}"` },
     );
     return formats;
@@ -302,6 +337,7 @@ export function generateConnectionStrings(cfg: ConnConfig): GeneratedConnFormat[
       { id: 'tns', label: 'Oracle TNS Descriptor', syntax: 'connstr', value: tns },
       { id: 'jdbc', label: 'JDBC Thin', syntax: 'connstr', value: jdbc },
       { id: 'appsettings', label: 'appsettings.json', syntax: 'json', value: toJsonAppSettings('OracleConnection', odp) },
+      ...toSpringDatasource(jdbc, 'oracle.jdbc.OracleDriver', user, pass),
     );
     return formats;
   }
@@ -321,6 +357,8 @@ export function generateConnectionStrings(cfg: ConnConfig): GeneratedConnFormat[
     formats.push(
       { id: 'uri', label: 'MongoDB Connection URI', syntax: 'connstr', value: uri },
       { id: 'appsettings', label: 'appsettings.json', syntax: 'json', value: toJsonAppSettings('MongoDb', uri) },
+      { id: 'spring-props', label: 'Spring Boot (application.properties)', syntax: 'connstr', value: `spring.data.mongodb.uri=${uri}` },
+      { id: 'spring-yml', label: 'Spring Boot (application.yml)', syntax: 'yaml', value: `spring:\n  data:\n    mongodb:\n      uri: ${yamlScalar(uri)}` },
       { id: 'env', label: '.env', syntax: 'connstr', value: `MONGODB_URI="${uri}"` },
     );
     return formats;
@@ -346,6 +384,8 @@ export function generateConnectionStrings(cfg: ConnConfig): GeneratedConnFormat[
     { id: 'uri', label: 'Redis URI', syntax: 'connstr', value: uri },
     { id: 'stackexchange', label: 'StackExchange.Redis (.NET)', syntax: 'connstr', value: stackExchange },
     { id: 'appsettings', label: 'appsettings.json', syntax: 'json', value: toJsonAppSettings('Redis', stackExchange) },
+    { id: 'spring-props', label: 'Spring Boot (application.properties)', syntax: 'connstr', value: `spring.data.redis.url=${uri}` },
+    { id: 'spring-yml', label: 'Spring Boot (application.yml)', syntax: 'yaml', value: `spring:\n  data:\n    redis:\n      url: ${yamlScalar(uri)}` },
     { id: 'env', label: '.env', syntax: 'connstr', value: `REDIS_URL="${uri}"` },
   );
   return formats;

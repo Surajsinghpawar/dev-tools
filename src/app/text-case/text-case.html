@@ -5,9 +5,19 @@
       <div class="card-title">
         Input Text
         <div class="btn-group">
+          <button type="button" class="copy-btn" [class.active-mini]="lineByLine()" (click)="toggleLineByLine()" title="Convert each line separately">
+            Line-by-line
+          </button>
           <button class="copy-btn" (click)="loadExample()"><mat-icon>auto_fix_high</mat-icon> Example</button>
           @if (input()) {
             <button class="copy-btn" (click)="clear()"><mat-icon>clear</mat-icon> Clear</button>
+            <app-output-actions
+              [payload]="allCasesText()"
+              downloadFilename="text-cases.txt"
+              [targets]="sendTargets"
+              copyLabel="Copy All"
+              shareTool="text-case"
+              [shareState]="{ lineByLine: lineByLine(), input: input() }" />
           }
         </div>
       </div>

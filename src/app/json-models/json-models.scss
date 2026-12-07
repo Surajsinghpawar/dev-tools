@@ -65,9 +65,10 @@
 .copy-btn { @include s.copy-btn(); }
 
 pre {
-  @include s.code-pre(520px);
+  @include s.code-pre(460px);
+  flex: 1 1 auto;
   &.editable { @include s.editable-pre(); }
 }
 
 .error-bar { padding: 8px 16px; font-size: 12px; color: var(--app-error); background: var(--app-error-bg); }
-.empty-state { @include s.empty-state(520px); }
+.empty-state { @include s.empty-state(460px); flex: 1 1 auto; }

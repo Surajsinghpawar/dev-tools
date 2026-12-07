@@ -1,24 +1,66 @@
-import { Component, signal } from '@angular/core';
+import { Component, inject, OnInit, signal } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { SyntaxHighlightPipe } from '../../syntax-highlight/syntax-highlight.pipe';
-import { copyToClipboard } from '../../shared/clipboard';
+import { shouldAutoLoadExample } from '../../shared/app-preferences';
+import { copyToClipboard, pasteFromClipboard } from '../../shared/clipboard';
 import { downloadTextFile } from '../../shared/download';
+import { OutputActionsComponent } from '../../shared/output-actions';
+import { HandoffTarget, readShareState, ToolHandoffService } from '../../shared/tool-handoff';
 import { buildSqlInClause, InOutputMode, InValueMode } from '../sql-tools.util';
 
 @Component({
   selector: 'app-sql-in',
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, OutputActionsComponent],
   standalone: true,
   templateUrl: './sql-in.html',
   styleUrl: './sql-in.scss'
 })
-export class SqlInBuilder {
+export class SqlInBuilder implements OnInit {
+  private readonly handoff = inject(ToolHandoffService);
+
+  readonly sendTargets: HandoffTarget[] = [
+    { path: 'sql-formatter', label: 'SQL Formatter', icon: 'format_align_left' },
+    { path: 'diff', label: 'Diff Viewer', icon: 'difference' },
+    { path: 'text-format', label: 'Text Formatter', icon: 'format_list_bulleted' },
+  ];
+
+  ngOnInit(): void {
+    const incoming = this.handoff.consume('sql-in');
+    const sharedState = readShareState<{
+      input?: string;
+      columnName?: string;
+      outputMode?: InOutputMode;
+      valueMode?: InValueMode;
+      multiline?: boolean;
+      deduplicate?: boolean;
+      unicodePrefix?: boolean;
+      valuesAlias?: string;
+      chunkSize?: number;
+    }>();
+    if (sharedState?.columnName !== undefined) this.columnName.set(sharedState.columnName);
+    if (sharedState?.outputMode) this.outputMode.set(sharedState.outputMode);
+    if (sharedState?.valueMode) this.valueMode.set(sharedState.valueMode);
+    if (sharedState?.multiline !== undefined) this.multiline.set(sharedState.multiline);
+    if (sharedState?.deduplicate !== undefined) this.deduplicate.set(sharedState.deduplicate);
+    if (sharedState?.unicodePrefix !== undefined) this.unicodePrefix.set(sharedState.unicodePrefix);
+    if (sharedState?.valuesAlias !== undefined) this.valuesAlias.set(sharedState.valuesAlias);
+    if (sharedState?.chunkSize !== undefined) this.chunkSize.set(sharedState.chunkSize);
+    const initial = incoming ?? sharedState?.input ?? '';
+    if (initial && !this.input()) {
+      this.input.set(initial);
+      this.build();
+    } else if (!this.input() && shouldAutoLoadExample('sql-in')) {
+      this.loadExample();
+    }
+  }
   readonly input = signal('');
   readonly valueMode = signal<InValueMode>('auto');
   readonly outputMode = signal<InOutputMode>('in');
   readonly multiline = signal(false);
   readonly deduplicate = signal(true);
+  readonly unicodePrefix = signal(false);
+  readonly valuesAlias = signal('');
   readonly columnName = signal('');
   readonly chunkSize = signal(0);
 
@@ -63,6 +105,28 @@ export class SqlInBuilder {
     this.build();
   }
 
+  toggleUnicode(): void {
+    this.unicodePrefix.update(v => !v);
+    this.build();
+  }
+
+  onValuesAliasInput(e: Event): void {
+    this.valuesAlias.set((e.target as HTMLInputElement).value);
+    this.build();
+  }
+
+  setChunkPreset(val: number): void {
+    this.chunkSize.set(val);
+    this.build();
+  }
+
+  async paste(): Promise<void> {
+    const text = await pasteFromClipboard();
+    if (text === null) return;
+    this.input.set(text);
+    this.build();
+  }
+
   loadExample(): void {
     this.columnName.set('user_id');
     this.input.set('usr_101\nusr_102\nusr_101\nusr_103, usr_104\n"usr_105"');
@@ -102,6 +166,8 @@ export class SqlInBuilder {
         outputMode: this.outputMode(),
         multiline: this.multiline(),
         deduplicate: this.deduplicate(),
+        unicodePrefix: this.unicodePrefix(),
+        valuesAlias: this.valuesAlias(),
         columnName: this.columnName(),
         chunkSize: this.chunkSize(),
       });

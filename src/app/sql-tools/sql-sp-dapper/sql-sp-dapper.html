@@ -9,9 +9,23 @@
       <input type="text" class="text-input" [value]="dtoName()" (input)="onDtoInput($event)" />
     </label>
 
+    @if (mode() === 'csharp') {
+      <div class="opt-group">
+        <span class="opt-label">Call:</span>
+        @for (k of callKinds; track k.value) {
+          <button type="button" class="pill-btn" [class.active]="callKind() === k.value" (click)="setCallKind(k.value)">
+            {{ k.label }}
+          </button>
+        }
+      </div>
+    }
+
     <div class="opt-group right">
-      <button class="pill-btn" (click)="loadExample()"><mat-icon>auto_fix_high</mat-icon> Example</button>
-      <button class="pill-btn" (click)="clear()"><mat-icon>delete_outline</mat-icon> Clear</button>
+      <button class="copy-btn" (click)="loadExample()"><mat-icon>auto_fix_high</mat-icon> Example</button>
+      <button class="copy-btn" (click)="paste()"><mat-icon>content_paste</mat-icon> Paste</button>
+      @if (input()) {
+        <button class="copy-btn" (click)="clear()"><mat-icon>clear</mat-icon> Clear</button>
+      }
     </div>
   </mat-card>
 
@@ -35,13 +49,12 @@
         {{ mode() === 'csharp' ? 'C# Dapper Method' : 'T-SQL EXEC Script' }}
         @if (paramCount()) { <span class="stat-pill">{{ paramCount() }} params</span> }
         @if (activeOutput()) {
-          <div class="btn-group">
-            <button class="copy-btn" (click)="copy()">
-              <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
-              {{ copied() ? 'Copied' : 'Copy' }}
-            </button>
-            <button class="copy-btn" (click)="download()"><mat-icon>download</mat-icon> Download</button>
-          </div>
+          <app-output-actions
+            [payload]="activeOutput()"
+            [downloadFilename]="mode() === 'csharp' ? repoClassName() + '.cs' : 'exec-proc.sql'"
+            [targets]="sendTargets"
+            shareTool="sql-sp-dapper"
+            [shareState]="{ sql: input(), mode: mode(), callKind: callKind(), dtoName: dtoName() }" />
         }
       </div>
       @if (activeOutput()) {
@@ -50,6 +63,11 @@
         <div class="empty-state">
           <mat-icon>integration_instructions</mat-icon>
           <span>Paste a SQL stored procedure to generate C# Dapper &amp; EXEC scripts</span>
+          <div class="empty-state-cta">
+            <button type="button" class="copy-btn" (click)="loadExample()">
+              <mat-icon>auto_fix_high</mat-icon> Try Example
+            </button>
+          </div>
         </div>
       }
     </mat-card>

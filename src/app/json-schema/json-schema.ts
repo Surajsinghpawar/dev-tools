@@ -1,214 +1,219 @@
-import { Component, ElementRef, signal, ViewChild, ViewChildren, QueryList } from '@angular/core';
+import { AfterViewInit, Component, ElementRef, inject, signal, ViewChild } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
+import { shouldAutoLoadExample } from '../shared/app-preferences';
+import { copyToClipboard, insertPlainTextAtSelection } from '../shared/clipboard';
+import { downloadTextFile } from '../shared/download';
+import { SendToMenuComponent } from '../shared/send-to';
+import { formatJsonError, parseJsonWithLocation, tryFixRelaxedJson } from '../shared/text-metrics.util';
+import { buildShareUrl, HandoffTarget, readShareState, ToolHandoffService } from '../shared/tool-handoff';
 import { SyntaxHighlightInputDirective } from '../syntax-highlight/syntax-highlight-input.directive';
-import { copyToClipboard } from '../shared/clipboard';
+import { inferJsonSchema, SchemaValidationResult, validateAgainstSchema } from './json-schema.util';
 
-interface ValidationResult {
-  valid: boolean;
-  errors: string[];
-}
+export { inferJsonSchema, validateAgainstSchema };
+export type { SchemaValidationResult };
 
-const EXAMPLE_DATA = `{
-  "name": "John Doe",
-  "age": 30,
-  "email": "john@example.com",
-  "role": "admin",
-  "address": {
-    "city": "Chicago",
-    "zip": "60601"
+const SAMPLE_DATA = JSON.stringify({
+  id: '550e8400-e29b-41d4-a716-446655440000',
+  name: 'Ada Lovelace',
+  email: 'ada@analytical.io',
+  age: 36,
+  roles: ['admin', 'editor'],
+}, null, 2);
+
+const SAMPLE_SCHEMA = JSON.stringify({
+  $schema: 'https://json-schema.org/draft/2020-12/schema',
+  type: 'object',
+  required: ['id', 'name', 'email', 'age'],
+  additionalProperties: false,
+  properties: {
+    id: { type: 'string', format: 'uuid' },
+    name: { type: 'string', minLength: 2 },
+    email: { type: 'string', format: 'email' },
+    age: { type: 'integer', minimum: 18 },
+    roles: { type: 'array', minItems: 1, uniqueItems: true, items: { type: 'string', enum: ['admin', 'editor', 'viewer'] } },
   },
-  "tags": ["angular", "typescript"]
-}`;
-
-const EXAMPLE_SCHEMA = `{
-  "type": "object",
-  "required": ["name", "age", "email"],
-  "properties": {
-    "name": { "type": "string", "minLength": 2 },
-    "age": { "type": "number", "minimum": 0, "maximum": 120 },
-    "email": { "type": "string" },
-    "role": { "type": "string", "enum": ["admin", "user", "guest"] },
-    "address": {
-      "type": "object",
-      "properties": {
-        "city": { "type": "string" },
-        "zip": { "type": "string" }
-      }
-    },
-    "tags": {
-      "type": "array",
-      "items": { "type": "string" }
-    }
-  }
-}`;
-
-function deepEqual(a: unknown, b: unknown): boolean {
-  if (Object.is(a, b)) return true;
-  if (typeof a !== typeof b || a === null || b === null || typeof a !== 'object') return false;
-  if (Array.isArray(a) !== Array.isArray(b)) return false;
-  if (Array.isArray(a) && Array.isArray(b)) {
-    return a.length === b.length && a.every((v, i) => deepEqual(v, b[i]));
-  }
-  const objA = a as Record<string, unknown>;
-  const objB = b as Record<string, unknown>;
-  const keysA = Object.keys(objA);
-  const keysB = Object.keys(objB);
-  if (keysA.length !== keysB.length) return false;
-  return keysA.every(k => Object.hasOwn(objB, k) && deepEqual(objA[k], objB[k]));
-}
-
-function matchesSchemaType(data: unknown, expected: string): boolean {
-  if (expected === 'null') return data === null;
-  if (expected === 'array') return Array.isArray(data);
-  if (expected === 'object') return typeof data === 'object' && data !== null && !Array.isArray(data);
-  if (expected === 'integer') return typeof data === 'number' && Number.isInteger(data);
-  if (expected === 'number') return typeof data === 'number' && Number.isFinite(data);
-  return typeof data === expected;
-}
-
-export function validateAgainstSchema(data: any, schema: any, path = '$'): string[] {
-  const errors: string[] = [];
-  if (!schema || typeof schema !== 'object') return errors;
-
-  if (schema.type) {
-    const types: string[] = Array.isArray(schema.type) ? schema.type : [schema.type];
-    const actualType = data === null ? 'null' : Array.isArray(data) ? 'array' : typeof data;
-    if (!types.some(t => matchesSchemaType(data, t))) {
-      errors.push(`${path}: expected type "${types.join(' | ')}", got "${actualType}"`);
-      return errors;
-    }
-  }
-
-  if (Array.isArray(schema.required) && typeof data === 'object' && data !== null && !Array.isArray(data)) {
-    for (const req of schema.required) {
-      if (!Object.hasOwn(data, req)) {
-        errors.push(`${path}: missing required property "${req}"`);
-      }
-    }
-  }
-
-  if (schema.properties && typeof data === 'object' && data !== null && !Array.isArray(data)) {
-    for (const [key, subSchema] of Object.entries(schema.properties)) {
-      if (Object.hasOwn(data, key)) {
-        errors.push(...validateAgainstSchema(data[key], subSchema, `${path}.${key}`));
-      }
-    }
-  }
-
-  if (schema.items && Array.isArray(data)) {
-    data.forEach((item, i) =>
-      errors.push(...validateAgainstSchema(item, schema.items, `${path}[${i}]`))
-    );
-  }
-
-  if (schema.minimum !== undefined && typeof data === 'number' && data < schema.minimum)
-    errors.push(`${path}: ${data} is less than minimum ${schema.minimum}`);
-
-  if (schema.maximum !== undefined && typeof data === 'number' && data > schema.maximum)
-    errors.push(`${path}: ${data} exceeds maximum ${schema.maximum}`);
-
-  if (schema.minLength !== undefined && typeof data === 'string' && data.length < schema.minLength)
-    errors.push(`${path}: length ${data.length} is less than minLength ${schema.minLength}`);
-
-  if (schema.maxLength !== undefined && typeof data === 'string' && data.length > schema.maxLength)
-    errors.push(`${path}: length ${data.length} exceeds maxLength ${schema.maxLength}`);
-
-  if (Array.isArray(schema.enum) && !schema.enum.some((v: unknown) => deepEqual(v, data)))
-    errors.push(`${path}: must be one of [${schema.enum.map((v: any) => JSON.stringify(v)).join(', ')}]`);
-
-  if (schema.pattern !== undefined && typeof data === 'string') {
-    try {
-      if (!new RegExp(schema.pattern).test(data)) {
-        errors.push(`${path}: does not match pattern "${schema.pattern}"`);
-      }
-    } catch (e: any) {
-      errors.push(`${path}: invalid schema pattern "${schema.pattern}" (${e?.message ?? 'invalid regex'})`);
-    }
-  }
-
-  return errors;
-}
+}, null, 2);
 
 @Component({
   selector: 'app-json-schema',
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightInputDirective],
   standalone: true,
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightInputDirective, SendToMenuComponent],
   templateUrl: './json-schema.html',
   styleUrl: './json-schema.scss'
 })
-export class JsonSchema {
-  @ViewChild('dataPre') dataPre!: ElementRef<HTMLElement>;
-  @ViewChild('schemaPre') schemaPre!: ElementRef<HTMLElement>;
+export class JsonSchema implements AfterViewInit {
+  private readonly handoff = inject(ToolHandoffService);
+
+  @ViewChild('dataPre') dataPre?: ElementRef<HTMLElement>;
+  @ViewChild('schemaPre') schemaPre?: ElementRef<HTMLElement>;
+
+  readonly sendTargets: HandoffTarget[] = [
+    { path: 'converter', label: 'Key Converter', icon: 'swap_horiz' },
+    { path: 'clean', label: 'Clean JSON', icon: 'cleaning_services' },
+    { path: 'diff', label: 'Diff Viewer', icon: 'difference' },
+    { path: 'mock-data', label: 'Mock Data Seeder', icon: 'dataset' },
+  ];
 
   readonly jsonRaw = signal('');
   readonly schemaRaw = signal('');
   readonly jsonError = signal('');
   readonly schemaError = signal('');
-  readonly result = signal<ValidationResult | null>(null);
+  readonly jsonFixable = signal(false);
+  readonly schemaFixable = signal(false);
+  readonly result = signal<SchemaValidationResult | null>(null);
   readonly copiedErrors = signal(false);
+  readonly copiedData = signal(false);
+  readonly copiedSchema = signal(false);
+  readonly shared = signal(false);
 
-  readonly canValidate = () =>
-    !!this.jsonRaw().trim() && !!this.schemaRaw().trim() &&
-    !this.jsonError() && !this.schemaError();
-
-  onInput(side: 'json' | 'schema', event: Event): void {
-    const val = (event.target as HTMLElement).innerText;
-    this.result.set(null);
-
-    if (side === 'json') {
-      this.jsonRaw.set(val);
-      if (!val.trim()) { this.jsonError.set(''); return; }
-      try { JSON.parse(val); this.jsonError.set(''); }
-      catch (e: any) { this.jsonError.set(e.message); }
-    } else {
-      this.schemaRaw.set(val);
-      if (!val.trim()) { this.schemaError.set(''); return; }
-      try { JSON.parse(val); this.schemaError.set(''); }
-      catch (e: any) { this.schemaError.set(e.message); }
+  ngAfterViewInit(): void {
+    const incoming = this.handoff.consume('schema');
+    const sharedState = readShareState<{ data?: string; schema?: string }>();
+    if (incoming) {
+      this.setEditorText('json', incoming);
+    } else if (sharedState?.data || sharedState?.schema) {
+      if (sharedState.data) this.setEditorText('json', sharedState.data);
+      if (sharedState.schema) this.setEditorText('schema', sharedState.schema);
+      if (sharedState.data && sharedState.schema) this.validate();
+    } else if (shouldAutoLoadExample('schema')) {
+      this.loadExample();
     }
   }
 
-  clear(side: 'json' | 'schema'): void {
-    if (side === 'json') {
-      this.jsonRaw.set('');
-      this.jsonError.set('');
-      this.dataPre.nativeElement.innerText = '';
-    } else {
-      this.schemaRaw.set('');
-      this.schemaError.set('');
-      this.schemaPre.nativeElement.innerText = '';
+  async copySide(which: 'json' | 'schema'): Promise<void> {
+    const text = which === 'json' ? this.jsonRaw() : this.schemaRaw();
+    if (!text) return;
+    if (await copyToClipboard(text)) {
+      const sig = which === 'json' ? this.copiedData : this.copiedSchema;
+      sig.set(true);
+      setTimeout(() => sig.set(false), 1800);
     }
-    this.result.set(null);
   }
 
-  loadExample(): void {
-    this.jsonRaw.set(EXAMPLE_DATA);
-    this.schemaRaw.set(EXAMPLE_SCHEMA);
-    this.jsonError.set('');
-    this.schemaError.set('');
-    this.dataPre.nativeElement.innerText = EXAMPLE_DATA;
-    this.schemaPre.nativeElement.innerText = EXAMPLE_SCHEMA;
+  downloadSide(which: 'json' | 'schema'): void {
+    const text = which === 'json' ? this.jsonRaw() : this.schemaRaw();
+    if (!text) return;
+    downloadTextFile(which === 'json' ? 'data.json' : 'schema.json', text, 'application/json;charset=utf-8');
+  }
+
+  async share(): Promise<void> {
+    if (!this.jsonRaw() && !this.schemaRaw()) return;
+    const url = buildShareUrl('schema', { data: this.jsonRaw(), schema: this.schemaRaw() });
+    if (await copyToClipboard(url)) {
+      this.shared.set(true);
+      setTimeout(() => this.shared.set(false), 1800);
+    }
+  }
+
+  clearAll(): void {
+    this.setEditorText('json', '');
+    this.setEditorText('schema', '');
+  }
+
+  private setEditorText(which: 'json' | 'schema', text: string): void {
+    const ref = which === 'json' ? this.dataPre : this.schemaPre;
+    if (ref?.nativeElement) {
+      ref.nativeElement.textContent = text;
+    }
+    this.updateState(which, text);
+  }
+
+  onInput(which: 'json' | 'schema', event: Event): void {
+    this.updateState(which, (event.target as HTMLElement).innerText);
+  }
+
+  onPaste(which: 'json' | 'schema', event: ClipboardEvent): void {
+    event.preventDefault();
+    const text = event.clipboardData?.getData('text/plain') ?? '';
+    const el = event.target as HTMLElement;
+    insertPlainTextAtSelection(el, text);
+    setTimeout(() => this.updateState(which, el.innerText));
+  }
+
+  private updateState(which: 'json' | 'schema', raw: string): void {
+    const errorSig = which === 'json' ? this.jsonError : this.schemaError;
+    const rawSig = which === 'json' ? this.jsonRaw : this.schemaRaw;
+    const fixSig = which === 'json' ? this.jsonFixable : this.schemaFixable;
+
+    rawSig.set(raw);
     this.result.set(null);
+
+    if (!raw.trim()) {
+      errorSig.set('');
+      fixSig.set(false);
+      return;
+    }
+
+    const parsed = parseJsonWithLocation(raw);
+    if (parsed.ok) {
+      errorSig.set('');
+      fixSig.set(false);
+      if (which === 'schema' && (typeof parsed.value !== 'object' || parsed.value === null || Array.isArray(parsed.value))) {
+        errorSig.set('Schema must be a JSON object.');
+      }
+    } else {
+      errorSig.set(formatJsonError(parsed));
+      fixSig.set(tryFixRelaxedJson(raw) !== null);
+    }
+  }
+
+  fixJson(which: 'json' | 'schema'): void {
+    const raw = which === 'json' ? this.jsonRaw() : this.schemaRaw();
+    const fixed = tryFixRelaxedJson(raw);
+    if (fixed !== null) {
+      this.setEditorText(which, fixed);
+    }
+  }
+
+  formatSide(which: 'json' | 'schema'): void {
+    const raw = which === 'json' ? this.jsonRaw() : this.schemaRaw();
+    const parsed = parseJsonWithLocation(raw);
+    if (parsed.ok) {
+      this.setEditorText(which, JSON.stringify(parsed.value, null, 2));
+    }
+  }
+
+  inferSchemaFromData(): void {
+    const parsed = parseJsonWithLocation(this.jsonRaw());
+    if (!parsed.ok) return;
+    const schema = inferJsonSchema(parsed.value);
+    this.setEditorText('schema', JSON.stringify(schema, null, 2));
+    this.validate();
+  }
+
+  canValidate(): boolean {
+    return !!this.jsonRaw().trim() && !!this.schemaRaw().trim() && !this.jsonError() && !this.schemaError();
+  }
+
+  validate(): void {
+    if (!this.canValidate()) return;
+    try {
+      const data = JSON.parse(this.jsonRaw());
+      const schema = JSON.parse(this.schemaRaw()) as Record<string, unknown>;
+      const errors = validateAgainstSchema(data, schema);
+      this.result.set({ valid: errors.length === 0, errors });
+    } catch (e) {
+      this.result.set({ valid: false, errors: [e instanceof Error ? e.message : 'Validation failed'] });
+    }
   }
 
   async copyErrors(): Promise<void> {
-    const errors = this.result()?.errors;
-    if (!errors?.length) return;
-    if (await copyToClipboard(errors.join('\n'))) {
+    const res = this.result();
+    if (!res || res.valid) return;
+    if (await copyToClipboard(res.errors.join('\n'))) {
       this.copiedErrors.set(true);
       setTimeout(() => this.copiedErrors.set(false), 2000);
     }
   }
 
-  validate(): void {
-    try {
-      const json = JSON.parse(this.jsonRaw());
-      const schema = JSON.parse(this.schemaRaw());
-      const errors = validateAgainstSchema(json, schema, '$');
-      this.result.set({ valid: errors.length === 0, errors });
-    } catch (e: any) {
-      this.result.set({ valid: false, errors: [`Parse error: ${e.message}`] });
-    }
+  loadExample(): void {
+    this.setEditorText('json', SAMPLE_DATA);
+    this.setEditorText('schema', SAMPLE_SCHEMA);
+    this.validate();
+  }
+
+  clear(which: 'json' | 'schema'): void {
+    this.setEditorText(which, '');
   }
 }

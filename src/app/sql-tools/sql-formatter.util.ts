@@ -1,6 +1,12 @@
 export type SqlKeywordCase = 'upper' | 'lower' | 'preserve';
 export type SqlIndentStyle = '2' | '4' | 'tab';
-export type SqlStringExportFormat = 'csharp-verbatim' | 'csharp-raw' | 'js-template' | 'json-string';
+export type SqlStringExportFormat =
+  | 'csharp-verbatim'
+  | 'csharp-raw'
+  | 'java-textblock'
+  | 'python-triple'
+  | 'js-template'
+  | 'json-string';
 
 export interface SqlFormatOptions {
   keywordCase: SqlKeywordCase;
@@ -936,6 +942,14 @@ export function formatSqlExportString(sql: string, format: SqlStringExportFormat
       }
       const fence = '"'.repeat(Math.max(3, maxQuotes + 1));
       return `${fence}\n${sql}\n${fence}`;
+    }
+    case 'java-textblock': {
+      const escaped = sql.replace(/\\/g, '\\\\').replace(/"""/g, '\\"""');
+      return `"""\n${escaped}\n"""`;
+    }
+    case 'python-triple': {
+      const escaped = sql.replace(/\\/g, '\\\\').replace(/"""/g, '\\"""');
+      return `"""\n${escaped}\n"""`;
     }
     case 'js-template':
       return '`' + sql.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\$\{/g, '\\${') + '`';

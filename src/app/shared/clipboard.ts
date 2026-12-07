@@ -63,3 +63,50 @@ export async function pasteFromClipboard(): Promise<string | null> {
   }
   return null;
 }
+
+/** Safely returns window.localStorage when running in a browser with full Storage APIs. */
+export function getSafeStorage(): Storage | null {
+  try {
+    if (
+      typeof window !== 'undefined' &&
+      typeof window.localStorage?.getItem === 'function' &&
+      typeof window.localStorage?.setItem === 'function' &&
+      typeof window.localStorage?.removeItem === 'function'
+    ) {
+      return window.localStorage;
+    }
+  } catch {
+    // Restricted storage access (private mode, sandboxed iframe, or SSR).
+  }
+  return null;
+}
+
+/** Encodes a UTF-8 string into standard Base64 safely across browsers, SSR, and tests without Node Buffer. */
+export function encodeUtf8Base64(text: string): string {
+  const bytes = new TextEncoder().encode(text);
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+/** Inserts plain text into a contenteditable node using the Selection/Range API cleanly. */
+export function insertPlainTextAtSelection(el: HTMLElement, text: string): void {
+  const sel = typeof window !== 'undefined' ? window.getSelection() : null;
+  if (sel && sel.rangeCount > 0) {
+    const range = sel.getRangeAt(0);
+    if (el.contains(range.commonAncestorContainer)) {
+      range.deleteContents();
+      const textNode = document.createTextNode(text);
+      range.insertNode(textNode);
+      range.setStartAfter(textNode);
+      range.setEndAfter(textNode);
+      sel.removeAllRanges();
+      sel.addRange(range);
+      return;
+    }
+  }
+  el.textContent = (el.textContent ?? '') + text;
+}

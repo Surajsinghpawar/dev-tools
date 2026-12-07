@@ -2,47 +2,127 @@
   <mat-card class="options-card">
     <div class="options-row">
       <div class="mode-group">
-        @for (alg of algorithms; track alg) {
-          <button class="mode-btn" [class.active]="algorithm() === alg" (click)="setAlgorithm(alg)">{{ alg }}</button>
+        <button class="mode-btn" [class.active]="mode() === 'digest'" (click)="setMode('digest')">Digest / HMAC</button>
+        <button class="mode-btn" [class.active]="mode() === 'pbkdf2'" (click)="setMode('pbkdf2')">PBKDF2 Key</button>
+      </div>
+
+      <div class="mode-group">
+        @for (alg of (mode() === 'pbkdf2' ? singleAlgorithms : algorithms); track alg) {
+          <button class="mode-btn" [class.active]="algorithm() === alg" (click)="setAlgorithm(alg)">
+            {{ alg === 'ALL' ? 'All Hashes' : alg }}
+          </button>
         }
       </div>
 
       <div class="mode-group">
         <button class="pill-btn" [class.active]="encoding() === 'hex'" (click)="setEncoding('hex')">Hex</button>
         <button class="pill-btn" [class.active]="encoding() === 'base64'" (click)="setEncoding('base64')">Base64</button>
+        <button class="pill-btn" [class.active]="encoding() === 'base64url'" (click)="setEncoding('base64url')">Base64URL</button>
+        @if (encoding() === 'hex') {
+          <button class="pill-btn" [class.active]="hexUppercase()" (click)="toggleHexUpper()">ABC Upper</button>
+        }
       </div>
 
-      <button class="pill-btn" [class.active]="useHmac()" (click)="toggleHmac()">HMAC</button>
-      @if (useHmac()) {
-        <input class="secret-input" type="text" placeholder="HMAC secret key..." [value]="secret()" (input)="onSecret($event)" />
+      @if (mode() === 'digest') {
+        <button class="pill-btn" [class.active]="useHmac()" (click)="toggleHmac()">HMAC</button>
+        @if (useHmac()) {
+          <input class="secret-input" type="text" placeholder="HMAC secret key..." [value]="secret()" (input)="onSecret($event)" />
+        }
+      } @else {
+        <input class="secret-input" type="text" placeholder="Salt..." [value]="pbkdfSalt()" (input)="onSalt($event)" />
+        <input class="secret-input" style="max-width:110px" type="number" min="1000" max="2000000" title="Iterations" [value]="pbkdfIterations()" (input)="onIterations($event)" />
+        <div class="mode-group">
+          @for (b of pbkdfBitOptions; track b) {
+            <button class="pill-btn" [class.active]="pbkdfBits() === b" (click)="setPbkdfBits(b)">{{ b }}-bit</button>
+          }
+        </div>
       }
 
       <div class="btn-group">
+        <label class="copy-btn" style="cursor:pointer" title="Hash binary file (SHA-256/384/512)">
+          <mat-icon>upload_file</mat-icon> File
+          <input type="file" hidden (change)="onFileSelected($event)" />
+        </label>
         <button class="copy-btn" (click)="loadExample()"><mat-icon>auto_fix_high</mat-icon> Example</button>
-        @if (input()) {
+        @if (input() || fileMeta()) {
           <button class="copy-btn" (click)="clear()"><mat-icon>clear</mat-icon> Clear</button>
         }
       </div>
     </div>
   </mat-card>
   <div class="io-row">
-    <mat-card class="text-card">
-      <div class="card-title">Input Text</div>
-      <textarea class="text-area" [value]="input()" placeholder="Enter text to hash..." (input)="onInput($event)"></textarea>
+    <mat-card class="text-card" (dragover)="$event.preventDefault()" (drop)="onDropFile($event)">
+      <div class="card-title">
+        <span>{{ fileMeta() ? 'File Checksum Input' : 'Input Text or File' }}</span>
+        @if (fileMeta(); as f) {
+          <span class="status-badge info" style="margin-left:auto">{{ f.name }} · {{ f.sizeText }}</span>
+          <button class="auto-header-btn" (click)="clearFile()">Text Mode</button>
+        }
+      </div>
+      @if (fileMeta(); as f) {
+        <div class="empty-state">
+          <mat-icon>description</mat-icon>
+          <span>Hashing binary bytes of <strong>{{ f.name }}</strong> ({{ f.sizeText }}) in browser memory.</span>
+          <span style="font-size:12px;opacity:.75">Drop another file or switch back to Text Mode.</span>
+        </div>
+      } @else {
+        <textarea class="text-area" [value]="input()" placeholder="Enter text or drop any file here to hash..." (input)="onInput($event)"></textarea>
+      }
     </mat-card>
     <mat-card class="text-card">
       <div class="card-title">
-        {{ useHmac() ? 'HMAC-' + algorithm() : algorithm() }} ({{ encoding().toUpperCase() }})
+        {{ mode() === 'pbkdf2' ? 'PBKDF2-' + algorithm() + ' (' + pbkdfBits() + 'b)' : algorithm() === 'ALL' ? (useHmac() ? 'All HMAC Digests' : 'All Digests') : (useHmac() ? 'HMAC-' + algorithm() : algorithm()) }} ({{ encoding().toUpperCase() }})
+        @if (matchState() === 'match') {
+          <span class="status-badge valid"><mat-icon>check_circle</mat-icon>Checksum Match</span>
+        } @else if (matchState() === 'mismatch') {
+          <span class="status-badge error"><mat-icon>cancel</mat-icon>Mismatch</span>
+        }
         @if (output()) {
-          <button class="copy-btn" style="margin-left:auto" (click)="copy()">
-            <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
-            {{ copied() ? 'Copied' : 'Copy' }}
-          </button>
+          <div class="btn-group">
+            @if (sriValue()) {
+              <button class="copy-btn" (click)="copySri()" title="Copy HTML Subresource Integrity attribute">
+                <mat-icon>{{ copiedSri() ? 'check' : 'verified' }}</mat-icon>
+                {{ copiedSri() ? 'Copied' : 'Copy SRI' }}
+              </button>
+            }
+            <app-output-actions
+              [payload]="output()"
+              downloadFilename="checksum.txt"
+              [targets]="sendTargets"
+              shareTool="hash"
+              [shareState]="fileMeta() ? null : {
+                input: input(),
+                mode: mode(),
+                algorithm: algorithm(),
+                encoding: encoding(),
+                hexUppercase: hexUppercase(),
+                pbkdfSalt: pbkdfSalt(),
+                pbkdfIterations: pbkdfIterations(),
+                pbkdfBits: pbkdfBits()
+              }" />
+          </div>
         }
       </div>
       @if (processing()) { <div class="empty-state"><mat-icon>sync</mat-icon><span>Calculating...</span></div> }
       @else if (output()) { <pre class="output-pre">{{ output() }}</pre> }
-      @else { <div class="empty-state"><mat-icon>tag</mat-icon><span>Enter text to generate a hash</span></div> }
+      @else {
+        <div class="empty-state">
+          <mat-icon>tag</mat-icon>
+          <span>Enter text or drop a file to generate a hash</span>
+          <button type="button" class="copy-btn" (click)="loadExample()">
+            <mat-icon>auto_fix_high</mat-icon> Try Example
+          </button>
+        </div>
+      }
+      <div class="verify-row" style="padding:10px 14px;border-top:1px solid var(--app-border)">
+        <input
+          type="text"
+          class="secret-input"
+          style="width:100%"
+          [value]="expectedHash()"
+          placeholder="Optional: paste expected checksum to verify match..."
+          (input)="onExpectedHash($event)" />
+      </div>
     </mat-card>
   </div>
 </div>

@@ -8,13 +8,31 @@
       }
     </div>
 
+    @if (mode() === 'unescape') {
+      <button class="pill-btn" [class.active]="collapseFramework()" (click)="toggleCollapseFramework()" title="Collapse repetitive Spring/JDK/.NET framework frames">
+        <mat-icon>unfold_less</mat-icon> Fold Framework Frames
+      </button>
+    }
+
     <div class="mode-group right">
-      <button class="pill-btn" (click)="loadExample()">
-        <mat-icon>auto_fix_high</mat-icon> Serilog Example
+      <label class="copy-btn" style="cursor:pointer" title="Load .log or .txt file">
+        <mat-icon>upload_file</mat-icon> Upload .log
+        <input type="file" accept=".log,.txt,.json" hidden (change)="onFileSelected($event)" />
+      </label>
+      <button class="copy-btn" (click)="loadExample('serilog')">
+        <mat-icon>auto_fix_high</mat-icon> Serilog
       </button>
-      <button class="pill-btn" (click)="clear()">
-        <mat-icon>delete_outline</mat-icon> Clear
+      <button class="copy-btn" (click)="loadExample('spring')">
+        <mat-icon>local_cafe</mat-icon> Spring Boot
       </button>
+      <button class="copy-btn" [disabled]="!output()" (click)="swap()">
+        <mat-icon>swap_horiz</mat-icon> Swap
+      </button>
+      @if (input()) {
+        <button class="copy-btn" (click)="clear()">
+          <mat-icon>clear</mat-icon> Clear
+        </button>
+      }
     </div>
   </mat-card>
 
@@ -25,7 +43,7 @@
         class="code-textarea"
         spellcheck="false"
         [value]="input()"
-        placeholder="Paste Serilog/AppInsights JSON, escaped \\r\\n stack traces, or raw text..."
+        placeholder="Paste Spring Logback/Logstash JSON, Serilog JSON, escaped \\n stack traces, or raw text..."
         (input)="onInput($event)"></textarea>
     </mat-card>
 
@@ -35,16 +53,21 @@
         @if (frameCount() && mode() === 'unescape') {
           <span class="stat-pill">{{ frameCount() }} stack frames</span>
         }
+        @if (collapsedCount() && mode() === 'unescape') {
+          <span class="stat-pill">{{ collapsedCount() }} folded</span>
+        }
         @if (output()) {
-          <div class="btn-group">
-            <button class="copy-btn" (click)="copy()">
-              <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
-              {{ copied() ? 'Copied' : 'Copy' }}
+          @for (f of quickCopyFields(); track f.key) {
+            <button type="button" class="copy-btn" (click)="copyExtractedField(f.key, f.value)" [title]="'Copy extracted ' + f.key">
+              <mat-icon>{{ copiedField() === f.key ? 'check' : 'content_copy' }}</mat-icon> {{ f.key }}
             </button>
-            <button class="copy-btn" (click)="download()">
-              <mat-icon>download</mat-icon> Download
-            </button>
-          </div>
+          }
+          <app-output-actions
+            [payload]="output()"
+            downloadFilename="log-output.txt"
+            [targets]="sendTargets"
+            shareTool="log-unescape"
+            [shareState]="{ mode: mode(), input: input(), collapseFramework: collapseFramework() }" />
         }
       </div>
       @if (output()) {
@@ -52,7 +75,12 @@
       } @else {
         <div class="empty-state">
           <mat-icon>bug_report</mat-icon>
-          <span>Paste an escaped string or JSON exception log</span>
+          <span>Paste an escaped string, Spring stack trace, or JSON exception log</span>
+          <div class="empty-state-cta">
+            <button type="button" class="copy-btn" (click)="loadExample('spring')">
+              <mat-icon>auto_fix_high</mat-icon> Try Example
+            </button>
+          </div>
         </div>
       }
     </mat-card>

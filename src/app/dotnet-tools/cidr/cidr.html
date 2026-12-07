@@ -21,8 +21,21 @@
           (input)="onCheckIp($event)" />
       </label>
 
+      <label class="check-field">
+        <span>Overlap Check CIDR</span>
+        <input
+          type="text"
+          class="cidr-input"
+          [value]="checkCidr()"
+          placeholder="e.g. 10.24.0.0/16"
+          (input)="onCheckCidr($event)" />
+      </label>
+
       @if (containment().status !== 'idle') {
         <span class="match-pill" [class]="containment().status">{{ containment().msg }}</span>
+      }
+      @if (overlapStatus().status !== 'idle') {
+        <span class="match-pill" [class]="overlapStatus().status">{{ overlapStatus().msg }}</span>
       }
     </div>
 
@@ -33,6 +46,15 @@
           {{ p.label }}
         </button>
       }
+      <div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
+        <button type="button" class="pill-btn" [disabled]="!parsed().info" (click)="copyExport('json')">{{ copied() === 'exp-json' ? 'Copied' : 'Copy JSON' }}</button>
+        <button type="button" class="pill-btn" [disabled]="!parsed().info" (click)="copyExport('nginx')">{{ copied() === 'exp-nginx' ? 'Copied' : 'Nginx allow' }}</button>
+        <button type="button" class="pill-btn" [disabled]="!parsed().info" (click)="copyExport('terraform')">{{ copied() === 'exp-terraform' ? 'Copied' : 'Terraform' }}</button>
+        <button type="button" class="pill-btn" [disabled]="!input()" (click)="share()">{{ shared() ? 'Shared' : 'Share' }}</button>
+        @if (input() || checkIp() || checkCidr()) {
+          <button type="button" class="pill-btn" (click)="clear()">Clear</button>
+        }
+      </div>
     </div>
   </mat-card>
 
@@ -48,7 +70,7 @@
       <mat-card class="metric-card">
         <span class="m-lbl">Usable Hosts</span>
         <strong class="m-val">{{ info.usableHosts.toLocaleString() }}</strong>
-        <span class="m-sub">{{ info.totalAddresses.toLocaleString() }} total IPs</span>
+        <span class="m-sub">{{ info.totalAddresses.toLocaleString() }} total · AWS/Azure: {{ parsed().cloudUsableHosts.toLocaleString() }} (-5)</span>
       </mat-card>
       <mat-card class="metric-card">
         <span class="m-lbl">Network Scope</span>
@@ -71,16 +93,32 @@
       </mat-card>
 
       <mat-card class="io-card">
-        <div class="card-title">Binary Breakdown &amp; Subnet Split (/{{ info.prefix + 1 }})</div>
-        <div class="kv-list">
-          <div class="kv-row"><span>IPv4 Binary</span><code>{{ info.binaryIp }}</code></div>
-          <div class="kv-row"><span>Netmask Binary</span><code>{{ info.binaryMask }}</code></div>
+        <div class="card-title">
+          Binary &amp; Subnetting
+          @if (parsed().parentSupernet; as parent) {
+            <button type="button" class="pill-btn" style="margin-left:auto" (click)="applyPreset(parent)" title="Zoom out to parent supernet">
+              Supernet {{ parent }}
+            </button>
+          }
         </div>
-        @if (info.splitSubnets.length) {
+        <div class="kv-list">
+          <div class="kv-row"><span>IPv4 Binary</span><code>{{ info.binaryIp }}</code><button class="copy-btn" (click)="copyField('bin-ip', info.binaryIp)">{{ copied() === 'bin-ip' ? 'Copied' : 'Copy' }}</button></div>
+          <div class="kv-row"><span>Netmask Binary</span><code>{{ info.binaryMask }}</code><button class="copy-btn" (click)="copyField('bin-mask', info.binaryMask)">{{ copied() === 'bin-mask' ? 'Copied' : 'Copy' }}</button></div>
+        </div>
+        @if (info.prefix < 32) {
           <div class="split-box">
-            <span class="lbl">Next-Level Equal Subnets (click to inspect)</span>
+            <div class="split-row" style="align-items:center">
+              <span class="lbl">Split Subnets:</span>
+              @for (sb of splitOptions; track sb) {
+                @if (info.prefix + sb <= 32) {
+                  <button type="button" class="pill-btn" [class.active]="splitBits() === sb" (click)="splitBits.set(sb)">
+                    /{{ info.prefix + sb }} ({{ subnetCountForStep(sb) }})
+                  </button>
+                }
+              }
+            </div>
             <div class="split-row">
-              @for (s of info.splitSubnets; track s) {
+              @for (s of parsed().customSplits; track s) {
                 <button type="button" class="pill-btn" (click)="applyPreset(s)">{{ s }}</button>
               }
             </div>

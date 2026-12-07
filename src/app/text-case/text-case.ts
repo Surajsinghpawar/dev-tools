@@ -1,20 +1,32 @@
-import { Component, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
+import { shouldAutoLoadExample } from '../shared/app-preferences';
 import { copyToClipboard } from '../shared/clipboard';
+import { OutputActionsComponent } from '../shared/output-actions';
+import { HandoffTarget, readShareState, ToolHandoffService } from '../shared/tool-handoff';
 
-type CaseType = 'upper' | 'lower' | 'title' | 'sentence' | 'camel' | 'pascal' | 'snake' | 'kebab' | 'constant';
+type CaseType = 'upper' | 'lower' | 'title' | 'sentence' | 'camel' | 'pascal' | 'snake' | 'kebab' | 'constant' | 'dot' | 'train';
 
 @Component({
   selector: 'app-text-case',
-  imports: [MatCardModule, MatIconModule],
+  imports: [MatCardModule, MatIconModule, OutputActionsComponent],
   standalone: true,
   templateUrl: './text-case.html',
   styleUrl: './text-case.scss'
 })
-export class TextCase {
+export class TextCase implements OnInit {
+  private readonly handoff = inject(ToolHandoffService);
   readonly input = signal('');
+  readonly lineByLine = signal(true);
+  readonly activeAllFormat = signal<CaseType>('camel');
   readonly copied = signal<CaseType | null>(null);
+
+  readonly sendTargets: HandoffTarget[] = [
+    { path: 'text-format', label: 'Text Formatter', icon: 'format_list_bulleted' },
+    { path: 'sql-in', label: 'IN Clause Builder', icon: 'playlist_add_check' },
+    { path: 'diff', label: 'Diff Viewer', icon: 'difference' },
+  ];
 
   readonly cases: { type: CaseType; label: string; example: string }[] = [
     { type: 'upper',    label: 'UPPER CASE',    example: 'HELLO WORLD' },
@@ -26,15 +38,42 @@ export class TextCase {
     { type: 'snake',    label: 'snake_case',    example: 'hello_world' },
     { type: 'kebab',    label: 'kebab-case',    example: 'hello-world' },
     { type: 'constant', label: 'CONSTANT_CASE', example: 'HELLO_WORLD' },
+    { type: 'dot',      label: 'dot.case',      example: 'hello.world' },
+    { type: 'train',    label: 'Train-Case',    example: 'Hello-World' },
   ];
 
+  readonly allCasesText = computed(() => {
+    if (!this.input()) return '';
+    return this.cases.map(c => `# ${c.label}\n${this.convert(c.type)}`).join('\n\n');
+  });
+
+  ngOnInit(): void {
+    const incoming = this.handoff.consume('text-case');
+    const sharedState = readShareState<{ input?: string; lineByLine?: boolean }>();
+    if (typeof sharedState?.lineByLine === 'boolean') this.lineByLine.set(sharedState.lineByLine);
+    const initial = incoming ?? sharedState?.input ?? '';
+    if (initial && !this.input()) {
+      this.input.set(initial);
+    } else if (!this.input() && shouldAutoLoadExample('text-case')) {
+      this.loadExample();
+    }
+  }
+
   onInput(e: Event): void { this.input.set((e.target as HTMLTextAreaElement).value); }
-  loadExample(): void { this.input.set('customer_order_summary_v2'); }
+  toggleLineByLine(): void { this.lineByLine.update(v => !v); }
+  loadExample(): void { this.input.set('customer_order_summary_v2\nshipping_address_line1\npayment_status_code'); }
   clear(): void { this.input.set(''); }
 
   convert(type: CaseType): string {
     const text = this.input();
     if (!text) return '';
+    if (this.lineByLine() && text.includes('\n')) {
+      return text.split(/\r?\n/).map(line => line.trim() ? this.convertSingle(line, type) : '').join('\n');
+    }
+    return this.convertSingle(text, type);
+  }
+
+  private convertSingle(text: string, type: CaseType): string {
     switch (type) {
       case 'upper':    return text.toUpperCase();
       case 'lower':    return text.toLowerCase();
@@ -48,6 +87,8 @@ export class TextCase {
       case 'snake':    return this.toWords(text).map(w => w.toLowerCase()).join('_');
       case 'kebab':    return this.toWords(text).map(w => w.toLowerCase()).join('-');
       case 'constant': return this.toWords(text).map(w => w.toUpperCase()).join('_');
+      case 'dot':      return this.toWords(text).map(w => w.toLowerCase()).join('.');
+      case 'train':    return this.toWords(text).map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join('-');
     }
   }
 

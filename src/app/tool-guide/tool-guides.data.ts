@@ -1,4 +1,10 @@
-export type ToolCategory = 'JSON Tools' | 'Text Tools' | 'SQL Tools' | 'Angular / .NET';
+export type ToolCategory =
+  | 'JSON & Data'
+  | 'Text Tools'
+  | 'SQL Tools'
+  | 'Auth & Crypto'
+  | 'API & DevOps'
+  | 'Frameworks';
 
 export interface ToolGuideInfo {
   path: string;
@@ -14,7 +20,7 @@ export interface ToolGuideInfo {
 export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   converter: {
     path: 'converter',
-    category: 'JSON Tools',
+    category: 'JSON & Data',
     title: 'JSON Key Converter',
     icon: 'transform',
     summary: 'Recursively rename all JSON object keys between PascalCase, camelCase, snake_case, and UPPER_SNAKE.',
@@ -28,7 +34,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   diff: {
     path: 'diff',
-    category: 'JSON Tools',
+    category: 'JSON & Data',
     title: 'Diff Viewer (JSON & Text)',
     icon: 'difference',
     summary: 'Compare two JSON documents structurally (key-path table) or compare plain text, configs, and logs line-by-line.',
@@ -41,7 +47,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   schema: {
     path: 'schema',
-    category: 'JSON Tools',
+    category: 'JSON & Data',
     title: 'JSON Schema Validator',
     icon: 'rule',
     summary: 'Validate a JSON payload against a JSON Schema (types, required fields, ranges, lengths, enums, and regex patterns).',
@@ -54,20 +60,20 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   'json-models': {
     path: 'json-models',
-    category: 'JSON Tools',
-    title: 'JSON → TS & C# Models',
+    category: 'JSON & Data',
+    title: 'JSON → TS / C# / Java Models',
     icon: 'code',
-    summary: 'Generate TypeScript interfaces/types or C# classes/records with [JsonPropertyName] or [JsonProperty] attributes from any JSON payload.',
+    summary: 'Generate TypeScript interfaces/types, C# classes/records, or Java 21 records, Lombok POJOs, and Spring Data JPA @Entity classes from any JSON.',
     howToUse: [
-      'Switch between TypeScript and C# in the toolbar, choose interface vs type or class vs record, and configure attributes.',
-      'Paste JSON on the left and copy or download the generated models.'
+      'Choose TypeScript, C#, or Java 21 / JPA in the toolbar and configure Root name, attributes, or validation.',
+      'Paste JSON (or auto-fix relaxed JSON) and copy or download the generated classes.'
     ],
-    formats: ['TS interface / type', 'C# class / record', 'System.Text.Json / Newtonsoft', 'Optional & Nullable Merging'],
-    tip: 'When array items have differing fields or numeric widths, types widen and optional/nullable markers are inferred automatically.'
+    formats: ['TypeScript interface / type', 'C# class / record', 'Java 21 record / Lombok / JPA @Entity', 'Jackson & Jakarta Validation'],
+    tip: 'UUIDs, ISO dates, and monetary values automatically infer UUID, Instant, LocalDate, and BigDecimal in Java mode.'
   },
   ts: {
     path: 'ts',
-    category: 'JSON Tools',
+    category: 'JSON & Data',
     title: 'JSON → TypeScript',
     icon: 'code',
     summary: 'Generate TypeScript interfaces and union types from any JSON payload, merging properties across array items.',
@@ -80,7 +86,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   csharp: {
     path: 'csharp',
-    category: 'JSON Tools',
+    category: 'JSON & Data',
     title: 'JSON → C# Models',
     icon: 'terminal',
     summary: 'Generate C# POCO classes with inferred .NET types (int, double, bool, string, List<T>) and optional namespace.',
@@ -93,7 +99,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   clean: {
     path: 'clean',
-    category: 'JSON Tools',
+    category: 'JSON & Data',
     title: 'Clean JSON',
     icon: 'cleaning_services',
     summary: 'Recursively strip null values, empty strings, empty arrays, and empty objects from JSON payloads.',
@@ -106,7 +112,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   flatten: {
     path: 'flatten',
-    category: 'JSON Tools',
+    category: 'JSON & Data',
     title: 'JSON Flatten / Unflatten',
     icon: 'unfold_more',
     summary: 'Convert deeply nested JSON objects into flat delimiter-separated key maps, or rebuild nested objects.',
@@ -119,7 +125,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   'csv-xml': {
     path: 'csv-xml',
-    category: 'JSON Tools',
+    category: 'JSON & Data',
     title: 'CSV / XML Converter',
     icon: 'swap_horiz',
     summary: 'Convert between JSON ↔ CSV (RFC-4180 multiline quotes) and JSON ↔ XML cleanly in browser.',
@@ -132,7 +138,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   yaml: {
     path: 'yaml',
-    category: 'JSON Tools',
+    category: 'JSON & Data',
     title: 'YAML ↔ JSON Converter',
     icon: 'swap_vert',
     summary: 'Convert Kubernetes/Docker/CI YAML configs to JSON or serialize JSON back into clean 2-space YAML.',
@@ -145,7 +151,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   'query-string': {
     path: 'query-string',
-    category: 'JSON Tools',
+    category: 'API & DevOps',
     title: 'URL Query ↔ JSON',
     icon: 'manage_search',
     summary: 'Parse full URLs or ?query=strings into decoded JSON + parameter tables, or serialize JSON back to URLs.',
@@ -198,7 +204,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   encode: {
     path: 'encode',
-    category: 'Text Tools',
+    category: 'Auth & Crypto',
     title: 'Encode / Decode Hub',
     icon: 'lock_open',
     summary: 'Encode or decode Base64 (including URL-safe), URL percent-encoding, and HTML entities from one unified tool.',
@@ -237,10 +243,10 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   jwt: {
     path: 'jwt',
-    category: 'Text Tools',
-    title: 'JWT Decoder',
+    category: 'Auth & Crypto',
+    title: 'JWT Decoder & Verifier',
     icon: 'token',
-    summary: 'Inspect a JSON Web Token header, payload claims, timestamps, and expiration locally in your browser.',
+    summary: 'Decode JWTs, verify HS256/RS256/ES256 signatures via secret, PEM SPKI public key, or JWK/JWKS, inspect claim timestamps, or sign test tokens.',
     howToUse: [
       'Paste a three-part JWT (header.payload.signature) into the input box.',
       'Inspect decoded Header and Payload JSON along with human-readable iat/exp claim timestamps.'
@@ -263,8 +269,8 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   hash: {
     path: 'hash',
-    category: 'Text Tools',
-    title: 'Hash Generator',
+    category: 'Auth & Crypto',
+    title: 'Hash & Key Derivation',
     icon: 'tag',
     summary: 'Compute cryptographic SHA-256, SHA-384, and SHA-512 hex digests locally via the browser Web Crypto API.',
     howToUse: [
@@ -302,7 +308,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   timestamp: {
     path: 'timestamp',
-    category: 'Text Tools',
+    category: 'Auth & Crypto',
     title: 'Unix Timestamp Converter',
     icon: 'schedule',
     summary: 'Live Unix epoch clock and two-way converter between seconds/ms/µs/ns timestamps and ISO / local dates.',
@@ -315,8 +321,8 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   uuid: {
     path: 'uuid',
-    category: 'Text Tools',
-    title: 'UUID & Random Token Generator',
+    category: 'Auth & Crypto',
+    title: 'UUID v4/v7/v5 & Token Generator',
     icon: 'key',
     summary: 'Batch-generate cryptographically random UUID v4, sortable ULIDs, Hex tokens, Base64URL secrets, and alphanumeric IDs.',
     howToUse: [
@@ -382,15 +388,15 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   'sql-ddl-model': {
     path: 'sql-ddl-model',
     category: 'SQL Tools',
-    title: 'DDL → C# / TypeScript / JSON',
+    title: 'DDL → C# / TS / Java Entity',
     icon: 'code',
-    summary: 'Parse a CREATE TABLE statement into C# entity classes, TypeScript interfaces, or realistic sample JSON.',
+    summary: 'Parse SQL CREATE TABLE DDL into C# entity classes, TypeScript interfaces, Java JPA @Entity / records / Lombok POJOs, or sample JSON.',
     howToUse: [
-      'Select C# Class, TypeScript Interface, or Sample JSON and set a C# namespace if needed.',
+      'Select C#, TypeScript, Java JPA @Entity, Java 21 record, Java Lombok, or Sample JSON and set Package/Namespace if needed.',
       'Paste a CREATE TABLE statement (or click SQL Server Example) on the left.'
     ],
-    formats: ['C# Entities', 'TypeScript Interfaces', 'Sample JSON', 'T-SQL [dbo] Ready'],
-    tip: 'Columns without NOT NULL or PRIMARY KEY automatically become nullable (? / | null) in generated models.'
+    formats: ['C# Entities', 'TypeScript Interfaces', 'Java JPA @Entity / Record', 'Sample JSON'],
+    tip: 'Primary key and NOT NULL constraints automatically map to @Id/@GeneratedValue, @Column(nullable = false), and Jakarta @NotNull/@NotBlank.'
   },
   'sql-params': {
     path: 'sql-params',
@@ -421,7 +427,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
 
   'csharp-ts': {
     path: 'csharp-ts',
-    category: 'Angular / .NET',
+    category: 'Frameworks',
     title: 'C# ↔ TypeScript DTO Converter',
     icon: 'sync_alt',
     summary: 'Convert C# classes, records, and DTOs directly into Angular TypeScript interfaces or generate C# models from TS.',
@@ -434,7 +440,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   'appsettings-env': {
     path: 'appsettings-env',
-    category: 'Angular / .NET',
+    category: 'Frameworks',
     title: 'appsettings.json ↔ .NET Env Vars',
     icon: 'settings',
     summary: 'Convert nested appsettings.json files to Docker/Linux __ variables, Azure App Settings JSON, or Key Vault -- format and back.',
@@ -447,7 +453,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   'curl-client': {
     path: 'curl-client',
-    category: 'Angular / .NET',
+    category: 'Frameworks',
     title: 'cURL → Angular / C# HttpClient',
     icon: 'http',
     summary: 'Convert raw cURL commands from browser DevTools or Swagger into Angular HttpClient, C# HttpClient, .http files, or Fetch.',
@@ -460,7 +466,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   cron: {
     path: 'cron',
-    category: 'Angular / .NET',
+    category: 'API & DevOps',
     title: 'CRON Expression Builder & Preview',
     icon: 'schedule',
     summary: 'Validate 5-field standard and 6-field .NET NCrontab / Hangfire / Azure TimerTrigger schedules with next-run timestamps.',
@@ -473,7 +479,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   'enum-converter': {
     path: 'enum-converter',
-    category: 'Angular / .NET',
+    category: 'Frameworks',
     title: 'C# Enum ↔ TypeScript Enum & Options',
     icon: 'list_alt',
     summary: 'Convert C# enums (including [Description] / [Display] attributes) into Angular TypeScript enums, unions, and select option lists.',
@@ -486,7 +492,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   'log-unescape': {
     path: 'log-unescape',
-    category: 'Angular / .NET',
+    category: 'API & DevOps',
     title: 'Stack Trace & Log Unescaper',
     icon: 'bug_report',
     summary: 'Format Serilog / App Insights JSON logs and unescape \\r\\n stack traces with syntax coloring, or escape text for C#/JSON.',
@@ -499,7 +505,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   jsonpath: {
     path: 'jsonpath',
-    category: 'JSON Tools',
+    category: 'JSON & Data',
     title: 'JSONPath Evaluator & Filter',
     icon: 'filter_alt',
     summary: 'Query JSON documents with JSONPath selectors, wildcards, slices, recursive descent (..), and predicate filters.',
@@ -512,7 +518,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   'mock-data': {
     path: 'mock-data',
-    category: 'JSON Tools',
+    category: 'JSON & Data',
     title: 'Mock Test Data Seeder',
     icon: 'dataset',
     summary: 'Generate realistic test datasets as JSON arrays, SQL INSERT batches, C# List<T>, or CSV from JSON templates, Schemas, DTOs, or DDL.',
@@ -551,7 +557,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   'ng-form': {
     path: 'ng-form',
-    category: 'Angular / .NET',
+    category: 'Frameworks',
     title: 'Angular Reactive Form Generator',
     icon: 'dynamic_form',
     summary: 'Scaffold typed Angular NonNullableFormBuilder FormGroup code and HTML validation markup from C# DTOs or JSON.',
@@ -564,7 +570,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   'openapi-client': {
     path: 'openapi-client',
-    category: 'Angular / .NET',
+    category: 'Frameworks',
     title: 'OpenAPI / Swagger → Angular Client',
     icon: 'api',
     summary: 'Generate injectable Angular HttpClient API services and TypeScript DTO interfaces from OpenAPI 3.x or Swagger 2.0 JSON/YAML.',
@@ -590,7 +596,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   'cert-decoder': {
     path: 'cert-decoder',
-    category: 'Text Tools',
+    category: 'Auth & Crypto',
     title: 'X.509 PEM Certificate & JWK Inspector',
     icon: 'verified_user',
     summary: 'Parse PEM or Base64 X.509 certificates and JWK JSON keys locally to inspect Subject, Issuer, SANs, expiry, and SHA-256/SHA-1 thumbprints.',
@@ -603,7 +609,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   cidr: {
     path: 'cidr',
-    category: 'Angular / .NET',
+    category: 'API & DevOps',
     title: 'IPv4 CIDR & Subnet Calculator',
     icon: 'lan',
     summary: 'Calculate IPv4 network ranges, broadcast addresses, usable hosts, subnet/wildcard masks, binary bits, and subnet splits.',
@@ -613,5 +619,96 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
     ],
     formats: ['CIDR & Dotted Netmask', 'RFC 1918 Scope Detection', 'Binary Mask Breakdown', '/n+1 Subnet Split'],
     tip: 'Great for sizing Azure VNets, Docker bridge networks, or firewall IP allowlist ranges.'
+  },
+  'spring-config': {
+    path: 'spring-config',
+    category: 'Frameworks',
+    title: 'application.yml ↔ Properties / Env',
+    icon: 'settings_applications',
+    summary: 'Convert between Spring Boot application.yml, application.properties, Docker/K8s UPPER_SNAKE_CASE environment variables, and Java 21 @ConfigurationProperties records.',
+    howToUse: [
+      'Choose application.yml or application.properties as input and select your target format.',
+      'For @ConfigurationProperties output, set the config prefix and Java package name.'
+    ],
+    formats: ['application.yml', 'application.properties', 'Docker / K8s Env Vars', '@ConfigurationProperties Java Record'],
+    tip: 'Use Docker Env output to copy relaxed-binding SPRING_* environment variables straight into compose.yml.'
+  },
+  'java-entity': {
+    path: 'java-entity',
+    category: 'Frameworks',
+    title: 'JSON / SQL DDL → Java 21 DTO & JPA Entity',
+    icon: 'code',
+    summary: 'Generate Java 21 records, Lombok @Data/@Builder POJOs, or Spring Data JPA @Entity classes from JSON payloads or SQL CREATE TABLE DDL.',
+    howToUse: [
+      'Pick JSON or SQL DDL input mode and choose Java 21 record, Lombok @Data, or Spring JPA @Entity.',
+      'Toggle Jackson @JsonProperty and Jakarta Validation annotations as needed.'
+    ],
+    formats: ['Java 21 record', 'Lombok @Data @Builder', 'Spring Data JPA @Entity', 'SQL DDL Column Mapping'],
+    tip: 'UUIDs, ISO-8601 timestamps, dates, and money columns map automatically to UUID, Instant, LocalDate, and BigDecimal.'
+  },
+  'maven-gradle': {
+    path: 'maven-gradle',
+    category: 'Frameworks',
+    title: 'Maven pom.xml ↔ Gradle DSL Converter',
+    icon: 'build_circle',
+    summary: 'Translate Maven pom.xml dependencies, scopes, properties, and exclusions to Gradle Groovy or Kotlin (build.gradle.kts) DSL and back.',
+    howToUse: [
+      'Select pom.xml → Gradle Groovy, pom.xml → build.gradle.kts, or Gradle → pom.xml.',
+      'Paste your <dependencies> block or Gradle dependencies { ... } snippet.'
+    ],
+    formats: ['pom.xml Dependencies & Scopes', 'Gradle Groovy DSL', 'Gradle Kotlin DSL (.kts)', 'Lombok annotationProcessor'],
+    tip: 'Maven optional Lombok entries automatically expand to compileOnly + annotationProcessor in Gradle.'
+  },
+  'spring-client': {
+    path: 'spring-client',
+    category: 'Frameworks',
+    title: 'Spring Boot RestClient / @HttpExchange / Controller',
+    icon: 'api',
+    summary: 'Generate Spring Boot 3.2 RestClient services, Spring 6 @HttpExchange interfaces, reactive WebClient services, or @RestController stubs from cURL or OpenAPI 3.x.',
+    howToUse: [
+      'Choose cURL Command or OpenAPI 3.x (JSON/YAML) input and select your target Spring pattern.',
+      'Copy or download the generated Java service, controller interface, and DTO records.'
+    ],
+    formats: ['Spring RestClient', '@HttpExchange Interface', 'Reactive WebClient', '@RestController + @Valid'],
+    tip: 'Pairs nicely with the Java 21 DTO generator and application.yml converter.'
+  },
+  'api-client': {
+    path: 'api-client',
+    category: 'API & DevOps',
+    title: 'cURL / OpenAPI → Client & Spring Controller',
+    icon: 'api',
+    summary: 'Convert cURL commands or OpenAPI 3.x (JSON/YAML) into Angular HttpClient, Fetch, C# HttpClient, .http files, Spring RestClient, @HttpExchange, WebClient, or @RestController.',
+    howToUse: [
+      'Paste either a cURL command or an OpenAPI 3.x YAML/JSON spec (auto-detected automatically).',
+      'Pick your target framework pill above to copy or download idiomatic client or server code.'
+    ],
+    formats: ['cURL & OpenAPI 3.x', 'Angular & Fetch', 'C# HttpClient & .http', 'Spring RestClient / @HttpExchange / @RestController'],
+    tip: 'Switches between cURL and OpenAPI input modes automatically as soon as you paste.'
+  },
+  'config-env': {
+    path: 'config-env',
+    category: 'API & DevOps',
+    title: 'Config ↔ .env / YAML / Properties',
+    icon: 'settings',
+    summary: 'Convert seamlessly between appsettings.json, Spring application.yml, application.properties, Docker/Azure .env variables, Key Vault -- keys, and Java @ConfigurationProperties.',
+    howToUse: [
+      'Pick your input format (JSON, YAML, .properties, or .env) and choose any target format below it.',
+      'Use Swap to round-trip output back into the input editor.'
+    ],
+    formats: ['appsettings.json & Azure JSON', 'Spring application.yml & .properties', 'Docker _ & .NET __ Env Vars', 'Java @ConfigurationProperties Record'],
+    tip: 'Great for migrating Docker Compose env vars into .NET appsettings or Spring Boot YAML configs.'
+  },
+  tools: {
+    path: 'tools',
+    category: 'JSON & Data',
+    title: 'All Tools Directory',
+    icon: 'apps',
+    summary: 'Browse, search, and star every developer utility grouped across JSON & Data, SQL & Databases, Auth/Crypto, API/DevOps, Text/Color, and Frameworks.',
+    howToUse: [
+      'Filter by keyword or click any category pill to narrow down tools.',
+      'Click the star icon on any card to pin it to your Favorites filter in the sidebar.'
+    ],
+    formats: ['6 Workflow Categories', 'Live Keyword Search', 'Favorite Pinning'],
+    tip: 'Press Ctrl+K anywhere in the app to open the Quick Jump command palette.'
   }
 };

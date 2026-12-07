@@ -16,12 +16,16 @@
         <span class="top-active-tool">{{ activeTool }}</span>
       }
     </span>
+    <a class="cmd-trigger" routerLink="/tools" routerLinkActive="active" title="Browse all tools by category">
+      <mat-icon>apps</mat-icon>
+      <span>All Tools</span>
+    </a>
     <button type="button" class="cmd-trigger" aria-label="Quick jump to tool (Ctrl+K)" title="Quick jump to tool (Ctrl+K)" (click)="openCommandPalette()">
       <mat-icon>search</mat-icon>
       <span>Quick Jump</span>
       <kbd>Ctrl K</kbd>
     </button>
-    @if (activeToolLabel()) {
+    @if (isToolRoute()) {
       <button mat-icon-button class="favorite-toggle" [class.favorited]="isCurrentFavorite()"
         [attr.aria-label]="isCurrentFavorite() ? 'Remove current tool from favorites' : 'Add current tool to favorites'"
         [attr.aria-pressed]="isCurrentFavorite()"
@@ -59,6 +63,81 @@
       <span class="toggle-text">{{ draftStatusLabel() }}</span>
       <span class="state-dot" [class.on]="rememberDrafts()" aria-hidden="true"></span>
     </button>
+    <div class="prefs-wrap">
+      <button mat-icon-button class="prefs-toggle" [class.active]="prefsOpen()"
+        aria-haspopup="dialog"
+        [attr.aria-expanded]="prefsOpen()"
+        aria-label="Workspace preferences"
+        title="Workspace preferences (Start page, examples, drafts)"
+        (click)="togglePrefsMenu($event)">
+        <mat-icon>tune</mat-icon>
+      </button>
+      @if (prefsOpen()) {
+        <div class="prefs-popover" role="dialog" aria-label="Workspace preferences" (click)="$event.stopPropagation()">
+          <div class="prefs-head">
+            <span>Workspace Preferences</span>
+            <button type="button" class="prefs-close" aria-label="Close preferences" (click)="closePrefsMenu()">
+              <mat-icon>close</mat-icon>
+            </button>
+          </div>
+
+          <div class="prefs-section">
+            <span class="prefs-label">Landing page on launch (/)</span>
+            <div class="prefs-seg" role="radiogroup" aria-label="Start page mode">
+              <button type="button" role="radio" [attr.aria-checked]="prefs.startPageMode() === 'resume'"
+                [class.active]="prefs.startPageMode() === 'resume'" (click)="setStartPage('resume')">Smart Resume</button>
+              <button type="button" role="radio" [attr.aria-checked]="prefs.startPageMode() === 'hub'"
+                [class.active]="prefs.startPageMode() === 'hub'" (click)="setStartPage('hub')">All Tools</button>
+              <button type="button" role="radio" [attr.aria-checked]="prefs.startPageMode() === 'converter'"
+                [class.active]="prefs.startPageMode() === 'converter'" (click)="setStartPage('converter')">Key Conv</button>
+            </div>
+            <span class="prefs-hint">
+              @if (prefs.startPageMode() === 'resume') { Opens your last used tool, or All Tools on first visit. }
+              @else if (prefs.startPageMode() === 'hub') { Always opens the 39-tool catalog overview. }
+              @else { Opens Key Converter directly. }
+            </span>
+          </div>
+
+          <button type="button" class="prefs-toggle-row" [attr.aria-pressed]="prefs.autoLoadExamples()" (click)="toggleAutoLoadExamples()">
+            <div class="prefs-toggle-copy">
+              <strong>Auto-load examples</strong>
+              <span>Pre-fill sample input when opening empty tools</span>
+            </div>
+            <span class="prefs-pill-state" [class.on]="prefs.autoLoadExamples()">{{ prefs.autoLoadExamples() ? 'ON' : 'OFF' }}</span>
+          </button>
+
+          <button type="button" class="prefs-toggle-row" [attr.aria-pressed]="rememberDrafts()" (click)="toggleRememberDrafts()">
+            <div class="prefs-toggle-copy">
+              <strong>Auto-save drafts</strong>
+              <span>Remember unfinished inputs in browser storage</span>
+            </div>
+            <span class="prefs-pill-state" [class.on]="rememberDrafts()">{{ rememberDrafts() ? 'ON' : 'OFF' }}</span>
+          </button>
+
+          <button type="button" class="prefs-toggle-row" [attr.aria-pressed]="prefs.smartTooltips()" (click)="toggleSmartTooltips()">
+            <div class="prefs-toggle-copy">
+              <strong>Smart tooltips</strong>
+              <span>Decode timestamps, ISO dates, durations, sizes, UUID, JWT, CIDR, colors &amp; CRON on hover</span>
+            </div>
+            <span class="prefs-pill-state" [class.on]="prefs.smartTooltips()">{{ prefs.smartTooltips() ? 'ON' : 'OFF' }}</span>
+          </button>
+
+          <div class="prefs-actions-row">
+            <button type="button" class="prefs-clear-btn" (click)="clearAllDrafts()">
+              <mat-icon>delete_sweep</mat-icon>
+              <span>{{ draftsClearedNote() || 'Clear all saved drafts' }}</span>
+            </button>
+          </div>
+
+          <div class="prefs-kbd-row">
+            <span><kbd>Ctrl K</kbd> Jump</span>
+            <span><kbd>Alt L</kbd> Lines</span>
+            <span><kbd>Alt W</kbd> Wrap</span>
+            <span><kbd>Alt S</kbd> Drafts</span>
+          </div>
+        </div>
+      }
+    </div>
     <button mat-icon-button class="theme-toggle"
       [attr.aria-label]="isDark() ? 'Switch to light theme' : 'Switch to dark theme'"
       [attr.title]="isDark() ? 'Switch to light theme' : 'Switch to dark theme'"
@@ -72,7 +151,7 @@
       <div class="cmd-palette" role="dialog" aria-modal="true" aria-label="Quick tool switcher" (click)="$event.stopPropagation()">
         <div class="cmd-input-row">
           <mat-icon>search</mat-icon>
-          <input #paletteInput type="search" class="cmd-input" placeholder="Jump to any tool (e.g. sql, jwt, yaml, base64)..."
+          <input #paletteInput type="search" class="cmd-input" placeholder="Jump to any tool (e.g. sql, jwt, yaml, spring)..."
             [value]="paletteQuery()" (input)="onPaletteQuery($event)" (keydown)="onPaletteKeydown($event)" />
           <kbd class="cmd-esc">ESC</kbd>
         </div>
@@ -175,95 +254,23 @@
           </div>
         </ng-template>
 
-        @if ((!toolQuery().trim() && !favoritesOnly()) || filteredJsonTabs().length > 0) {
+        @for (sec of filteredGroups(); track sec.id) {
           <section class="sidebar-section">
             <button type="button" class="sidebar-section-toggle"
-              [class.active-group]="activeGroup() === 'json'"
-              aria-label="JSON Tools"
-              title="JSON Tools"
-              [attr.aria-expanded]="toolQuery().trim() || favoritesOnly() ? true : jsonExpanded()"
-              aria-controls="json-tool-links"
-              (click)="toggleJsonExpanded()">
-              <mat-icon>data_object</mat-icon>
-              <span>JSON Tools</span>
-              <span class="section-count">{{ filteredJsonTabs().length }}</span>
-              <mat-icon class="section-chevron" [class.expanded]="toolQuery().trim() || favoritesOnly() || jsonExpanded()">expand_more</mat-icon>
+              [class.active-group]="activeGroup() === sec.id"
+              [attr.aria-label]="sec.label"
+              [title]="sec.label"
+              [attr.aria-expanded]="isGroupExpanded(sec.id)"
+              [attr.aria-controls]="'group-links-' + sec.id"
+              (click)="toggleGroupExpanded(sec.id)">
+              <mat-icon>{{ sec.icon }}</mat-icon>
+              <span>{{ sec.label }}</span>
+              <span class="section-count">{{ sec.items.length }}</span>
+              <mat-icon class="section-chevron" [class.expanded]="isGroupExpanded(sec.id)">expand_more</mat-icon>
             </button>
-            @if (toolQuery().trim() || favoritesOnly() || jsonExpanded()) {
-              <div id="json-tool-links" class="nav-items">
-                @for (tab of filteredJsonTabs(); track tab.path) {
-                  <ng-container *ngTemplateOutlet="toolLinkRow; context: { $implicit: tab }" />
-                }
-              </div>
-            }
-          </section>
-        }
-
-        @if ((!toolQuery().trim() && !favoritesOnly()) || filteredTextTabs().length > 0) {
-          <section class="sidebar-section">
-            <button type="button" class="sidebar-section-toggle"
-              [class.active-group]="activeGroup() === 'text'"
-              aria-label="Text Tools"
-              title="Text Tools"
-              [attr.aria-expanded]="toolQuery().trim() || favoritesOnly() ? true : textExpanded()"
-              aria-controls="text-tool-links"
-              (click)="toggleTextExpanded()">
-              <mat-icon>text_fields</mat-icon>
-              <span>Text Tools</span>
-              <span class="section-count">{{ filteredTextTabs().length }}</span>
-              <mat-icon class="section-chevron" [class.expanded]="toolQuery().trim() || favoritesOnly() || textExpanded()">expand_more</mat-icon>
-            </button>
-            @if (toolQuery().trim() || favoritesOnly() || textExpanded()) {
-              <div id="text-tool-links" class="nav-items">
-                @for (tab of filteredTextTabs(); track tab.path) {
-                  <ng-container *ngTemplateOutlet="toolLinkRow; context: { $implicit: tab }" />
-                }
-              </div>
-            }
-          </section>
-        }
-
-        @if ((!toolQuery().trim() && !favoritesOnly()) || filteredSqlTabs().length > 0) {
-          <section class="sidebar-section">
-            <button type="button" class="sidebar-section-toggle"
-              [class.active-group]="activeGroup() === 'sql'"
-              aria-label="SQL Tools"
-              title="SQL Tools"
-              [attr.aria-expanded]="toolQuery().trim() || favoritesOnly() ? true : sqlExpanded()"
-              aria-controls="sql-tool-links"
-              (click)="toggleSqlExpanded()">
-              <mat-icon>storage</mat-icon>
-              <span>SQL Tools</span>
-              <span class="section-count">{{ filteredSqlTabs().length }}</span>
-              <mat-icon class="section-chevron" [class.expanded]="toolQuery().trim() || favoritesOnly() || sqlExpanded()">expand_more</mat-icon>
-            </button>
-            @if (toolQuery().trim() || favoritesOnly() || sqlExpanded()) {
-              <div id="sql-tool-links" class="nav-items">
-                @for (tab of filteredSqlTabs(); track tab.path) {
-                  <ng-container *ngTemplateOutlet="toolLinkRow; context: { $implicit: tab }" />
-                }
-              </div>
-            }
-          </section>
-        }
-
-        @if ((!toolQuery().trim() && !favoritesOnly()) || filteredDotnetTabs().length > 0) {
-          <section class="sidebar-section">
-            <button type="button" class="sidebar-section-toggle"
-              [class.active-group]="activeGroup() === 'dotnet'"
-              aria-label="Angular / .NET"
-              title="Angular / .NET"
-              [attr.aria-expanded]="toolQuery().trim() || favoritesOnly() ? true : dotnetExpanded()"
-              aria-controls="dotnet-tool-links"
-              (click)="toggleDotnetExpanded()">
-              <mat-icon>developer_board</mat-icon>
-              <span>Angular / .NET</span>
-              <span class="section-count">{{ filteredDotnetTabs().length }}</span>
-              <mat-icon class="section-chevron" [class.expanded]="toolQuery().trim() || favoritesOnly() || dotnetExpanded()">expand_more</mat-icon>
-            </button>
-            @if (toolQuery().trim() || favoritesOnly() || dotnetExpanded()) {
-              <div id="dotnet-tool-links" class="nav-items">
-                @for (tab of filteredDotnetTabs(); track tab.path) {
+            @if (isGroupExpanded(sec.id)) {
+              <div [id]="'group-links-' + sec.id" class="nav-items">
+                @for (tab of sec.items; track tab.path) {
                   <ng-container *ngTemplateOutlet="toolLinkRow; context: { $implicit: tab }" />
                 }
               </div>
@@ -285,7 +292,7 @@
     </aside>
 
     <main class="outlet" appLineNumberManager [appEditorAssist]="currentPath()" [class.editor-wrap-on]="wrapEnabled()">
-      <app-tool-guide [toolPath]="currentPath()" />
+      <app-tool-guide [toolPath]="canonicalPath()" />
       <router-outlet />
     </main>
   </div>

@@ -17,14 +17,14 @@
         }
       </div>
 
-      @if (mode() === 'beautify') {
-        <div class="opt-group" role="radiogroup" aria-label="Keyword casing">
-          <span class="opt-label">Keywords</span>
-          <button type="button" role="radio" [attr.aria-checked]="keywordCase() === 'upper'" class="sql-opt-pill" [class.active]="keywordCase() === 'upper'" (click)="setKeywordCase('upper')">UPPER</button>
-          <button type="button" role="radio" [attr.aria-checked]="keywordCase() === 'lower'" class="sql-opt-pill" [class.active]="keywordCase() === 'lower'" (click)="setKeywordCase('lower')">lower</button>
-          <button type="button" role="radio" [attr.aria-checked]="keywordCase() === 'preserve'" class="sql-opt-pill" [class.active]="keywordCase() === 'preserve'" (click)="setKeywordCase('preserve')">Keep</button>
-        </div>
+      <div class="opt-group" role="radiogroup" aria-label="Keyword casing">
+        <span class="opt-label">Keywords</span>
+        <button type="button" role="radio" [attr.aria-checked]="keywordCase() === 'upper'" class="sql-opt-pill" [class.active]="keywordCase() === 'upper'" (click)="setKeywordCase('upper')">UPPER</button>
+        <button type="button" role="radio" [attr.aria-checked]="keywordCase() === 'lower'" class="sql-opt-pill" [class.active]="keywordCase() === 'lower'" (click)="setKeywordCase('lower')">lower</button>
+        <button type="button" role="radio" [attr.aria-checked]="keywordCase() === 'preserve'" class="sql-opt-pill" [class.active]="keywordCase() === 'preserve'" (click)="setKeywordCase('preserve')">Keep</button>
+      </div>
 
+      @if (mode() === 'beautify') {
         <div class="opt-group" role="radiogroup" aria-label="Function casing">
           <span class="opt-label">Functions</span>
           <button type="button" role="radio" [attr.aria-checked]="functionCase() === 'upper'" class="sql-opt-pill" [class.active]="functionCase() === 'upper'" (click)="setFunctionCase('upper')">UPPER</button>
@@ -53,6 +53,9 @@
           </button>
           <button type="button" class="sql-opt-pill" [class.active]="commaFirst()" [attr.aria-pressed]="commaFirst()" (click)="toggleCommaFirst()" title="Place commas at the beginning of each list line">
             Comma-first
+          </button>
+          <button type="button" class="sql-opt-pill" [class.active]="!blankLinesBetweenStatements()" [attr.aria-pressed]="!blankLinesBetweenStatements()" (click)="toggleBlankLines()" title="Omit empty lines between multiple SQL statements">
+            Compact batches
           </button>
         </div>
 
@@ -122,6 +125,12 @@
                   <button type="button" class="copy-drop-item" role="menuitem" (click)="copyAs('csharp-raw')">
                     <mat-icon>data_object</mat-icon> C# """ raw string
                   </button>
+                  <button type="button" class="copy-drop-item" role="menuitem" (click)="copyAs('java-textblock')">
+                    <mat-icon>coffee</mat-icon> Java """ text block
+                  </button>
+                  <button type="button" class="copy-drop-item" role="menuitem" (click)="copyAs('python-triple')">
+                    <mat-icon>terminal</mat-icon> Python """ string
+                  </button>
                   <button type="button" class="copy-drop-item" role="menuitem" (click)="copyAs('js-template')">
                     <mat-icon>javascript</mat-icon> JS template `...`
                   </button>
@@ -147,6 +156,9 @@
         <div class="empty-state">
           <mat-icon>format_align_left</mat-icon>
           <span>Paste SQL or click Example to format</span>
+          <button type="button" class="copy-btn empty-cta" (click)="loadExample()">
+            <mat-icon>auto_fix_high</mat-icon> Try Example
+          </button>
         </div>
       }
 

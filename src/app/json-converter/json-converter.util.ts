@@ -33,22 +33,24 @@ export interface KeyConversionResult {
   renamedKeyFlags: boolean[];
 }
 
-export interface JsonParseErrorInfo {
-  ok: false;
-  message: string;
-  line: number;
-  column: number;
-}
+import {
+  computeEditorMetrics,
+  formatBytes,
+  parseJsonWithLocation,
+  repairRelaxedJson,
+} from '../shared/text-metrics.util';
 
-export type JsonParseResult =
-  | { ok: true; value: unknown }
-  | JsonParseErrorInfo;
-
-export interface EditorMetrics {
-  lines: number;
-  chars: number;
-  bytes: number;
-}
+export {
+  computeEditorMetrics,
+  formatBytes,
+  parseJsonWithLocation,
+  repairRelaxedJson,
+};
+export type {
+  EditorMetrics,
+  JsonParseErrorInfo,
+  JsonParseResult,
+} from '../shared/text-metrics.util';
 
 const KNOWN_ACRONYMS = new Set([
   'ID', 'IDS', 'URL', 'URLS', 'URI', 'URIS', 'API', 'APIS',
@@ -222,189 +224,4 @@ export function convertJsonKeys(input: unknown, options: KeyConverterOptions): K
   };
 }
 
-function lineColFromPosition(text: string, pos: number): { line: number; column: number } {
-  const clamped = Math.max(0, Math.min(pos, text.length));
-  let line = 1;
-  let lastNewline = -1;
-  for (let i = 0; i < clamped; i++) {
-    if (text.charCodeAt(i) === 10) {
-      line++;
-      lastNewline = i;
-    }
-  }
-  return { line, column: clamped - lastNewline };
-}
 
-export function parseJsonWithLocation(text: string): JsonParseResult {
-  try {
-    return { ok: true, value: JSON.parse(text) };
-  } catch (err) {
-    const rawMsg = err instanceof Error ? err.message : 'Invalid JSON';
-    const lineColMatch = rawMsg.match(/line\s+(\d+)\s+column\s+(\d+)/i);
-    if (lineColMatch) {
-      const line = Number(lineColMatch[1]);
-      const column = Number(lineColMatch[2]);
-      const cleanMsg = rawMsg.replace(/\s*\(?at line \d+ column \d+.*$/i, '').trim() || 'Invalid JSON';
-      return { ok: false, message: cleanMsg, line, column };
-    }
-
-    const posMatch = rawMsg.match(/position\s+(\d+)/i);
-    if (posMatch) {
-      const pos = Number(posMatch[1]);
-      const { line, column } = lineColFromPosition(text, pos);
-      const cleanMsg = rawMsg.replace(/\s*(at )?position \d+.*$/i, '').trim() || 'Invalid JSON';
-      return { ok: false, message: cleanMsg, line, column };
-    }
-
-    return { ok: false, message: rawMsg, line: 1, column: 1 };
-  }
-}
-
-export function computeEditorMetrics(text: string): EditorMetrics {
-  if (!text) return { lines: 0, chars: 0, bytes: 0 };
-  const normalized = text.replace(/\r\n/g, '\n');
-  const lines = normalized.split('\n').length;
-  const chars = text.length;
-  const bytes = typeof TextEncoder !== 'undefined'
-    ? new TextEncoder().encode(text).length
-    : chars;
-  return { lines, chars, bytes };
-}
-
-export function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-}
-
-/**
- * Repairs common relaxed JSON mistakes outside string literals:
- * line/block comments, single-quoted strings, unquoted object keys, and trailing commas.
- */
-export function repairRelaxedJson(raw: string): string {
-  if (!raw || !raw.trim()) return raw;
-
-  let out = '';
-  let i = 0;
-  const len = raw.length;
-
-  while (i < len) {
-    const ch = raw[i];
-
-    // Preserve double-quoted strings verbatim
-    if (ch === '"') {
-      const start = i;
-      i++;
-      while (i < len) {
-        if (raw[i] === '\\' && i + 1 < len) { i += 2; continue; }
-        if (raw[i] === '"') { i++; break; }
-        i++;
-      }
-      out += raw.slice(start, i);
-      continue;
-    }
-
-    // Convert single-quoted strings to double-quoted JSON strings
-    if (ch === "'") {
-      i++;
-      let inner = '';
-      while (i < len) {
-        if (raw[i] === '\\' && i + 1 < len) {
-          const esc = raw[i + 1];
-          if (esc === "'") inner += "'";
-          else if (esc === '"') inner += '\\"';
-          else inner += '\\' + esc;
-          i += 2;
-          continue;
-        }
-        if (raw[i] === '"') {
-          inner += '\\"';
-          i++;
-          continue;
-        }
-        if (raw[i] === "'") {
-          i++;
-          break;
-        }
-        inner += raw[i];
-        i++;
-      }
-      out += `"${inner}"`;
-      continue;
-    }
-
-    // Strip // line comments
-    if (ch === '/' && raw[i + 1] === '/') {
-      const nl = raw.indexOf('\n', i + 2);
-      if (nl === -1) break;
-      out += '\n';
-      i = nl + 1;
-      continue;
-    }
-
-    // Strip /* block comments */
-    if (ch === '/' && raw[i + 1] === '*') {
-      const close = raw.indexOf('*/', i + 2);
-      if (close === -1) break;
-      i = close + 2;
-      continue;
-    }
-
-    // Quote unquoted object keys after '{' or ',' when followed by ':'
-    if ((ch === '{' || ch === ',') || (/[A-Za-z_$]/.test(ch) && /(?:^|[{,])\s*$/.test(out))) {
-      if (ch === '{' || ch === ',') {
-        out += ch;
-        i++;
-        continue;
-      }
-      const start = i;
-      while (i < len && /[A-Za-z0-9_$-]/.test(raw[i])) i++;
-      const ident = raw.slice(start, i);
-      let ws = i;
-      while (ws < len && /\s/.test(raw[ws])) ws++;
-      if (raw[ws] === ':' && ident !== 'true' && ident !== 'false' && ident !== 'null') {
-        out += `"${ident}"`;
-      } else {
-        out += ident;
-      }
-      continue;
-    }
-
-    out += ch;
-    i++;
-  }
-
-  // Strip trailing commas before '}' or ']' outside strings
-  let cleaned = '';
-  i = 0;
-  while (i < out.length) {
-    const ch = out[i];
-    if (ch === '"') {
-      const start = i;
-      i++;
-      while (i < out.length) {
-        if (out[i] === '\\' && i + 1 < out.length) { i += 2; continue; }
-        if (out[i] === '"') { i++; break; }
-        i++;
-      }
-      cleaned += out.slice(start, i);
-      continue;
-    }
-    if (ch === ',') {
-      let k = i + 1;
-      while (k < out.length && /\s/.test(out[k])) k++;
-      if (out[k] === '}' || out[k] === ']') {
-        i++;
-        continue;
-      }
-    }
-    cleaned += ch;
-    i++;
-  }
-
-  try {
-    return JSON.stringify(JSON.parse(cleaned), null, 2);
-  } catch {
-    return cleaned.trim();
-  }
-}

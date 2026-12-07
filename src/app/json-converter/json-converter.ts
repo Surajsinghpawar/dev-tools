@@ -4,6 +4,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
 import { SyntaxHighlightInputDirective } from '../syntax-highlight/syntax-highlight-input.directive';
+import { shouldAutoLoadExample } from '../shared/app-preferences';
 import { copyToClipboard } from '../shared/clipboard';
 import { JsonTreeComponent } from '../shared/json-tree';
 import { SendToMenuComponent } from '../shared/send-to';
@@ -79,6 +80,7 @@ export class JsonConverter implements AfterViewInit {
   readonly acronymMode = signal<AcronymMode>('preserve');
   readonly ignoreKeysInput = signal('');
 
+  readonly indent = signal<2 | 4>(2);
   readonly copyMenuOriginalOpen = signal(false);
   readonly copyMenuConvertedOpen = signal(false);
 
@@ -174,7 +176,7 @@ export class JsonConverter implements AfterViewInit {
 
       if (raw.length < WORKER_THRESHOLD_CHARS || typeof Worker === 'undefined') {
         const res = convertJsonKeys(parsed, options);
-        this.convertedJson.set(res.outputJson);
+        this.convertedJson.set(this.indent() === 4 ? JSON.stringify(res.converted, null, 4) : res.outputJson);
         this.convertedValue.set(res.converted);
         this.renamedCount.set(res.renamedCount);
         this.totalKeys.set(res.totalKeys);
@@ -190,7 +192,7 @@ export class JsonConverter implements AfterViewInit {
       this.workerBusy.set(true);
       runConversionAsync(raw, parsed, options).then(res => {
         if (seq !== this.conversionSeq) return;
-        this.convertedJson.set(res.outputJson);
+        this.convertedJson.set(this.indent() === 4 ? JSON.stringify(res.converted, null, 4) : res.outputJson);
         this.convertedValue.set(res.converted);
         this.renamedCount.set(res.renamedCount);
         this.totalKeys.set(res.totalKeys);
@@ -231,6 +233,8 @@ export class JsonConverter implements AfterViewInit {
     const initial = incoming ?? sharedState?.json ?? readToolDraft('converter');
     if (initial && !this.originalJson()) {
       this.applyJsonString(initial);
+    } else if (!this.originalJson() && shouldAutoLoadExample('converter')) {
+      this.loadExample();
     }
   }
 
@@ -348,7 +352,7 @@ export class JsonConverter implements AfterViewInit {
 
   formatJson(): void {
     if ((!this.hasParsed() && this.jsonContent() === null) || !this.editablePre?.nativeElement) return;
-    const formatted = JSON.stringify(this.jsonContent(), null, 2);
+    const formatted = JSON.stringify(this.jsonContent(), null, this.indent());
     this.originalJson.set(formatted);
     this.editablePre.nativeElement.innerText = formatted;
     saveToolDraft('converter', formatted);
@@ -366,12 +370,12 @@ export class JsonConverter implements AfterViewInit {
       return;
     }
     this.originalJson.set(value);
+    saveToolDraft('converter', value);
     const parsed = parseJsonWithLocation(value);
     if (parsed.ok) {
       this.jsonContent.set(parsed.value);
       this.hasParsed.set(true);
       this.parseError.set(null);
-      saveToolDraft('converter', value);
     } else {
       this.parseError.set(parsed);
       this.jsonContent.set(null);

@@ -30,6 +30,21 @@
           {{ p.label }}
         </button>
       }
+      @if (state().res; as r) {
+        @if (!r.aaNormal) {
+          <button type="button" class="copy-btn fix-btn" (click)="fixContrast(4.5)" title="Adjust foreground lightness to hit 4.5:1 WCAG AA">
+            <mat-icon>auto_fix_high</mat-icon> Fix AA (4.5:1)
+          </button>
+        }
+        @if (!r.aaaNormal) {
+          <button type="button" class="copy-btn" (click)="fixContrast(7.0)" title="Adjust foreground lightness to hit 7.0:1 WCAG AAA">
+            <mat-icon>auto_fix_high</mat-icon> Fix AAA (7.0:1)
+          </button>
+        }
+      }
+      <button type="button" class="copy-btn" style="margin-left:auto" (click)="share()" title="Copy shareable color pair link">
+        <mat-icon>{{ shared() ? 'check' : 'share' }}</mat-icon> {{ shared() ? 'Link Copied' : 'Share' }}
+      </button>
     </div>
   </mat-card>
 
@@ -70,10 +85,15 @@
       <mat-card class="io-card">
         <div class="card-title">
           Converted Color Formats &amp; CSS Variables
-          <button class="copy-btn" style="margin-left:auto" (click)="copyText('css', r.cssSnippet)">
-            <mat-icon>{{ copiedKey() === 'css' ? 'check' : 'content_copy' }}</mat-icon>
-            {{ copiedKey() === 'css' ? 'Copied CSS' : 'Copy CSS' }}
-          </button>
+          <div class="btn-group" style="margin-left:auto">
+            <button class="copy-btn" (click)="downloadCss(r.cssSnippet)" title="Download theme-colors.css">
+              <mat-icon>download</mat-icon> CSS
+            </button>
+            <button class="copy-btn" (click)="copyText('css', r.cssSnippet)">
+              <mat-icon>{{ copiedKey() === 'css' ? 'check' : 'content_copy' }}</mat-icon>
+              {{ copiedKey() === 'css' ? 'Copied CSS' : 'Copy CSS' }}
+            </button>
+          </div>
         </div>
         <div class="formats-list">
           <div class="fmt-row">

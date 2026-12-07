@@ -1,0 +1,94 @@
+<div class="page">
+  <mat-card class="options-card">
+    <div class="options-row">
+      <div class="mode-group">
+        <button class="mode-btn" [class.active]="inputMode() === 'json'" (click)="setInputMode('json')">JSON (appsettings)</button>
+        <button class="mode-btn" [class.active]="inputMode() === 'yaml'" (click)="setInputMode('yaml')">YAML</button>
+        <button class="mode-btn" [class.active]="inputMode() === 'properties'" (click)="setInputMode('properties')">.properties</button>
+        <button class="mode-btn" [class.active]="inputMode() === 'env'" (click)="setInputMode('env')">.env / Env</button>
+      </div>
+
+      <div class="btn-group right">
+        <button class="copy-btn" (click)="loadExample('json')">.NET JSON</button>
+        <button class="copy-btn" (click)="loadExample('yaml')">Spring YAML</button>
+        <button class="copy-btn" (click)="loadExample('properties')">.properties</button>
+        <button class="copy-btn" (click)="loadExample('env')">.env</button>
+        <button class="copy-btn" [disabled]="!output() || outputMode() === 'spring-record' || outputMode() === 'k8s-configmap' || outputMode() === 'k8s-secret' || outputMode() === 'docker-compose'" (click)="swap()">
+          <mat-icon>swap_horiz</mat-icon> Swap
+        </button>
+        @if (rawInput()) {
+          <button class="copy-btn" (click)="clear()"><mat-icon>clear</mat-icon> Clear</button>
+        }
+      </div>
+    </div>
+
+    <div class="options-row" style="margin-top:8px">
+      <span class="preset-label">Convert to:</span>
+      <div class="mode-group">
+        @for (o of outputs; track o.value) {
+          <button class="pill-btn" [class.active]="outputMode() === o.value" (click)="setOutputMode(o.value)">{{ o.label }}</button>
+        }
+      </div>
+      <button class="pill-btn" [class.active]="maskSecrets()" (click)="toggleMaskSecrets()" title="Redact secret, password, token, and connection-string values in output and share links">
+        <mat-icon>{{ maskSecrets() ? 'visibility_off' : 'shield' }}</mat-icon> {{ maskSecrets() ? 'Masked' : 'Mask Secrets' }}
+      </button>
+      @if (outputMode() === 'env-dotnet' || outputMode() === 'env-docker' || outputMode() === 'keyvault' || outputMode() === 'docker-compose') {
+        <button class="pill-btn" [class.active]="quoteValues()" (click)="quoteValues.set(!quoteValues()); convert()">Quote</button>
+      } @else if (outputMode() === 'spring-record') {
+        <input type="text" class="secret-input" style="max-width:120px" [value]="prefix()" placeholder="prefix" (input)="prefix.set($any($event.target).value); convert()" />
+        <input type="text" class="secret-input" style="max-width:170px" [value]="packageName()" placeholder="package" (input)="packageName.set($any($event.target).value); convert()" />
+      }
+    </div>
+  </mat-card>
+
+  <div class="io-row">
+    <mat-card class="io-card">
+      <div class="card-title">{{ inputMode() === 'yaml' ? 'YAML Input' : inputMode() === 'properties' ? '.properties Input' : inputMode() === 'env' ? 'Environment Variables Input' : 'JSON Config Input' }}</div>
+      <pre
+        #inputPre
+        contenteditable="true"
+        class="editable"
+        [appSyntaxHighlightInput]="inputLang()"
+        [class.has-error]="error()"
+        (input)="onInput($event)"
+        (paste)="onPaste($event)"
+        [attr.data-placeholder]="'Paste appsettings.json, application.yml, .properties, or .env lines...'"></pre>
+      @if (error()) { <div class="error-bar">{{ error() }}</div> }
+    </mat-card>
+
+    <mat-card class="io-card">
+      <div class="card-title">
+        Output
+        @if (output()) {
+          <app-output-actions
+            [payload]="output()"
+            [downloadFilename]="outputFilename()"
+            [targets]="sendTargets"
+            shareTool="config-env"
+            [shareState]="{
+              inputMode: inputMode(),
+              outputMode: outputMode(),
+              input: shareSafeInput(),
+              prefix: prefix(),
+              packageName: packageName(),
+              quoteValues: quoteValues(),
+              maskSecrets: maskSecrets()
+            }" />
+        }
+      </div>
+      @if (output()) {
+        <pre>@for (part of output() | syntaxHighlight:outputLang(); track $index) {<span [class]="(outputLang() === 'json' ? 'json-' : 'syntax-') + part.type">{{ part.text }}</span>}</pre>
+      } @else {
+        <div class="empty-state">
+          <mat-icon>settings</mat-icon>
+          <span>Paste configuration on the left to convert formats</span>
+          <div class="empty-state-cta">
+            <button type="button" class="copy-btn" (click)="loadExample(inputMode())">
+              <mat-icon>auto_fix_high</mat-icon> Try Example
+            </button>
+          </div>
+        </div>
+      }
+    </mat-card>
+  </div>
+</div>

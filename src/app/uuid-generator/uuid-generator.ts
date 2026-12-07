@@ -1,112 +1,161 @@
-import { Component, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { copyToClipboard } from '../shared/clipboard';
-import { downloadTextFile } from '../shared/download';
+import { OutputActionsComponent } from '../shared/output-actions';
+import { decodeUlidTimestampMs, decodeUuidV7TimestampMs, formatEpochReadable } from '../shared/smart-hover.util';
+import { HandoffTarget, readShareState, ToolHandoffService } from '../shared/tool-handoff';
+import {
+  BulkTokenFormat,
+  formatBulkTokens,
+  generateAlnumToken,
+  generateBase64UrlToken,
+  generateHexToken,
+  generateUlid,
+  generateUuidV4,
+  generateUuidV5,
+  generateUuidV7,
+  inspectUuidOrUlid,
+  TokenFormat,
+  UUID_NAMESPACES,
+} from './uuid-generator.util';
 
-export type TokenFormat = 'uuid' | 'ulid' | 'hex' | 'base64url' | 'alnum';
+export {
+  generateAlnumToken,
+  generateBase64UrlToken,
+  generateHexToken,
+  generateUlid,
+  generateUuidV4,
+  generateUuidV5,
+  generateUuidV7,
+  UUID_NAMESPACES,
+};
+export type { TokenFormat };
 
-const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-const ALNUM = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-
-function randomBytes(length: number): Uint8Array {
-  const bytes = new Uint8Array(length);
-  crypto.getRandomValues(bytes);
-  return bytes;
-}
-
-export function generateUuidV4(options?: { uppercase?: boolean; hyphens?: boolean }): string {
-  let uuid: string;
-  if (typeof crypto.randomUUID === 'function') {
-    uuid = crypto.randomUUID();
-  } else {
-    const b = randomBytes(16);
-    b[6] = (b[6] & 0x0f) | 0x40;
-    b[8] = (b[8] & 0x3f) | 0x80;
-    const hex = Array.from(b, byte => byte.toString(16).padStart(2, '0')).join('');
-    uuid = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-  }
-  if (options?.hyphens === false) uuid = uuid.replace(/-/g, '');
-  if (options?.uppercase) uuid = uuid.toUpperCase();
-  return uuid;
-}
-
-export function generateUlid(nowMs = Date.now(), uppercase = true): string {
-  let t = Math.max(0, Math.floor(nowMs));
-  let timePart = '';
-  for (let i = 0; i < 10; i++) {
-    timePart = CROCKFORD[t % 32] + timePart;
-    t = Math.floor(t / 32);
-  }
-  const bytes = randomBytes(16);
-  let randPart = '';
-  for (let i = 0; i < 16; i++) {
-    randPart += CROCKFORD[bytes[i] % 32];
-  }
-  const id = `${timePart}${randPart}`;
-  return uppercase ? id : id.toLowerCase();
-}
-
-export function generateHexToken(byteLen = 16, uppercase = false): string {
-  const bytes = randomBytes(byteLen);
-  const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
-  return uppercase ? hex.toUpperCase() : hex;
-}
-
-export function generateBase64UrlToken(byteLen = 24): string {
-  const bytes = randomBytes(byteLen);
-  const bin = Array.from(bytes, b => String.fromCharCode(b)).join('');
-  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-export function generateAlnumToken(length = 24): string {
-  const result: string[] = [];
-  const maxValid = 256 - (256 % ALNUM.length);
-  while (result.length < length) {
-    const bytes = randomBytes(length * 2);
-    for (const b of bytes) {
-      if (b < maxValid) {
-        result.push(ALNUM[b % ALNUM.length]);
-        if (result.length === length) break;
-      }
-    }
-  }
-  return result.join('');
+export interface GeneratedTokenItem {
+  value: string;
+  timeHint?: string;
 }
 
 @Component({
   selector: 'app-uuid-generator',
-  imports: [MatCardModule, MatIconModule],
+  imports: [MatCardModule, MatIconModule, OutputActionsComponent],
   standalone: true,
   templateUrl: './uuid-generator.html',
   styleUrl: './uuid-generator.scss'
 })
-export class UuidGenerator {
+export class UuidGenerator implements OnInit {
+  private readonly handoff = inject(ToolHandoffService, { optional: true });
+
+  readonly sendTargets: HandoffTarget[] = [
+    { path: 'sql-in', label: 'SQL IN Clause', icon: 'playlist_add_check' },
+    { path: 'mock-data', label: 'Mock Data Seeder', icon: 'dataset' },
+    { path: 'diff', label: 'Diff Viewer', icon: 'difference' },
+  ];
+
   readonly format = signal<TokenFormat>('uuid');
+  readonly bulkFormat = signal<BulkTokenFormat>('lines');
   readonly count = signal(5);
   readonly byteLength = signal(24);
   readonly uppercase = signal(false);
   readonly hyphens = signal(true);
+  readonly v5Namespace = signal(UUID_NAMESPACES['DNS']);
+  readonly v5Name = signal('api.example.com');
+  readonly inspectInput = signal('');
   readonly items = signal<string[]>([]);
-  readonly copiedIndex = signal<number | 'all' | null>(null);
+  readonly itemDetails = signal<GeneratedTokenItem[]>([]);
+  readonly copiedIndex = signal<number | string | null>(null);
+
+  readonly inspected = computed(() => {
+    const info = inspectUuidOrUlid(this.inspectInput());
+    if (!info) return null;
+    const readable = info.timestampMs !== undefined ? formatEpochReadable(info.timestampMs) : null;
+    return { ...info, readable };
+  });
+
+  readonly bulkPayload = computed(() => formatBulkTokens(this.items(), this.bulkFormat()));
+  readonly bulkFilename = computed(() => {
+    const f = this.bulkFormat();
+    if (f === 'json') return `${this.format()}-tokens.json`;
+    if (f === 'sql') return `${this.format()}-tokens.sql`;
+    if (f === 'csharp') return `${this.format()}-tokens.cs`;
+    return `${this.format()}-tokens.txt`;
+  });
+
+  readonly countPresets = [1, 5, 10, 25];
+  readonly bulkFormats: { value: BulkTokenFormat; label: string }[] = [
+    { value: 'lines', label: 'Lines' },
+    { value: 'json', label: 'JSON' },
+    { value: 'sql', label: 'SQL List' },
+    { value: 'csharp', label: 'C# Array' },
+  ];
 
   readonly formats: { value: TokenFormat; label: string }[] = [
     { value: 'uuid',      label: 'UUID v4' },
+    { value: 'uuidv7',    label: 'UUID v7 (Time)' },
+    { value: 'uuidv5',    label: 'UUID v5 (Name)' },
     { value: 'ulid',      label: 'ULID (Sortable)' },
     { value: 'hex',       label: 'Hex Token' },
     { value: 'base64url', label: 'Base64URL Secret' },
     { value: 'alnum',     label: 'Alphanumeric ID' },
   ];
 
+  readonly namespacePresets = Object.entries(UUID_NAMESPACES).map(([label, uuid]) => ({ label, uuid }));
   readonly byteOptions = [16, 24, 32, 48, 64];
 
   constructor() {
     this.generate();
   }
 
+  ngOnInit(): void {
+    const incoming = this.handoff?.consume('uuid');
+    const sharedState = readShareState<{
+      format?: TokenFormat;
+      bulkFormat?: BulkTokenFormat;
+      count?: number;
+      byteLength?: number;
+      uppercase?: boolean;
+      hyphens?: boolean;
+      v5Namespace?: string;
+      v5Name?: string;
+      inspectInput?: string;
+    }>();
+    if (sharedState?.format) this.format.set(sharedState.format);
+    if (sharedState?.bulkFormat) this.bulkFormat.set(sharedState.bulkFormat);
+    if (sharedState?.count) this.count.set(Math.max(1, Math.min(50, sharedState.count)));
+    if (sharedState?.byteLength) this.byteLength.set(sharedState.byteLength);
+    if (sharedState?.uppercase !== undefined) this.uppercase.set(sharedState.uppercase);
+    if (sharedState?.hyphens !== undefined) this.hyphens.set(sharedState.hyphens);
+    if (sharedState?.v5Namespace) this.v5Namespace.set(sharedState.v5Namespace);
+    if (sharedState?.v5Name) this.v5Name.set(sharedState.v5Name);
+    if (incoming) {
+      this.inspectInput.set(incoming.trim());
+    } else if (sharedState?.inspectInput) {
+      this.inspectInput.set(sharedState.inspectInput);
+    }
+    this.generate();
+  }
+
   setFormat(fmt: TokenFormat): void {
     this.format.set(fmt);
     this.generate();
+  }
+
+  setBulkFormat(fmt: BulkTokenFormat): void {
+    this.bulkFormat.set(fmt);
+  }
+
+  setCountPreset(val: number): void {
+    this.count.set(val);
+    this.generate();
+  }
+
+  onInspectInput(e: Event): void {
+    this.inspectInput.set((e.target as HTMLInputElement).value);
+  }
+
+  inspectToken(val: string): void {
+    this.inspectInput.set(val);
   }
 
   setCount(e: Event): void {
@@ -117,6 +166,21 @@ export class UuidGenerator {
 
   setByteLength(len: number): void {
     this.byteLength.set(len);
+    this.generate();
+  }
+
+  onV5Namespace(e: Event): void {
+    this.v5Namespace.set((e.target as HTMLInputElement).value);
+    this.generate();
+  }
+
+  setV5Preset(uuid: string): void {
+    this.v5Namespace.set(uuid);
+    this.generate();
+  }
+
+  onV5Name(e: Event): void {
+    this.v5Name.set((e.target as HTMLInputElement).value);
     this.generate();
   }
 
@@ -131,22 +195,65 @@ export class UuidGenerator {
   }
 
   generate(): void {
+    void this.generateAsync();
+  }
+
+  private async generateAsync(): Promise<void> {
     const fmt = this.format();
     const n = this.count();
     const upper = this.uppercase();
     const hyph = this.hyphens();
     const len = this.byteLength();
 
-    const list = Array.from({ length: n }, () => {
+    if (fmt === 'uuidv5') {
+      const baseName = this.v5Name() || 'example';
+      const ns = this.v5Namespace() || UUID_NAMESPACES['DNS'];
+      const list = await Promise.all(
+        Array.from({ length: n }, (_, i) =>
+          generateUuidV5(ns, i === 0 ? baseName : `${baseName}:${i + 1}`, { uppercase: upper, hyphens: hyph })
+        )
+      );
+      this.items.set(list);
+      this.itemDetails.set(list.map(value => ({ value })));
+      return;
+    }
+
+    const baseNow = Date.now();
+    const details: GeneratedTokenItem[] = Array.from({ length: n }, (_, i) => {
+      const ts = baseNow + i;
+      let value: string;
+      let timeHint: string | undefined;
       switch (fmt) {
-        case 'uuid':      return generateUuidV4({ uppercase: upper, hyphens: hyph });
-        case 'ulid':      return generateUlid(Date.now(), upper);
-        case 'hex':       return generateHexToken(len, upper);
-        case 'base64url': return generateBase64UrlToken(len);
-        case 'alnum':     return generateAlnumToken(len);
+        case 'uuid':
+          value = generateUuidV4({ uppercase: upper, hyphens: hyph });
+          break;
+        case 'uuidv7': {
+          value = generateUuidV7(ts, { uppercase: upper, hyphens: hyph });
+          const ms = decodeUuidV7TimestampMs(value) ?? ts;
+          timeHint = formatEpochReadable(ms).local;
+          break;
+        }
+        case 'ulid': {
+          value = generateUlid(ts, upper);
+          const ms = decodeUlidTimestampMs(value) ?? ts;
+          timeHint = formatEpochReadable(ms).local;
+          break;
+        }
+        case 'hex':
+          value = generateHexToken(len, upper);
+          break;
+        case 'base64url':
+          value = generateBase64UrlToken(len);
+          break;
+        case 'alnum':
+          value = generateAlnumToken(len);
+          break;
       }
+      return { value, timeHint };
     });
-    this.items.set(list);
+
+    this.items.set(details.map(d => d.value));
+    this.itemDetails.set(details);
   }
 
   async copyOne(idx: number): Promise<void> {
@@ -156,14 +263,10 @@ export class UuidGenerator {
     }
   }
 
-  async copyAll(): Promise<void> {
-    if (await copyToClipboard(this.items().join('\n'))) {
-      this.copiedIndex.set('all');
-      setTimeout(() => this.copiedIndex.set(null), 1800);
+  async copyText(key: string, val: string): Promise<void> {
+    if (await copyToClipboard(val)) {
+      this.copiedIndex.set(key);
+      setTimeout(() => this.copiedIndex.set(null), 1500);
     }
-  }
-
-  download(): void {
-    downloadTextFile(`${this.format()}-tokens.txt`, this.items().join('\n'));
   }
 }

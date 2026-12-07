@@ -1,6 +1,16 @@
 import { Pipe, PipeTransform } from '@angular/core';
 
-export type SyntaxLanguage = 'json' | 'typescript' | 'csharp' | 'sql' | 'connstr' | 'stacktrace';
+export type SyntaxLanguage =
+  | 'json'
+  | 'typescript'
+  | 'csharp'
+  | 'java'
+  | 'sql'
+  | 'connstr'
+  | 'stacktrace'
+  | 'yaml'
+  | 'xml'
+  | 'properties';
 export type SyntaxTokenType = 'key' | 'string' | 'number' | 'boolean' | 'null' | 'punctuation' | 'whitespace'
   | 'keyword' | 'type' | 'function' | 'property' | 'comment' | 'identifier' | 'param' | 'error';
 
@@ -21,6 +31,18 @@ const CSHARP_KEYWORDS = new Set([
 const TYPESCRIPT_TYPES = new Set([
   'string', 'number', 'boolean', 'null', 'undefined', 'any', 'unknown', 'never', 'void',
   'object', 'Array', 'Promise'
+]);
+const JAVA_KEYWORDS = new Set([
+  'package', 'import', 'public', 'private', 'protected', 'static', 'final', 'abstract',
+  'class', 'interface', 'record', 'enum', 'extends', 'implements', 'permits', 'sealed', 'non-sealed',
+  'void', 'return', 'new', 'this', 'super', 'if', 'else', 'for', 'while', 'do', 'switch', 'case',
+  'default', 'break', 'continue', 'try', 'catch', 'finally', 'throw', 'throws', 'var', 'true', 'false', 'null'
+]);
+const JAVA_TYPES = new Set([
+  'String', 'Long', 'Integer', 'Double', 'Float', 'BigDecimal', 'Boolean', 'Byte', 'Short', 'Character',
+  'Object', 'UUID', 'Instant', 'LocalDate', 'LocalDateTime', 'OffsetDateTime', 'ZonedDateTime', 'Duration',
+  'List', 'ArrayList', 'Set', 'HashSet', 'Map', 'HashMap', 'Optional', 'Stream', 'ResponseEntity',
+  'RestClient', 'WebClient', 'HttpExchange', 'long', 'int', 'double', 'float', 'boolean', 'byte', 'char', 'short'
 ]);
 const CSHARP_TYPES = new Set([
   'string', 'bool', 'byte', 'char', 'decimal', 'double', 'float', 'int', 'long', 'object',
@@ -78,7 +100,7 @@ const SQL_NO_PAREN_FUNCTIONS = new Set([
 })
 export class SyntaxHighlightPipe implements PipeTransform {
   private readonly jsonPattern = /"(?:\\.|[^"\\])*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null|[{}\[\],:]/g;
-  private readonly codePattern = /\/\/[^\r\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|[A-Za-z_$][\w$]*|[{}()[\].,:;<>?=|&!+\-*\/%]/g;
+  private readonly codePattern = /\/\/[^\r\n]*|\/\*[\s\S]*?\*\/|@[A-Za-z_]\w*|"""[\s\S]*?"""|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?[LlFfDd]?|[A-Za-z_$][\w$]*|[{}()[\].,:;<>?=|&!+\-*\/%]/g;
 
   private readonly sqlPattern = /--[^\r\n]*|\/\*[\s\S]*?\*\/|[NnEe]?'(?:''|\\.|[^'\\])*'|"(?:""|[^"])*"|`(?:``|[^`])*`|\[[^\]]+\]|#{1,2}[A-Za-z_]\w*|@@?[A-Za-z_]\w*|[:$][A-Za-z_]\w*|\$\d+|\?(?!\?)|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|[A-Za-z_]\w*|::|->>|#>>|<>|!=|<=|>=|\|\||->|#>|:=|\+=|-=|\*=|\/=|%=|[{}()[\].,:;<>?=|&!+\-*\/%]/g;
 
@@ -88,6 +110,9 @@ export class SyntaxHighlightPipe implements PipeTransform {
     if (language === 'sql') return this.tokenizeSqlSyntax(source);
     if (language === 'connstr') return this.tokenizeConnectionString(source);
     if (language === 'stacktrace') return this.tokenizeStackTrace(source);
+    if (language === 'yaml') return this.tokenizeYaml(source);
+    if (language === 'xml') return this.tokenizeXml(source);
+    if (language === 'properties') return this.tokenizeProperties(source);
     return this.tokenizeCode(source, language);
   }
 
@@ -125,7 +150,7 @@ export class SyntaxHighlightPipe implements PipeTransform {
     return tokens;
   }
 
-  private tokenizeCode(source: string, language: 'typescript' | 'csharp'): SyntaxToken[] {
+  private tokenizeCode(source: string, language: 'typescript' | 'csharp' | 'java'): SyntaxToken[] {
     const tokens: SyntaxToken[] = [];
     let lastIndex = 0;
     let match: RegExpExecArray | null;
@@ -189,6 +214,148 @@ export class SyntaxHighlightPipe implements PipeTransform {
     const beforeToken = source.slice(0, afterToken - value.length);
     if (/\.\s*$/.test(beforeToken)) return 'property';
     return 'identifier';
+  }
+
+  private tokenizeYaml(source: string): SyntaxToken[] {
+    const tokens: SyntaxToken[] = [];
+    const lines = source.split(/(\r?\n)/);
+    for (const part of lines) {
+      if (part === '\n' || part === '\r\n' || !part) {
+        if (part) tokens.push({ text: part, type: 'whitespace' });
+        continue;
+      }
+      if (/^\s*(?:---| \.\.\.|\.\.\.)\s*$/.test(part)) {
+        tokens.push({ text: part, type: 'punctuation' });
+        continue;
+      }
+      if (/^\s*#/.test(part)) {
+        tokens.push({ text: part, type: 'comment' });
+        continue;
+      }
+
+      const keyMatch = /^(\s*(?:-\s+)?)([^#:\r\n]+?)(:)(\s*)(.*)$/.exec(part);
+      if (keyMatch) {
+        const [, lead, key, colon, sp, rest] = keyMatch;
+        if (lead) {
+          const dashIdx = lead.indexOf('-');
+          if (dashIdx !== -1) {
+            if (dashIdx > 0) tokens.push({ text: lead.slice(0, dashIdx), type: 'whitespace' });
+            tokens.push({ text: '-', type: 'punctuation' });
+            if (dashIdx + 1 < lead.length) tokens.push({ text: lead.slice(dashIdx + 1), type: 'whitespace' });
+          } else {
+            tokens.push({ text: lead, type: 'whitespace' });
+          }
+        }
+        tokens.push({ text: key, type: 'key' });
+        tokens.push({ text: colon, type: 'punctuation' });
+        if (sp) tokens.push({ text: sp, type: 'whitespace' });
+        if (rest) this.pushYamlValue(rest, tokens);
+        continue;
+      }
+
+      const listMatch = /^(\s*)(-)(\s+)(.*)$/.exec(part);
+      if (listMatch) {
+        if (listMatch[1]) tokens.push({ text: listMatch[1], type: 'whitespace' });
+        tokens.push({ text: '-', type: 'punctuation' });
+        tokens.push({ text: listMatch[3], type: 'whitespace' });
+        if (listMatch[4]) this.pushYamlValue(listMatch[4], tokens);
+        continue;
+      }
+
+      tokens.push({ text: part, type: 'string' });
+    }
+    return tokens;
+  }
+
+  private pushYamlValue(rest: string, tokens: SyntaxToken[]): void {
+    let val = rest;
+    let comment = '';
+    if (!/^["']/.test(rest)) {
+      const hashIdx = rest.search(/\s+#/);
+      if (hashIdx !== -1) {
+        val = rest.slice(0, hashIdx);
+        comment = rest.slice(hashIdx);
+      }
+    }
+    const trimmed = val.trim();
+    if (!trimmed) {
+      if (val) tokens.push({ text: val, type: 'whitespace' });
+    } else if (/^(?:true|false|yes|no|on|off)$/i.test(trimmed)) {
+      tokens.push({ text: val, type: 'boolean' });
+    } else if (/^(?:null|~)$/i.test(trimmed)) {
+      tokens.push({ text: val, type: 'null' });
+    } else if (/^-?\d+(?:\.\d+)?$/.test(trimmed)) {
+      tokens.push({ text: val, type: 'number' });
+    } else if (/^\$\{[^}]+\}$/.test(trimmed)) {
+      tokens.push({ text: val, type: 'param' });
+    } else if (/^[|>&*]/.test(trimmed) || trimmed.startsWith('{') || trimmed.startsWith('[')) {
+      tokens.push({ text: val, type: 'punctuation' });
+    } else {
+      tokens.push({ text: val, type: 'string' });
+    }
+    if (comment) tokens.push({ text: comment, type: 'comment' });
+  }
+
+  private tokenizeXml(source: string): SyntaxToken[] {
+    const tokens: SyntaxToken[] = [];
+    const re = /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<\?[\s\S]*?\?>|<\/?[A-Za-z_][\w:.-]*|\/?>|\s+|[A-Za-z_][\w:.-]*(?=\s*=)|=|"(?:[^"]*)"|'(?:[^']*)'|[^<]+/g;
+    let match: RegExpExecArray | null;
+    while ((match = re.exec(source)) !== null) {
+      const val = match[0];
+      let type: SyntaxTokenType = 'identifier';
+      if (val.startsWith('<!--')) type = 'comment';
+      else if (val.startsWith('<![CDATA[') || val.startsWith('<?')) type = 'param';
+      else if (val.startsWith('</') || val.startsWith('<')) {
+        tokens.push({ text: val.startsWith('</') ? '</' : '<', type: 'punctuation' });
+        tokens.push({ text: val.slice(val.startsWith('</') ? 2 : 1), type: 'keyword' });
+        continue;
+      } else if (val === '>' || val === '/>' || val === '=') type = 'punctuation';
+      else if (val.startsWith('"') || val.startsWith("'")) type = 'string';
+      else if (/^\s+$/.test(val)) type = 'whitespace';
+      else if (/^[A-Za-z_][\w:.-]*$/.test(val) && source[re.lastIndex] === '=') type = 'property';
+      tokens.push({ text: val, type });
+    }
+    return tokens;
+  }
+
+  private tokenizeProperties(source: string): SyntaxToken[] {
+    const tokens: SyntaxToken[] = [];
+    const lines = source.split(/(\r?\n)/);
+    for (const part of lines) {
+      if (part === '\n' || part === '\r\n' || !part) {
+        if (part) tokens.push({ text: part, type: 'whitespace' });
+        continue;
+      }
+      if (/^\s*[#!]/.test(part)) {
+        tokens.push({ text: part, type: 'comment' });
+        continue;
+      }
+      const sepMatch = /^([^=:\r\n]+?)([=:])(.*)$/.exec(part);
+      if (sepMatch) {
+        tokens.push({ text: sepMatch[1], type: 'key' });
+        tokens.push({ text: sepMatch[2], type: 'punctuation' });
+        const val = sepMatch[3];
+        const trimmed = val.trim();
+        if (/^(?:true|false)$/i.test(trimmed)) tokens.push({ text: val, type: 'boolean' });
+        else if (/^-?\d+(?:\.\d+)?$/.test(trimmed)) tokens.push({ text: val, type: 'number' });
+        else if (/\$\{[^}]+\}/.test(val)) {
+          const phRe = /\$\{[^}]+\}/g;
+          let last = 0;
+          let m: RegExpExecArray | null;
+          while ((m = phRe.exec(val)) !== null) {
+            if (m.index > last) tokens.push({ text: val.slice(last, m.index), type: 'string' });
+            tokens.push({ text: m[0], type: 'param' });
+            last = phRe.lastIndex;
+          }
+          if (last < val.length) tokens.push({ text: val.slice(last), type: 'string' });
+        } else {
+          tokens.push({ text: val, type: 'string' });
+        }
+      } else {
+        tokens.push({ text: part, type: 'identifier' });
+      }
+    }
+    return tokens;
   }
 
   private tokenizeConnectionString(source: string): SyntaxToken[] {
@@ -529,17 +696,26 @@ export class SyntaxHighlightPipe implements PipeTransform {
     value: string,
     source: string,
     afterToken: number,
-    language: 'typescript' | 'csharp'
+    language: 'typescript' | 'csharp' | 'java'
   ): SyntaxTokenType {
     if (value.startsWith('//') || value.startsWith('/*')) return 'comment';
+    if (language === 'java' && value.startsWith('@')) return 'param';
     if (/^["'`]/.test(value)) return 'string';
     if (/^-?\d/.test(value)) return 'number';
     if (/^[{}()[\].,:;<>?=|&!+\-*\/%]$/.test(value)) return 'punctuation';
 
-    const keywords = language === 'typescript' ? TYPESCRIPT_KEYWORDS : CSHARP_KEYWORDS;
+    const keywords = language === 'typescript'
+      ? TYPESCRIPT_KEYWORDS
+      : language === 'java'
+        ? JAVA_KEYWORDS
+        : CSHARP_KEYWORDS;
     if (keywords.has(value)) return 'keyword';
 
-    const types = language === 'typescript' ? TYPESCRIPT_TYPES : CSHARP_TYPES;
+    const types = language === 'typescript'
+      ? TYPESCRIPT_TYPES
+      : language === 'java'
+        ? JAVA_TYPES
+        : CSHARP_TYPES;
     if (types.has(value)) return 'type';
 
     const previous = tokensSignificantBefore(source, afterToken - value.length);
@@ -550,6 +726,7 @@ export class SyntaxHighlightPipe implements PipeTransform {
     const rest = source.slice(afterToken);
     if (language === 'typescript' && /^\s*:/.test(rest)) return 'property';
     if (language === 'csharp' && /^\s*\{\s*(?:get|set|init)\b/.test(rest)) return 'property';
+    if (language === 'java' && /^\s*\(/.test(rest) && !JAVA_KEYWORDS.has(value)) return 'function';
     if (/^[A-Z]/.test(value)) return 'type';
     return 'identifier';
   }

@@ -22,6 +22,9 @@
         <button class="pill-btn" (click)="loadExample(jsonPre)">
           <mat-icon>auto_fix_high</mat-icon> Example
         </button>
+        <button class="pill-btn" (click)="paste(jsonPre)">
+          <mat-icon>content_paste</mat-icon> Paste
+        </button>
         <button class="pill-btn" (click)="clear()">
           <mat-icon>delete_outline</mat-icon> Clear
         </button>
@@ -34,15 +37,25 @@
         <input type="text" class="text-input" [value]="tableName()" (input)="onTableInput($event)" />
       </label>
 
-      @if (mode() === 'insert' || mode() === 'both') {
+      @if (mode() === 'insert' || mode() === 'both' || mode() === 'upsert' || mode() === 'delete') {
         <button class="pill-btn" [class.active]="batchInsert()" (click)="toggleBatch()">
-          Batch VALUES
+          {{ mode() === 'delete' ? 'Batch IN (...)' : 'Batch VALUES' }}
         </button>
       }
 
-      @if (mode() === 'update') {
+      @if (mode() === 'ddl' || mode() === 'both') {
+        <button class="pill-btn" [class.active]="ifNotExists()" (click)="toggleIfNotExists()" title="Add IF NOT EXISTS guard to CREATE TABLE">
+          IF NOT EXISTS
+        </button>
+      }
+
+      <button class="pill-btn" [class.active]="snakeCaseColumns()" (click)="toggleSnakeCase()" title="Convert camelCase JSON keys to snake_case SQL columns">
+        snake_case cols
+      </button>
+
+      @if (mode() === 'update' || mode() === 'upsert' || mode() === 'delete') {
         <label class="field-label">
-          WHERE key
+          Key col
           <input type="text" class="text-input short" [value]="whereKey()" (input)="onWhereInput($event)" />
         </label>
       }
@@ -70,15 +83,21 @@
       <div class="card-title">
         Generated SQL
         @if (output()) {
-          <div class="btn-group">
-            <button class="copy-btn" (click)="copy()">
-              <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
-              {{ copied() ? 'Copied' : 'Copy' }}
-            </button>
-            <button class="copy-btn" (click)="download()">
-              <mat-icon>download</mat-icon> Download
-            </button>
-          </div>
+          <app-output-actions
+            [payload]="output()"
+            [downloadFilename]="tableName() + '.sql'"
+            [targets]="sendTargets"
+            shareTool="sql-insert"
+            [shareState]="{
+              json: rawJson,
+              mode: mode(),
+              dialect: dialect(),
+              tableName: tableName(),
+              whereKey: whereKey(),
+              batchInsert: batchInsert(),
+              ifNotExists: ifNotExists(),
+              snakeCaseColumns: snakeCaseColumns()
+            }" />
         }
       </div>
       @if (output()) {
@@ -87,6 +106,11 @@
         <div class="empty-state">
           <mat-icon>table_chart</mat-icon>
           <span>Paste JSON rows to generate SQL &amp; DDL</span>
+          <div class="empty-state-cta">
+            <button type="button" class="copy-btn" (click)="loadExample(jsonPre)">
+              <mat-icon>auto_fix_high</mat-icon> Try Example
+            </button>
+          </div>
         </div>
       }
     </mat-card>

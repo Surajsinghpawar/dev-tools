@@ -37,15 +37,18 @@ import { HandoffTarget, ToolHandoffService } from './tool-handoff';
       display: inline-flex;
       align-items: center;
       gap: 4px;
-      padding: 4px 10px;
-      border-radius: 6px;
+      padding: 3px 10px;
+      border-radius: 999px;
       border: 1px solid var(--app-border);
-      background: var(--app-surface);
+      background: var(--app-surface-2, transparent);
       color: var(--app-text-muted);
-      font-family: inherit;
-      font-size: 11.5px;
+      font-family: var(--app-font, inherit);
+      font-size: 12px;
       font-weight: 600;
       cursor: pointer;
+      white-space: nowrap;
+      text-transform: none;
+      letter-spacing: 0;
       transition: all 0.15s;
     }
     .send-btn mat-icon { font-size: 14px; width: 14px; height: 14px; }

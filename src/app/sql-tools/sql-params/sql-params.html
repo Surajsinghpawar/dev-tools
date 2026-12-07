@@ -16,6 +16,15 @@
       <button class="pill-btn" [class.active]="outputMode() === 'dapper'" (click)="setOutputMode('dapper')">
         C# Dapper
       </button>
+      <button class="pill-btn" [class.active]="outputMode() === 'csharp-cmd'" (click)="setOutputMode('csharp-cmd')">
+        C# SqlCommand
+      </button>
+      <button class="pill-btn" [class.active]="outputMode() === 'jdbc'" (click)="setOutputMode('jdbc')">
+        Java JDBC
+      </button>
+      <button class="pill-btn" [class.active]="outputMode() === 'spring-jdbc'" (click)="setOutputMode('spring-jdbc')">
+        Spring NamedJdbc
+      </button>
       <button class="pill-btn" [class.active]="autoFormat()" (click)="toggleFormat()">
         Format Output
       </button>
@@ -23,16 +32,24 @@
 
     <div class="opt-group right">
       @if (detectedParams().length) {
-        <button class="pill-btn" (click)="scaffoldParams()">
+        <button class="copy-btn" (click)="scaffoldParams()">
           <mat-icon>data_object</mat-icon> Scaffold Params ({{ detectedParams().length }})
         </button>
       }
-      <button class="pill-btn" (click)="loadExample()">
-        <mat-icon>auto_fix_high</mat-icon> Example
+      <button class="copy-btn" (click)="loadExample('tsql')">
+        <mat-icon>auto_fix_high</mat-icon> Example (@p)
       </button>
-      <button class="pill-btn" (click)="clear()">
-        <mat-icon>delete_outline</mat-icon> Clear
+      <button class="copy-btn" (click)="loadExample('pg')">
+        Example ($1)
       </button>
+      <button class="copy-btn" (click)="pasteSql()">
+        <mat-icon>content_paste</mat-icon> Paste SQL
+      </button>
+      @if (sqlInput() || paramsInput()) {
+        <button class="copy-btn" (click)="clear()">
+          <mat-icon>clear</mat-icon> Clear
+        </button>
+      }
     </div>
   </mat-card>
 
@@ -68,7 +85,17 @@
 
   <mat-card class="io-card">
     <div class="card-title">
-      {{ outputMode() === 'dapper' ? 'C# Dapper Snippet Output' : 'Executable SQL Output' }}
+      {{
+        outputMode() === 'dapper'
+          ? 'C# Dapper Snippet Output'
+          : outputMode() === 'csharp-cmd'
+            ? 'C# SqlCommand Snippet'
+            : outputMode() === 'jdbc'
+              ? 'Java PreparedStatement Snippet'
+              : outputMode() === 'spring-jdbc'
+                ? 'Spring NamedParameterJdbcTemplate Snippet'
+                : 'Executable SQL Output'
+      }}
       @if (boundCount()) {
         <span class="stat-pill">{{ boundCount() }} bound</span>
       }
@@ -76,23 +103,31 @@
         <span class="warn-pill">Unbound: {{ missingParams().join(', ') }}</span>
       }
       @if (output()) {
-        <div class="btn-group">
-          <button class="copy-btn" (click)="copy()">
-            <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
-            {{ copied() ? 'Copied' : 'Copy' }}
-          </button>
-          <button class="copy-btn" (click)="download()">
-            <mat-icon>download</mat-icon> Download
-          </button>
-        </div>
+        <app-output-actions
+          [payload]="output()"
+          [downloadFilename]="downloadFilename()"
+          [targets]="sendTargets"
+          shareTool="sql-params"
+          [shareState]="{
+            sql: sqlInput(),
+            params: paramsInput(),
+            dialect: dialect(),
+            autoFormat: autoFormat(),
+            outputMode: outputMode()
+          }" />
       }
     </div>
     @if (output()) {
-      <pre>@for (part of output() | syntaxHighlight:(outputMode() === 'dapper' ? 'csharp' : 'sql'); track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
+      <pre>@for (part of output() | syntaxHighlight:outputSyntax(); track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
     } @else {
       <div class="empty-state">
         <mat-icon>tune</mat-icon>
         <span>Paste a parameterized SQL query and parameter values above</span>
+        <div class="empty-state-cta">
+          <button type="button" class="copy-btn" (click)="loadExample()">
+            <mat-icon>auto_fix_high</mat-icon> Try Example
+          </button>
+        </div>
       </div>
     }
   </mat-card>

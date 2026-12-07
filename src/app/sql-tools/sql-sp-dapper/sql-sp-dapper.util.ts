@@ -7,8 +7,11 @@ export interface SpParamInfo {
   defaultValue?: string;
 }
 
+export type DapperCallKind = 'auto' | 'query' | 'queryFirst' | 'execute' | 'queryMultiple';
+
 export interface SpConversionOutput {
   procName: string;
+  repositoryClassName: string;
   params: SpParamInfo[];
   csharpCode: string;
   execScript: string;
@@ -115,8 +118,14 @@ function defaultSqlTestVal(p: SpParamInfo): string {
 }
 
 /** Parses a SQL Server CREATE PROCEDURE statement into C# Dapper repository code and an EXEC test script. */
-export function convertStoredProcToDapper(sql: string, resultDtoName = 'ResultRow'): SpConversionOutput {
-  if (!sql.trim()) return { procName: '', params: [], csharpCode: '', execScript: '' };
+export function convertStoredProcToDapper(
+  sql: string,
+  resultDtoName = 'ResultRow',
+  callKind: DapperCallKind = 'auto'
+): SpConversionOutput {
+  if (!sql.trim()) {
+    return { procName: '', repositoryClassName: 'StoredProcRepository', params: [], csharpCode: '', execScript: '' };
+  }
 
   const headerRe = /CREATE\s+(?:OR\s+ALTER\s+)?PROC(?:EDURE)?\s+([\[\]\w."`]+)([\s\S]*?)\bAS\b([\s\S]*)$/i;
   const match = headerRe.exec(sql);
@@ -126,6 +135,8 @@ export function convertStoredProcToDapper(sql: string, resultDtoName = 'ResultRo
 
   const rawProcName = match[1].trim();
   const procShort = toPascal(rawProcName.split('.').pop() ?? 'StoredProc');
+  const cleanRepoStem = procShort.replace(/^(?:Usp|Sp)(?=[A-Z0-9])/, '') || procShort;
+  const repositoryClassName = `${cleanRepoStem}Repository`;
   const paramSection = match[2].trim().replace(/^\(/, '').replace(/\)$/, '').trim();
   const body = match[3] ?? '';
 
@@ -169,11 +180,20 @@ export function convertStoredProcToDapper(sql: string, resultDtoName = 'ResultRo
     '',
   ];
 
-  if (selectCols.length) {
+  const effectiveKind: Exclude<DapperCallKind, 'auto'> =
+    callKind === 'auto' ? (hasSelect ? 'query' : 'execute') : callKind;
+  const rowT = selectCols.length ? dtoName : 'dynamic';
+  const selectCount = Math.max(2, (body.match(/\bSELECT\b/gi) ?? []).length);
+
+  if (selectCols.length && effectiveKind !== 'execute') {
     csLines.push(`public sealed record ${dtoName}(${selectCols.map(c => `object? ${toPascal(c)}`).join(', ')});`, '');
   }
 
-  const returnType = hasSelect ? `Task<List<${selectCols.length ? dtoName : 'dynamic'}>>` : 'Task<int>';
+  let returnType = 'Task<int>';
+  if (effectiveKind === 'query') returnType = `Task<List<${rowT}>>`;
+  else if (effectiveKind === 'queryFirst') returnType = `Task<${rowT}?>`;
+  else if (effectiveKind === 'queryMultiple') returnType = `Task<(List<${rowT}> First, List<dynamic> Second)>`;
+
   csLines.push(`public async ${returnType} Execute${procShort}Async(${sigArgs.join(', ')})`);
   csLines.push('{');
   if (params.length) {
@@ -182,16 +202,32 @@ export function convertStoredProcToDapper(sql: string, resultDtoName = 'ResultRo
     csLines.push('');
   }
   const argPass = params.length ? ', parameters' : '';
-  if (hasSelect) {
-    const rowT = selectCols.length ? dtoName : 'dynamic';
-    csLines.push(`    var cmd = new CommandDefinition("${rawProcName}"${argPass}, commandType: CommandType.StoredProcedure, cancellationToken: ct);`);
+  csLines.push(`    var cmd = new CommandDefinition("${rawProcName}"${argPass}, commandType: CommandType.StoredProcedure, cancellationToken: ct);`);
+
+  if (effectiveKind === 'query') {
     csLines.push(`    var rows = (await _connection.QueryAsync<${rowT}>(cmd)).ToList();`);
     for (const outP of outputParams) {
       csLines.push(`    var ${toCamel(outP.name)} = parameters.Get<${outP.csType}>("${outP.name}");`);
     }
     csLines.push('    return rows;');
+  } else if (effectiveKind === 'queryFirst') {
+    csLines.push(`    var row = await _connection.QueryFirstOrDefaultAsync<${rowT}>(cmd);`);
+    for (const outP of outputParams) {
+      csLines.push(`    var ${toCamel(outP.name)} = parameters.Get<${outP.csType}>("${outP.name}");`);
+    }
+    csLines.push('    return row;');
+  } else if (effectiveKind === 'queryMultiple') {
+    csLines.push('    using var grid = await _connection.QueryMultipleAsync(cmd);');
+    csLines.push(`    var first = (await grid.ReadAsync<${rowT}>()).ToList();`);
+    for (let idx = 2; idx <= selectCount; idx++) {
+      const varName = idx === 2 ? 'second' : `set${idx}`;
+      csLines.push(`    var ${varName} = (await grid.ReadAsync<dynamic>()).ToList();`);
+    }
+    for (const outP of outputParams) {
+      csLines.push(`    var ${toCamel(outP.name)} = parameters.Get<${outP.csType}>("${outP.name}");`);
+    }
+    csLines.push('    return (first, second);');
   } else {
-    csLines.push(`    var cmd = new CommandDefinition("${rawProcName}"${argPass}, commandType: CommandType.StoredProcedure, cancellationToken: ct);`);
     csLines.push('    var affected = await _connection.ExecuteAsync(cmd);');
     for (const outP of outputParams) {
       csLines.push(`    var ${toCamel(outP.name)} = parameters.Get<${outP.csType}>("${outP.name}");`);
@@ -215,6 +251,7 @@ export function convertStoredProcToDapper(sql: string, resultDtoName = 'ResultRo
 
   return {
     procName: rawProcName,
+    repositoryClassName,
     params,
     csharpCode: csLines.join('\n'),
     execScript: execLines.join('\n'),

@@ -3,11 +3,13 @@ import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
 import { SyntaxHighlightInputDirective } from '../syntax-highlight/syntax-highlight-input.directive';
-import { copyToClipboard } from '../shared/clipboard';
+import { shouldAutoLoadExample } from '../shared/app-preferences';
+import { copyToClipboard, insertPlainTextAtSelection } from '../shared/clipboard';
 import { downloadTextFile } from '../shared/download';
 import { JsonTreeComponent } from '../shared/json-tree';
 import { SendToMenuComponent } from '../shared/send-to';
-import { clearToolDraft, HandoffTarget, readToolDraft, saveToolDraft, ToolHandoffService } from '../shared/tool-handoff';
+import { formatJsonError, parseJsonWithLocation, sortKeysDeep, tryFixRelaxedJson } from '../shared/text-metrics.util';
+import { buildShareUrl, clearToolDraft, HandoffTarget, readShareState, readToolDraft, saveToolDraft, ToolHandoffService } from '../shared/tool-handoff';
 
 const SAMPLE_CLEAN_JSON = `{
   "zName": "Ada",
@@ -20,18 +22,6 @@ const SAMPLE_CLEAN_JSON = `{
   },
   "aActive": true
 }`;
-
-function sortKeysDeep(value: any): any {
-  if (Array.isArray(value)) return value.map(sortKeysDeep);
-  if (value && typeof value === 'object') {
-    const out: Record<string, unknown> = {};
-    for (const k of Object.keys(value).sort()) {
-      out[k] = sortKeysDeep(value[k]);
-    }
-    return out;
-  }
-  return value;
-}
 
 @Component({
   selector: 'app-json-clean',
@@ -53,25 +43,78 @@ export class JsonClean implements AfterViewInit {
     { path: 'yaml', label: 'YAML ↔ JSON', icon: 'swap_vert' },
   ];
   readonly parseError = signal('');
+  readonly canFixJson = signal(false);
   readonly rawInput = signal('');
   readonly output = signal('');
   readonly copied = signal(false);
+  readonly shared = signal(false);
   readonly removeNulls = signal(true);
   readonly removeEmptyStrings = signal(true);
   readonly removeEmptyArrays = signal(true);
   readonly removeEmptyObjects = signal(true);
   readonly sortKeys = signal(false);
   readonly minify = signal(false);
+  readonly indent = signal<2 | 4>(2);
 
   private jsonContent: any = null;
   private hasParsed = false;
 
   ngAfterViewInit(): void {
-    const incoming = this.handoff.consume('clean') ?? readToolDraft('clean');
-    if (incoming && !this.rawInput()) {
-      if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = incoming;
-      this.process(incoming);
+    const incoming = this.handoff.consume('clean');
+    const sharedState = readShareState<{
+      json?: string;
+      removeNulls?: boolean;
+      removeEmptyStrings?: boolean;
+      removeEmptyArrays?: boolean;
+      removeEmptyObjects?: boolean;
+      sortKeys?: boolean;
+      minify?: boolean;
+      indent?: 2 | 4;
+    }>();
+    if (typeof sharedState?.removeNulls === 'boolean') this.removeNulls.set(sharedState.removeNulls);
+    if (typeof sharedState?.removeEmptyStrings === 'boolean') this.removeEmptyStrings.set(sharedState.removeEmptyStrings);
+    if (typeof sharedState?.removeEmptyArrays === 'boolean') this.removeEmptyArrays.set(sharedState.removeEmptyArrays);
+    if (typeof sharedState?.removeEmptyObjects === 'boolean') this.removeEmptyObjects.set(sharedState.removeEmptyObjects);
+    if (typeof sharedState?.sortKeys === 'boolean') this.sortKeys.set(sharedState.sortKeys);
+    if (typeof sharedState?.minify === 'boolean') this.minify.set(sharedState.minify);
+    if (sharedState?.indent === 4 || sharedState?.indent === 2) this.indent.set(sharedState.indent);
+    const initial = incoming ?? sharedState?.json ?? readToolDraft('clean');
+    if (initial && !this.rawInput()) {
+      if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = initial;
+      this.process(initial);
+    } else if (!this.rawInput() && shouldAutoLoadExample('clean')) {
+      this.loadExample();
     }
+  }
+
+  async share(): Promise<void> {
+    if (!this.rawInput().trim()) return;
+    const url = buildShareUrl('clean', {
+      json: this.rawInput(),
+      removeNulls: this.removeNulls(),
+      removeEmptyStrings: this.removeEmptyStrings(),
+      removeEmptyArrays: this.removeEmptyArrays(),
+      removeEmptyObjects: this.removeEmptyObjects(),
+      sortKeys: this.sortKeys(),
+      minify: this.minify(),
+      indent: this.indent(),
+    });
+    if (await copyToClipboard(url)) {
+      this.shared.set(true);
+      setTimeout(() => this.shared.set(false), 1800);
+    }
+  }
+
+  setIndent(size: 2 | 4): void {
+    this.indent.set(size);
+    if (this.hasParsed) this.generate();
+  }
+
+  swapToInput(): void {
+    const out = this.output();
+    if (!out) return;
+    if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = out;
+    this.process(out);
   }
 
   onInput(event: Event): void {
@@ -81,8 +124,16 @@ export class JsonClean implements AfterViewInit {
   onPaste(event: ClipboardEvent): void {
     event.preventDefault();
     const text = event.clipboardData?.getData('text/plain') ?? '';
-    document.execCommand('insertText', false, text);
-    setTimeout(() => this.process((event.target as HTMLElement).innerText));
+    const el = event.target as HTMLElement;
+    insertPlainTextAtSelection(el, text);
+    setTimeout(() => this.process(el.innerText));
+  }
+
+  fixInputJson(): void {
+    const fixed = tryFixRelaxedJson(this.rawInput());
+    if (fixed === null) return;
+    if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = fixed;
+    this.process(fixed);
   }
 
   toggleOption(opt: 'removeNulls' | 'removeEmptyStrings' | 'removeEmptyArrays' | 'removeEmptyObjects' | 'sortKeys' | 'minify'): void {
@@ -117,18 +168,22 @@ export class JsonClean implements AfterViewInit {
     saveToolDraft('clean', raw);
     if (!raw.trim()) {
       this.parseError.set('');
+      this.canFixJson.set(false);
       this.output.set('');
       this.jsonContent = null;
       this.hasParsed = false;
       return;
     }
-    try {
-      this.jsonContent = JSON.parse(raw);
+    const parsed = parseJsonWithLocation(raw);
+    if (parsed.ok) {
+      this.jsonContent = parsed.value;
       this.hasParsed = true;
       this.parseError.set('');
+      this.canFixJson.set(false);
       this.generate();
-    } catch {
-      this.parseError.set('Invalid JSON — please check your input.');
+    } else {
+      this.parseError.set(formatJsonError(parsed));
+      this.canFixJson.set(tryFixRelaxedJson(raw) !== null);
       this.output.set('');
       this.jsonContent = null;
       this.hasParsed = false;
@@ -138,7 +193,7 @@ export class JsonClean implements AfterViewInit {
   private generate(): void {
     let cleaned = this.clean(this.jsonContent);
     if (this.sortKeys()) cleaned = sortKeysDeep(cleaned);
-    this.output.set(this.minify() ? JSON.stringify(cleaned) : JSON.stringify(cleaned, null, 2));
+    this.output.set(this.minify() ? JSON.stringify(cleaned) : JSON.stringify(cleaned, null, this.indent()));
   }
 
   private clean(value: any): any {

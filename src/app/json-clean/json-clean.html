@@ -5,6 +5,9 @@
       <div class="options-title" style="margin:0">Cleanup &amp; Format Options</div>
       <div class="btn-group">
         <button class="copy-btn" (click)="loadExample()"><mat-icon>auto_fix_high</mat-icon> Example</button>
+        <button class="copy-btn" [disabled]="!output()" (click)="swapToInput()" title="Move cleaned output back into input">
+          <mat-icon>swap_horiz</mat-icon> Output → Input
+        </button>
         @if (rawInput()) {
           <button class="copy-btn" (click)="clear()"><mat-icon>clear</mat-icon> Clear</button>
         }
@@ -35,13 +38,26 @@
         <input type="checkbox" [checked]="minify()" (change)="toggleOption('minify')" />
         Minify output
       </label>
+      @if (!minify()) {
+        <div class="btn-group" style="margin-left:auto">
+          <button type="button" class="copy-btn" [class.active-mini]="indent() === 2" (click)="setIndent(2)">2 sp</button>
+          <button type="button" class="copy-btn" [class.active-mini]="indent() === 4" (click)="setIndent(4)">4 sp</button>
+        </div>
+      }
     </div>
   </mat-card>
 
   <div class="json-container">
 
     <mat-card class="json-card">
-      <div class="json-title">Input JSON</div>
+      <div class="json-title">
+        Input JSON
+        @if (canFixJson()) {
+          <button class="copy-btn fix-btn" style="margin-left:auto" (click)="fixInputJson()">
+            <mat-icon>auto_fix_high</mat-icon> Fix JSON
+          </button>
+        }
+      </div>
       <pre
         #inputPre
         contenteditable="true"
@@ -71,6 +87,10 @@
               <mat-icon>download</mat-icon>
               Download
             </button>
+            <button class="copy-btn" (click)="share()" title="Copy shareable link">
+              <mat-icon>{{ shared() ? 'check' : 'share' }}</mat-icon>
+              {{ shared() ? 'Link Copied' : 'Share' }}
+            </button>
             <app-send-to [payload]="output()" [targets]="sendTargets" />
           </div>
         }
@@ -85,6 +105,11 @@
         <div class="empty-state">
           <mat-icon>arrow_back</mat-icon>
           <span>Paste JSON to clean it</span>
+          <div class="empty-state-cta">
+            <button type="button" class="copy-btn" (click)="loadExample()">
+              <mat-icon>auto_fix_high</mat-icon> Try Example
+            </button>
+          </div>
         </div>
       }
     </mat-card>

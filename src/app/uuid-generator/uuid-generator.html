@@ -9,17 +9,33 @@
     </div>
 
     <div class="controls-row">
-      <label class="ctrl-label">
-        Count
-        <input type="number" class="num-input" min="1" max="50" [value]="count()" (input)="setCount($event)" />
-      </label>
+      <div class="len-group">
+        <label class="ctrl-label">
+          Count
+          <input type="number" class="num-input" min="1" max="50" [value]="count()" (input)="setCount($event)" />
+        </label>
+        @for (p of countPresets; track p) {
+          <button type="button" class="len-btn" [class.active]="count() === p" (click)="setCountPreset(p)">{{ p }}</button>
+        }
+      </div>
 
-      @if (format() === 'uuid') {
+      @if (format() === 'uuid' || format() === 'uuidv7' || format() === 'uuidv5') {
         <button class="toggle-btn" [class.active]="hyphens()" (click)="toggleHyphens()">Hyphens</button>
       }
 
-      @if (format() === 'uuid' || format() === 'ulid' || format() === 'hex') {
+      @if (format() === 'uuid' || format() === 'uuidv7' || format() === 'uuidv5' || format() === 'ulid' || format() === 'hex') {
         <button class="toggle-btn" [class.active]="uppercase()" (click)="toggleUppercase()">Uppercase</button>
+      }
+
+      @if (format() === 'uuidv5') {
+        <div class="len-group">
+          <span class="ctrl-label">NS:</span>
+          @for (p of namespacePresets; track p.label) {
+            <button class="len-btn" [class.active]="v5Namespace() === p.uuid" (click)="setV5Preset(p.uuid)">{{ p.label }}</button>
+          }
+        </div>
+        <input type="text" class="secret-input" style="min-width:180px" [value]="v5Name()" placeholder="Name (e.g. api.example.com)" (input)="onV5Name($event)" />
+        <input type="text" class="secret-input" style="min-width:250px;font-size:11.5px" [value]="v5Namespace()" placeholder="Namespace UUID..." (input)="onV5Namespace($event)" />
       }
 
       @if (format() === 'hex' || format() === 'base64url' || format() === 'alnum') {
@@ -37,28 +53,89 @@
     </div>
   </mat-card>
 
+  <mat-card class="options-card">
+    <div class="controls-row">
+      <span class="ctrl-label">Inspect UUID / ULID:</span>
+      <input
+        type="text"
+        class="secret-input"
+        style="flex:1 1 280px;font-family:var(--app-code-font);font-size:12px"
+        [value]="inspectInput()"
+        placeholder="Paste any UUID (v1-v7 / GUID) or ULID to inspect version, variant, URN, Base64 & timestamp..."
+        (input)="onInspectInput($event)" />
+      @if (inspectInput()) {
+        <button type="button" class="mini-copy" (click)="inspectInput.set('')">Clear</button>
+      }
+    </div>
+    @if (inspected(); as info) {
+      <div class="controls-row" style="font-size:12px;gap:12px;justify-content:flex-start;flex-wrap:wrap">
+        <span class="claim-pill info">{{ info.kind }} {{ info.version ?? '' }}</span>
+        @if (info.variant) { <span style="color:var(--app-text-muted)">{{ info.variant }}</span> }
+        @if (info.readable; as rd) {
+          <span class="claim-pill info" [title]="rd.utc">Time: {{ rd.local }} ({{ rd.relative }})</span>
+        }
+        @if (info.urn) {
+          <button type="button" class="mini-copy" (click)="copyText('ins-urn', info.urn!)">
+            <mat-icon>{{ copiedIndex() === 'ins-urn' ? 'check' : 'content_copy' }}</mat-icon>
+            {{ info.urn }}
+          </button>
+        }
+        @if (info.base64) {
+          <button type="button" class="mini-copy" (click)="copyText('ins-b64', info.base64!)">
+            <mat-icon>{{ copiedIndex() === 'ins-b64' ? 'check' : 'content_copy' }}</mat-icon>
+            Base64: {{ info.base64 }}
+          </button>
+        }
+      </div>
+    } @else if (inspectInput().trim()) {
+      <div style="font-size:12px;color:var(--app-error)">Not a recognized 128-bit UUID or 26-char Crockford ULID.</div>
+    }
+  </mat-card>
+
   <mat-card class="list-card">
     <div class="card-title">
       <span>Generated Output ({{ items().length }})</span>
       @if (items().length) {
         <div class="btn-group">
-          <button class="copy-btn" (click)="copyAll()">
-            <mat-icon>{{ copiedIndex() === 'all' ? 'check' : 'content_copy' }}</mat-icon>
-            {{ copiedIndex() === 'all' ? 'Copied All' : 'Copy All' }}
-          </button>
-          <button class="copy-btn" (click)="download()">
-            <mat-icon>download</mat-icon>
-            Download
-          </button>
+          <div class="len-group">
+            @for (bf of bulkFormats; track bf.value) {
+              <button type="button" class="len-btn" [class.active]="bulkFormat() === bf.value" (click)="setBulkFormat(bf.value)">{{ bf.label }}</button>
+            }
+          </div>
+          <app-output-actions
+            [payload]="bulkPayload()"
+            [downloadFilename]="bulkFilename()"
+            copyLabel="Copy All"
+            [targets]="sendTargets"
+            shareTool="uuid"
+            [shareState]="{
+              format: format(),
+              bulkFormat: bulkFormat(),
+              count: count(),
+              byteLength: byteLength(),
+              uppercase: uppercase(),
+              hyphens: hyphens(),
+              v5Namespace: v5Namespace(),
+              v5Name: v5Name(),
+              inspectInput: inspectInput()
+            }" />
         </div>
       }
     </div>
 
     <div class="items-list">
-      @for (item of items(); track $index) {
+      @for (item of itemDetails(); track $index) {
         <div class="item-row">
           <span class="item-idx">{{ $index + 1 }}</span>
-          <code class="item-val">{{ item }}</code>
+          <code class="item-val" [attr.data-smart-hover]="item.value">{{ item.value }}</code>
+          @if (item.timeHint) {
+            <span class="claim-pill info" style="margin-left:auto;margin-right:8px">{{ item.timeHint }}</span>
+          }
+          @if (format() === 'uuid' || format() === 'uuidv7' || format() === 'uuidv5' || format() === 'ulid') {
+            <button type="button" class="mini-copy" (click)="inspectToken(item.value)" title="Inspect this ID">
+              <mat-icon>search</mat-icon>
+            </button>
+          }
           <button class="mini-copy" (click)="copyOne($index)">
             <mat-icon>{{ copiedIndex() === $index ? 'check' : 'content_copy' }}</mat-icon>
             {{ copiedIndex() === $index ? 'Copied' : 'Copy' }}

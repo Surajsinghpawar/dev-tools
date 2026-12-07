@@ -1,11 +1,15 @@
 export interface CSharpToTsOptions {
   camelCaseProps: boolean;
   nullableStyle: 'optional' | 'union-null' | 'both';
+  tsKind?: 'interface' | 'type';
+  dateAsDate?: boolean;
 }
 
 export interface TsToCSharpOptions {
   useRecords: boolean;
   namespace: string;
+  numberType?: 'decimal' | 'int' | 'double';
+  includeJsonPropertyName?: boolean;
 }
 
 function toCamel(name: string): string {
@@ -42,7 +46,7 @@ function splitGenericArgs(inner: string): string[] {
   return args;
 }
 
-function mapCsTypeToTs(rawType: string): { tsType: string; isNullable: boolean } {
+function mapCsTypeToTs(rawType: string, dateAsDate = false): { tsType: string; isNullable: boolean } {
   let t = rawType.trim();
   let isNullable = false;
   if (t.endsWith('?')) {
@@ -55,7 +59,7 @@ function mapCsTypeToTs(rawType: string): { tsType: string; isNullable: boolean }
     t = nullableMatch[1].trim();
   }
   if (t.endsWith('[]')) {
-    const inner = mapCsTypeToTs(t.slice(0, -2));
+    const inner = mapCsTypeToTs(t.slice(0, -2), dateAsDate);
     const base = inner.isNullable ? `(${inner.tsType} | null)` : inner.tsType;
     return { tsType: `${base}[]`, isNullable };
   }
@@ -65,17 +69,17 @@ function mapCsTypeToTs(rawType: string): { tsType: string; isNullable: boolean }
     const outer = genMatch[1].split('.').pop()!;
     const args = splitGenericArgs(genMatch[2]);
     if (['List', 'IList', 'IEnumerable', 'ICollection', 'IReadOnlyList', 'IReadOnlyCollection', 'HashSet', 'ISet', 'Collection', 'ObservableCollection'].includes(outer) && args.length === 1) {
-      const inner = mapCsTypeToTs(args[0]);
+      const inner = mapCsTypeToTs(args[0], dateAsDate);
       const base = inner.isNullable ? `(${inner.tsType} | null)` : inner.tsType;
       return { tsType: `${base}[]`, isNullable };
     }
     if (['Dictionary', 'IDictionary', 'IReadOnlyDictionary', 'ConcurrentDictionary'].includes(outer) && args.length === 2) {
-      const k = mapCsTypeToTs(args[0]).tsType;
-      const v = mapCsTypeToTs(args[1]);
+      const k = mapCsTypeToTs(args[0], dateAsDate).tsType;
+      const v = mapCsTypeToTs(args[1], dateAsDate);
       return { tsType: `Record<${k === 'number' || k === 'string' ? k : 'string'}, ${v.tsType}${v.isNullable ? ' | null' : ''}>`, isNullable };
     }
     if (outer === 'Task' || outer === 'ValueTask') {
-      return mapCsTypeToTs(args[0]);
+      return mapCsTypeToTs(args[0], dateAsDate);
     }
   }
 
@@ -115,6 +119,7 @@ function mapCsTypeToTs(rawType: string): { tsType: string; isNullable: boolean }
     case 'DateTime':
     case 'DateTimeOffset':
     case 'DateOnly':
+      return { tsType: dateAsDate ? 'Date' : 'string', isNullable };
     case 'TimeOnly':
     case 'TimeSpan':
     case 'Uri':
@@ -176,7 +181,7 @@ export function csharpToTypeScript(source: string, opts: CSharpToTsOptions): str
     }
 
     const pushProp = (rawPropName: string, rawPropType: string, forceRequired: boolean) => {
-      const { tsType, isNullable } = mapCsTypeToTs(rawPropType);
+      const { tsType, isNullable } = mapCsTypeToTs(rawPropType, Boolean(opts.dateAsDate));
       const name = opts.camelCaseProps ? toCamel(rawPropName) : rawPropName;
       const optional = isNullable && !forceRequired && (opts.nullableStyle === 'optional' || opts.nullableStyle === 'both') ? '?' : '';
       const nullSuffix = isNullable && (opts.nullableStyle === 'union-null' || opts.nullableStyle === 'both') ? ' | null' : '';
@@ -217,7 +222,12 @@ export function csharpToTypeScript(source: string, opts: CSharpToTsOptions): str
       typeRe.lastIndex = closeIdx + 1;
     }
 
-    output.push(`export interface ${rawName}${extendsClause} {\n${lines.join('\n')}\n}`);
+    if (opts.tsKind === 'type') {
+      const intersect = extendsClause ? `${extendsClause.replace(/^ extends /, '')} & ` : '';
+      output.push(`export type ${rawName} = ${intersect}{\n${lines.join('\n')}\n};`);
+    } else {
+      output.push(`export interface ${rawName}${extendsClause} {\n${lines.join('\n')}\n}`);
+    }
   }
 
   if (!output.length) {
@@ -226,7 +236,7 @@ export function csharpToTypeScript(source: string, opts: CSharpToTsOptions): str
   return output.join('\n\n');
 }
 
-function mapTsTypeToCs(rawType: string, optional: boolean): string {
+function mapTsTypeToCs(rawType: string, optional: boolean, numberType: 'decimal' | 'int' | 'double' = 'decimal'): string {
   let clean = rawType.trim().replace(/;$/, '').trim();
   const unionParts = clean.split('|').map(p => p.trim()).filter(Boolean);
   const hasNull = unionParts.includes('null') || unionParts.includes('undefined');
@@ -236,14 +246,14 @@ function mapTsTypeToCs(rawType: string, optional: boolean): string {
 
   let cs = 'object';
   if (main.endsWith('[]')) {
-    cs = `List<${mapTsTypeToCs(main.slice(0, -2), false)}>`;
+    cs = `List<${mapTsTypeToCs(main.slice(0, -2), false, numberType)}>`;
   } else {
     const arrMatch = /^Array<(.+)>$/.exec(main);
     const recMatch = /^Record<\s*[^,]+\s*,\s*(.+)\s*>$/.exec(main);
-    if (arrMatch) cs = `List<${mapTsTypeToCs(arrMatch[1], false)}>`;
-    else if (recMatch) cs = `Dictionary<string, ${mapTsTypeToCs(recMatch[1], false)}>`;
+    if (arrMatch) cs = `List<${mapTsTypeToCs(arrMatch[1], false, numberType)}>`;
+    else if (recMatch) cs = `Dictionary<string, ${mapTsTypeToCs(recMatch[1], false, numberType)}>`;
     else if (main === 'string') cs = 'string';
-    else if (main === 'number') cs = 'decimal';
+    else if (main === 'number') cs = numberType;
     else if (main === 'boolean') cs = 'bool';
     else if (main === 'Date') cs = 'DateTime';
     else if (main === 'any' || main === 'unknown' || main === 'object') cs = 'object';
@@ -260,11 +270,14 @@ export function typeScriptToCSharp(source: string, opts: TsToCSharpOptions): str
     .replace(/\/\*[\s\S]*?\*\//g, '');
 
   const blocks: string[] = [];
-  const ifaceRe = /(?:export\s+)?interface\s+([A-Za-z_][A-Za-z0-9_<>]*)(?:\s+extends\s+([^{\r\n]+))?\s*\{/g;
+  const ifaceRe = /(?:export\s+)?(?:interface\s+([A-Za-z_][A-Za-z0-9_<>]*)(?:\s+extends\s+([^{\r\n]+))?|type\s+([A-Za-z_][A-Za-z0-9_<>]*)\s*=\s*(?:[^={\r\n]*&\s*)?)\s*\{/g;
   let m: RegExpExecArray | null;
+  let anyJsonAttr = false;
+  const numType = opts.numberType ?? 'decimal';
+  const emitJsonAttr = Boolean(opts.includeJsonPropertyName);
 
   while ((m = ifaceRe.exec(cleaned)) !== null) {
-    const name = m[1];
+    const name = m[1] || m[3];
     const openIdx = m.index + m[0].length - 1;
     let depth = 0;
     let closeIdx = openIdx;
@@ -276,7 +289,7 @@ export function typeScriptToCSharp(source: string, opts: TsToCSharpOptions): str
       }
     }
     const body = cleaned.slice(openIdx + 1, closeIdx);
-    const props: Array<{ csName: string; csType: string }> = [];
+    const props: Array<{ rawKey: string; csName: string; csType: string }> = [];
 
     for (const rawLine of body.split(/[\r\n;]+/)) {
       const line = rawLine.replace(/^\s*readonly\s+/, '').trim();
@@ -286,23 +299,36 @@ export function typeScriptToCSharp(source: string, opts: TsToCSharpOptions): str
       const rawKey = pm[1].replace(/^"|"$/g, '');
       const optional = Boolean(pm[2]);
       const tsType = pm[3].trim();
-      props.push({ csName: toPascal(rawKey), csType: mapTsTypeToCs(tsType, optional) });
+      props.push({ rawKey, csName: toPascal(rawKey), csType: mapTsTypeToCs(tsType, optional, numType) });
     }
 
     if (opts.useRecords) {
-      const ctorParams = props.map(p => `    ${p.csType} ${p.csName}`).join(',\n');
+      const ctorParams = props.map(p => {
+        if (emitJsonAttr) {
+          anyJsonAttr = true;
+          return `    [property: JsonPropertyName(${JSON.stringify(p.rawKey)})] ${p.csType} ${p.csName}`;
+        }
+        return `    ${p.csType} ${p.csName}`;
+      }).join(',\n');
       blocks.push(`public record ${name}(\n${ctorParams}\n);`);
     } else {
-      const lines = props.map(p => `    public ${p.csType} ${p.csName} { get; set; }`);
+      const lines = props.map(p => {
+        if (emitJsonAttr) {
+          anyJsonAttr = true;
+          return `    [JsonPropertyName(${JSON.stringify(p.rawKey)})]\n    public ${p.csType} ${p.csName} { get; set; }`;
+        }
+        return `    public ${p.csType} ${p.csName} { get; set; }`;
+      });
       blocks.push(`public class ${name}\n{\n${lines.join('\n')}\n}`);
     }
     ifaceRe.lastIndex = closeIdx + 1;
   }
 
   if (!blocks.length) {
-    throw new Error('Could not parse any TypeScript interface definitions.');
+    throw new Error('Could not parse any TypeScript interface or object type definitions.');
   }
+  const usingLine = anyJsonAttr ? 'using System.Text.Json.Serialization;\n\n' : '';
   const ns = opts.namespace.trim();
   const joined = blocks.join('\n\n');
-  return ns ? `namespace ${ns};\n\n${joined}` : joined;
+  return `${usingLine}${ns ? `namespace ${ns};\n\n${joined}` : joined}`;
 }

@@ -9,15 +9,21 @@
       </button>
     </div>
 
-    <div class="action-group">
-      <button class="action-btn" (click)="loadExample()">
+    <div class="btn-group" style="margin-left:0">
+      <button class="copy-btn" [class.active-mini]="indentSize() === 2" (click)="setIndent(2)">2 sp</button>
+      <button class="copy-btn" [class.active-mini]="indentSize() === 4" (click)="setIndent(4)">4 sp</button>
+      <button class="copy-btn" [class.active-mini]="sortKeys()" (click)="toggleSortKeys()" title="Sort object keys alphabetically">Sort A–Z</button>
+    </div>
+
+    <div class="btn-group">
+      <button class="copy-btn" (click)="loadExample()">
         <mat-icon>auto_fix_high</mat-icon> Example
       </button>
-      <button class="action-btn" [disabled]="!output()" (click)="swap()">
+      <button class="copy-btn" [disabled]="!output()" (click)="swap()">
         <mat-icon>swap_horiz</mat-icon> Swap
       </button>
       @if (input()) {
-        <button class="action-btn" (click)="clear()">
+        <button class="copy-btn" (click)="clear()">
           <mat-icon>clear</mat-icon> Clear
         </button>
       }
@@ -26,7 +32,14 @@
 
   <div class="io-row">
     <mat-card class="io-card">
-      <div class="card-title">{{ inputLabel() }}</div>
+      <div class="card-title">
+        {{ inputLabel() }}
+        @if (canFixJson()) {
+          <button type="button" class="copy-btn fix-btn" style="margin-left:auto" (click)="fixInputJson()">
+            <mat-icon>auto_fix_high</mat-icon> Fix JSON
+          </button>
+        }
+      </div>
       <textarea
         class="code-textarea"
         spellcheck="false"
@@ -50,17 +63,12 @@
                 {{ viewMode() === 'tree' ? 'Code' : 'Tree' }}
               </button>
             }
-            <button class="copy-btn" (click)="copy()">
-              <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
-              {{ copied() ? 'Copied' : 'Copy' }}
-            </button>
-            <button class="copy-btn" (click)="download()">
-              <mat-icon>download</mat-icon>
-              Download
-            </button>
-            @if (mode() === 'yaml-to-json') {
-              <app-send-to [payload]="output()" [targets]="sendTargets" />
-            }
+            <app-output-actions
+              [payload]="output()"
+              [downloadFilename]="outputFilename()"
+              [targets]="activeSendTargets()"
+              shareTool="yaml"
+              [shareState]="{ mode: mode(), input: input() }" />
           </div>
         }
       </div>
@@ -72,12 +80,17 @@
             <pre>@for (part of output() | syntaxHighlight:'json'; track $index) {<span [class]="'json-' + part.type">{{ part.text }}</span>}</pre>
           }
         } @else {
-          <pre>{{ output() }}</pre>
+          <pre>@for (part of output() | syntaxHighlight:'yaml'; track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
         }
       } @else {
         <div class="empty-state">
           <mat-icon>swap_vert</mat-icon>
           <span>Paste {{ mode() === 'yaml-to-json' ? 'YAML' : 'JSON' }} to convert</span>
+          <div class="empty-state-cta">
+            <button type="button" class="copy-btn" (click)="loadExample()">
+              <mat-icon>auto_fix_high</mat-icon> Try Example
+            </button>
+          </div>
         </div>
       }
     </mat-card>

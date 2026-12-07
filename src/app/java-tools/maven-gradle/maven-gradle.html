@@ -1,0 +1,72 @@
+<div class="page">
+  <mat-card class="options-card">
+    <div class="options-row">
+      <div class="mode-group">
+        <button class="mode-btn" [class.active]="direction() === 'maven-to-groovy'" (click)="setDirection('maven-to-groovy')">pom.xml → Gradle Groovy</button>
+        <button class="mode-btn" [class.active]="direction() === 'maven-to-kotlin'" (click)="setDirection('maven-to-kotlin')">pom.xml → build.gradle.kts</button>
+        <button class="mode-btn" [class.active]="direction() === 'maven-to-toml'" (click)="setDirection('maven-to-toml')">pom.xml → libs.versions.toml</button>
+        <button class="mode-btn" [class.active]="direction() === 'gradle-to-maven'" (click)="setDirection('gradle-to-maven')">Gradle → pom.xml</button>
+      </div>
+
+      <div class="btn-group right">
+        <button class="copy-btn" (click)="loadExample()"><mat-icon>auto_fix_high</mat-icon> Example</button>
+        <button class="copy-btn" (click)="paste()"><mat-icon>content_paste</mat-icon> Paste</button>
+        <button class="copy-btn" [disabled]="!output() || direction() === 'maven-to-toml'" (click)="swap()"><mat-icon>swap_horiz</mat-icon> Swap</button>
+        @if (rawInput()) {
+          <button class="copy-btn" (click)="clear()"><mat-icon>clear</mat-icon> Clear</button>
+        }
+      </div>
+    </div>
+  </mat-card>
+
+  <div class="io-row">
+    <mat-card class="io-card">
+      <div class="card-title">{{ direction() === 'gradle-to-maven' ? 'Gradle dependencies Input' : 'Maven pom.xml Input' }}</div>
+      <pre
+        #inputPre
+        contenteditable="true"
+        class="editable"
+        [appSyntaxHighlightInput]="inputLang()"
+        [class.has-error]="error()"
+        (input)="onInput($event)"
+        (paste)="onPaste($event)"
+        [attr.data-placeholder]="direction() === 'gradle-to-maven' ? 'Paste Gradle implementation(...) lines...' : 'Paste <dependencies> from pom.xml...'"></pre>
+      @if (error()) { <div class="error-bar">{{ error() }}</div> }
+    </mat-card>
+
+    <mat-card class="io-card">
+      <div class="card-title">
+        {{
+          direction() === 'gradle-to-maven'
+            ? 'Maven pom.xml Output'
+            : direction() === 'maven-to-kotlin'
+              ? 'build.gradle.kts Output'
+              : direction() === 'maven-to-toml'
+                ? 'libs.versions.toml Output'
+                : 'build.gradle Output'
+        }}
+        @if (output()) {
+          <app-output-actions
+            [payload]="output()"
+            [downloadFilename]="outputFilename()"
+            [targets]="sendTargets"
+            shareTool="maven-gradle"
+            [shareState]="{ direction: direction(), input: rawInput() }" />
+        }
+      </div>
+      @if (output()) {
+        <pre>@for (part of output() | syntaxHighlight:outputLang(); track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
+      } @else {
+        <div class="empty-state">
+          <mat-icon>build_circle</mat-icon>
+          <span>Paste Maven XML or Gradle DSL to convert</span>
+          <div class="empty-state-cta">
+            <button type="button" class="copy-btn" (click)="loadExample()">
+              <mat-icon>auto_fix_high</mat-icon> Try Example
+            </button>
+          </div>
+        </div>
+      }
+    </mat-card>
+  </div>
+</div>

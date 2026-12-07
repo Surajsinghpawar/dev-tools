@@ -7,9 +7,11 @@ import { filter } from 'rxjs';
 import { APP_BUILD_DATE, APP_VERSION } from './app-version';
 import { LineNumberManagerDirective } from './line-numbers/line-number-manager.directive';
 import { LineNumberSettings } from './line-numbers/line-number-settings';
-import { onCopySuccess } from './shared/clipboard';
+import { AppPreferencesService, clearAllSavedDrafts, RECENT_TOOLS_STORAGE_KEY, StartPageMode } from './shared/app-preferences';
+import { getSafeStorage, onCopySuccess } from './shared/clipboard';
 import { normalizeToolPath, readFavorites, toggleFavoritePath, writeFavorites } from './shared/favorites';
 import { EditorAssistDirective } from './shared/editor-assist.directive';
+import { TOOL_CATALOG, TOOL_CATEGORY_GROUPS, ToolGroupId, toolSupportsEditorPrefs } from './shared/tool-catalog';
 import { onDraftSaved, isDraftMemoryEnabled, setDraftMemoryEnabled } from './shared/tool-handoff';
 import { ToolGuideComponent } from './tool-guide/tool-guide';
 
@@ -33,21 +35,26 @@ export class App implements OnInit {
   protected readonly title = signal('json-key-converter');
   readonly version = APP_VERSION;
   readonly buildDate = APP_BUILD_DATE;
-  readonly totalToolsCount = computed(
-    () => this.jsonTabs.length + this.textTabs.length + this.sqlTabs.length + this.dotnetTabs.length
-  );
+  readonly groups = TOOL_CATEGORY_GROUPS;
+  readonly allTabs = TOOL_CATALOG;
+  readonly totalToolsCount = computed(() => this.allTabs.length);
   readonly versionSummary = computed(() => `v${this.version} · ${this.totalToolsCount()} tools · Updated ${this.buildDate}`);
+
   readonly isDark = signal(true);
   readonly sidebarOpen = signal(false);
   readonly sidebarCollapsed = signal(false);
   readonly sidebarCompact = signal(false);
   readonly favoritesOnly = signal(false);
   readonly toolQuery = signal('');
-  readonly favoritesExpanded = signal(true);
-  readonly jsonExpanded = signal(true);
-  readonly textExpanded = signal(true);
-  readonly sqlExpanded = signal(true);
-  readonly dotnetExpanded = signal(true);
+  readonly expandedGroups = signal<Record<ToolGroupId, boolean>>({
+    json: true,
+    sql: true,
+    security: true,
+    devops: true,
+    text: true,
+    frameworks: true,
+  });
+
   @ViewChild('paletteInput') paletteInput?: ElementRef<HTMLInputElement>;
   readonly favoritePaths = signal<string[]>([]);
   readonly recentPaths = signal<string[]>([]);
@@ -60,7 +67,12 @@ export class App implements OnInit {
     !this.rememberDrafts() ? 'Drafts off' : (this.draftSavedRecently() ? 'Draft saved' : 'Auto-save')
   );
   readonly copyToast = signal<{ id: number; meta: string; leaving: boolean } | null>(null);
+  readonly prefs = inject(AppPreferencesService);
+  readonly prefsOpen = signal(false);
+  readonly draftsClearedNote = signal('');
+
   private draftSaveTimer: ReturnType<typeof setTimeout> | null = null;
+  private draftsClearedTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly lineNumberSettings = inject(LineNumberSettings);
@@ -69,86 +81,39 @@ export class App implements OnInit {
   private toastHideTimer: ReturnType<typeof setTimeout> | null = null;
   private toastCounter = 0;
 
-  readonly jsonTabs = [
-    { path: 'converter',    icon: 'transform',         label: 'Key Converter',     keywords: 'pascal camel snake case json' },
-    { path: 'diff',         icon: 'difference',        label: 'Diff Viewer',       keywords: 'json text compare lcs' },
-    { path: 'schema',       icon: 'rule',              label: 'Schema Validator',  keywords: 'json schema validate' },
-    { path: 'json-models',  icon: 'code',              label: 'JSON → Models',     keywords: 'typescript interface csharp class record' },
-    { path: 'clean',        icon: 'cleaning_services', label: 'Clean JSON',        keywords: 'strip null empty sort minify' },
-    { path: 'flatten',      icon: 'unfold_more',       label: 'Flatten',           keywords: 'unflatten dot separator' },
-    { path: 'csv-xml',      icon: 'swap_horiz',        label: 'CSV / XML',         keywords: 'excel table xml json' },
-    { path: 'yaml',         icon: 'swap_vert',         label: 'YAML ↔ JSON',       keywords: 'k8s docker config' },
-    { path: 'query-string', icon: 'manage_search',     label: 'Query ↔ JSON',      keywords: 'url params query string' },
-    { path: 'jsonpath',     icon: 'filter_alt',        label: 'JSONPath Tester',   keywords: 'jsonpath query filter jq find' },
-    { path: 'mock-data',    icon: 'dataset',           label: 'Mock Data Seeder',  keywords: 'fake seed rows sql insert json' },
-  ];
-
-  readonly textTabs = [
-    { path: 'text-format',  icon: 'format_list_bulleted', label: 'Text & Line Formatter', keywords: 'trim sort dedupe prefix suffix join' },
-    { path: 'text-case',    icon: 'text_fields',          label: 'Case Converter',        keywords: 'upper lower camel snake kebab' },
-    { path: 'encode',       icon: 'lock_open',            label: 'Encode / Decode',       keywords: 'base64 url html entities' },
-    { path: 'jwt',          icon: 'token',                label: 'JWT Decoder',           keywords: 'token header payload exp' },
-    { path: 'regex',        icon: 'search',               label: 'Regex Tester',          keywords: 'regexp match replace presets' },
-    { path: 'hash',         icon: 'tag',                  label: 'Hash Generator',        keywords: 'sha256 sha384 sha512 hmac' },
-    { path: 'lorem',        icon: 'article',              label: 'Lorem Ipsum',           keywords: 'placeholder text words' },
-    { path: 'timestamp',    icon: 'schedule',             label: 'Timestamp',             keywords: 'unix epoch date iso timezone' },
-    { path: 'uuid',           icon: 'key',           label: 'UUID / Token',      keywords: 'guid ulid hex random secret' },
-    { path: 'color-contrast', icon: 'palette',       label: 'Color & Contrast',  keywords: 'hex rgb hsl wcag accessibility a11y' },
-    { path: 'cert-decoder',   icon: 'verified_user', label: 'X.509 / PEM Cert',  keywords: 'ssl tls certificate x509 pem jwk thumbprint' },
-  ];
-
-  readonly sqlTabs = [
-    { path: 'sql-formatter', icon: 'format_align_left',  label: 'SQL Formatter',      keywords: 'beautify minify tsql postgres mysql' },
-    { path: 'sql-in',        icon: 'playlist_add_check', label: 'IN Clause Builder',  keywords: 'sql in not in values chunk' },
-    { path: 'sql-insert',    icon: 'table_chart',        label: 'JSON → SQL / DDL',   keywords: 'create table insert update' },
-    { path: 'sql-ddl-model', icon: 'code',               label: 'DDL → C# / TS',      keywords: 'create table entity model' },
-    { path: 'sql-params',    icon: 'tune',               label: 'Param Binder',       keywords: 'bind parameter dapper sqlcommand' },
-    { path: 'sql-conn',      icon: 'settings_ethernet',       label: 'Connection Strings', keywords: 'ado odbc jdbc uri sqlserver postgres' },
-    { path: 'sql-dialect',   icon: 'translate',               label: 'SQL Dialect Conv',   keywords: 'tsql postgres mysql sqlite translate' },
-    { path: 'sql-sp-dapper', icon: 'integration_instructions', label: 'SP → C# Dapper',    keywords: 'stored procedure dapper repository exec' },
-  ];
-
-  readonly dotnetTabs = [
-    { path: 'csharp-ts',       icon: 'sync_alt',   label: 'C# ↔ TS DTO',          keywords: 'record class interface angular dotnet' },
-    { path: 'appsettings-env', icon: 'settings',   label: 'appsettings ↔ Env',    keywords: 'docker azure keyvault env' },
-    { path: 'curl-client',     icon: 'http',       label: 'cURL → HttpClient',    keywords: 'angular fetch http request' },
-    { path: 'cron',            icon: 'schedule',   label: 'CRON Parser',          keywords: 'hangfire ncrontab schedule' },
-    { path: 'enum-converter',  icon: 'list_alt',   label: 'Enum ↔ TS Options',    keywords: 'dropdown description display' },
-    { path: 'log-unescape',   icon: 'bug_report',   label: 'Stack Trace / Unescape', keywords: 'serilog exception logs' },
-    { path: 'ng-form',        icon: 'dynamic_form', label: 'Reactive Form Gen',      keywords: 'angular formgroup validators csharp dto' },
-    { path: 'openapi-client', icon: 'api',          label: 'OpenAPI → Angular',      keywords: 'swagger openapi service httpclient' },
-    { path: 'cidr',           icon: 'lan',          label: 'CIDR / IP Subnet',       keywords: 'ipv4 subnet netmask azure docker range' },
-  ];
-
   readonly currentPath = signal(this.pathFromUrl(this.router.url) || 'converter');
   readonly canonicalPath = computed(() => normalizeToolPath(this.currentPath()));
   readonly activeToolLabel = computed(() =>
-    this.allTabs().find(tab => tab.path === this.canonicalPath())?.label ?? ''
+    this.canonicalPath() === 'tools'
+      ? 'All Tools'
+      : (this.allTabs.find(tab => tab.path === this.canonicalPath())?.label ?? '')
   );
-  readonly allTabs = computed(() => [
-    ...this.jsonTabs.map(t => ({ ...t, category: 'JSON Tools' })),
-    ...this.textTabs.map(t => ({ ...t, category: 'Text Tools' })),
-    ...this.sqlTabs.map(t => ({ ...t, category: 'SQL Tools' })),
-    ...this.dotnetTabs.map(t => ({ ...t, category: 'Angular / .NET' })),
-  ]);
+
   readonly recentTabs = computed(() => {
-    const byPath = new Map(this.allTabs().map(tab => [tab.path, tab]));
+    const byPath = new Map(this.allTabs.map(tab => [tab.path, tab]));
     return this.recentPaths()
       .map(path => byPath.get(path))
       .filter((tab): tab is NonNullable<typeof tab> => Boolean(tab));
   });
+
+  readonly favoriteTabs = computed(() => {
+    const byPath = new Map(this.allTabs.map(tab => [tab.path, tab]));
+    return this.favoritePaths()
+      .map(path => byPath.get(path))
+      .filter((tab): tab is NonNullable<typeof tab> => Boolean(tab));
+  });
+
   readonly paletteResults = computed(() => {
     const q = this.paletteQuery().trim().toLowerCase();
-    const tabs = this.allTabs();
+    const tabs = this.allTabs;
     if (!q) {
       const favSet = new Set(this.favoritePaths());
       const recentSet = new Set(this.recentPaths());
-      const prioritized = [
+      return [
         ...this.favoriteTabs().map(t => ({ ...t, badge: 'Favorite' })),
         ...this.recentTabs().filter(t => !favSet.has(t.path)).map(t => ({ ...t, badge: 'Recent' })),
         ...tabs.filter(t => !favSet.has(t.path) && !recentSet.has(t.path)).map(t => ({ ...t, badge: t.category })),
       ];
-      return prioritized;
     }
     return tabs
       .filter(t =>
@@ -159,33 +124,49 @@ export class App implements OnInit {
       )
       .map(t => ({ ...t, badge: t.category }));
   });
-  readonly favoriteTabs = computed(() => {
-    const byPath = new Map(this.allTabs().map(tab => [tab.path, tab]));
-    return this.favoritePaths()
-      .map(path => byPath.get(path))
-      .filter((tab): tab is NonNullable<typeof tab> => Boolean(tab));
+
+  readonly filteredGroups = computed(() => {
+    const favsOnly = this.favoritesOnly() && this.favoritePaths().length > 0;
+    const favSet = favsOnly ? new Set(this.favoritePaths()) : null;
+    const query = this.toolQuery().trim().toLowerCase();
+
+    return this.groups
+      .map(group => {
+        const items = this.allTabs.filter(tab => {
+          if (tab.group !== group.id) return false;
+          if (favSet && !favSet.has(tab.path)) return false;
+          if (!query) return true;
+          return (
+            tab.label.toLowerCase().includes(query) ||
+            tab.path.toLowerCase().includes(query) ||
+            tab.keywords.toLowerCase().includes(query)
+          );
+        });
+        return { ...group, items };
+      })
+      .filter(sec => (!query && !favsOnly) || sec.items.length > 0);
   });
-  readonly filteredFavoriteTabs = computed(() => this.filterByQuery(this.favoriteTabs()));
-  readonly filteredJsonTabs = computed(() => this.filterByQuery(this.jsonTabs));
-  readonly filteredTextTabs = computed(() => this.filterByQuery(this.textTabs));
-  readonly filteredSqlTabs = computed(() => this.filterByQuery(this.sqlTabs));
-  readonly filteredDotnetTabs = computed(() => this.filterByQuery(this.dotnetTabs));
-  readonly isCurrentFavorite = computed(() => this.favoritePaths().includes(this.canonicalPath()));
+
   readonly totalMatchingTools = computed(() =>
-    this.filteredJsonTabs().length + this.filteredTextTabs().length +
-    this.filteredSqlTabs().length + this.filteredDotnetTabs().length
+    this.filteredGroups().reduce((sum, g) => sum + g.items.length, 0)
   );
-  readonly activeJsonTool = computed(() => this.jsonTabs.find(tab => tab.path === this.canonicalPath())?.label ?? 'Choose a tool');
-  readonly activeTextTool = computed(() => this.textTabs.find(tab => tab.path === this.canonicalPath())?.label ?? 'Choose a tool');
-  readonly activeGroup = computed(() => this.jsonTabs.some(tab => tab.path === this.canonicalPath()) ? 'json' :
-    this.textTabs.some(tab => tab.path === this.canonicalPath()) ? 'text' :
-      this.sqlTabs.some(tab => tab.path === this.canonicalPath()) ? 'sql' :
-        this.dotnetTabs.some(tab => tab.path === this.canonicalPath()) ? 'dotnet' : '');
+
+  readonly isCurrentFavorite = computed(() => this.favoritePaths().includes(this.canonicalPath()));
+  readonly isToolRoute = computed(() => this.allTabs.some(t => t.path === this.canonicalPath()));
+
+  readonly activeGroup = computed<ToolGroupId | ''>(() =>
+    this.allTabs.find(t => t.path === this.canonicalPath())?.group ?? ''
+  );
+
   readonly canToggleLineNumbers = computed(() =>
-    this.allTabs().some(tab => tab.path === this.canonicalPath())
+    toolSupportsEditorPrefs(this.canonicalPath())
   );
   readonly lineNumbersEnabled = computed(() => this.lineNumberSettings.isEnabled(this.currentPath()));
   readonly wrapEnabled = computed(() => this.lineNumberSettings.isWrapEnabled(this.currentPath()));
+
+  readonly allGroupsExpanded = computed(() =>
+    Object.values(this.expandedGroups()).some(Boolean)
+  );
 
   constructor() {
     this.lineNumberSettings.setActiveTool(this.currentPath());
@@ -194,8 +175,9 @@ export class App implements OnInit {
         const path = this.pathFromUrl(event.urlAfterRedirects);
         this.currentPath.set(path);
         this.lineNumberSettings.setActiveTool(path);
-        this.recordRecent(normalizeToolPath(path));
-        this.expandGroupForPath(normalizeToolPath(path));
+        const canonical = normalizeToolPath(path);
+        this.recordRecent(canonical);
+        this.expandGroupForPath(canonical);
       });
   }
 
@@ -221,6 +203,34 @@ export class App implements OnInit {
     setDraftMemoryEnabled(next);
   }
 
+  togglePrefsMenu(event: Event): void {
+    event.stopPropagation();
+    this.prefsOpen.update(v => !v);
+  }
+
+  closePrefsMenu(): void {
+    this.prefsOpen.set(false);
+  }
+
+  setStartPage(mode: StartPageMode): void {
+    this.prefs.setStartPage(mode);
+  }
+
+  toggleAutoLoadExamples(): void {
+    this.prefs.setAutoLoadExamples(!this.prefs.autoLoadExamples());
+  }
+
+  toggleSmartTooltips(): void {
+    this.prefs.setSmartTooltips(!this.prefs.smartTooltips());
+  }
+
+  clearAllDrafts(): void {
+    const count = clearAllSavedDrafts();
+    this.draftsClearedNote.set(count === 0 ? 'No saved drafts' : `Cleared ${count} draft${count === 1 ? '' : 's'}`);
+    if (this.draftsClearedTimer) clearTimeout(this.draftsClearedTimer);
+    this.draftsClearedTimer = setTimeout(() => this.draftsClearedNote.set(''), 2500);
+  }
+
   toggleSidebar(): void {
     this.sidebarOpen.update(open => !open);
   }
@@ -240,36 +250,55 @@ export class App implements OnInit {
   toggleSidebarCollapse(): void {
     const next = !this.sidebarCollapsed();
     this.sidebarCollapsed.set(next);
-    if (typeof window !== 'undefined') {
-      window.localStorage.setItem('dev-tools-sidebar-collapsed', String(next));
-    }
+    getSafeStorage()?.setItem('dev-tools-sidebar-collapsed', String(next));
   }
 
   toggleSidebarCompact(): void {
     const next = !this.sidebarCompact();
     this.sidebarCompact.set(next);
-    if (typeof window !== 'undefined') {
-      window.localStorage.setItem('dev-tools-sidebar-compact', String(next));
-    }
+    getSafeStorage()?.setItem('dev-tools-sidebar-compact', String(next));
   }
 
   toggleFavoritesOnly(): void {
     this.favoritesOnly.update(v => !v);
   }
 
-  private filterByQuery<T extends { label: string; path: string; keywords?: string }>(tabs: ReadonlyArray<T>): ReadonlyArray<T> {
-    const favsOnly = this.favoritesOnly() && this.favoritePaths().length > 0;
-    const favSet = favsOnly ? new Set(this.favoritePaths()) : null;
-    const query = this.toolQuery().trim().toLowerCase();
-    return tabs.filter(tab => {
-      if (favSet && !favSet.has(tab.path)) return false;
-      if (!query) return true;
-      return (
-        tab.label.toLowerCase().includes(query) ||
-        tab.path.toLowerCase().includes(query) ||
-        (tab.keywords?.toLowerCase().includes(query) ?? false)
-      );
+  isGroupExpanded(id: ToolGroupId): boolean {
+    if (this.toolQuery().trim() || this.favoritesOnly()) return true;
+    return this.expandedGroups()[id] !== false;
+  }
+
+  toggleGroupExpanded(id: ToolGroupId): void {
+    this.expandedGroups.update(prev => ({ ...prev, [id]: !prev[id] }));
+    this.saveSectionState();
+  }
+
+  toggleAllGroups(): void {
+    const next = !this.allGroupsExpanded();
+    this.expandedGroups.set({
+      json: next,
+      sql: next,
+      security: next,
+      devops: next,
+      text: next,
+      frameworks: next,
     });
+    this.saveSectionState();
+  }
+
+  private expandGroupForPath(canonical: string): void {
+    const found = this.allTabs.find(t => t.path === canonical);
+    if (found) {
+      this.expandedGroups.update(prev => ({ ...prev, [found.group]: true }));
+    }
+    if (typeof window !== 'undefined') {
+      setTimeout(() => {
+        const activeEl = window.document.querySelector('.sidebar .nav-item.active') as HTMLElement | null;
+        if (activeEl && typeof activeEl.scrollIntoView === 'function') {
+          activeEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        }
+      }, 40);
+    }
   }
 
   openCommandPalette(): void {
@@ -313,21 +342,14 @@ export class App implements OnInit {
   }
 
   private recordRecent(path: string): void {
-    if (!this.allTabs().some(t => t.path === path)) return;
+    if (!this.allTabs.some(t => t.path === path)) return;
     const next = [path, ...this.recentPaths().filter(p => p !== path)].slice(0, 5);
     this.recentPaths.set(next);
-    if (typeof window !== 'undefined') {
-      try {
-        window.localStorage.setItem('dev-tools-recent', JSON.stringify(next));
-      } catch {
-        // Ignore storage errors.
-      }
+    try {
+      getSafeStorage()?.setItem(RECENT_TOOLS_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage errors.
     }
-  }
-
-  toggleFavoritesExpanded(): void {
-    this.favoritesExpanded.update(expanded => !expanded);
-    this.saveSectionState();
   }
 
   isFavorite(path: string): boolean {
@@ -343,65 +365,11 @@ export class App implements OnInit {
     writeFavorites(next);
   }
 
-  readonly allGroupsExpanded = computed(() =>
-    this.jsonExpanded() || this.textExpanded() || this.sqlExpanded() || this.dotnetExpanded()
-  );
-
-  toggleAllGroups(): void {
-    const next = !this.allGroupsExpanded();
-    this.jsonExpanded.set(next);
-    this.textExpanded.set(next);
-    this.sqlExpanded.set(next);
-    this.dotnetExpanded.set(next);
-    this.saveSectionState();
-  }
-
-  private expandGroupForPath(canonical: string): void {
-    if (this.jsonTabs.some(t => t.path === canonical)) this.jsonExpanded.set(true);
-    else if (this.textTabs.some(t => t.path === canonical)) this.textExpanded.set(true);
-    else if (this.sqlTabs.some(t => t.path === canonical)) this.sqlExpanded.set(true);
-    else if (this.dotnetTabs.some(t => t.path === canonical)) this.dotnetExpanded.set(true);
-
-    if (typeof window !== 'undefined') {
-      setTimeout(() => {
-        const activeEl = window.document.querySelector('.sidebar .nav-item.active') as HTMLElement | null;
-        if (activeEl && typeof activeEl.scrollIntoView === 'function') {
-          activeEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-        }
-      }, 40);
-    }
-  }
-
-  toggleJsonExpanded(): void {
-    this.jsonExpanded.update(expanded => !expanded);
-    this.saveSectionState();
-  }
-
-  toggleTextExpanded(): void {
-    this.textExpanded.update(expanded => !expanded);
-    this.saveSectionState();
-  }
-
-  toggleSqlExpanded(): void {
-    this.sqlExpanded.update(expanded => !expanded);
-    this.saveSectionState();
-  }
-
-  toggleDotnetExpanded(): void {
-    this.dotnetExpanded.update(expanded => !expanded);
-    this.saveSectionState();
-  }
-
   private saveSectionState(): void {
-    if (typeof window === 'undefined') return;
+    const storage = getSafeStorage();
+    if (!storage) return;
     try {
-      window.localStorage.setItem('dev-tools-sections', JSON.stringify({
-        fav: this.favoritesExpanded(),
-        json: this.jsonExpanded(),
-        text: this.textExpanded(),
-        sql: this.sqlExpanded(),
-        dotnet: this.dotnetExpanded(),
-      }));
+      storage.setItem('dev-tools-sections-v2', JSON.stringify(this.expandedGroups()));
     } catch {
       // Ignore storage errors.
     }
@@ -430,14 +398,8 @@ export class App implements OnInit {
   }
 
   private clearToastTimers(): void {
-    if (this.toastLeaveTimer) {
-      clearTimeout(this.toastLeaveTimer);
-      this.toastLeaveTimer = null;
-    }
-    if (this.toastHideTimer) {
-      clearTimeout(this.toastHideTimer);
-      this.toastHideTimer = null;
-    }
+    if (this.toastLeaveTimer) { clearTimeout(this.toastLeaveTimer); this.toastLeaveTimer = null; }
+    if (this.toastHideTimer) { clearTimeout(this.toastHideTimer); this.toastHideTimer = null; }
   }
 
   private setTheme(isDark: boolean, persist: boolean): void {
@@ -449,38 +411,39 @@ export class App implements OnInit {
         themeColorMeta.setAttribute('content', isDark ? '#060811' : '#e8ebf0');
       }
       if (persist) {
-        window.localStorage.setItem('dev-tools-theme', isDark ? 'dark' : 'light');
+        getSafeStorage()?.setItem('dev-tools-theme', isDark ? 'dark' : 'light');
       }
     }
   }
 
   async ngOnInit(): Promise<void> {
     if (typeof window !== 'undefined') {
-      this.setTheme(window.localStorage.getItem('dev-tools-theme') !== 'light', false);
-      if (window.localStorage.getItem('dev-tools-sidebar-collapsed') === 'true') {
-        this.sidebarCollapsed.set(true);
-      }
-      if (window.localStorage.getItem('dev-tools-sidebar-compact') === 'true') {
-        this.sidebarCompact.set(true);
-      }
+      const storage = getSafeStorage();
+      this.setTheme(storage?.getItem('dev-tools-theme') !== 'light', false);
+      if (storage?.getItem('dev-tools-sidebar-collapsed') === 'true') this.sidebarCollapsed.set(true);
+      if (storage?.getItem('dev-tools-sidebar-compact') === 'true') this.sidebarCompact.set(true);
       try {
-        const rawSec = window.localStorage.getItem('dev-tools-sections');
+        const rawSec = storage?.getItem('dev-tools-sections-v2');
         if (rawSec) {
-          const s = JSON.parse(rawSec) as Record<string, unknown>;
-          if (typeof s['fav'] === 'boolean') this.favoritesExpanded.set(s['fav']);
-          if (typeof s['json'] === 'boolean') this.jsonExpanded.set(s['json']);
-          if (typeof s['text'] === 'boolean') this.textExpanded.set(s['text']);
-          if (typeof s['sql'] === 'boolean') this.sqlExpanded.set(s['sql']);
-          if (typeof s['dotnet'] === 'boolean') this.dotnetExpanded.set(s['dotnet']);
+          const s = JSON.parse(rawSec) as Partial<Record<ToolGroupId, boolean>>;
+          this.expandedGroups.update(prev => ({
+            json: typeof s.json === 'boolean' ? s.json : prev.json,
+            sql: typeof s.sql === 'boolean' ? s.sql : prev.sql,
+            security: typeof s.security === 'boolean' ? s.security : prev.security,
+            devops: typeof s.devops === 'boolean' ? s.devops : prev.devops,
+            text: typeof s.text === 'boolean' ? s.text : prev.text,
+            frameworks: typeof s.frameworks === 'boolean' ? s.frameworks : prev.frameworks,
+          }));
         }
       } catch {
         // Ignore malformed section state.
       }
-      const validPaths = new Set(this.allTabs().map(tab => tab.path));
+
+      const validPaths = new Set(this.allTabs.map(tab => tab.path));
       this.favoritePaths.set(readFavorites(validPaths));
       this.expandGroupForPath(this.canonicalPath());
       try {
-        const rawRecent = window.localStorage.getItem('dev-tools-recent');
+        const rawRecent = storage?.getItem(RECENT_TOOLS_STORAGE_KEY);
         if (rawRecent) {
           const parsed = JSON.parse(rawRecent);
           if (Array.isArray(parsed)) {
@@ -496,11 +459,15 @@ export class App implements OnInit {
       const onDocClick = (event: MouseEvent) => {
         const target = event.target as HTMLElement | null;
         const btn = target?.closest('.copy-btn, .mini-copy') as HTMLElement | null;
-        if (btn) {
-          this.lastCopyButton = { el: btn, time: Date.now() };
+        if (btn) this.lastCopyButton = { el: btn, time: Date.now() };
+        if (this.prefsOpen() && !target?.closest('.prefs-wrap')) {
+          this.prefsOpen.set(false);
         }
       };
       const onGlobalKey = (event: KeyboardEvent) => {
+        if (event.key === 'Escape' && this.prefsOpen()) {
+          this.prefsOpen.set(false);
+        }
         if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
           event.preventDefault();
           if (this.paletteOpen()) this.closeCommandPalette();
@@ -509,16 +476,9 @@ export class App implements OnInit {
         }
         if (event.altKey && !event.ctrlKey && !event.metaKey) {
           const key = event.key.toLowerCase();
-          if (key === 'l' && this.canToggleLineNumbers()) {
-            event.preventDefault();
-            this.toggleLineNumbers();
-          } else if (key === 'w' && this.canToggleLineNumbers()) {
-            event.preventDefault();
-            this.toggleWrap();
-          } else if (key === 's') {
-            event.preventDefault();
-            this.toggleRememberDrafts();
-          }
+          if (key === 'l' && this.canToggleLineNumbers()) { event.preventDefault(); this.toggleLineNumbers(); }
+          else if (key === 'w' && this.canToggleLineNumbers()) { event.preventDefault(); this.toggleWrap(); }
+          else if (key === 's') { event.preventDefault(); this.toggleRememberDrafts(); }
         }
       };
       window.document.addEventListener('click', onDocClick, true);
@@ -535,6 +495,7 @@ export class App implements OnInit {
         unsubCopy();
         unsubDraft();
         if (this.draftSaveTimer) clearTimeout(this.draftSaveTimer);
+        if (this.draftsClearedTimer) clearTimeout(this.draftsClearedTimer);
         this.clearToastTimers();
       });
     }

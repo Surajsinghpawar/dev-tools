@@ -3,7 +3,8 @@ import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { SyntaxHighlightInputDirective } from '../../syntax-highlight/syntax-highlight-input.directive';
 import { SyntaxHighlightPipe } from '../../syntax-highlight/syntax-highlight.pipe';
-import { copyToClipboard, pasteFromClipboard } from '../../shared/clipboard';
+import { shouldAutoLoadExample } from '../../shared/app-preferences';
+import { copyToClipboard, insertPlainTextAtSelection, pasteFromClipboard } from '../../shared/clipboard';
 import { downloadTextFile } from '../../shared/download';
 import { SendToMenuComponent } from '../../shared/send-to';
 import { buildShareUrl, HandoffTarget, readShareState, ToolHandoffService } from '../../shared/tool-handoff';
@@ -51,6 +52,7 @@ export class SqlFormatterTool implements AfterViewInit {
   readonly firstColNewLine = signal(false);
   readonly commaFirst = signal(false);
   readonly maxLineWidth = signal(80);
+  readonly blankLinesBetweenStatements = signal(true);
   readonly showStyleOptions = signal(false);
 
   readonly input = signal('');
@@ -65,7 +67,7 @@ export class SqlFormatterTool implements AfterViewInit {
   readonly lintWarnings = computed(() => lintSql(this.output() || this.input()));
   readonly hasNolockWarning = computed(() => this.lintWarnings().some(w => w.rule === 'nolock'));
   readonly hasStyleOverrides = computed(() =>
-    this.firstColNewLine() || this.commaFirst() || this.maxLineWidth() !== 80
+    this.firstColNewLine() || this.commaFirst() || this.maxLineWidth() !== 80 || !this.blankLinesBetweenStatements()
   );
 
   readonly inputStatsLabel = computed(() => {
@@ -85,6 +87,7 @@ export class SqlFormatterTool implements AfterViewInit {
   readonly sendTargets: HandoffTarget[] = [
     { path: 'sql-dialect', label: 'SQL Dialect Converter', icon: 'translate' },
     { path: 'sql-params', label: 'Param Binder', icon: 'tune' },
+    { path: 'sql-ddl-model', label: 'DDL → Models', icon: 'schema' },
     { path: 'sql-sp-dapper', label: 'SP → C# Dapper', icon: 'integration_instructions' },
     { path: 'diff', label: 'Diff Viewer', icon: 'difference' },
   ];
@@ -111,19 +114,53 @@ export class SqlFormatterTool implements AfterViewInit {
 
   ngAfterViewInit(): void {
     const incoming = this.handoff.consume('sql-formatter');
-    const sharedState = readShareState<{ sql?: string; dialect?: SqlDialect }>();
+    const sharedState = readShareState<{
+      sql?: string;
+      dialect?: SqlDialect;
+      mode?: FormatterMode;
+      keywordCase?: SqlKeywordCase;
+      functionCase?: SqlKeywordCase;
+      indent?: SqlIndentStyle;
+      firstColNewLine?: boolean;
+      commaFirst?: boolean;
+      maxLineWidth?: number;
+      blankLinesBetweenStatements?: boolean;
+    }>();
     if (sharedState?.dialect) this.dialect.set(sharedState.dialect);
+    if (sharedState?.mode) this.mode.set(sharedState.mode);
+    if (sharedState?.keywordCase) this.keywordCase.set(sharedState.keywordCase);
+    if (sharedState?.functionCase) this.functionCase.set(sharedState.functionCase);
+    if (sharedState?.indent) this.indent.set(sharedState.indent);
+    if (sharedState?.firstColNewLine !== undefined) this.firstColNewLine.set(sharedState.firstColNewLine);
+    if (sharedState?.commaFirst !== undefined) this.commaFirst.set(sharedState.commaFirst);
+    if (sharedState?.maxLineWidth !== undefined) this.maxLineWidth.set(sharedState.maxLineWidth);
+    if (sharedState?.blankLinesBetweenStatements !== undefined) {
+      this.blankLinesBetweenStatements.set(sharedState.blankLinesBetweenStatements);
+    }
     const initial = incoming ?? sharedState?.sql ?? '';
     if (initial && !this.input()) {
       this.input.set(initial);
       if (this.sqlPre?.nativeElement) this.sqlPre.nativeElement.innerText = initial;
       this.run();
+    } else if (!this.input() && shouldAutoLoadExample('sql-formatter')) {
+      this.loadExample();
     }
   }
 
   async share(): Promise<void> {
     if (!this.input().trim()) return;
-    const url = buildShareUrl('sql-formatter', { sql: this.input(), dialect: this.dialect() });
+    const url = buildShareUrl('sql-formatter', {
+      sql: this.input(),
+      dialect: this.dialect(),
+      mode: this.mode(),
+      keywordCase: this.keywordCase(),
+      functionCase: this.functionCase(),
+      indent: this.indent(),
+      firstColNewLine: this.firstColNewLine(),
+      commaFirst: this.commaFirst(),
+      maxLineWidth: this.maxLineWidth(),
+      blankLinesBetweenStatements: this.blankLinesBetweenStatements(),
+    });
     if (await copyToClipboard(url)) {
       this.shared.set(true);
       setTimeout(() => this.shared.set(false), 1800);
@@ -141,7 +178,7 @@ export class SqlFormatterTool implements AfterViewInit {
   onPaste(e: ClipboardEvent): void {
     e.preventDefault();
     const text = e.clipboardData?.getData('text/plain') ?? '';
-    document.execCommand('insertText', false, text);
+    insertPlainTextAtSelection(e.target as HTMLElement, text);
     setTimeout(() => {
       this.input.set((e.target as HTMLElement).innerText);
       this.run();
@@ -150,6 +187,7 @@ export class SqlFormatterTool implements AfterViewInit {
 
   setDialect(dialect: SqlDialect): void {
     this.dialect.set(dialect);
+    this.run();
   }
 
   setMode(mode: FormatterMode): void {
@@ -180,6 +218,11 @@ export class SqlFormatterTool implements AfterViewInit {
 
   toggleCommaFirst(): void {
     this.commaFirst.update(v => !v);
+    this.run();
+  }
+
+  toggleBlankLines(): void {
+    this.blankLinesBetweenStatements.update(v => !v);
     this.run();
   }
 
@@ -303,7 +346,7 @@ export class SqlFormatterTool implements AfterViewInit {
       return;
     }
     if (this.mode() === 'minify') {
-      this.output.set(minifySql(raw, 'preserve'));
+      this.output.set(minifySql(raw, this.keywordCase()));
     } else {
       this.output.set(
         formatSql(raw, {
@@ -313,7 +356,7 @@ export class SqlFormatterTool implements AfterViewInit {
           firstColumnOnNewLine: this.firstColNewLine(),
           commaFirst: this.commaFirst(),
           maxLineWidth: this.maxLineWidth(),
-          blankLinesBetweenStatements: true,
+          blankLinesBetweenStatements: this.blankLinesBetweenStatements(),
         })
       );
     }

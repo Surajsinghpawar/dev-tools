@@ -2,18 +2,20 @@ import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
+import { shouldAutoLoadExample } from '../shared/app-preferences';
 import { copyToClipboard } from '../shared/clipboard';
 import { downloadTextFile } from '../shared/download';
 import { JsonTreeComponent } from '../shared/json-tree';
-import { SendToMenuComponent } from '../shared/send-to';
-import { HandoffTarget, ToolHandoffService } from '../shared/tool-handoff';
+import { OutputActionsComponent } from '../shared/output-actions';
+import { tryFixRelaxedJson } from '../shared/text-metrics.util';
+import { HandoffTarget, readShareState, ToolHandoffService } from '../shared/tool-handoff';
 import { jsonToYaml, yamlToJson } from './yaml.util';
 
 type YamlMode = 'yaml-to-json' | 'json-to-yaml';
 
 @Component({
   selector: 'app-yaml-converter',
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, JsonTreeComponent, SendToMenuComponent],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, JsonTreeComponent, OutputActionsComponent],
   standalone: true,
   templateUrl: './yaml-converter.html',
   styleUrl: './yaml-converter.scss'
@@ -21,26 +23,46 @@ type YamlMode = 'yaml-to-json' | 'json-to-yaml';
 export class YamlConverter implements OnInit {
   private readonly handoff = inject(ToolHandoffService);
   readonly viewMode = signal<'code' | 'tree'>('code');
-  readonly sendTargets: HandoffTarget[] = [
+  readonly jsonSendTargets: HandoffTarget[] = [
     { path: 'converter', label: 'Key Converter', icon: 'transform' },
     { path: 'clean', label: 'Clean JSON', icon: 'cleaning_services' },
     { path: 'jsonpath', label: 'JSONPath Tester', icon: 'filter_alt' },
     { path: 'json-models', label: 'JSON → Models', icon: 'code' },
-    { path: 'appsettings-env', label: 'appsettings ↔ Env', icon: 'settings' },
+    { path: 'config-env', label: 'Config ↔ .env', icon: 'settings' },
+    { path: 'diff', label: 'Diff Viewer', icon: 'difference' },
   ];
+  readonly yamlSendTargets: HandoffTarget[] = [
+    { path: 'config-env', label: 'Config ↔ .env', icon: 'settings' },
+    { path: 'diff', label: 'Diff Viewer', icon: 'difference' },
+    { path: 'text-format', label: 'Text Formatter', icon: 'format_list_bulleted' },
+  ];
+  readonly activeSendTargets = computed(() =>
+    this.mode() === 'yaml-to-json' ? this.jsonSendTargets : this.yamlSendTargets
+  );
+  readonly outputFilename = computed(() =>
+    this.mode() === 'yaml-to-json' ? 'converted.json' : 'converted.yaml'
+  );
 
   ngOnInit(): void {
     const incoming = this.handoff.consume('yaml');
-    if (incoming && !this.input()) {
-      const trimmed = incoming.trimStart();
-      if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    const sharedState = readShareState<{ mode?: YamlMode; input?: string }>();
+    if (sharedState?.mode) this.mode.set(sharedState.mode);
+    const initial = incoming ?? sharedState?.input ?? '';
+    if (initial && !this.input()) {
+      const trimmed = initial.trimStart();
+      if (incoming && (trimmed.startsWith('{') || trimmed.startsWith('['))) {
         this.mode.set('json-to-yaml');
       }
-      this.input.set(incoming);
+      this.input.set(initial);
       this.convert();
+    } else if (!this.input() && shouldAutoLoadExample('yaml')) {
+      this.loadExample();
     }
   }
   readonly mode = signal<YamlMode>('yaml-to-json');
+  readonly indentSize = signal<2 | 4>(2);
+  readonly sortKeys = signal(false);
+  readonly canFixJson = signal(false);
   readonly input = signal('');
   readonly output = signal('');
   readonly error = signal('');
@@ -57,6 +79,25 @@ export class YamlConverter implements OnInit {
   setMode(mode: YamlMode): void {
     this.mode.set(mode);
     this.convert();
+  }
+
+  setIndent(size: 2 | 4): void {
+    this.indentSize.set(size);
+    this.convert();
+  }
+
+  toggleSortKeys(): void {
+    this.sortKeys.update(v => !v);
+    this.convert();
+  }
+
+  fixInputJson(): void {
+    if (this.mode() !== 'json-to-yaml') return;
+    const fixed = tryFixRelaxedJson(this.input());
+    if (fixed !== null) {
+      this.input.set(fixed);
+      this.convert();
+    }
   }
 
   swap(): void {
@@ -112,13 +153,20 @@ export class YamlConverter implements OnInit {
     if (!raw.trim()) {
       this.output.set('');
       this.error.set('');
+      this.canFixJson.set(false);
       return;
     }
     try {
-      this.output.set(this.mode() === 'yaml-to-json' ? yamlToJson(raw) : jsonToYaml(raw));
+      this.output.set(
+        this.mode() === 'yaml-to-json'
+          ? yamlToJson(raw, this.indentSize(), this.sortKeys())
+          : jsonToYaml(raw, this.indentSize(), this.sortKeys())
+      );
       this.error.set('');
+      this.canFixJson.set(false);
     } catch (e: unknown) {
       this.error.set(e instanceof Error ? e.message : 'Conversion error');
+      this.canFixJson.set(this.mode() === 'json-to-yaml' && tryFixRelaxedJson(raw) !== null);
       this.output.set('');
     }
   }

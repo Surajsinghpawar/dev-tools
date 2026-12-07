@@ -74,20 +74,31 @@ function describeField(name: string, expr: string, labels?: string[]): string {
   return expr;
 }
 
-/** Parses 5-field (Linux/GitHub) or 6-field (.NET NCrontab/Azure/Hangfire) CRON strings and computes next runs. */
+const SPRING_MACROS: Record<string, string> = {
+  '@yearly': '0 0 0 1 1 *',
+  '@annually': '0 0 0 1 1 *',
+  '@monthly': '0 0 0 1 * *',
+  '@weekly': '0 0 0 * * 0',
+  '@daily': '0 0 0 * * *',
+  '@midnight': '0 0 0 * * *',
+  '@hourly': '0 0 * * * *',
+};
+
+/** Parses 5-field (Linux/GitHub) or 6-field (.NET NCrontab/Azure/Hangfire & Spring @Scheduled) CRON strings and computes next runs. */
 export function parseCronExpression(raw: string, now = new Date(), count = 8): ParsedCronResult {
-  const parts = raw.trim().split(/\s+/).filter(Boolean);
+  const expandedMacro = SPRING_MACROS[raw.trim().toLowerCase()] ?? raw;
+  const parts = expandedMacro.trim().split(/\s+/).filter(Boolean);
   if (parts.length !== 5 && parts.length !== 6) {
-    throw new Error('CRON expression must have 5 fields (standard) or 6 fields (.NET NCrontab with seconds)');
+    throw new Error('CRON expression must have 5 fields (standard), 6 fields (.NET/Spring seconds), or a macro (@daily, @hourly...)');
   }
 
   const isSix = parts.length === 6;
   const secExpr = isSix ? parts[0] : '0';
   const minExpr = isSix ? parts[1] : parts[0];
   const hourExpr = isSix ? parts[2] : parts[1];
-  const domExpr = isSix ? parts[3] : parts[2];
+  const domExpr = (isSix ? parts[3] : parts[2]) === '?' ? '*' : (isSix ? parts[3] : parts[2]);
   const monExpr = isSix ? parts[4] : parts[3];
-  const dowExpr = isSix ? parts[5] : parts[4];
+  const dowExpr = (isSix ? parts[5] : parts[4]) === '?' ? '*' : (isSix ? parts[5] : parts[4]);
 
   const monthMap: Record<string, number> = {
     JAN: 1, FEB: 2, MAR: 3, APR: 4, MAY: 5, JUN: 6,

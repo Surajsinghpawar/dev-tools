@@ -2,12 +2,13 @@ import { AfterViewInit, Component, computed, ElementRef, HostListener, inject, O
 import { ActivatedRoute } from '@angular/router';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
-import { copyToClipboard, pasteFromClipboard } from '../shared/clipboard';
+import { shouldAutoLoadExample } from '../shared/app-preferences';
+import { copyToClipboard, insertPlainTextAtSelection, pasteFromClipboard } from '../shared/clipboard';
 import { downloadTextFile } from '../shared/download';
 import { SendToMenuComponent } from '../shared/send-to';
-import { HandoffTarget, ToolHandoffService } from '../shared/tool-handoff';
+import { buildShareUrl, HandoffTarget, readShareState, ToolHandoffService } from '../shared/tool-handoff';
 import { SyntaxHighlightInputDirective } from '../syntax-highlight/syntax-highlight-input.directive';
-import { DiffLine } from '../text-diff/text-diff';
+import { DiffLine } from './line-diff.util';
 import {
   computeEditorMetrics,
   formatBytes,
@@ -105,6 +106,7 @@ export class DiffViewerTool implements OnInit, AfterViewInit, OnDestroy {
   readonly activeChangeIdx = signal(-1);
   readonly copyMenuOpen = signal(false);
   readonly copied = signal(false);
+  readonly shared = signal(false);
   readonly copyLabel = signal('Copy Diff');
 
   readonly sendTargets: HandoffTarget[] = [
@@ -301,6 +303,30 @@ export class DiffViewerTool implements OnInit, AfterViewInit, OnDestroy {
 
   ngAfterViewInit(): void {
     const incoming = this.handoff.consume('diff');
+    const sharedState = readShareState<{
+      mode?: 'json' | 'text';
+      viewMode?: 'line' | 'side' | 'table';
+      left?: string;
+      right?: string;
+      sortKeys?: boolean;
+      ignoreArrayOrder?: boolean;
+      showTypeChanges?: boolean;
+      ignoreKeys?: string;
+      tolerance?: string;
+      ignoreCase?: boolean;
+      ignoreWhitespace?: boolean;
+      ignoreBlankLines?: boolean;
+    }>();
+    if (sharedState?.mode) this.mode.set(sharedState.mode);
+    if (sharedState?.viewMode) this.viewMode.set(sharedState.viewMode);
+    if (typeof sharedState?.sortKeys === 'boolean') this.sortKeys.set(sharedState.sortKeys);
+    if (typeof sharedState?.ignoreArrayOrder === 'boolean') this.ignoreArrayOrder.set(sharedState.ignoreArrayOrder);
+    if (typeof sharedState?.showTypeChanges === 'boolean') this.showTypeChanges.set(sharedState.showTypeChanges);
+    if (typeof sharedState?.ignoreKeys === 'string') this.ignoreKeysInput.set(sharedState.ignoreKeys);
+    if (typeof sharedState?.tolerance === 'string') this.toleranceInput.set(sharedState.tolerance);
+    if (typeof sharedState?.ignoreCase === 'boolean') this.ignoreCase.set(sharedState.ignoreCase);
+    if (typeof sharedState?.ignoreWhitespace === 'boolean') this.ignoreWhitespace.set(sharedState.ignoreWhitespace);
+    if (typeof sharedState?.ignoreBlankLines === 'boolean') this.ignoreBlankLines.set(sharedState.ignoreBlankLines);
     if (incoming && !this.leftRaw()) {
       const cleaned = incoming.replace(/\n+$/, '');
       const t = cleaned.trimStart();
@@ -308,6 +334,32 @@ export class DiffViewerTool implements OnInit, AfterViewInit, OnDestroy {
         this.mode.set('text');
       }
       this.setSingleSide('left', cleaned);
+    } else if ((sharedState?.left || sharedState?.right) && !this.leftRaw() && !this.rightRaw()) {
+      this.setBothSides(sharedState.left ?? '', sharedState.right ?? '');
+    } else if (!this.leftRaw() && !this.rightRaw() && shouldAutoLoadExample('diff')) {
+      this.loadExample();
+    }
+  }
+
+  async share(): Promise<void> {
+    if (!this.leftRaw() && !this.rightRaw()) return;
+    const url = buildShareUrl('diff', {
+      mode: this.mode(),
+      viewMode: this.viewMode(),
+      left: this.leftRaw(),
+      right: this.rightRaw(),
+      sortKeys: this.sortKeys(),
+      ignoreArrayOrder: this.ignoreArrayOrder(),
+      showTypeChanges: this.showTypeChanges(),
+      ignoreKeys: this.ignoreKeysInput(),
+      tolerance: this.toleranceInput(),
+      ignoreCase: this.ignoreCase(),
+      ignoreWhitespace: this.ignoreWhitespace(),
+      ignoreBlankLines: this.ignoreBlankLines(),
+    });
+    if (await copyToClipboard(url)) {
+      this.shared.set(true);
+      setTimeout(() => this.shared.set(false), 1800);
     }
   }
 
@@ -356,8 +408,8 @@ export class DiffViewerTool implements OnInit, AfterViewInit, OnDestroy {
   onPrePaste(side: 'left' | 'right', event: ClipboardEvent): void {
     event.preventDefault();
     const text = event.clipboardData?.getData('text/plain') ?? '';
-    document.execCommand('insertText', false, text);
     const el = event.target as HTMLElement;
+    insertPlainTextAtSelection(el, text);
     setTimeout(() => this.updateSide(side, el.innerText));
   }
 

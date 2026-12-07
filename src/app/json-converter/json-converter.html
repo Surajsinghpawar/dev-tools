@@ -69,6 +69,12 @@
           </button>
         </div>
 
+        <div class="opt-group">
+          <span class="opt-label">Indent</span>
+          <button type="button" class="mode-btn" [class.active]="indent() === 2" (click)="indent.set(2)">2 spaces</button>
+          <button type="button" class="mode-btn" [class.active]="indent() === 4" (click)="indent.set(4)">4 spaces</button>
+        </div>
+
         <label class="opt-group opt-ignore">
           <span class="opt-label">Ignore keys</span>
           <input
@@ -188,10 +194,6 @@
                   <button type="button" class="copy-drop-item" role="menuitem" (click)="copyMinified('converted')">
                     <mat-icon>{{ copiedMinified() ? 'check' : 'compress' }}</mat-icon>
                     {{ copiedMinified() ? 'Copied Minified' : 'Copy Minified' }}
-                  </button>
-                  <button type="button" class="copy-drop-item" role="menuitem" (click)="download()">
-                    <mat-icon>download</mat-icon>
-                    Download JSON
                   </button>
                 </div>
               }

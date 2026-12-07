@@ -1,8 +1,10 @@
-import { Component, computed, signal } from '@angular/core';
+import { Component, computed, OnInit, signal } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { copyToClipboard } from '../shared/clipboard';
-import { evaluateContrast } from './color-contrast.util';
+import { downloadTextFile } from '../shared/download';
+import { buildShareUrl, readShareState } from '../shared/tool-handoff';
+import { evaluateContrast, suggestContrastForeground } from './color-contrast.util';
 
 const PRESETS = [
   { label: 'Teams Purple', fg: '#ffffff', bg: '#6264a7' },
@@ -19,11 +21,35 @@ const PRESETS = [
   templateUrl: './color-contrast.html',
   styleUrl: './color-contrast.scss',
 })
-export class ColorContrastTool {
+export class ColorContrastTool implements OnInit {
   readonly fgInput = signal('#e2e8f0');
   readonly bgInput = signal('#1e293b');
   readonly copiedKey = signal('');
+  readonly shared = signal(false);
   readonly presets = PRESETS;
+
+  ngOnInit(): void {
+    const s = readShareState<{ fg?: string; bg?: string }>();
+    if (s?.fg) this.fgInput.set(s.fg);
+    if (s?.bg) this.bgInput.set(s.bg);
+  }
+
+  fixContrast(targetRatio: number): void {
+    const fixed = suggestContrastForeground(this.fgInput(), this.bgInput(), targetRatio);
+    if (fixed) this.fgInput.set(fixed);
+  }
+
+  async share(): Promise<void> {
+    const url = buildShareUrl('color-contrast', { fg: this.fgInput(), bg: this.bgInput() });
+    if (await copyToClipboard(url)) {
+      this.shared.set(true);
+      setTimeout(() => this.shared.set(false), 1800);
+    }
+  }
+
+  downloadCss(css: string): void {
+    downloadTextFile('theme-colors.css', css, 'text/css;charset=utf-8');
+  }
 
   readonly state = computed(() => {
     try {

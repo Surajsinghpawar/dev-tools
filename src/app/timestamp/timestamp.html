@@ -11,6 +11,15 @@
             <option [value]="tz.value">{{ tz.label }}</option>
           }
         </select>
+        @if (timeZone() === 'custom') {
+          <input
+            type="text"
+            class="tz-select"
+            style="width:145px"
+            [value]="customTimeZone()"
+            placeholder="IANA e.g. Asia/Dubai"
+            (input)="onCustomZoneInput($event)" />
+        }
         <button class="pill-btn" (click)="togglePause()">
           <mat-icon>{{ paused() ? 'play_arrow' : 'pause' }}</mat-icon>
           {{ paused() ? 'Resume' : 'Live' }}
@@ -96,17 +105,31 @@
               </button>
             </div>
             <div class="res-row">
-              <span class="res-key">UTC String</span>
+              <span class="res-key">SQL DATETIME (UTC)</span>
+              <code class="res-val">{{ sqlUtc(r.epochMs) }}</code>
+              <button class="mini-copy" (click)="copyValue('ts-sql', sqlUtc(r.epochMs))">
+                <mat-icon>{{ copiedKey() === 'ts-sql' ? 'check' : 'content_copy' }}</mat-icon>
+              </button>
+            </div>
+            <div class="res-row">
+              <span class="res-key">RFC 2822 (UTC)</span>
               <code class="res-val">{{ r.utcString }}</code>
               <button class="mini-copy" (click)="copyValue('ts-utc', r.utcString)">
                 <mat-icon>{{ copiedKey() === 'ts-utc' ? 'check' : 'content_copy' }}</mat-icon>
               </button>
             </div>
             <div class="res-row">
-              <span class="res-key">{{ timeZone() === 'local' ? 'Local Time' : timeZone() }}</span>
+              <span class="res-key">{{ effectiveZone() === 'local' ? 'Local Time' : effectiveZone() }}</span>
               <code class="res-val">{{ formatInSelectedZone(r.epochMs) }}</code>
               <button class="mini-copy" (click)="copyValue('ts-local', formatInSelectedZone(r.epochMs))">
                 <mat-icon>{{ copiedKey() === 'ts-local' ? 'check' : 'content_copy' }}</mat-icon>
+              </button>
+            </div>
+            <div class="res-row">
+              <span class="res-key">.NET DateTime Ticks</span>
+              <code class="res-val">{{ dotnetTicks(r.epochMs) }}</code>
+              <button class="mini-copy" (click)="copyValue('ts-ticks', dotnetTicks(r.epochMs))">
+                <mat-icon>{{ copiedKey() === 'ts-ticks' ? 'check' : 'content_copy' }}</mat-icon>
               </button>
             </div>
             <div class="res-row">
@@ -165,8 +188,25 @@
               </button>
             </div>
             <div class="res-row">
-              <span class="res-key">{{ timeZone() === 'local' ? 'Local Time' : timeZone() }}</span>
+              <span class="res-key">SQL DATETIME (UTC)</span>
+              <code class="res-val">{{ sqlUtc(r.epochMs) }}</code>
+              <button class="mini-copy" (click)="copyValue('d-sql', sqlUtc(r.epochMs))">
+                <mat-icon>{{ copiedKey() === 'd-sql' ? 'check' : 'content_copy' }}</mat-icon>
+              </button>
+            </div>
+            <div class="res-row">
+              <span class="res-key">.NET DateTime Ticks</span>
+              <code class="res-val">{{ dotnetTicks(r.epochMs) }}</code>
+              <button class="mini-copy" (click)="copyValue('d-ticks', dotnetTicks(r.epochMs))">
+                <mat-icon>{{ copiedKey() === 'd-ticks' ? 'check' : 'content_copy' }}</mat-icon>
+              </button>
+            </div>
+            <div class="res-row">
+              <span class="res-key">{{ effectiveZone() === 'local' ? 'Local Time' : effectiveZone() }}</span>
               <code class="res-val">{{ formatInSelectedZone(r.epochMs) }}</code>
+              <button class="mini-copy" (click)="copyValue('d-local', formatInSelectedZone(r.epochMs))">
+                <mat-icon>{{ copiedKey() === 'd-local' ? 'check' : 'content_copy' }}</mat-icon>
+              </button>
             </div>
             <div class="res-row">
               <span class="res-key">Relative</span>
@@ -177,4 +217,63 @@
       </div>
     </mat-card>
   </div>
+
+  <mat-card class="now-card">
+    <div class="now-header">
+      <div class="now-title">
+        <mat-icon>compare_arrows</mat-icon>
+        <span>Duration Diff Calculator (T2 − T1)</span>
+      </div>
+      <div class="now-actions">
+        <button class="pill-btn" (click)="setDiffNow('a')">Set T1 = Now</button>
+        <button class="pill-btn" (click)="setDiffNow('b')">Set T2 = Now</button>
+        <button class="pill-btn" (click)="swapDiff()"><mat-icon>swap_horiz</mat-icon> Swap</button>
+      </div>
+    </div>
+
+    <div class="io-row" style="margin-bottom:12px">
+      <label class="field-group">
+        <span class="metric-label">Start (T1 — Epoch or ISO Date)</span>
+        <input type="text" class="mono-input" [value]="diffA()" placeholder="e.g. 1735689600 or 2026-01-15T10:00:00Z" (input)="onDiffA($event)" />
+      </label>
+      <label class="field-group">
+        <span class="metric-label">End (T2 — Epoch or ISO Date)</span>
+        <input type="text" class="mono-input" [value]="diffB()" placeholder="e.g. 1735776000 or 2026-01-16T10:00:00Z" (input)="onDiffB($event)" />
+      </label>
+    </div>
+
+    @if (diffOutput().error) {
+      <div class="error-bar">{{ diffOutput().error }}</div>
+    } @else if (diffOutput().result; as diff) {
+      <div class="now-grid">
+        <div class="metric-box">
+          <span class="metric-label">Duration ({{ diff.direction }})</span>
+          <div class="metric-value-row">
+            <code>{{ diff.formatted }}</code>
+            <button class="mini-copy" (click)="copyValue('diff-fmt', diff.formatted)">
+              <mat-icon>{{ copiedKey() === 'diff-fmt' ? 'check' : 'content_copy' }}</mat-icon>
+            </button>
+          </div>
+        </div>
+        <div class="metric-box">
+          <span class="metric-label">Total Seconds / Minutes</span>
+          <div class="metric-value-row">
+            <code>{{ diff.totalSeconds.toLocaleString() }}s ({{ diff.totalMinutes }}m)</code>
+            <button class="mini-copy" (click)="copyValue('diff-s', diff.totalSeconds)">
+              <mat-icon>{{ copiedKey() === 'diff-s' ? 'check' : 'content_copy' }}</mat-icon>
+            </button>
+          </div>
+        </div>
+        <div class="metric-box">
+          <span class="metric-label">Total Hours / Days</span>
+          <div class="metric-value-row">
+            <code>{{ diff.totalHours }}h ({{ diff.totalDays }}d)</code>
+            <button class="mini-copy" (click)="copyValue('diff-h', diff.totalHours)">
+              <mat-icon>{{ copiedKey() === 'diff-h' ? 'check' : 'content_copy' }}</mat-icon>
+            </button>
+          </div>
+        </div>
+      </div>
+    }
+  </mat-card>
 </div>

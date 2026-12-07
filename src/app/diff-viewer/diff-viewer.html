@@ -53,6 +53,10 @@
         </button>
         <button type="button" class="copy-btn" (click)="loadExample()" title="Load sample comparison pair"><mat-icon>auto_fix_high</mat-icon> Example</button>
         <button type="button" class="copy-btn" [disabled]="!leftRaw() && !rightRaw()" (click)="swap()" title="Swap A and B inputs"><mat-icon>swap_horiz</mat-icon> Swap</button>
+        <button type="button" class="copy-btn" [disabled]="!leftRaw() && !rightRaw()" (click)="clear()" title="Clear both A and B inputs"><mat-icon>clear</mat-icon> Clear</button>
+        <button type="button" class="copy-btn" [disabled]="!leftRaw() && !rightRaw()" (click)="share()" title="Copy shareable diff link">
+          <mat-icon>{{ shared() ? 'check' : 'share' }}</mat-icon> {{ shared() ? 'Link Copied' : 'Share' }}
+        </button>
       </div>
     </div>
 

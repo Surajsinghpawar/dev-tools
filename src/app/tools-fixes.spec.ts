@@ -1,15 +1,13 @@
 import '@angular/compiler';
 import { describe, expect, it } from 'vitest';
-import { computeLineDiff } from './text-diff/text-diff';
+import { computeLineDiff } from './diff-viewer/line-diff.util';
 import { csvToJson, jsonToCsv, jsonToXml } from './json-csv-xml/json-csv-xml';
 import { flattenJson, unflattenJson } from './json-flatten/json-flatten';
 import { validateAgainstSchema } from './json-schema/json-schema';
-import { generateTypeScript } from './json-ts/json-ts';
-import { generateCSharp } from './json-csharp/json-csharp';
-import { decodeBase64, encodeBase64 } from './base64/base64';
+import { generateCSharp, generateTypeScript } from './json-models/models-gen.util';
+import { decodeBase64, decodeHtmlEntities, encodeBase64, encodeHtmlEntities } from './encode-hub/codecs.util';
 import { parseDateStringInput, parseTimestampInput } from './timestamp/timestamp';
 import { generateUlid, generateUuidV4 } from './uuid-generator/uuid-generator';
-import { decodeHtmlEntities, encodeHtmlEntities } from './html-entities/html-entities';
 
 describe('tool bug fixes and new utilities', () => {
   it('computes trimmed line diff cleanly', () => {

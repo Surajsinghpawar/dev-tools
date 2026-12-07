@@ -1,10 +1,17 @@
-export type LogToolMode = 'unescape' | 'escape-json' | 'escape-csharp';
+export type LogToolMode = 'unescape' | 'escape-json' | 'escape-csharp' | 'escape-java';
+
+export interface LogProcessOptions {
+  collapseFrameworkFrames?: boolean;
+}
 
 export interface FormattedStackResult {
   output: string;
   frameCount: number;
+  collapsedCount: number;
   extractedJsonFields: Array<{ key: string; value: string }>;
 }
+
+const FRAMEWORK_FRAME_RE = /^\s*at\s+(?:org\.springframework\.|org\.apache\.(?:catalina|coyote|tomcat)\.|org\.hibernate\.|java\.(?:base|sql|lang\.reflect)\/|jdk\.internal\.|sun\.reflect\.|com\.zaxxer\.hikari\.|reactor\.core\.|io\.netty\.|System\.|Microsoft\.)/;
 
 export function unescapeEscapedText(raw: string): string {
   return raw
@@ -21,11 +28,12 @@ export function unescapeEscapedText(raw: string): string {
 function collectLogFields(obj: Record<string, unknown>): Array<{ key: string; value: string }> {
   const out: Array<{ key: string; value: string }> = [];
   const candidates: Array<[string, string[]]> = [
-    ['Timestamp', ['Timestamp', '@t', 'timestamp', 'time']],
+    ['Timestamp', ['Timestamp', '@t', '@timestamp', 'timestamp', 'time']],
     ['Level', ['Level', '@l', 'level', 'severity']],
+    ['Logger', ['logger_name', 'logger', 'SourceContext', 'thread_name']],
+    ['TraceId', ['TraceId', '@tr', 'traceId', 'trace_id', 'spanId', 'OperationId']],
     ['Message', ['RenderedMessage', '@m', '@mt', 'Message', 'message', 'msg']],
-    ['Exception', ['Exception', '@x', 'exception', 'error']],
-    ['TraceId', ['TraceId', '@tr', 'traceId', 'OperationId']],
+    ['Exception', ['Exception', '@x', 'exception', 'stack_trace', 'stackTrace', 'throwable', 'error']],
   ];
   for (const [label, keys] of candidates) {
     for (const k of keys) {
@@ -41,29 +49,57 @@ function collectLogFields(obj: Record<string, unknown>): Array<{ key: string; va
   return out;
 }
 
-/** Unescapes JSON/Serilog/AppInsights logs & stack traces or escapes text for JSON/C# literals. */
-export function processLogOrString(raw: string, mode: LogToolMode): FormattedStackResult {
-  if (!raw.trim()) return { output: '', frameCount: 0, extractedJsonFields: [] };
+function foldFrameworkFrames(lines: string[]): { lines: string[]; collapsedCount: number } {
+  const out: string[] = [];
+  let hiddenRun = 0;
+  let totalCollapsed = 0;
+
+  const flushHidden = () => {
+    if (hiddenRun > 0) {
+      out.push(`   ... (${hiddenRun} framework / JDK frames folded)`);
+      totalCollapsed += hiddenRun;
+      hiddenRun = 0;
+    }
+  };
+
+  for (const line of lines) {
+    if (FRAMEWORK_FRAME_RE.test(line)) {
+      hiddenRun++;
+    } else {
+      flushHidden();
+      out.push(line);
+    }
+  }
+  flushHidden();
+  return { lines: out, collapsedCount: totalCollapsed };
+}
+
+/** Unescapes JSON/Serilog/Spring logs & stack traces or escapes text for JSON/C# literals. */
+export function processLogOrString(
+  raw: string,
+  mode: LogToolMode,
+  options?: LogProcessOptions
+): FormattedStackResult {
+  if (!raw.trim()) return { output: '', frameCount: 0, collapsedCount: 0, extractedJsonFields: [] };
 
   if (mode === 'escape-json') {
-    return { output: JSON.stringify(raw), frameCount: 0, extractedJsonFields: [] };
+    return { output: JSON.stringify(raw), frameCount: 0, collapsedCount: 0, extractedJsonFields: [] };
   }
 
-  if (mode === 'escape-csharp') {
+  if (mode === 'escape-csharp' || mode === 'escape-java') {
     const escaped = raw
       .replace(/\\/g, '\\\\')
       .replace(/"/g, '\\"')
       .replace(/\r/g, '\\r')
       .replace(/\n/g, '\\n')
       .replace(/\t/g, '\\t');
-    return { output: `"${escaped}"`, frameCount: 0, extractedJsonFields: [] };
+    return { output: `"${escaped}"`, frameCount: 0, collapsedCount: 0, extractedJsonFields: [] };
   }
 
   const trimmed = raw.trim();
   const extractedJsonFields: Array<{ key: string; value: string }> = [];
   let text = trimmed;
 
-  // If pasted a single-quoted or double-quoted JSON string literal like "System.Exception...\r\n   at..."
   if (trimmed.startsWith('"') && trimmed.endsWith('"')) {
     try {
       const unquoted = JSON.parse(trimmed);
@@ -89,11 +125,20 @@ export function processLogOrString(raw: string, mode: LogToolMode): FormattedSta
     text = unescapeEscapedText(trimmed);
   }
 
-  const normalized = text.replace(/\r\n?/g, '\n');
+  let normalized = text.replace(/\r\n?/g, '\n');
   const frameMatches = normalized.match(/^\s*at\s+.+$/gm);
+  let collapsedCount = 0;
+
+  if (options?.collapseFrameworkFrames) {
+    const folded = foldFrameworkFrames(normalized.split('\n'));
+    normalized = folded.lines.join('\n');
+    collapsedCount = folded.collapsedCount;
+  }
+
   return {
     output: normalized,
     frameCount: frameMatches?.length ?? 0,
+    collapsedCount,
     extractedJsonFields,
   };
 }

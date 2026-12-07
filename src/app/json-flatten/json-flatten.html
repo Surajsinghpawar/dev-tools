@@ -14,6 +14,11 @@
         Separator:
         <input class="sep-input" [value]="separator()" (input)="onSepInput($event)" maxlength="3" />
       </label>
+      @if (mode() === 'flatten') {
+        <button type="button" class="copy-btn" [class.active-mini]="flattenArrays()" (click)="toggleFlattenArrays()" title="Also flatten array indices like tags.0, tags.1">
+          <mat-icon>data_array</mat-icon> Flatten arrays
+        </button>
+      }
       <div class="btn-group">
         <button class="copy-btn" (click)="loadExample()"><mat-icon>auto_fix_high</mat-icon> Example</button>
         <button class="copy-btn" [disabled]="!output()" (click)="swap()"><mat-icon>swap_horiz</mat-icon> Swap</button>
@@ -27,7 +32,14 @@
   <div class="json-container">
 
     <mat-card class="json-card">
-      <div class="json-title">Input JSON</div>
+      <div class="json-title">
+        Input JSON
+        @if (canFixJson()) {
+          <button class="copy-btn fix-btn" style="margin-left:auto" (click)="fixInputJson()">
+            <mat-icon>auto_fix_high</mat-icon> Fix JSON
+          </button>
+        }
+      </div>
       <pre
         #inputPre
         contenteditable="true"
@@ -49,15 +61,12 @@
               <mat-icon>{{ viewMode() === 'tree' ? 'code' : 'account_tree' }}</mat-icon>
               {{ viewMode() === 'tree' ? 'Code' : 'Tree' }}
             </button>
-            <button class="copy-btn" (click)="copy()">
-              <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
-              {{ copied() ? 'Copied' : 'Copy' }}
-            </button>
-            <button class="copy-btn" (click)="download()">
-              <mat-icon>download</mat-icon>
-              Download
-            </button>
-            <app-send-to [payload]="output()" [targets]="sendTargets" />
+            <app-output-actions
+              [payload]="output()"
+              [downloadFilename]="mode() + 'ed.json'"
+              [targets]="sendTargets"
+              shareTool="flatten"
+              [shareState]="{ mode: mode(), sep: separator(), flattenArrays: flattenArrays(), json: rawInput() }" />
           </div>
         }
       </div>
@@ -71,6 +80,11 @@
         <div class="empty-state">
           <mat-icon>arrow_back</mat-icon>
           <span>Paste JSON to {{ mode() }} it</span>
+          <div class="empty-state-cta">
+            <button type="button" class="copy-btn" (click)="loadExample()">
+              <mat-icon>auto_fix_high</mat-icon> Try Example
+            </button>
+          </div>
         </div>
       }
     </mat-card>

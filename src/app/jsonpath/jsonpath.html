@@ -9,9 +9,10 @@
         placeholder="e.g. $.store.books[?(@.price < 40)].title"
         (input)="onExpr($event)" />
       <div class="btn-group">
-        <button class="pill-btn" (click)="loadExample()"><mat-icon>auto_fix_high</mat-icon> Example</button>
+        <button class="copy-btn" [class.active-mini]="unwrapSingle()" (click)="toggleUnwrap()" title="Unwrap single match from array">Unwrap 1</button>
+        <button class="copy-btn" (click)="loadExample()"><mat-icon>auto_fix_high</mat-icon> Example</button>
         @if (rawInput()) {
-          <button class="pill-btn" (click)="clear()"><mat-icon>delete_outline</mat-icon> Clear</button>
+          <button class="copy-btn" (click)="clear()"><mat-icon>clear</mat-icon> Clear</button>
         }
       </div>
     </div>
@@ -28,7 +29,14 @@
 
   <div class="io-row">
     <mat-card class="io-card">
-      <div class="card-title">JSON Input</div>
+      <div class="card-title">
+        JSON Input
+        @if (canFixJson()) {
+          <button class="copy-btn fix-btn" style="margin-left:auto" (click)="fixInputJson()">
+            <mat-icon>auto_fix_high</mat-icon> Fix JSON
+          </button>
+        }
+      </div>
       <pre
         #inputPre
         contenteditable="true"
@@ -52,12 +60,12 @@
             <button class="copy-btn" (click)="viewMode.set('code')" [class.active-mini]="viewMode() === 'code'">JSON</button>
             <button class="copy-btn" (click)="viewMode.set('tree')" [class.active-mini]="viewMode() === 'tree'">Tree</button>
             <button class="copy-btn" (click)="viewMode.set('paths')" [class.active-mini]="viewMode() === 'paths'">Paths</button>
-            <button class="copy-btn" (click)="copy()">
-              <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
-              {{ copied() ? 'Copied' : 'Copy' }}
-            </button>
-            <button class="copy-btn" (click)="download()"><mat-icon>download</mat-icon></button>
-            <app-send-to [payload]="output()" [targets]="sendTargets" />
+            <app-output-actions
+              [payload]="activePayload()"
+              [downloadFilename]="activeDownloadFilename()"
+              [targets]="sendTargets"
+              shareTool="jsonpath"
+              [shareState]="{ expr: expression(), unwrapSingle: unwrapSingle(), json: rawInput() }" />
           </div>
         }
       </div>

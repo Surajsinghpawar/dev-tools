@@ -3,9 +3,11 @@ import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { SyntaxHighlightInputDirective } from '../../syntax-highlight/syntax-highlight-input.directive';
 import { SyntaxHighlightPipe } from '../../syntax-highlight/syntax-highlight.pipe';
-import { copyToClipboard } from '../../shared/clipboard';
+import { shouldAutoLoadExample } from '../../shared/app-preferences';
+import { copyToClipboard, insertPlainTextAtSelection, pasteFromClipboard } from '../../shared/clipboard';
 import { downloadTextFile } from '../../shared/download';
-import { ToolHandoffService } from '../../shared/tool-handoff';
+import { OutputActionsComponent } from '../../shared/output-actions';
+import { HandoffTarget, readShareState, ToolHandoffService } from '../../shared/tool-handoff';
 import { csharpToTypeScript, typeScriptToCSharp } from './csharp-ts.util';
 
 const SAMPLE_CS = `public record CreateOrderRequest(Guid CustomerId, List<OrderItemDto> Items, string? CouponCode);
@@ -30,7 +32,7 @@ const SAMPLE_TS = `export interface OrderSummary {
 
 @Component({
   selector: 'app-csharp-ts',
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective, OutputActionsComponent],
   standalone: true,
   templateUrl: './csharp-ts.html',
   styleUrl: './csharp-ts.scss'
@@ -39,23 +41,59 @@ export class CsharpTsTool implements AfterViewInit {
   private readonly handoff = inject(ToolHandoffService);
   @ViewChild('inputPre') inputPre?: ElementRef<HTMLElement>;
 
+  readonly sendTargets: HandoffTarget[] = [
+    { path: 'ng-form', label: 'Reactive Form Gen', icon: 'dynamic_form' },
+    { path: 'diff', label: 'Diff Viewer', icon: 'difference' },
+    { path: 'text-format', label: 'Text Formatter', icon: 'format_list_bulleted' },
+  ];
+
   ngAfterViewInit(): void {
     const incoming = this.handoff.consume('csharp-ts');
-    if (incoming && !this.rawInput()) {
-      if (/\b(?:export\s+)?interface\b/.test(incoming)) {
+    const sharedState = readShareState<{
+      direction?: 'cs-to-ts' | 'ts-to-cs';
+      input?: string;
+      camelCase?: boolean;
+      nullableStyle?: 'optional' | 'union-null' | 'both';
+      tsKind?: 'interface' | 'type';
+      dateAsDate?: boolean;
+      useRecords?: boolean;
+      namespace?: string;
+      numberType?: 'decimal' | 'int' | 'double';
+      includeJsonPropertyName?: boolean;
+    }>();
+    if (sharedState?.direction) this.direction.set(sharedState.direction);
+    if (sharedState?.camelCase !== undefined) this.camelCase.set(sharedState.camelCase);
+    if (sharedState?.nullableStyle) this.nullableStyle.set(sharedState.nullableStyle);
+    if (sharedState?.tsKind) this.tsKind.set(sharedState.tsKind);
+    if (sharedState?.dateAsDate !== undefined) this.dateAsDate.set(sharedState.dateAsDate);
+    if (sharedState?.useRecords !== undefined) this.useRecords.set(sharedState.useRecords);
+    if (typeof sharedState?.namespace === 'string') this.namespace.set(sharedState.namespace);
+    if (sharedState?.numberType) this.numberType.set(sharedState.numberType);
+    if (sharedState?.includeJsonPropertyName !== undefined) {
+      this.includeJsonPropertyName.set(sharedState.includeJsonPropertyName);
+    }
+    const initial = incoming ?? sharedState?.input ?? '';
+    if (initial && !this.rawInput()) {
+      if (incoming && /\b(?:export\s+)?(?:interface|type)\b/.test(incoming)) {
         this.direction.set('ts-to-cs');
       }
-      this.rawInput.set(incoming);
-      if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = incoming;
+      this.rawInput.set(initial);
+      if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = initial;
       this.convert();
+    } else if (!this.rawInput() && shouldAutoLoadExample('csharp-ts')) {
+      this.loadExample();
     }
   }
 
   readonly direction = signal<'cs-to-ts' | 'ts-to-cs'>('cs-to-ts');
   readonly camelCase = signal(true);
   readonly nullableStyle = signal<'optional' | 'union-null' | 'both'>('optional');
+  readonly tsKind = signal<'interface' | 'type'>('interface');
+  readonly dateAsDate = signal(false);
   readonly useRecords = signal(false);
   readonly namespace = signal('MyApp.Models');
+  readonly numberType = signal<'decimal' | 'int' | 'double'>('decimal');
+  readonly includeJsonPropertyName = signal(false);
 
   readonly rawInput = signal('');
   readonly output = signal('');
@@ -76,7 +114,7 @@ export class CsharpTsTool implements AfterViewInit {
   onPaste(e: ClipboardEvent): void {
     e.preventDefault();
     const text = e.clipboardData?.getData('text/plain') ?? '';
-    document.execCommand('insertText', false, text);
+    insertPlainTextAtSelection(e.target as HTMLElement, text);
     setTimeout(() => {
       this.rawInput.set((e.target as HTMLElement).innerText);
       this.convert();
@@ -100,6 +138,34 @@ export class CsharpTsTool implements AfterViewInit {
 
   toggleRecords(): void {
     this.useRecords.set(!this.useRecords());
+    this.convert();
+  }
+
+  setTsKind(kind: 'interface' | 'type'): void {
+    this.tsKind.set(kind);
+    this.convert();
+  }
+
+  toggleDateAsDate(): void {
+    this.dateAsDate.update(v => !v);
+    this.convert();
+  }
+
+  setNumberType(t: 'decimal' | 'int' | 'double'): void {
+    this.numberType.set(t);
+    this.convert();
+  }
+
+  toggleJsonPropertyName(): void {
+    this.includeJsonPropertyName.update(v => !v);
+    this.convert();
+  }
+
+  async paste(): Promise<void> {
+    const text = await pasteFromClipboard();
+    if (text === null) return;
+    this.rawInput.set(text);
+    if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = text;
     this.convert();
   }
 
@@ -154,8 +220,18 @@ export class CsharpTsTool implements AfterViewInit {
     }
     try {
       const result = this.direction() === 'cs-to-ts'
-        ? csharpToTypeScript(raw, { camelCaseProps: this.camelCase(), nullableStyle: this.nullableStyle() })
-        : typeScriptToCSharp(raw, { useRecords: this.useRecords(), namespace: this.namespace() });
+        ? csharpToTypeScript(raw, {
+            camelCaseProps: this.camelCase(),
+            nullableStyle: this.nullableStyle(),
+            tsKind: this.tsKind(),
+            dateAsDate: this.dateAsDate(),
+          })
+        : typeScriptToCSharp(raw, {
+            useRecords: this.useRecords(),
+            namespace: this.namespace(),
+            numberType: this.numberType(),
+            includeJsonPropertyName: this.includeJsonPropertyName(),
+          });
       this.output.set(result);
       this.error.set('');
     } catch (e: unknown) {

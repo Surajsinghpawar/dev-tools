@@ -1,9 +1,11 @@
 import { AfterViewInit, Component, ElementRef, inject, signal, ViewChild } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
-import { copyToClipboard } from '../../shared/clipboard';
+import { shouldAutoLoadExample } from '../../shared/app-preferences';
+import { copyToClipboard, insertPlainTextAtSelection } from '../../shared/clipboard';
 import { downloadTextFile } from '../../shared/download';
-import { ToolHandoffService } from '../../shared/tool-handoff';
+import { OutputActionsComponent } from '../../shared/output-actions';
+import { HandoffTarget, readShareState, ToolHandoffService } from '../../shared/tool-handoff';
 import { SyntaxHighlightInputDirective } from '../../syntax-highlight/syntax-highlight-input.directive';
 import { SyntaxHighlightPipe } from '../../syntax-highlight/syntax-highlight.pipe';
 import { generateAngularForm, NgFormOutputMode } from './ng-form.util';
@@ -37,13 +39,18 @@ const SAMPLE_JSON = JSON.stringify({
 @Component({
   selector: 'app-ng-form',
   standalone: true,
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective, OutputActionsComponent],
   templateUrl: './ng-form.html',
   styleUrl: './ng-form.scss',
 })
 export class NgFormTool implements AfterViewInit {
   private readonly handoff = inject(ToolHandoffService);
   @ViewChild('inputPre') inputPre?: ElementRef<HTMLElement>;
+
+  readonly sendTargets: HandoffTarget[] = [
+    { path: 'diff', label: 'Diff Viewer', icon: 'difference' },
+    { path: 'text-format', label: 'Text Formatter', icon: 'format_list_bulleted' },
+  ];
 
   readonly outputMode = signal<NgFormOutputMode>('ts');
   readonly useMaterial = signal(true);
@@ -57,19 +64,33 @@ export class NgFormTool implements AfterViewInit {
 
   ngAfterViewInit(): void {
     const incoming = this.handoff.consume('ng-form');
-    if (incoming && !this.rawInput()) {
-      this.rawInput.set(incoming);
-      if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = incoming;
+    const sharedState = readShareState<{ outputMode?: NgFormOutputMode; useMaterial?: boolean; formName?: string; input?: string }>();
+    if (sharedState?.outputMode) this.outputMode.set(sharedState.outputMode);
+    if (typeof sharedState?.useMaterial === 'boolean') this.useMaterial.set(sharedState.useMaterial);
+    if (typeof sharedState?.formName === 'string') this.formName.set(sharedState.formName);
+    const initial = incoming ?? sharedState?.input ?? '';
+    if (initial && !this.rawInput()) {
+      this.rawInput.set(initial);
+      if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = initial;
       this.run();
+    } else if (!this.rawInput() && shouldAutoLoadExample('ng-form')) {
+      this.loadExample('cs');
     }
   }
 
-  inputLang(): 'json' | 'csharp' {
-    return this.rawInput().trimStart().startsWith('{') ? 'json' : 'csharp';
+  inputLang(): 'json' | 'csharp' | 'typescript' {
+    const t = this.rawInput().trimStart();
+    if (t.startsWith('{') || t.startsWith('[')) return 'json';
+    if (/\binterface\b|^\s*[A-Za-z_]\w*\??\s*:/m.test(t)) return 'typescript';
+    return 'csharp';
   }
 
   activeOutput(): string {
-    return this.outputMode() === 'ts' ? this.tsOutput() : this.htmlOutput();
+    const m = this.outputMode();
+    if (m === 'ts') return this.tsOutput();
+    if (m === 'html') return this.htmlOutput();
+    if (!this.tsOutput() && !this.htmlOutput()) return '';
+    return `// === Component TypeScript ===\n${this.tsOutput()}\n\n<!-- === Template HTML === -->\n${this.htmlOutput()}`;
   }
 
   onInput(e: Event): void {
@@ -83,7 +104,7 @@ export class NgFormTool implements AfterViewInit {
   onPaste(e: ClipboardEvent): void {
     e.preventDefault();
     const text = e.clipboardData?.getData('text/plain') ?? '';
-    document.execCommand('insertText', false, text);
+    insertPlainTextAtSelection(e.target as HTMLElement, text);
     setTimeout(() => {
       this.rawInput.set((e.target as HTMLElement).innerText);
       this.run();

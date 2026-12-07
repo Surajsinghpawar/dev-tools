@@ -8,16 +8,30 @@
       }
     </div>
 
+    @if (mode() === 'ts-to-cs') {
+      <div class="mode-group">
+        <button type="button" class="mode-btn" [class.active]="jsonStringEnum()" (click)="toggleJsonStringEnum()" title="Add [JsonConverter(typeof(JsonStringEnumConverter))]">
+          JsonStringEnumConverter
+        </button>
+        <input type="text" style="padding:5px 9px;border-radius:6px;border:1px solid var(--app-border);background:var(--app-surface);color:var(--app-text);font-size:12px;width:140px" [value]="csNamespace()" placeholder="Namespace" (input)="onNamespaceInput($event)" />
+      </div>
+    }
+
     <div class="mode-group right">
-      <button class="pill-btn" (click)="loadExample()">
+      <button class="copy-btn" (click)="loadExample()">
         <mat-icon>auto_fix_high</mat-icon> Example
       </button>
-      <button class="pill-btn" [disabled]="!output()" (click)="swap()">
+      <button class="copy-btn" (click)="paste()">
+        <mat-icon>content_paste</mat-icon> Paste
+      </button>
+      <button class="copy-btn" [disabled]="!output() || mode() === 'java-enum'" (click)="swap()">
         <mat-icon>swap_horiz</mat-icon> Swap
       </button>
-      <button class="pill-btn" (click)="clear()">
-        <mat-icon>delete_outline</mat-icon> Clear
-      </button>
+      @if (rawInput()) {
+        <button class="copy-btn" (click)="clear()">
+          <mat-icon>clear</mat-icon> Clear
+        </button>
+      }
     </div>
   </mat-card>
 
@@ -40,17 +54,14 @@
 
     <mat-card class="io-card">
       <div class="card-title">
-        {{ mode() === 'ts-to-cs' ? 'C# Enum Output' : 'Angular TypeScript Output' }}
+        {{ mode() === 'ts-to-cs' ? 'C# Enum Output' : mode() === 'java-enum' ? 'Java Enum Output' : 'Angular TypeScript Output' }}
         @if (output()) {
-          <div class="btn-group">
-            <button class="copy-btn" (click)="copy()">
-              <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
-              {{ copied() ? 'Copied' : 'Copy' }}
-            </button>
-            <button class="copy-btn" (click)="download()">
-              <mat-icon>download</mat-icon> Download
-            </button>
-          </div>
+          <app-output-actions
+            [payload]="output()"
+            [downloadFilename]="mode() === 'ts-to-cs' ? 'Enums.cs' : mode() === 'java-enum' ? 'Enums.java' : 'enums.ts'"
+            [targets]="sendTargets"
+            shareTool="enum-converter"
+            [shareState]="{ mode: mode(), input: rawInput(), csNamespace: csNamespace(), jsonStringEnum: jsonStringEnum() }" />
         }
       </div>
       @if (output()) {
@@ -59,6 +70,11 @@
         <div class="empty-state">
           <mat-icon>list_alt</mat-icon>
           <span>Paste an enum definition to convert</span>
+          <div class="empty-state-cta">
+            <button type="button" class="copy-btn" (click)="loadExample()">
+              <mat-icon>auto_fix_high</mat-icon> Try Example
+            </button>
+          </div>
         </div>
       }
     </mat-card>

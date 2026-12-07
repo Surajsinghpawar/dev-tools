@@ -11,18 +11,20 @@
         <input type="number" min="1" max="200" class="num-input" [value]="count()" (input)="onCountInput($event)" />
       </label>
 
-      @if (format() === 'sql' || format() === 'csharp') {
-        <label class="field-label">{{ format() === 'sql' ? 'Table' : 'Class' }}
+      @if (format() === 'sql' || format() === 'csharp' || format() === 'typescript') {
+        <label class="field-label">{{ format() === 'sql' ? 'Table' : format() === 'typescript' ? 'Variable' : 'Class' }}
           <input type="text" class="txt-input" [value]="tableName()" (input)="onTableInput($event)" />
         </label>
       }
 
       <div class="opt-group right">
-        <button class="pill-btn" (click)="loadPreset('json')">JSON</button>
-        <button class="pill-btn" (click)="loadPreset('csharp')">C# DTO</button>
-        <button class="pill-btn" (click)="loadPreset('ddl')">SQL DDL</button>
-        <button class="pill-btn" (click)="regenerate()"><mat-icon>casino</mat-icon> Regenerate</button>
-        <button class="pill-btn" (click)="clear()"><mat-icon>delete_outline</mat-icon> Clear</button>
+        <button class="copy-btn" (click)="loadPreset('json')">JSON</button>
+        <button class="copy-btn" (click)="loadPreset('csharp')">C# DTO</button>
+        <button class="copy-btn" (click)="loadPreset('ddl')">SQL DDL</button>
+        <button class="copy-btn" (click)="regenerate()"><mat-icon>casino</mat-icon> Regenerate</button>
+        @if (rawInput()) {
+          <button class="copy-btn" (click)="clear()"><mat-icon>clear</mat-icon> Clear</button>
+        }
       </div>
     </div>
   </mat-card>
@@ -48,19 +50,25 @@
         Generated Test Data ({{ count() }} rows)
         @if (output()) {
           <div class="btn-group">
-            <button class="copy-btn" (click)="copy()">
-              <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
-              {{ copied() ? 'Copied' : 'Copy' }}
-            </button>
-            <button class="copy-btn" (click)="download()"><mat-icon>download</mat-icon> Download</button>
             @if (format() === 'json') {
-              <app-send-to [payload]="output()" [targets]="sendTargets" />
+              <button class="copy-btn" (click)="viewMode.set(viewMode() === 'code' ? 'tree' : 'code')">
+                <mat-icon>{{ viewMode() === 'tree' ? 'code' : 'account_tree' }}</mat-icon>
+                {{ viewMode() === 'tree' ? 'Code' : 'Tree' }}
+              </button>
             }
+            <app-output-actions
+              [payload]="output()"
+              [downloadFilename]="outputFilename()"
+              [targets]="sendTargets()"
+              shareTool="mock-data"
+              [shareState]="{ format: format(), count: count(), tableName: tableName(), input: rawInput() }" />
           </div>
         }
       </div>
       @if (output()) {
-        @if (format() === 'csv') {
+        @if (format() === 'json' && viewMode() === 'tree') {
+          <app-json-tree [json]="output()" />
+        } @else if (format() === 'csv') {
           <pre>{{ output() }}</pre>
         } @else {
           <pre>@for (part of output() | syntaxHighlight:outputLang(); track $index) {<span [class]="(outputLang() === 'json' ? 'json-' : 'syntax-') + part.type">{{ part.text }}</span>}</pre>
@@ -69,6 +77,11 @@
         <div class="empty-state">
           <mat-icon>dataset</mat-icon>
           <span>Provide a schema, JSON template, or DDL to generate rows</span>
+          <div class="empty-state-cta">
+            <button type="button" class="copy-btn" (click)="loadPreset('json')">
+              <mat-icon>auto_fix_high</mat-icon> Try Example
+            </button>
+          </div>
         </div>
       }
     </mat-card>

@@ -1,6 +1,6 @@
-import { Component, computed, input, signal } from '@angular/core';
+import { Component, computed, effect, input, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
-import { TOOL_GUIDES, ToolGuideInfo } from './tool-guides.data';
+import type { ToolGuideInfo } from './tool-guides.data';
 
 const STORAGE_KEY = 'dev-tools-guide-open';
 
@@ -25,11 +25,26 @@ function readStoredOpenState(): boolean {
 export class ToolGuideComponent {
   readonly toolPath = input<string>('');
   readonly expanded = signal<boolean>(readStoredOpenState());
+  private readonly guidesMap = signal<Record<string, ToolGuideInfo> | null>(null);
+  private loadStarted = false;
 
   readonly guide = computed<ToolGuideInfo | null>(() => {
     const path = this.toolPath().trim();
-    return path ? (TOOL_GUIDES[path] ?? null) : null;
+    const map = this.guidesMap();
+    return path && map ? (map[path] ?? null) : null;
   });
+
+  constructor() {
+    effect(() => {
+      const path = this.toolPath().trim();
+      if (path && !this.loadStarted) {
+        this.loadStarted = true;
+        import('./tool-guides.data')
+          .then(m => this.guidesMap.set(m.TOOL_GUIDES))
+          .catch(() => {});
+      }
+    });
+  }
 
   toggleExpanded(): void {
     const next = !this.expanded();

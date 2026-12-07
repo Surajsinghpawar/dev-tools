@@ -1,7 +1,8 @@
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { copyToClipboard } from '../shared/clipboard';
+import { readShareState, ToolHandoffService } from '../shared/tool-handoff';
 
 export type TimestampUnit = 'auto' | 's' | 'ms' | 'us' | 'ns';
 
@@ -92,6 +93,61 @@ function toLocalInputValue(date: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 }
 
+export function toSqlTimestampUtc(epochMs: number): string {
+  return new Date(epochMs).toISOString().replace('T', ' ').replace('Z', '');
+}
+
+export function toDotNetTicks(epochMs: number): string {
+  return String(BigInt(Math.trunc(epochMs)) * 10_000n + 621_355_968_000_000_000n);
+}
+
+export interface DurationDiffSummary {
+  formatted: string;
+  totalSeconds: number;
+  totalMinutes: string;
+  totalHours: string;
+  totalDays: string;
+  direction: string;
+}
+
+export function parseFlexibleDateOrEpoch(raw: string): number {
+  const trimmed = raw.trim();
+  if (!trimmed) throw new Error('Enter both T1 and T2 values');
+  if (/^-?\d+(\.\d+)?$/.test(trimmed)) {
+    return parseTimestampInput(trimmed, 'auto').epochMs;
+  }
+  return parseDateStringInput(trimmed).epochMs;
+}
+
+export function computeDurationDiff(rawA: string, rawB: string): DurationDiffSummary {
+  const msA = parseFlexibleDateOrEpoch(rawA);
+  const msB = parseFlexibleDateOrEpoch(rawB);
+  const diffMs = msB - msA;
+  const sign = diffMs < 0 ? '-' : '';
+  let rem = Math.abs(diffMs);
+  const days = Math.floor(rem / 86_400_000);
+  rem %= 86_400_000;
+  const hrs = Math.floor(rem / 3_600_000);
+  rem %= 3_600_000;
+  const mins = Math.floor(rem / 60_000);
+  rem %= 60_000;
+  const secs = Math.floor(rem / 1000);
+  const ms = rem % 1000;
+  const parts: string[] = [];
+  if (days) parts.push(`${days}d`);
+  if (hrs || parts.length) parts.push(`${hrs}h`);
+  if (mins || parts.length) parts.push(`${mins}m`);
+  parts.push(`${secs}s${ms ? ` ${ms}ms` : ''}`);
+  return {
+    formatted: `${sign}${parts.join(' ')}`,
+    totalSeconds: Math.round(diffMs / 1000),
+    totalMinutes: (diffMs / 60_000).toFixed(2),
+    totalHours: (diffMs / 3_600_000).toFixed(3),
+    totalDays: (diffMs / 86_400_000).toFixed(4),
+    direction: diffMs === 0 ? 'Same instant' : diffMs > 0 ? 'T2 is after T1' : 'T2 is before T1',
+  };
+}
+
 @Component({
   selector: 'app-timestamp',
   imports: [MatCardModule, MatIconModule],
@@ -99,7 +155,9 @@ function toLocalInputValue(date: Date): string {
   templateUrl: './timestamp.html',
   styleUrl: './timestamp.scss'
 })
-export class TimestampTool {
+export class TimestampTool implements OnInit {
+  private readonly handoff = inject(ToolHandoffService, { optional: true });
+
   readonly nowMs = signal(Date.now());
   readonly paused = signal(false);
 
@@ -112,16 +170,32 @@ export class TimestampTool {
   readonly dateResult = signal<ParsedTimestamp | null>(parseDateStringInput(new Date().toISOString()));
   readonly dateError = signal('');
 
+  readonly diffA = signal(new Date(Date.now() - 3_600_000).toISOString());
+  readonly diffB = signal(new Date().toISOString());
+
+  readonly diffOutput = computed<{ result?: DurationDiffSummary; error?: string }>(() => {
+    if (!this.diffA().trim() || !this.diffB().trim()) return {};
+    try {
+      return { result: computeDurationDiff(this.diffA(), this.diffB()) };
+    } catch (e: unknown) {
+      return { error: e instanceof Error ? e.message : 'Invalid diff timestamp' };
+    }
+  });
+
   readonly copiedKey = signal('');
   readonly timeZone = signal('local');
+  readonly customTimeZone = signal('Europe/Berlin');
 
   readonly timeZones = [
     { value: 'local', label: 'Local' },
     { value: 'UTC', label: 'UTC' },
     { value: 'Asia/Kolkata', label: 'IST (Asia/Kolkata)' },
     { value: 'America/New_York', label: 'EST/EDT (New York)' },
+    { value: 'America/Los_Angeles', label: 'PST/PDT (Los Angeles)' },
     { value: 'Europe/London', label: 'GMT/BST (London)' },
+    { value: 'Asia/Singapore', label: 'SGT (Singapore)' },
     { value: 'Asia/Tokyo', label: 'JST (Tokyo)' },
+    { value: 'custom', label: 'Custom IANA...' },
   ];
 
   readonly offsets = [
@@ -146,6 +220,27 @@ export class TimestampTool {
       if (!this.paused()) this.nowMs.set(Date.now());
     }, 1000);
     destroyRef.onDestroy(() => clearInterval(id));
+  }
+
+  ngOnInit(): void {
+    const incoming = this.handoff?.consume('timestamp');
+    const sharedState = readShareState<{ tsInput?: string; dateInput?: string; timeZone?: string }>();
+    if (sharedState?.timeZone) this.timeZone.set(sharedState.timeZone);
+    if (sharedState?.dateInput) {
+      this.dateInput.set(sharedState.dateInput);
+      this.convertDate();
+    }
+    const raw = incoming ?? sharedState?.tsInput;
+    if (raw) {
+      const trimmed = raw.trim();
+      if (/^-?\d+(\.\d+)?$/.test(trimmed)) {
+        this.tsInput.set(trimmed);
+        this.convertTimestamp();
+      } else {
+        this.dateInput.set(trimmed);
+        this.convertDate();
+      }
+    }
   }
 
   nowSeconds(): number {
@@ -180,8 +275,18 @@ export class TimestampTool {
     this.timeZone.set((e.target as HTMLSelectElement).value);
   }
 
-  formatInSelectedZone(epochMs: number): string {
+  onCustomZoneInput(e: Event): void {
+    this.customTimeZone.set((e.target as HTMLInputElement).value);
+  }
+
+  effectiveZone(): string {
     const tz = this.timeZone();
+    if (tz === 'custom') return this.customTimeZone().trim() || 'UTC';
+    return tz;
+  }
+
+  formatInSelectedZone(epochMs: number): string {
+    const tz = this.effectiveZone();
     try {
       return new Intl.DateTimeFormat('en-US', {
         dateStyle: 'medium',
@@ -191,6 +296,34 @@ export class TimestampTool {
     } catch {
       return new Date(epochMs).toLocaleString();
     }
+  }
+
+  sqlUtc(epochMs: number): string {
+    return toSqlTimestampUtc(epochMs);
+  }
+
+  dotnetTicks(epochMs: number): string {
+    return toDotNetTicks(epochMs);
+  }
+
+  onDiffA(e: Event): void {
+    this.diffA.set((e.target as HTMLInputElement).value);
+  }
+
+  onDiffB(e: Event): void {
+    this.diffB.set((e.target as HTMLInputElement).value);
+  }
+
+  swapDiff(): void {
+    const a = this.diffA();
+    this.diffA.set(this.diffB());
+    this.diffB.set(a);
+  }
+
+  setDiffNow(which: 'a' | 'b'): void {
+    const iso = new Date().toISOString();
+    if (which === 'a') this.diffA.set(iso);
+    else this.diffB.set(iso);
   }
 
   applyOffset(deltaSec: number): void {

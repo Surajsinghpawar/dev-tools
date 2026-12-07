@@ -142,3 +142,49 @@ export function isIpInCidr(ipStr: string, cidrStr: string): boolean {
   const bcast = ipToInt(info.broadcast);
   return target >= net && target <= bcast;
 }
+
+export function splitCidrSubnets(rawCidr: string, stepBits = 1): string[] {
+  const info = parseCidr(rawCidr);
+  const step = Math.max(1, Math.min(4, Math.floor(stepBits)));
+  const targetPref = info.prefix + step;
+  if (targetPref > 32) return [];
+  const count = 1 << step;
+  const netInt = ipToInt(info.network);
+  const blockSize = Math.pow(2, 32 - targetPref);
+  const out: string[] = [];
+  for (let i = 0; i < count; i++) {
+    out.push(`${intToIp((netInt + i * blockSize) >>> 0)}/${targetPref}`);
+  }
+  return out;
+}
+
+export function supernetCidr(rawCidr: string): string | null {
+  const info = parseCidr(rawCidr);
+  if (info.prefix <= 0) return null;
+  const parentPref = info.prefix - 1;
+  const maskInt = parentPref === 0 ? 0 : (0xffffffff << (32 - parentPref)) >>> 0;
+  const netInt = (ipToInt(info.network) & maskInt) >>> 0;
+  return `${intToIp(netInt)}/${parentPref}`;
+}
+
+export function doCidrsOverlap(cidrA: string, cidrB: string): { overlap: boolean; relation: string } {
+  const a = parseCidr(cidrA);
+  const b = parseCidr(cidrB);
+  const aStart = ipToInt(a.network);
+  const aEnd = ipToInt(a.broadcast);
+  const bStart = ipToInt(b.network);
+  const bEnd = ipToInt(b.broadcast);
+  if (aStart === bStart && aEnd === bEnd) {
+    return { overlap: true, relation: `${b.cidr} is identical to ${a.cidr}` };
+  }
+  if (bStart >= aStart && bEnd <= aEnd) {
+    return { overlap: true, relation: `${b.cidr} is inside ${a.cidr}` };
+  }
+  if (aStart >= bStart && aEnd <= bEnd) {
+    return { overlap: true, relation: `${b.cidr} contains ${a.cidr}` };
+  }
+  if (aStart <= bEnd && bStart <= aEnd) {
+    return { overlap: true, relation: `${b.cidr} partially overlaps ${a.cidr}` };
+  }
+  return { overlap: false, relation: `${b.cidr} is disjoint from ${a.cidr}` };
+}

@@ -1,10 +1,12 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
+import { shouldAutoLoadExample } from '../shared/app-preferences';
 import { copyToClipboard } from '../shared/clipboard';
 import { downloadTextFile } from '../shared/download';
-import { SendToMenuComponent } from '../shared/send-to';
-import { HandoffTarget } from '../shared/tool-handoff';
+import { JsonTreeComponent } from '../shared/json-tree';
+import { OutputActionsComponent } from '../shared/output-actions';
+import { HandoffTarget, readShareState, ToolHandoffService } from '../shared/tool-handoff';
 import { SyntaxHighlightPipe, SyntaxLanguage } from '../syntax-highlight/syntax-highlight.pipe';
 import { generateMockDataset, MockOutputFormat } from './mock-data.util';
 
@@ -41,18 +43,20 @@ const PRESETS: Record<'json' | 'csharp' | 'ddl', string> = {
 @Component({
   selector: 'app-mock-data',
   standalone: true,
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SendToMenuComponent],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, JsonTreeComponent, OutputActionsComponent],
   templateUrl: './mock-data.html',
   styleUrl: './mock-data.scss',
 })
-export class MockDataTool {
+export class MockDataTool implements OnInit {
+  private readonly handoff = inject(ToolHandoffService);
+  readonly viewMode = signal<'code' | 'tree'>('code');
   readonly format = signal<MockOutputFormat>('json');
   readonly count = signal(5);
   readonly seed = signal(1);
   readonly tableName = signal('orders');
-  readonly rawInput = signal(PRESETS.json);
+  readonly rawInput = signal('');
   readonly output = signal('');
-  readonly sourceKind = signal('JSON Template');
+  readonly sourceKind = signal('');
   readonly error = signal('');
   readonly copied = signal(false);
 
@@ -60,6 +64,7 @@ export class MockDataTool {
     { value: 'json', label: 'JSON Array' },
     { value: 'sql', label: 'SQL INSERT' },
     { value: 'csharp', label: 'C# List<T>' },
+    { value: 'typescript', label: 'TypeScript' },
     { value: 'csv', label: 'CSV' },
   ];
 
@@ -67,18 +72,57 @@ export class MockDataTool {
     const f = this.format();
     if (f === 'sql') return 'sql';
     if (f === 'csharp') return 'csharp';
+    if (f === 'typescript') return 'typescript';
     return 'json';
   });
 
-  readonly sendTargets: HandoffTarget[] = [
-    { path: 'converter', label: 'Key Converter', icon: 'transform' },
-    { path: 'sql-insert', label: 'JSON → SQL / DDL', icon: 'table_chart' },
-    { path: 'json-models', label: 'JSON → Models', icon: 'code' },
-    { path: 'csv-xml', label: 'CSV / XML', icon: 'swap_horiz' },
-  ];
+  readonly outputFilename = computed(() => {
+    const extMap: Record<MockOutputFormat, string> = {
+      json: 'mock-data.json',
+      sql: 'seed-data.sql',
+      csharp: 'MockData.cs',
+      typescript: 'mock-data.ts',
+      csv: 'mock-data.csv',
+    };
+    return extMap[this.format()];
+  });
 
-  constructor() {
-    this.generate();
+  readonly sendTargets = computed<HandoffTarget[]>(() => {
+    if (this.format() === 'json') {
+      return [
+        { path: 'converter', label: 'Key Converter', icon: 'transform' },
+        { path: 'sql-insert', label: 'JSON → SQL / DDL', icon: 'table_chart' },
+        { path: 'json-models', label: 'JSON → Models', icon: 'code' },
+        { path: 'csv-xml', label: 'CSV / XML', icon: 'swap_horiz' },
+        { path: 'diff', label: 'Diff Viewer', icon: 'difference' },
+      ];
+    }
+    if (this.format() === 'sql') {
+      return [
+        { path: 'sql-formatter', label: 'SQL Formatter', icon: 'format_align_left' },
+        { path: 'sql-dialect', label: 'SQL Dialect Conv', icon: 'translate' },
+        { path: 'diff', label: 'Diff Viewer', icon: 'difference' },
+      ];
+    }
+    return [
+      { path: 'diff', label: 'Diff Viewer', icon: 'difference' },
+      { path: 'text-format', label: 'Text Formatter', icon: 'format_list_bulleted' },
+    ];
+  });
+
+  ngOnInit(): void {
+    const incoming = this.handoff.consume('mock-data');
+    const sharedState = readShareState<{ format?: MockOutputFormat; count?: number; tableName?: string; input?: string }>();
+    if (sharedState?.format) this.format.set(sharedState.format);
+    if (typeof sharedState?.count === 'number') this.count.set(Math.max(1, Math.min(200, sharedState.count)));
+    if (typeof sharedState?.tableName === 'string') this.tableName.set(sharedState.tableName);
+    const initial = incoming ?? sharedState?.input ?? '';
+    if (initial && !this.rawInput()) {
+      this.rawInput.set(initial);
+      this.generate();
+    } else if (!this.rawInput() && shouldAutoLoadExample('mock-data')) {
+      this.loadPreset('json');
+    }
   }
 
   onInput(e: Event): void {
@@ -135,6 +179,7 @@ export class MockDataTool {
       json: 'mock-data.json',
       sql: 'seed-data.sql',
       csharp: 'MockData.cs',
+      typescript: 'mock-data.ts',
       csv: 'mock-data.csv',
     };
     downloadTextFile(extMap[this.format()], this.output());

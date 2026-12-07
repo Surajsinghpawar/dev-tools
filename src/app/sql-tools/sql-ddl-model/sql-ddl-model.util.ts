@@ -1,9 +1,25 @@
-export type DdlTargetMode = 'csharp' | 'typescript' | 'json';
+import { generateJavaModels } from '../../java-tools/java-entity/java-entity.util';
 
-interface ParsedColumn {
+export type DdlTargetMode =
+  | 'csharp'
+  | 'csharp-record'
+  | 'typescript'
+  | 'java-jpa'
+  | 'java-record'
+  | 'java-lombok'
+  | 'json';
+
+export interface DdlModelOptions {
+  efAnnotations?: boolean;
+  includeJackson?: boolean;
+  includeValidation?: boolean;
+}
+
+export interface ParsedColumn {
   name: string;
   sqlType: string;
   nullable: boolean;
+  isPrimaryKey?: boolean;
 }
 
 function cleanIdent(raw: string): string {
@@ -183,33 +199,95 @@ export function parseCreateTableDdl(ddl: string): { tableName: string; columns: 
   const body = withoutComments.slice(openIdx + 1, closeIdx);
   const defs = splitTopLevelCommas(body);
   const columns: ParsedColumn[] = [];
+  const pkCols = new Set<string>();
 
   for (const def of defs) {
+    const pkMatch = /^(?:CONSTRAINT\s+(?:\[[^\]]+\]|"[^"]+"|`[^`]+`|[A-Za-z0-9_$]+)\s+)?PRIMARY\s+KEY\b[^(]*\(([^)]+)\)/i.exec(def);
+    if (pkMatch) {
+      for (const rawCol of pkMatch[1].split(',')) {
+        const cleaned = cleanIdent(rawCol.replace(/\b(?:ASC|DESC)\b/gi, '').trim()).toLowerCase();
+        if (cleaned) pkCols.add(cleaned);
+      }
+      continue;
+    }
     if (/^(?:CONSTRAINT|PRIMARY\s+KEY|FOREIGN\s+KEY|UNIQUE|CHECK|INDEX|KEY)\b/i.test(def)) continue;
     const colMatch = /^(\[[^\]]+\]|"[^"]+"|`[^`]+`|[A-Za-z_][A-Za-z0-9_$]*)\s+([A-Za-z_][A-Za-z0-9_]*(?:\s+PRECISION)?(?:\s*\([^)]*\))?)(.*)$/i.exec(def);
     if (!colMatch) continue;
     const name = cleanIdent(colMatch[1]);
     const sqlType = colMatch[2].trim();
     const tail = colMatch[3].toUpperCase();
-    const isPkOrNotNull = /\bNOT\s+NULL\b/.test(tail) || /\bPRIMARY\s+KEY\b/.test(tail);
-    columns.push({ name, sqlType, nullable: !isPkOrNotNull });
+    const isInlinePk = /\bPRIMARY\s+KEY\b/.test(tail);
+    const isNotNull = isInlinePk || /\bNOT\s+NULL\b/.test(tail);
+    columns.push({ name, sqlType, nullable: !isNotNull, isPrimaryKey: isInlinePk });
+  }
+
+  for (const col of columns) {
+    if (pkCols.has(col.name.toLowerCase())) {
+      col.isPrimaryKey = true;
+      col.nullable = false;
+    }
   }
 
   if (!columns.length) throw new Error('No column definitions found inside CREATE TABLE');
   return { tableName, columns };
 }
 
-export function ddlToModel(ddl: string, target: DdlTargetMode, namespace = 'MyApp.Models'): string {
+export function ddlToModel(
+  ddl: string,
+  target: DdlTargetMode,
+  namespace = 'MyApp.Models',
+  options?: DdlModelOptions
+): string {
+  if (target === 'java-jpa' || target === 'java-record' || target === 'java-lombok') {
+    const style = target === 'java-jpa' ? 'jpa' : target === 'java-lombok' ? 'lombok' : 'record';
+    const trimmedNs = namespace.trim();
+    const packageName = trimmedNs && trimmedNs !== 'MyApp.Models' ? trimmedNs : 'com.example.entity';
+    return generateJavaModels(ddl, 'ddl', {
+      packageName,
+      className: '',
+      style,
+      includeJackson: options?.includeJackson ?? false,
+      includeValidation: options?.includeValidation ?? true,
+    });
+  }
+
   const { tableName, columns } = parseCreateTableDdl(ddl);
   const className = toPascalName(tableName);
+  const ef = options?.efAnnotations === true;
 
-  if (target === 'csharp') {
+  if (target === 'csharp' || target === 'csharp-record') {
+    const usings = ef
+      ? 'using System.ComponentModel.DataAnnotations;\nusing System.ComponentModel.DataAnnotations.Schema;\n\n'
+      : '';
+    const nsPrefix = namespace.trim() ? `namespace ${namespace.trim()};\n\n` : '';
+    const tableAttr = ef ? `[Table("${tableName}")]\n` : '';
+
+    if (target === 'csharp-record') {
+      const params = columns.map(col => {
+        const csType = mapSqlTypeToCSharp(col.sqlType, col.nullable);
+        const propName = toPascalName(col.name);
+        const attrs: string[] = [];
+        if (ef && col.isPrimaryKey) attrs.push('[property: Key]');
+        if (ef && col.name !== propName) attrs.push(`[property: Column("${col.name}")]`);
+        const prefix = attrs.length ? `${attrs.join(' ')} ` : '';
+        return `    ${prefix}${csType} ${propName}`;
+      });
+      const rec = `${tableAttr}public record ${className}(\n${params.join(',\n')}\n);`;
+      return `${usings}${nsPrefix}${rec}`;
+    }
+
     const props = columns.map(col => {
       const csType = mapSqlTypeToCSharp(col.sqlType, col.nullable);
-      return `    public ${csType} ${toPascalName(col.name)} { get; set; }`;
+      const propName = toPascalName(col.name);
+      const attrs: string[] = [];
+      if (ef && col.isPrimaryKey) attrs.push('    [Key]');
+      if (ef && !col.nullable && csType === 'string') attrs.push('    [Required]');
+      if (ef && col.name !== propName) attrs.push(`    [Column("${col.name}")]`);
+      const propLine = `    public ${csType} ${propName} { get; set; }`;
+      return attrs.length ? `${attrs.join('\n')}\n${propLine}` : propLine;
     });
-    const cls = [`public class ${className}`, '{', ...props, '}'].join('\n');
-    return namespace.trim() ? `namespace ${namespace.trim()};\n\n${cls}` : cls;
+    const cls = [`${tableAttr}public class ${className}`, '{', ...props, '}'].join('\n');
+    return `${usings}${nsPrefix}${cls}`;
   }
 
   if (target === 'typescript') {

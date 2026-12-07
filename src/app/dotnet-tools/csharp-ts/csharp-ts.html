@@ -15,10 +15,16 @@
         <button class="pill-btn" [class.active]="nullableStyle() === 'optional'" (click)="setNullableStyle('optional')">prop?: T</button>
         <button class="pill-btn" [class.active]="nullableStyle() === 'union-null'" (click)="setNullableStyle('union-null')">prop: T | null</button>
         <button class="pill-btn" [class.active]="nullableStyle() === 'both'" (click)="setNullableStyle('both')">prop?: T | null</button>
+        <button class="pill-btn" [class.active]="tsKind() === 'type'" (click)="setTsKind(tsKind() === 'interface' ? 'type' : 'interface')">{{ tsKind() === 'type' ? 'export type' : 'interface' }}</button>
+        <button class="pill-btn" [class.active]="dateAsDate()" (click)="toggleDateAsDate()" title="Map C# DateTime to JS Date instead of string">Date</button>
       </div>
     } @else {
       <div class="opt-group">
         <button class="pill-btn" [class.active]="useRecords()" (click)="toggleRecords()">C# Records</button>
+        <button class="pill-btn" [class.active]="includeJsonPropertyName()" (click)="toggleJsonPropertyName()">[JsonPropertyName]</button>
+        <button class="pill-btn" [class.active]="numberType() === 'decimal'" (click)="setNumberType('decimal')">decimal</button>
+        <button class="pill-btn" [class.active]="numberType() === 'int'" (click)="setNumberType('int')">int</button>
+        <button class="pill-btn" [class.active]="numberType() === 'double'" (click)="setNumberType('double')">double</button>
         <label class="ns-label">
           Namespace
           <input type="text" class="ns-input" [value]="namespace()" (input)="onNsInput($event)" />
@@ -27,15 +33,20 @@
     }
 
     <div class="opt-group right">
-      <button class="pill-btn" (click)="loadExample()">
+      <button class="copy-btn" (click)="loadExample()">
         <mat-icon>auto_fix_high</mat-icon> Example
       </button>
-      <button class="pill-btn" [disabled]="!output()" (click)="swap()">
+      <button class="copy-btn" (click)="paste()">
+        <mat-icon>content_paste</mat-icon> Paste
+      </button>
+      <button class="copy-btn" [disabled]="!output()" (click)="swap()">
         <mat-icon>swap_horiz</mat-icon> Swap
       </button>
-      <button class="pill-btn" (click)="clear()">
-        <mat-icon>delete_outline</mat-icon> Clear
-      </button>
+      @if (rawInput()) {
+        <button class="copy-btn" (click)="clear()">
+          <mat-icon>clear</mat-icon> Clear
+        </button>
+      }
     </div>
   </mat-card>
 
@@ -60,15 +71,23 @@
       <div class="card-title">
         {{ direction() === 'cs-to-ts' ? 'Angular TypeScript Output' : 'C# Model Output' }}
         @if (output()) {
-          <div class="btn-group">
-            <button class="copy-btn" (click)="copy()">
-              <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
-              {{ copied() ? 'Copied' : 'Copy' }}
-            </button>
-            <button class="copy-btn" (click)="download()">
-              <mat-icon>download</mat-icon> Download
-            </button>
-          </div>
+          <app-output-actions
+            [payload]="output()"
+            [downloadFilename]="direction() === 'cs-to-ts' ? 'models.ts' : 'Models.cs'"
+            [targets]="sendTargets"
+            shareTool="csharp-ts"
+            [shareState]="{
+              direction: direction(),
+              input: rawInput(),
+              camelCase: camelCase(),
+              nullableStyle: nullableStyle(),
+              tsKind: tsKind(),
+              dateAsDate: dateAsDate(),
+              useRecords: useRecords(),
+              namespace: namespace(),
+              numberType: numberType(),
+              includeJsonPropertyName: includeJsonPropertyName()
+            }" />
         }
       </div>
       @if (output()) {
@@ -77,6 +96,11 @@
         <div class="empty-state">
           <mat-icon>sync_alt</mat-icon>
           <span>Paste {{ direction() === 'cs-to-ts' ? 'C# DTOs' : 'TypeScript interfaces' }} to convert</span>
+          <div class="empty-state-cta">
+            <button type="button" class="copy-btn" (click)="loadExample()">
+              <mat-icon>auto_fix_high</mat-icon> Try Example
+            </button>
+          </div>
         </div>
       }
     </mat-card>

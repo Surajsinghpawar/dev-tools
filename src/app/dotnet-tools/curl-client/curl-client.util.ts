@@ -1,5 +1,7 @@
 export type HttpClientTarget = 'angular' | 'csharp' | 'dothttp' | 'fetch';
 
+import { encodeUtf8Base64 } from '../../shared/clipboard';
+
 export interface ParsedCurlRequest {
   method: string;
   url: string;
@@ -98,7 +100,7 @@ export function parseCurlCommand(raw: string): ParsedCurlRequest {
       }
     } else if (tok === '-u' || tok === '--user') {
       const creds = tokens[++i] ?? '';
-      const encoded = typeof btoa === 'function' ? btoa(creds) : Buffer.from(creds).toString('base64');
+      const encoded = encodeUtf8Base64(creds);
       headers.push({ key: 'Authorization', value: `Basic ${encoded}` });
     } else if (tok === '--url') {
       url = tokens[++i] ?? '';
