@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dev-tools-pwa-v1';
+const CACHE_NAME = 'dev-tools-pwa-v2';
 const APP_SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon.svg', './favicon.ico'];
 
 self.addEventListener('install', (event) => {
@@ -22,12 +22,15 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  if (req.mode === 'navigate') {
+  // Network-first for HTML navigations so fresh builds deploy cleanly while falling back offline
+  if (req.mode === 'navigate' || url.pathname.endsWith('.html')) {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+          if (res && res.status === 200) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+          }
           return res;
         })
         .catch(() => caches.match(req).then((hit) => hit || caches.match('./index.html')))
@@ -35,16 +38,20 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Stale-while-revalidate for JS/CSS/font assets (hashes change per build, keeps offline & fast)
   event.respondWith(
-    caches.match(req).then((cached) => {
-      const fetchAndCache = fetch(req).then((res) => {
-        if (res && res.status === 200) {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
-        }
-        return res;
-      });
-      return cached || fetchAndCache;
-    })
+    caches.open(CACHE_NAME).then((cache) =>
+      cache.match(req).then((cached) => {
+        const networkFetch = fetch(req)
+          .then((res) => {
+            if (res && res.status === 200) {
+              cache.put(req, res.clone());
+            }
+            return res;
+          })
+          .catch(() => cached);
+        return cached || networkFetch;
+      })
+    )
   );
 });
