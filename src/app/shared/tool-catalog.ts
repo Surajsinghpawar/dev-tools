@@ -28,10 +28,11 @@ export const TOOL_CATEGORY_GROUPS: ToolCategoryGroup[] = [
 ];
 
 export const TOOL_CATALOG: ToolCatalogEntry[] = [
-  // JSON & Data (10)
+  // JSON & Data (11)
   { path: 'converter',    icon: 'transform',         group: 'json', category: 'JSON & Data', label: 'Key Converter',       keywords: 'pascal camel snake kebab train title case json', summary: 'Convert JSON object keys across PascalCase, camelCase, snake_case, kebab-case, and more.' },
   { path: 'diff',         icon: 'difference',        group: 'json', category: 'JSON & Data', label: 'Diff Viewer',         keywords: 'json text compare lcs side by side patch',       summary: 'Compare JSON structures or text side-by-side and inline with character diffs and key sorting.' },
   { path: 'schema',       icon: 'rule',              group: 'json', category: 'JSON & Data', label: 'Schema Validator',    keywords: 'json schema validate infer draft 2020 ref',      summary: 'Validate JSON payloads against JSON Schema ($ref, format, combinators) or infer a new schema.' },
+  { path: 'json-schema-designer', icon: 'schema',    group: 'json', category: 'JSON & Data', label: 'JSON Schema Designer', keywords: 'json schema designer visual builder draft 2020 properties required enum pattern format ref graph', summary: 'Visually design Draft 2020-12 JSON Schemas with nested object graphs, constraints, and sample payloads.', supportsEditorPrefs: false },
   { path: 'json-models',  icon: 'code',              group: 'json', category: 'JSON & Data', label: 'JSON → TS / C# / Java', keywords: 'typescript interface csharp record java lombok jpa entity', summary: 'Generate TypeScript interfaces, C# classes/records, or Java 21 / Lombok / JPA models from JSON.' },
   { path: 'clean',        icon: 'cleaning_services', group: 'json', category: 'JSON & Data', label: 'Clean & Format JSON', keywords: 'strip null empty sort minify repair fix',        summary: 'Strip nulls/empty values, sort keys alphabetically, minify, or auto-repair relaxed JSON.' },
   { path: 'flatten',      icon: 'unfold_more',       group: 'json', category: 'JSON & Data', label: 'Flatten / Unflatten', keywords: 'unflatten dot separator nested object',          summary: 'Flatten nested JSON to dot-delimited key pairs or rebuild deeply nested objects safely.' },
@@ -40,7 +41,8 @@ export const TOOL_CATALOG: ToolCatalogEntry[] = [
   { path: 'jsonpath',     icon: 'filter_alt',        group: 'json', category: 'JSON & Data', label: 'JSONPath Tester',     keywords: 'jsonpath query filter jq find paths',            summary: 'Evaluate live JSONPath queries, wildcard filters, and slices against any JSON payload.' },
   { path: 'mock-data',    icon: 'dataset',           group: 'json', category: 'JSON & Data', label: 'Mock Data Seeder',    keywords: 'fake seed rows sql insert json csv ts',          summary: 'Generate realistic multi-row seed fixtures in JSON, SQL INSERT, CSV, or TypeScript.' },
 
-  // SQL & Databases (8)
+  // SQL & Databases (9)
+  { path: 'schema-designer', icon: 'account_tree', group: 'sql', category: 'SQL Tools', label: 'DB Schema Designer', keywords: 'sql database erd diagram schema designer table foreign key relation ddl postgres mysql tsql sqlite mermaid', summary: 'Visually design database tables, PK/FK relationships, interactive ER diagrams, and multi-dialect SQL DDL.', supportsEditorPrefs: false },
   { path: 'sql-formatter', icon: 'format_align_left',        group: 'sql', category: 'SQL Tools', label: 'SQL Formatter',      keywords: 'beautify minify tsql postgres mysql lint',       summary: 'Format and lint T-SQL, PostgreSQL, MySQL, and SQLite queries with casing and export modes.' },
   { path: 'sql-in',        icon: 'playlist_add_check',       group: 'sql', category: 'SQL Tools', label: 'IN Clause Builder',  keywords: 'sql in not in values chunk temp table',          summary: 'Turn copied ID lists into SQL IN (...) clauses, VALUES tables, or batched chunks.' },
   { path: 'sql-insert',    icon: 'table_chart',              group: 'sql', category: 'SQL Tools', label: 'JSON → SQL / DDL',   keywords: 'create table insert update merge',               summary: 'Generate CREATE TABLE DDL, batched INSERT statements, and UPDATE scripts from JSON arrays.' },

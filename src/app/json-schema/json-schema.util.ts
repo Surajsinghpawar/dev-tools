@@ -154,8 +154,22 @@ export function validateAgainstSchema(
         }
       }
     }
+    const prefixItems = schema['prefixItems'];
     const items = schema['items'];
-    if (items && typeof items === 'object' && !Array.isArray(items)) {
+    if (Array.isArray(prefixItems)) {
+      prefixItems.forEach((subSchema, index) => {
+        if (index < value.length && subSchema && typeof subSchema === 'object') {
+          validateAgainstSchema(value[index], subSchema as Record<string, unknown>, `${path}[${index}]`, errors, rootSchema, depth + 1);
+        }
+      });
+      if (items === false && value.length > prefixItems.length) {
+        errors.push(`${path}: array has ${value.length} items, exceeding prefixItems tuple length ${prefixItems.length}`);
+      } else if (items && typeof items === 'object' && !Array.isArray(items)) {
+        for (let index = prefixItems.length; index < value.length; index++) {
+          validateAgainstSchema(value[index], items as Record<string, unknown>, `${path}[${index}]`, errors, rootSchema, depth + 1);
+        }
+      }
+    } else if (items && typeof items === 'object' && !Array.isArray(items)) {
       value.forEach((item, index) => {
         validateAgainstSchema(item, items as Record<string, unknown>, `${path}[${index}]`, errors, rootSchema, depth + 1);
       });
@@ -165,14 +179,29 @@ export function validateAgainstSchema(
           validateAgainstSchema(value[index], subSchema as Record<string, unknown>, `${path}[${index}]`, errors, rootSchema, depth + 1);
         }
       });
+      const addlItems = schema['additionalItems'];
+      if (addlItems === false && value.length > items.length) {
+        errors.push(`${path}: array has ${value.length} items, exceeding tuple length ${items.length}`);
+      } else if (addlItems && typeof addlItems === 'object' && !Array.isArray(addlItems)) {
+        for (let index = items.length; index < value.length; index++) {
+          validateAgainstSchema(value[index], addlItems as Record<string, unknown>, `${path}[${index}]`, errors, rootSchema, depth + 1);
+        }
+      }
     }
   }
 
   if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
     const obj = value as Record<string, unknown>;
+    const objKeys = Object.keys(obj);
+    if (typeof schema['minProperties'] === 'number' && objKeys.length < schema['minProperties']) {
+      errors.push(`${path}: object has ${objKeys.length} properties, fewer than minProperties ${schema['minProperties']}`);
+    }
+    if (typeof schema['maxProperties'] === 'number' && objKeys.length > schema['maxProperties']) {
+      errors.push(`${path}: object has ${objKeys.length} properties, more than maxProperties ${schema['maxProperties']}`);
+    }
     if (Array.isArray(schema['required'])) {
       for (const reqKey of schema['required']) {
-        if (typeof reqKey === 'string' && !(reqKey in obj)) {
+        if (typeof reqKey === 'string' && !Object.prototype.hasOwnProperty.call(obj, reqKey)) {
           errors.push(`${path}: missing required property "${reqKey}"`);
         }
       }
@@ -181,23 +210,29 @@ export function validateAgainstSchema(
       ? (schema['properties'] as Record<string, unknown>)
       : {};
     for (const [key, propSchema] of Object.entries(props)) {
-      if (key in obj && propSchema && typeof propSchema === 'object' && !Array.isArray(propSchema)) {
+      if (Object.prototype.hasOwnProperty.call(obj, key) && propSchema && typeof propSchema === 'object' && !Array.isArray(propSchema)) {
         validateAgainstSchema(obj[key], propSchema as Record<string, unknown>, `${path}.${key}`, errors, rootSchema, depth + 1);
       }
     }
     const addl = schema['additionalProperties'];
     if (addl === false) {
-      for (const key of Object.keys(obj)) {
-        if (!(key in props)) {
+      for (const key of objKeys) {
+        if (!Object.prototype.hasOwnProperty.call(props, key)) {
           errors.push(`${path}.${key}: unexpected additional property "${key}"`);
         }
       }
     } else if (addl && typeof addl === 'object' && !Array.isArray(addl)) {
-      for (const key of Object.keys(obj)) {
-        if (!(key in props)) {
+      for (const key of objKeys) {
+        if (!Object.prototype.hasOwnProperty.call(props, key)) {
           validateAgainstSchema(obj[key], addl as Record<string, unknown>, `${path}.${key}`, errors, rootSchema, depth + 1);
         }
       }
+    }
+  }
+
+  if (schema['not'] && typeof schema['not'] === 'object' && !Array.isArray(schema['not'])) {
+    if (validateAgainstSchema(value, schema['not'] as Record<string, unknown>, path, [], rootSchema, depth + 1).length === 0) {
+      errors.push(`${path}: value must NOT match the "not" schema`);
     }
   }
 

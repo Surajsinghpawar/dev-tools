@@ -7,11 +7,22 @@ import { filter } from 'rxjs';
 import { APP_BUILD_DATE, APP_VERSION } from './app-version';
 import { LineNumberManagerDirective } from './line-numbers/line-number-manager.directive';
 import { LineNumberSettings } from './line-numbers/line-number-settings';
-import { AppPreferencesService, clearAllSavedDrafts, resolveStartRoute, StartPageMode } from './shared/app-preferences';
+import {
+  AppPreferencesService,
+  clearAllSavedDrafts,
+  exportWorkspaceSettingsBundle,
+  importWorkspaceSettingsBundle,
+  resolveStartRoute,
+  StartPageMode,
+} from './shared/app-preferences';
 import { getSafeStorage, onCopySuccess } from './shared/clipboard';
+import { ContextMenuService } from './shared/context-menu.service';
+import { downloadTextFile } from './shared/download';
 import { FavoritesService, normalizeToolPath } from './shared/favorites';
 import { EditorAssistDirective } from './shared/editor-assist.directive';
-import { TOOL_CATALOG, TOOL_CATEGORY_GROUPS, ToolGroupId, toolSupportsEditorPrefs } from './shared/tool-catalog';
+import { ToolActionsService } from './shared/tool-actions.service';
+import { openToolNavContextMenu } from './shared/tool-context-menu';
+import { TOOL_CATALOG, TOOL_CATEGORY_GROUPS, ToolCatalogEntry, ToolGroupId, toolSupportsEditorPrefs } from './shared/tool-catalog';
 import { onDraftSaved, isDraftMemoryEnabled, setDraftMemoryEnabled } from './shared/tool-handoff';
 import { ToolGuideComponent } from './tool-guide/tool-guide';
 
@@ -68,14 +79,19 @@ export class App implements OnInit {
   );
   readonly copyToast = signal<{ id: number; meta: string; leaving: boolean } | null>(null);
   readonly prefs = inject(AppPreferencesService);
+  readonly toolActions = inject(ToolActionsService);
   readonly recentPaths = this.prefs.recentPaths;
+  readonly pinnedPaths = this.prefs.pinnedPaths;
+  readonly hiddenPaths = this.prefs.hiddenPaths;
   readonly prefsOpen = signal(false);
   readonly draftsClearedNote = signal('');
+  readonly settingsNote = signal('');
 
   private draftSaveTimer: ReturnType<typeof setTimeout> | null = null;
   private draftsClearedTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly ctxMenu = inject(ContextMenuService);
   private readonly lineNumberSettings = inject(LineNumberSettings);
   private lastCopyButton: { el: HTMLElement; time: number } | null = null;
   private toastLeaveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -107,42 +123,72 @@ export class App implements OnInit {
   readonly paletteResults = computed(() => {
     const q = this.paletteQuery().trim().toLowerCase();
     const tabs = this.allTabs;
+    const actions = this.toolActions.getActiveActions();
+    const matchedActions = actions
+      .filter(a => !q || a.label.toLowerCase().includes(q) || (a.category ?? '').toLowerCase().includes(q))
+      .map(a => ({
+        kind: 'action' as const,
+        key: `act:${a.id}`,
+        path: '',
+        icon: a.icon,
+        label: a.label,
+        badge: a.category ?? 'Current Tool',
+        shortcut: a.shortcut,
+        disabled: a.disabled,
+        run: a.run,
+      }));
+
     if (!q) {
       const favSet = new Set(this.favoritePaths());
       const recentSet = new Set(this.recentPaths());
-      return [
-        ...this.favoriteTabs().map(t => ({ ...t, badge: 'Favorite' })),
-        ...this.recentTabs().filter(t => !favSet.has(t.path)).map(t => ({ ...t, badge: 'Recent' })),
-        ...tabs.filter(t => !favSet.has(t.path) && !recentSet.has(t.path)).map(t => ({ ...t, badge: t.category })),
+      const toolItems = [
+        ...this.favoriteTabs().map(t => ({ kind: 'tool' as const, key: t.path, ...t, badge: 'Favorite', shortcut: undefined, disabled: false, run: undefined })),
+        ...this.recentTabs().filter(t => !favSet.has(t.path)).map(t => ({ kind: 'tool' as const, key: t.path, ...t, badge: 'Recent', shortcut: undefined, disabled: false, run: undefined })),
+        ...tabs.filter(t => !favSet.has(t.path) && !recentSet.has(t.path)).map(t => ({ kind: 'tool' as const, key: t.path, ...t, badge: t.category, shortcut: undefined, disabled: false, run: undefined })),
       ];
+      return [...matchedActions, ...toolItems];
     }
-    return tabs
+    const matchedTools = tabs
       .filter(t =>
         t.label.toLowerCase().includes(q) ||
         t.path.toLowerCase().includes(q) ||
         t.category.toLowerCase().includes(q) ||
         t.keywords.toLowerCase().includes(q)
       )
-      .map(t => ({ ...t, badge: t.category }));
+      .map(t => ({ kind: 'tool' as const, key: t.path, ...t, badge: t.category, shortcut: undefined, disabled: false, run: undefined }));
+    return [...matchedActions, ...matchedTools];
   });
 
   readonly filteredGroups = computed(() => {
     const favsOnly = this.favoritesOnly() && this.favoritePaths().length > 0;
     const favSet = favsOnly ? new Set(this.favoritePaths()) : null;
+    const hiddenSet = new Set(this.hiddenPaths());
+    const pinnedList = this.pinnedPaths();
+    const pinRank = new Map(pinnedList.map((p, idx) => [p, idx]));
     const query = this.toolQuery().trim().toLowerCase();
 
     return this.groups
       .map(group => {
-        const items = this.allTabs.filter(tab => {
-          if (tab.group !== group.id) return false;
-          if (favSet && !favSet.has(tab.path)) return false;
-          if (!query) return true;
-          return (
-            tab.label.toLowerCase().includes(query) ||
-            tab.path.toLowerCase().includes(query) ||
-            tab.keywords.toLowerCase().includes(query)
-          );
-        });
+        const items = this.allTabs
+          .filter(tab => {
+            if (tab.group !== group.id) return false;
+            if (!query && !favsOnly && hiddenSet.has(tab.path)) return false;
+            if (favSet && !favSet.has(tab.path)) return false;
+            if (!query) return true;
+            return (
+              tab.label.toLowerCase().includes(query) ||
+              tab.path.toLowerCase().includes(query) ||
+              tab.keywords.toLowerCase().includes(query)
+            );
+          })
+          .sort((a, b) => {
+            const ra = pinRank.get(a.path);
+            const rb = pinRank.get(b.path);
+            if (ra !== undefined && rb !== undefined) return ra - rb;
+            if (ra !== undefined) return -1;
+            if (rb !== undefined) return 1;
+            return 0;
+          });
         return { ...group, items };
       })
       .filter(sec => (!query && !favsOnly) || sec.items.length > 0);
@@ -173,6 +219,7 @@ export class App implements OnInit {
     this.lineNumberSettings.setActiveTool(this.canonicalPath());
     this.router.events.pipe(filter((event): event is NavigationEnd => event instanceof NavigationEnd))
       .subscribe(event => {
+        this.ctxMenu.close();
         const path = this.pathFromUrl(event.urlAfterRedirects);
         this.currentPath.set(path);
         const canonical = normalizeToolPath(path);
@@ -332,8 +379,18 @@ export class App implements OnInit {
     } else if (event.key === 'Enter' && results.length) {
       event.preventDefault();
       const chosen = results[this.paletteIndex()] ?? results[0];
-      if (chosen) this.selectPaletteTool(chosen.path);
+      if (chosen) this.selectPaletteEntry(chosen);
     }
+  }
+
+  selectPaletteEntry(item: { kind: 'tool' | 'action'; path: string; disabled?: boolean; run?: () => void }): void {
+    if (item.kind === 'action') {
+      if (item.disabled) return;
+      this.closeCommandPalette();
+      item.run?.();
+      return;
+    }
+    this.selectPaletteTool(item.path);
   }
 
   selectPaletteTool(path: string): void {
@@ -355,6 +412,68 @@ export class App implements OnInit {
     event?.stopPropagation();
     const next = this.favoritesService.toggle(path);
     if (next.length === 0) this.favoritesOnly.set(false);
+  }
+
+  isPinned(path: string): boolean {
+    return this.prefs.isPinned(path);
+  }
+
+  unhideAllTools(): void {
+    this.prefs.unhideAllTools();
+  }
+
+  exportSettingsBundle(): void {
+    const json = exportWorkspaceSettingsBundle(true, undefined, {
+      favorites: this.favoritePaths(),
+      pinnedTools: this.pinnedPaths(),
+      hiddenTools: this.hiddenPaths(),
+      recentTools: this.recentPaths(),
+    });
+    downloadTextFile('dev-tools-settings.json', json, 'application/json;charset=utf-8');
+    this.settingsNote.set('Settings exported');
+    setTimeout(() => this.settingsNote.set(''), 2500);
+  }
+
+  onSettingsFilePicked(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const res = importWorkspaceSettingsBundle(String(reader.result ?? ''));
+        this.prefs.reloadFromStorage();
+        this.favoritesService.reload();
+        if (res.bundle.theme === 'light' || res.bundle.theme === 'dark') {
+          this.setTheme(res.bundle.theme === 'dark', false);
+        }
+        if (typeof res.bundle.rememberDrafts === 'boolean') {
+          this.rememberDrafts.set(res.bundle.rememberDrafts);
+        }
+        this.settingsNote.set(`Imported settings (${res.draftsRestored} drafts)`);
+      } catch (e) {
+        this.settingsNote.set(e instanceof Error ? e.message : 'Invalid settings file');
+      }
+      setTimeout(() => this.settingsNote.set(''), 3000);
+      input.value = '';
+    };
+    reader.readAsText(file);
+  }
+
+  openSidebarToolContextMenu(event: MouseEvent, tool: Pick<ToolCatalogEntry, 'label' | 'path' | 'icon'>): void {
+    openToolNavContextMenu({
+      event,
+      ctxMenu: this.ctxMenu,
+      router: this.router,
+      tool,
+      isFavorite: this.isFavorite(tool.path),
+      onToggleFavorite: () => this.toggleFavorite(tool.path),
+      isPinned: this.isPinned(tool.path),
+      onTogglePin: () => this.prefs.togglePinTool(tool.path),
+      onHideTool: () => this.prefs.toggleHideTool(tool.path),
+      onOpenGuide: () => this.toolActions.requestOpenGuide(),
+      onNavigate: () => this.closeSidebar(),
+    });
   }
 
   private saveSectionState(): void {
@@ -442,8 +561,23 @@ export class App implements OnInit {
         }
       };
       const onGlobalKey = (event: KeyboardEvent) => {
-        if (event.key === 'Escape' && this.prefsOpen()) {
-          this.prefsOpen.set(false);
+        if (event.key === 'Escape') {
+          if (this.toolActions.shortcutSheetOpen()) {
+            this.toolActions.closeShortcutSheet();
+            return;
+          }
+          if (this.prefsOpen()) {
+            this.prefsOpen.set(false);
+          }
+        }
+        const target = event.target as HTMLElement | null;
+        const inEditable = Boolean(
+          target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)
+        );
+        if (event.key === '?' && !event.ctrlKey && !event.metaKey && !event.altKey && !inEditable) {
+          event.preventDefault();
+          this.toolActions.toggleShortcutSheet();
+          return;
         }
         if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
           event.preventDefault();
@@ -467,6 +601,7 @@ export class App implements OnInit {
         this.draftSaveTimer = setTimeout(() => this.draftSavedRecently.set(false), 2200);
       });
       this.destroyRef.onDestroy(() => {
+        this.ctxMenu.close();
         window.document.removeEventListener('click', onDocClick, true);
         window.document.removeEventListener('keydown', onGlobalKey);
         unsubCopy();

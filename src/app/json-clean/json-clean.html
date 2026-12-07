@@ -97,7 +97,7 @@
       </div>
       @if (output()) {
         @if (viewMode() === 'tree') {
-          <app-json-tree [json]="output()" />
+          <app-json-tree [json]="output()" [editable]="true" (jsonChange)="onTreeEdited($event)" />
         } @else {
           <pre>@for (part of output() | syntaxHighlight:'json'; track $index) {<span [class]="'json-' + part.type">{{ part.text }}</span>}</pre>
         }

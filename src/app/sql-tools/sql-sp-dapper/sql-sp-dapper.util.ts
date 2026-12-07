@@ -1,3 +1,5 @@
+import { repairWrappedSql } from '../sql-formatter.util';
+
 export interface SpParamInfo {
   name: string;
   sqlType: string;
@@ -126,9 +128,10 @@ export function convertStoredProcToDapper(
   if (!sql.trim()) {
     return { procName: '', repositoryClassName: 'StoredProcRepository', params: [], csharpCode: '', execScript: '' };
   }
+  const cleanSql = repairWrappedSql(sql).sql;
 
   const headerRe = /CREATE\s+(?:OR\s+ALTER\s+)?PROC(?:EDURE)?\s+([\[\]\w."`]+)([\s\S]*?)\bAS\b([\s\S]*)$/i;
-  const match = headerRe.exec(sql);
+  const match = headerRe.exec(cleanSql);
   if (!match) {
     throw new Error('Expected a CREATE [OR ALTER] PROCEDURE <Name> ... AS ... statement.');
   }

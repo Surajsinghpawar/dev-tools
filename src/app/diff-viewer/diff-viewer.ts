@@ -1,12 +1,16 @@
-import { AfterViewInit, Component, computed, ElementRef, HostListener, inject, OnDestroy, OnInit, signal, ViewChild } from '@angular/core';
+import { AfterViewInit, Component, computed, DestroyRef, ElementRef, HostListener, inject, OnDestroy, OnInit, signal, ViewChild } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
+import { DesignerHistory } from '../schema-designer/history.util';
 import { shouldAutoLoadExample } from '../shared/app-preferences';
 import { copyToClipboard, insertPlainTextAtSelection, pasteFromClipboard } from '../shared/clipboard';
+import { ContextMenuItem, ContextMenuService } from '../shared/context-menu.service';
 import { downloadTextFile } from '../shared/download';
 import { SendToMenuComponent } from '../shared/send-to';
-import { buildShareUrl, HandoffTarget, readShareState, ToolHandoffService } from '../shared/tool-handoff';
+import { ToolActionsService } from '../shared/tool-actions.service';
+import { buildSendToSubmenu } from '../shared/tool-context-menu';
+import { buildShareUrl, HandoffTarget, readShareState, readToolDraft, saveToolDraft, ToolHandoffService } from '../shared/tool-handoff';
 import { SyntaxHighlightInputDirective } from '../syntax-highlight/syntax-highlight-input.directive';
 import { DiffLine } from './line-diff.util';
 import {
@@ -18,10 +22,12 @@ import {
   repairRelaxedJson,
 } from '../json-converter/json-converter.util';
 import {
+  applyDiffValueToJson,
   buildUnifiedPatch,
   collapseUnchangedRuns,
   computeTextDiffWithOptions,
   diffAstObjects,
+  diffRowToJsonPatchOp,
   enrichDiffLines,
   formatLosslessNode,
   JsonAstNode,
@@ -68,6 +74,20 @@ log_level=warn`;
 export class DiffViewerTool implements OnInit, AfterViewInit, OnDestroy {
   private readonly route = inject(ActivatedRoute, { optional: true });
   private readonly handoff = inject(ToolHandoffService);
+  private readonly ctxMenu = inject(ContextMenuService);
+  private readonly toolActions = inject(ToolActionsService);
+  private readonly destroyRef = inject(DestroyRef);
+
+  private readonly diffHistory = new DesignerHistory<{ left: string; right: string; ignoreKeys: string }>(40);
+  readonly historyTick = signal(0);
+  readonly canUndo = computed(() => {
+    this.historyTick();
+    return this.diffHistory.canUndo;
+  });
+  readonly canRedo = computed(() => {
+    this.historyTick();
+    return this.diffHistory.canRedo;
+  });
 
   @ViewChild('leftPre') leftPre?: ElementRef<HTMLElement>;
   @ViewChild('rightPre') rightPre?: ElementRef<HTMLElement>;
@@ -299,6 +319,14 @@ export class DiffViewerTool implements OnInit, AfterViewInit, OnDestroy {
     if (modeData === 'text' || modeData === 'json') {
       this.mode.set(modeData);
     }
+    this.toolActions.register(this.destroyRef, () => [
+      { id: 'diff-mode-json', label: 'Diff Viewer: Switch to JSON Diff', icon: 'data_object', category: 'Diff Viewer', run: () => this.setMode('json') },
+      { id: 'diff-mode-text', label: 'Diff Viewer: Switch to Text Diff', icon: 'notes', category: 'Diff Viewer', run: () => this.setMode('text') },
+      { id: 'diff-view-table', label: 'Diff Viewer: Key Table View', icon: 'table_chart', category: 'Diff Viewer', disabled: this.mode() !== 'json', run: () => this.viewMode.set('table') },
+      { id: 'diff-swap', label: 'Diff Viewer: Swap A & B', icon: 'swap_horiz', category: 'Diff Viewer', disabled: !this.leftRaw() && !this.rightRaw(), run: () => this.swap() },
+      { id: 'diff-undo', label: 'Diff Viewer: Undo', icon: 'undo', shortcut: 'Ctrl+Z', category: 'Diff Viewer', disabled: !this.canUndo(), run: () => this.undo() },
+      { id: 'diff-redo', label: 'Diff Viewer: Redo', icon: 'redo', shortcut: 'Ctrl+Y', category: 'Diff Viewer', disabled: !this.canRedo(), run: () => this.redo() },
+    ]);
   }
 
   ngAfterViewInit(): void {
@@ -336,9 +364,82 @@ export class DiffViewerTool implements OnInit, AfterViewInit, OnDestroy {
       this.setSingleSide('left', cleaned);
     } else if ((sharedState?.left || sharedState?.right) && !this.leftRaw() && !this.rightRaw()) {
       this.setBothSides(sharedState.left ?? '', sharedState.right ?? '');
-    } else if (!this.leftRaw() && !this.rightRaw() && shouldAutoLoadExample('diff')) {
-      this.loadExample();
+    } else {
+      let restoredDraft = false;
+      const draftRaw = readToolDraft('diff');
+      if (draftRaw && !this.leftRaw() && !this.rightRaw()) {
+        try {
+          const parsed = JSON.parse(draftRaw) as {
+            mode?: 'json' | 'text';
+            left?: string;
+            right?: string;
+            ignoreKeys?: string;
+          };
+          if (parsed && (parsed.left || parsed.right)) {
+            if (parsed.mode === 'text' || parsed.mode === 'json') this.mode.set(parsed.mode);
+            if (typeof parsed.ignoreKeys === 'string') this.ignoreKeysInput.set(parsed.ignoreKeys);
+            this.setBothSides(parsed.left ?? '', parsed.right ?? '', false);
+            restoredDraft = true;
+          }
+        } catch {
+          // Ignore invalid draft JSON.
+        }
+      }
+      if (!restoredDraft && !this.leftRaw() && !this.rightRaw() && shouldAutoLoadExample('diff')) {
+        this.loadExample();
+      }
     }
+  }
+
+  @HostListener('window:keydown', ['$event'])
+  onDiffWindowKeyDown(event: KeyboardEvent): void {
+    const target = event.target as HTMLElement | null;
+    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+      return;
+    }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
+      event.preventDefault();
+      if (event.shiftKey) this.redo();
+      else this.undo();
+    } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'y') {
+      event.preventDefault();
+      this.redo();
+    }
+  }
+
+  undo(): void {
+    const prev = this.diffHistory.undo({
+      left: this.leftRaw(),
+      right: this.rightRaw(),
+      ignoreKeys: this.ignoreKeysInput(),
+    });
+    if (prev) {
+      this.ignoreKeysInput.set(prev.ignoreKeys);
+      this.setBothSides(prev.left, prev.right, false);
+      this.historyTick.update(v => v + 1);
+    }
+  }
+
+  redo(): void {
+    const next = this.diffHistory.redo({
+      left: this.leftRaw(),
+      right: this.rightRaw(),
+      ignoreKeys: this.ignoreKeysInput(),
+    });
+    if (next) {
+      this.ignoreKeysInput.set(next.ignoreKeys);
+      this.setBothSides(next.left, next.right, false);
+      this.historyTick.update(v => v + 1);
+    }
+  }
+
+  private pushHistorySnapshot(): void {
+    this.diffHistory.push({
+      left: this.leftRaw(),
+      right: this.rightRaw(),
+      ignoreKeys: this.ignoreKeysInput(),
+    });
+    this.historyTick.update(v => v + 1);
   }
 
   async share(): Promise<void> {
@@ -364,7 +465,116 @@ export class DiffViewerTool implements OnInit, AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.ctxMenu.close();
     if (this.pasteSeqTimer) clearTimeout(this.pasteSeqTimer);
+  }
+
+  openTableRowContextMenu(event: MouseEvent, row: TableDiffRow): void {
+    const patchOp = diffRowToJsonPatchOp(row);
+    const patchJson = patchOp ? JSON.stringify([patchOp], null, 2) : '';
+    const isSame = row.type === 'same';
+
+    const items: ContextMenuItem[] = [
+      {
+        label: 'Copy Key Path',
+        icon: 'key',
+        action: () => void this.flashCopied(row.key, 'Key copied'),
+      },
+      {
+        label: 'Copy Original Value',
+        icon: 'content_copy',
+        disabled: row.left === undefined,
+        disabledReason: 'Key did not exist in Original (JSON A)',
+        action: () => { if (row.left !== undefined) void this.flashCopied(String(row.left), 'Original copied'); },
+      },
+      {
+        label: 'Copy Modified Value',
+        icon: 'content_copy',
+        disabled: row.right === undefined,
+        disabledReason: 'Key was removed in Modified (JSON B)',
+        action: () => { if (row.right !== undefined) void this.flashCopied(String(row.right), 'Modified copied'); },
+      },
+      {
+        label: 'Copy as JSON Patch (RFC 6902)',
+        icon: 'code',
+        disabled: !patchOp,
+        disabledReason: 'Unchanged rows do not generate a JSON Patch op',
+        action: () => void this.flashCopied(patchJson, 'JSON Patch copied'),
+      },
+      {
+        label: 'Copy Row Summary',
+        icon: 'difference',
+        action: () =>
+          void this.flashCopied(
+            `[${row.type.toUpperCase()}] ${row.key}: ${row.left ?? '—'} -> ${row.right ?? '—'}`,
+            'Row diff copied'
+          ),
+      },
+      { kind: 'separator' },
+      {
+        label: `Ignore Key "${row.key}"`,
+        icon: 'visibility_off',
+        action: () => this.ignoreDiffKey(row.key),
+      },
+      {
+        label: 'Accept Change (B → A)',
+        icon: 'done',
+        disabled: isSame,
+        disabledReason: 'Original and Modified already match',
+        action: () => this.acceptOrRevertRow(row, 'accept'),
+      },
+      {
+        label: 'Revert Change (A → B)',
+        icon: 'undo',
+        disabled: isSame,
+        disabledReason: 'Original and Modified already match',
+        action: () => this.acceptOrRevertRow(row, 'revert'),
+      },
+      buildSendToSubmenu(this.handoff, this.sendTargets, () => this.diffPayloadText(), 'Load inputs first to send diff'),
+      ...(this.canUndo()
+        ? [
+            { kind: 'separator' as const },
+            {
+              label: 'Undo Last Diff Edit',
+              icon: 'undo',
+              shortcut: 'Ctrl+Z',
+              action: () => this.undo(),
+            },
+          ]
+        : []),
+    ];
+
+    this.ctxMenu.open(event, {
+      title: `${row.key} (${row.type})`,
+      items,
+    });
+  }
+
+  ignoreDiffKey(keyPath: string): void {
+    this.pushHistorySnapshot();
+    const existing = parseIgnoreList(this.ignoreKeysInput());
+    if (!existing.includes(keyPath)) {
+      this.ignoreKeysInput.set([...existing, keyPath].join(', '));
+      this.resetNav();
+      this.persistDraft();
+    }
+  }
+
+  acceptOrRevertRow(row: TableDiffRow, dir: 'accept' | 'revert'): void {
+    if (row.type === 'same' || this.mode() !== 'json') return;
+    this.pushHistorySnapshot();
+    try {
+      if (dir === 'accept') {
+        const nextLeft = applyDiffValueToJson(this.leftRaw(), row.key, row.right);
+        this.setSingleSide('left', nextLeft, false);
+      } else {
+        const nextRight = applyDiffValueToJson(this.rightRaw(), row.key, row.left);
+        this.setSingleSide('right', nextRight, false);
+      }
+      this.persistDraft();
+    } catch {
+      // Preserve existing text if structural update cannot parse.
+    }
   }
 
   startResize(event: MouseEvent): void {
@@ -638,12 +848,17 @@ export class DiffViewerTool implements OnInit, AfterViewInit, OnDestroy {
     }
   }
 
-  private setBothSides(left: string, right: string): void {
-    this.setSingleSide('left', left);
-    this.setSingleSide('right', right);
+  private setBothSides(left: string, right: string, recordHist = true): void {
+    if (recordHist && (this.leftRaw() || this.rightRaw())) {
+      this.pushHistorySnapshot();
+    }
+    this.setSingleSide('left', left, false);
+    this.setSingleSide('right', right, false);
+    this.persistDraft();
   }
 
-  private setSingleSide(side: 'left' | 'right', val: string): void {
+  private setSingleSide(side: 'left' | 'right', val: string, recordHist = true): void {
+    if (recordHist) this.pushHistorySnapshot();
     const el = this.getEditorEl(side);
     if (el) {
       if (el instanceof HTMLTextAreaElement) el.value = val;
@@ -657,6 +872,19 @@ export class DiffViewerTool implements OnInit, AfterViewInit, OnDestroy {
     else this.rightRaw.set(val);
     this.validateSide(side, val);
     this.resetNav();
+    this.persistDraft();
+  }
+
+  private persistDraft(): void {
+    saveToolDraft(
+      'diff',
+      JSON.stringify({
+        mode: this.mode(),
+        left: this.leftRaw(),
+        right: this.rightRaw(),
+        ignoreKeys: this.ignoreKeysInput(),
+      })
+    );
   }
 
   private validateSide(side: 'left' | 'right', val: string): void {

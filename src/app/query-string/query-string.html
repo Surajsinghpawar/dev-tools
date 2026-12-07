@@ -22,6 +22,8 @@
     }
 
     <div class="action-group">
+      <button class="action-btn" [disabled]="!canUndo()" (click)="undo()" title="Undo (Ctrl+Z)"><mat-icon>undo</mat-icon></button>
+      <button class="action-btn" [disabled]="!canRedo()" (click)="redo()" title="Redo (Ctrl+Y)"><mat-icon>redo</mat-icon></button>
       <button class="action-btn" [class.active]="sortKeys()" (click)="toggleSortKeys()" title="Sort parameters alphabetically by key">Sort Keys</button>
       @if (mode() === 'json-to-query') {
         <button class="action-btn" [class.active]="skipEmpty()" (click)="toggleSkipEmpty()" title="Omit null, undefined, and empty string keys">Skip Empty</button>
@@ -127,7 +129,7 @@
           <span>Decoded Value</span>
         </div>
         @for (entry of entries(); track $index) {
-          <div class="params-row">
+          <div class="params-row" (contextmenu)="openEntryContextMenu($event, entry, $index)">
             <span class="param-key">{{ entry.key }}</span>
             <span class="param-val">{{ entry.value }}</span>
           </div>

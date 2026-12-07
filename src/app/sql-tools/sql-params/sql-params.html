@@ -42,6 +42,9 @@
       <button class="copy-btn" (click)="loadExample('pg')">
         Example ($1)
       </button>
+      <button class="copy-btn" (click)="loadExample('exec')">
+        Example (EXEC)
+      </button>
       <button class="copy-btn" (click)="pasteSql()">
         <mat-icon>content_paste</mat-icon> Paste SQL
       </button>
@@ -67,16 +70,39 @@
     </mat-card>
 
     <mat-card class="io-card">
-      <div class="card-title">Parameters (JSON Object, Array, or key = value)</div>
+      <div class="card-title">
+        <span>Parameters (JSON Object, Array, or key = value)</span>
+        @if (detectedParams().length) {
+          <button type="button" class="copy-btn card-action-btn" (click)="scaffoldParams()">
+            <mat-icon>data_object</mat-icon> Scaffold
+          </button>
+        }
+      </div>
+      @if (detectedParams().length) {
+        <div class="param-builder-grid">
+          @for (p of detectedParams(); track p) {
+            <label class="param-field" [class.unbound]="missingParams().includes(p)">
+              <span class="param-name">{{ p }}</span>
+              <input
+                type="text"
+                class="param-input"
+                [value]="paramFieldValue(p)"
+                (input)="onParamFieldInput(p, $event)"
+                placeholder="value..." />
+            </label>
+          }
+        </div>
+      }
       <pre
         #paramsPre
         contenteditable="true"
         class="editable small-pre"
+        [class.with-builder]="detectedParams().length > 0"
         [appSyntaxHighlightInput]="paramsLang()"
         [class.has-error]="error()"
         (input)="onParamsInput($event)"
         (paste)="onParamsPaste($event)"
-        [attr.data-placeholder]="'Paste JSON params or key = value lines...'"></pre>
+        [attr.data-placeholder]="'Paste JSON, @param = value, or raw values...'"></pre>
       @if (error()) {
         <div class="error-bar">{{ error() }}</div>
       }

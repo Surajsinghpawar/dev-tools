@@ -131,15 +131,36 @@
             </button>
           </div>
 
+          <div class="prefs-actions-row split-settings-io">
+            <input #settingsFileInput type="file" accept=".json" hidden (change)="onSettingsFilePicked($event)" />
+            <button type="button" class="prefs-clear-btn" (click)="exportSettingsBundle()">
+              <mat-icon>download</mat-icon>
+              <span>Export Settings</span>
+            </button>
+            <button type="button" class="prefs-clear-btn" (click)="settingsFileInput.click()">
+              <mat-icon>upload</mat-icon>
+              <span>Import Settings</span>
+            </button>
+          </div>
+          @if (settingsNote()) {
+            <div class="prefs-hint" style="margin-top:4px;color:var(--app-success);font-weight:600">{{ settingsNote() }}</div>
+          }
+
           <div class="prefs-kbd-row">
-            <span><kbd>Ctrl K</kbd> Jump</span>
+            <span><kbd>Ctrl K</kbd> Palette</span>
+            <span><kbd>?</kbd> Shortcuts</span>
             <span><kbd>Alt L</kbd> Lines</span>
             <span><kbd>Alt W</kbd> Wrap</span>
-            <span><kbd>Alt S</kbd> Drafts</span>
           </div>
         </div>
       }
     </div>
+    <button mat-icon-button class="theme-toggle"
+      aria-label="Keyboard shortcuts &amp; context actions cheat sheet (?)"
+      title="Keyboard shortcuts &amp; context actions (?)"
+      (click)="toolActions.toggleShortcutSheet()">
+      <mat-icon>help_outline</mat-icon>
+    </button>
     <button mat-icon-button class="theme-toggle"
       [attr.aria-label]="isDark() ? 'Switch to light theme' : 'Switch to dark theme'"
       [attr.title]="isDark() ? 'Switch to light theme' : 'Switch to dark theme'"
@@ -158,16 +179,63 @@
           <kbd class="cmd-esc">ESC</kbd>
         </div>
         <div class="cmd-list" role="listbox">
-          @for (item of paletteResults(); track item.path; let i = $index) {
+          @for (item of paletteResults(); track item.key; let i = $index) {
             <button type="button" class="cmd-item" [class.selected]="paletteIndex() === i"
-              (mouseenter)="paletteIndex.set(i)" (click)="selectPaletteTool(item.path)">
+              [class.is-action]="item.kind === 'action'"
+              [disabled]="item.disabled"
+              (mouseenter)="paletteIndex.set(i)" (click)="selectPaletteEntry(item)">
               <mat-icon>{{ item.icon }}</mat-icon>
               <span class="cmd-label">{{ item.label }}</span>
-              <span class="cmd-badge" [class.is-fav]="item.badge === 'Favorite'" [class.is-recent]="item.badge === 'Recent'">{{ item.badge }}</span>
+              @if (item.shortcut) {
+                <kbd class="app-ctx-kbd">{{ item.shortcut }}</kbd>
+              }
+              <span class="cmd-badge" [class.is-fav]="item.badge === 'Favorite'" [class.is-recent]="item.badge === 'Recent'" [class.is-act]="item.kind === 'action'">{{ item.badge }}</span>
             </button>
           } @empty {
-            <div class="cmd-empty">No matching tools</div>
+            <div class="cmd-empty">No matching tools or actions</div>
           }
+        </div>
+      </div>
+    </div>
+  }
+
+  @if (toolActions.shortcutSheetOpen()) {
+    <div class="kbd-cheat-backdrop" (click)="toolActions.closeShortcutSheet()">
+      <div class="kbd-cheat-modal" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts and context menu reference" (click)="$event.stopPropagation()">
+        <div class="kbd-cheat-head">
+          <div>
+            <h3>Keyboard Shortcuts &amp; Context Actions</h3>
+            <span class="kbd-cheat-sub">100% browser-local · Nothing uploaded · Right-click structured rows &amp; canvas items for quick actions</span>
+          </div>
+          <button type="button" class="prefs-close" aria-label="Close cheat sheet" (click)="toolActions.closeShortcutSheet()">
+            <mat-icon>close</mat-icon>
+          </button>
+        </div>
+        <div class="kbd-cheat-grid">
+          <div class="kbd-cheat-group">
+            <h4>Global Workspace</h4>
+            <div class="kbd-cheat-row"><span>Command Palette &amp; Current Tool Actions</span><kbd>Ctrl + K</kbd></div>
+            <div class="kbd-cheat-row"><span>Toggle This Cheat Sheet</span><kbd>?</kbd></div>
+            <div class="kbd-cheat-row"><span>Toggle Editor Line Numbers</span><kbd>Alt + L</kbd></div>
+            <div class="kbd-cheat-row"><span>Toggle Word Wrap</span><kbd>Alt + W</kbd></div>
+            <div class="kbd-cheat-row"><span>Toggle Auto-Save Drafts</span><kbd>Alt + S</kbd></div>
+            <div class="kbd-cheat-row"><span>Context Menu Navigation</span><kbd>↑ ↓ ← → Enter Esc</kbd></div>
+          </div>
+          <div class="kbd-cheat-group">
+            <h4>DB &amp; JSON Schema Designers</h4>
+            <div class="kbd-cheat-row"><span>Undo / Redo Schema Edits</span><kbd>Ctrl + Z / Ctrl + Y</kbd></div>
+            <div class="kbd-cheat-row"><span>Duplicate Selected Table</span><kbd>Ctrl + D</kbd></div>
+            <div class="kbd-cheat-row"><span>Rename Selected Table Inline</span><kbd>F2</kbd></div>
+            <div class="kbd-cheat-row"><span>Delete Selected Link / Table</span><kbd>Del</kbd></div>
+            <div class="kbd-cheat-row"><span>Multi-Select Tables to Align</span><kbd>Shift / Ctrl + Click</kbd></div>
+          </div>
+          <div class="kbd-cheat-group">
+            <h4>Right-Click Context Menus Across Tools</h4>
+            <div class="kbd-cheat-row"><span>DB ERD Canvas</span><span>Add table at cursor, paste, layout, fit, export SVG/PNG</span></div>
+            <div class="kbd-cheat-row"><span>ERD Table / Column / Link</span><span>Color, PK/UQ/NN/AI, FK link, ON DELETE/UPDATE, reverse</span></div>
+            <div class="kbd-cheat-row"><span>JSON Schema &amp; JSON Tree</span><span>Extract $defs/$ref, wrap array, JSON Pointer, TS type, sort/edit</span></div>
+            <div class="kbd-cheat-row"><span>Diff / Query / UUID / Sidebar</span><span>RFC 6902 patch, accept/revert, curl/fetch, Guid.Parse, pin/hide</span></div>
+          </div>
         </div>
       </div>
     </div>
@@ -242,9 +310,13 @@
             <a class="nav-item" [routerLink]="tab.path" routerLinkActive="active"
               [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page"
               [attr.aria-label]="tab.label" [attr.title]="tab.label"
-              (click)="closeSidebar()">
+              (click)="closeSidebar()"
+              (contextmenu)="openSidebarToolContextMenu($event, tab)">
               <mat-icon>{{ tab.icon }}</mat-icon>
               <span>{{ tab.label }}</span>
+              @if (isPinned(tab.path)) {
+                <mat-icon class="nav-pin-ico" title="Pinned to top">push_pin</mat-icon>
+              }
             </a>
             <button type="button" class="nav-fav-btn" [class.favorited]="isFavorite(tab.path)"
               [attr.aria-label]="isFavorite(tab.path) ? 'Remove ' + tab.label + ' from favorites' : 'Add ' + tab.label + ' to favorites'"
@@ -286,10 +358,24 @@
             <button type="button" (click)="clearToolQuery()">Reset</button>
           </div>
         }
+        @if (hiddenPaths().length > 0) {
+          <div class="sidebar-filter-row" style="margin-top:6px">
+            <button type="button" class="fav-filter-btn" (click)="unhideAllTools()" title="Restore hidden tools in sidebar &amp; hub">
+              <mat-icon>visibility</mat-icon>
+              <span>Restore {{ hiddenPaths().length }} hidden tool{{ hiddenPaths().length === 1 ? '' : 's' }}</span>
+            </button>
+          </div>
+        }
       </nav>
-      <footer class="sidebar-footer" [attr.title]="versionSummary()">
-        <span class="version-main">v{{ version }}</span>
-        <span class="version-meta">· {{ totalToolsCount() }} tools · {{ buildDate }}</span>
+      <footer class="sidebar-footer" [attr.title]="versionSummary() + ' · Runs locally in your browser, nothing uploaded'">
+        <div class="footer-ver-line">
+          <span class="version-main">v{{ version }}</span>
+          <span class="version-meta">· {{ totalToolsCount() }} tools · {{ buildDate }}</span>
+        </div>
+        <div class="footer-local-badge">
+          <mat-icon>verified_user</mat-icon>
+          <span>Runs locally · Nothing uploaded</span>
+        </div>
       </footer>
     </aside>
 

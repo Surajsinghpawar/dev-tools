@@ -10,6 +10,8 @@ export const START_PAGE_STORAGE_KEY = 'dev-tools-start-page';
 export const AUTO_EXAMPLES_STORAGE_KEY = 'dev-tools-auto-examples';
 export const SMART_TOOLTIPS_STORAGE_KEY = 'dev-tools-smart-tooltips';
 export const RECENT_TOOLS_STORAGE_KEY = 'dev-tools-recent';
+export const PINNED_TOOLS_STORAGE_KEY = 'dev-tools-pinned';
+export const HIDDEN_TOOLS_STORAGE_KEY = 'dev-tools-hidden';
 
 const VALID_TOOL_PATHS = new Set(TOOL_CATALOG.map(t => t.path));
 
@@ -160,12 +162,171 @@ export function readRecentTools(
   }
 }
 
+/** Reads a deduplicated canonical path list from local storage. */
+export function readToolPathList(
+  storageKey: string,
+  validPaths: Set<string> = VALID_TOOL_PATHS,
+  storage: Pick<Storage, 'getItem'> | null = getSafeStorage()
+): string[] {
+  if (!storage) return [];
+  try {
+    const raw = storage.getItem(storageKey);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const item of parsed) {
+      if (typeof item !== 'string') continue;
+      const canonical = normalizeToolPath(item.trim());
+      if (validPaths.has(canonical) && !seen.has(canonical)) {
+        seen.add(canonical);
+        out.push(canonical);
+      }
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+export function writeToolPathList(
+  storageKey: string,
+  paths: string[],
+  storage: Pick<Storage, 'setItem'> | null = getSafeStorage()
+): void {
+  try {
+    storage?.setItem(storageKey, JSON.stringify(paths));
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+export interface WorkspaceSettingsBundle {
+  version: 1;
+  exportedAt: string;
+  theme?: string;
+  startPageMode?: StartPageMode;
+  autoLoadExamples?: boolean;
+  smartTooltips?: boolean;
+  rememberDrafts?: boolean;
+  favorites?: string[];
+  pinnedTools?: string[];
+  hiddenTools?: string[];
+  recentTools?: string[];
+  sidebarCollapsed?: boolean;
+  sidebarCompact?: boolean;
+  expandedGroups?: Record<string, boolean>;
+  drafts?: Record<string, string>;
+}
+
+/** Exports workspace preferences, favorites, pins, hidden tools, and optional drafts to JSON. */
+export function exportWorkspaceSettingsBundle(
+  includeDrafts = true,
+  storage: Storage | null = getSafeStorage(),
+  overrides?: Partial<Pick<WorkspaceSettingsBundle, 'favorites' | 'pinnedTools' | 'hiddenTools' | 'recentTools'>>
+): string {
+  const favsFromStorage = readToolPathList('dev-tools-favorites', VALID_TOOL_PATHS, storage);
+  const pinnedFromStorage = readToolPathList(PINNED_TOOLS_STORAGE_KEY, VALID_TOOL_PATHS, storage);
+  const hiddenFromStorage = readToolPathList(HIDDEN_TOOLS_STORAGE_KEY, VALID_TOOL_PATHS, storage);
+  const recentFromStorage = readRecentTools(VALID_TOOL_PATHS, storage);
+
+  const bundle: WorkspaceSettingsBundle = {
+    version: 1,
+    exportedAt: new Date().toISOString(),
+    theme: storage?.getItem('dev-tools-theme') ?? 'dark',
+    startPageMode: getStartPageMode(storage),
+    autoLoadExamples: isAutoLoadExamplesEnabled(storage),
+    smartTooltips: isSmartTooltipsEnabled(storage),
+    rememberDrafts: storage?.getItem('dev-tools-remember-drafts') !== 'false',
+    favorites: favsFromStorage.length ? favsFromStorage : (overrides?.favorites ?? []),
+    pinnedTools: pinnedFromStorage.length ? pinnedFromStorage : (overrides?.pinnedTools ?? []),
+    hiddenTools: hiddenFromStorage.length ? hiddenFromStorage : (overrides?.hiddenTools ?? []),
+    recentTools: recentFromStorage.length ? recentFromStorage : (overrides?.recentTools ?? []),
+    sidebarCollapsed: storage?.getItem('dev-tools-sidebar-collapsed') === 'true',
+    sidebarCompact: storage?.getItem('dev-tools-sidebar-compact') === 'true',
+  };
+
+  try {
+    const rawSec = storage?.getItem('dev-tools-sections-v2');
+    if (rawSec) bundle.expandedGroups = JSON.parse(rawSec) as Record<string, boolean>;
+  } catch {
+    // Ignore malformed sections.
+  }
+
+  if (includeDrafts && storage && typeof storage.length === 'number') {
+    const drafts: Record<string, string> = {};
+    for (let i = 0; i < storage.length; i++) {
+      const k = storage.key(i);
+      if (k && (k.startsWith('dev-tools-draft:') || k.startsWith('dev-tools-edraft:'))) {
+        const val = storage.getItem(k);
+        if (val !== null) drafts[k] = val;
+      }
+    }
+    bundle.drafts = drafts;
+  }
+
+  return JSON.stringify(bundle, null, 2);
+}
+
+/** Validates and imports a workspace settings bundle JSON into localStorage. */
+export function importWorkspaceSettingsBundle(
+  rawJson: string,
+  storage: Storage | null = getSafeStorage()
+): { draftsRestored: number; bundle: WorkspaceSettingsBundle } {
+  const parsed = JSON.parse(rawJson) as WorkspaceSettingsBundle;
+  if (!parsed || typeof parsed !== 'object' || parsed.version !== 1) {
+    throw new Error('Invalid workspace settings JSON (expected version: 1)');
+  }
+  if (storage) {
+    if (parsed.theme === 'light' || parsed.theme === 'dark') storage.setItem('dev-tools-theme', parsed.theme);
+    if (parsed.startPageMode) setStartPageMode(parsed.startPageMode, storage);
+    if (typeof parsed.autoLoadExamples === 'boolean') setAutoLoadExamplesEnabled(parsed.autoLoadExamples, storage);
+    if (typeof parsed.smartTooltips === 'boolean') setSmartTooltipsEnabled(parsed.smartTooltips, storage);
+    if (typeof parsed.rememberDrafts === 'boolean') storage.setItem('dev-tools-remember-drafts', String(parsed.rememberDrafts));
+    if (Array.isArray(parsed.favorites)) {
+      const validFavs = parsed.favorites.map(p => normalizeToolPath(String(p))).filter(p => VALID_TOOL_PATHS.has(p));
+      storage.setItem('dev-tools-favorites', JSON.stringify(Array.from(new Set(validFavs))));
+    }
+    if (Array.isArray(parsed.pinnedTools)) {
+      const validPinned = parsed.pinnedTools.map(p => normalizeToolPath(String(p))).filter(p => VALID_TOOL_PATHS.has(p));
+      writeToolPathList(PINNED_TOOLS_STORAGE_KEY, Array.from(new Set(validPinned)), storage);
+    }
+    if (Array.isArray(parsed.hiddenTools)) {
+      const validHidden = parsed.hiddenTools.map(p => normalizeToolPath(String(p))).filter(p => VALID_TOOL_PATHS.has(p));
+      writeToolPathList(HIDDEN_TOOLS_STORAGE_KEY, Array.from(new Set(validHidden)), storage);
+    }
+    if (Array.isArray(parsed.recentTools)) {
+      const validRecent = parsed.recentTools.map(p => normalizeToolPath(String(p))).filter(p => VALID_TOOL_PATHS.has(p)).slice(0, 6);
+      storage.setItem(RECENT_TOOLS_STORAGE_KEY, JSON.stringify(Array.from(new Set(validRecent))));
+    }
+    if (typeof parsed.sidebarCollapsed === 'boolean') storage.setItem('dev-tools-sidebar-collapsed', String(parsed.sidebarCollapsed));
+    if (typeof parsed.sidebarCompact === 'boolean') storage.setItem('dev-tools-sidebar-compact', String(parsed.sidebarCompact));
+    if (parsed.expandedGroups && typeof parsed.expandedGroups === 'object') {
+      storage.setItem('dev-tools-sections-v2', JSON.stringify(parsed.expandedGroups));
+    }
+  }
+
+  let draftsRestored = 0;
+  if (parsed.drafts && typeof parsed.drafts === 'object' && storage) {
+    for (const [k, v] of Object.entries(parsed.drafts)) {
+      if ((k.startsWith('dev-tools-draft:') || k.startsWith('dev-tools-edraft:')) && typeof v === 'string') {
+        storage.setItem(k, v);
+        draftsRestored++;
+      }
+    }
+  }
+  return { draftsRestored, bundle: parsed };
+}
+
 @Injectable({ providedIn: 'root' })
 export class AppPreferencesService {
   readonly startPageMode = signal<StartPageMode>(getStartPageMode());
   readonly autoLoadExamples = signal<boolean>(isAutoLoadExamplesEnabled());
   readonly smartTooltips = signal<boolean>(isSmartTooltipsEnabled());
   readonly recentPaths = signal<string[]>(readRecentTools());
+  readonly pinnedPaths = signal<string[]>(readToolPathList(PINNED_TOOLS_STORAGE_KEY));
+  readonly hiddenPaths = signal<string[]>(readToolPathList(HIDDEN_TOOLS_STORAGE_KEY));
 
   setStartPage(mode: StartPageMode): void {
     this.startPageMode.set(mode);
@@ -180,6 +341,48 @@ export class AppPreferencesService {
   setSmartTooltips(enabled: boolean): void {
     this.smartTooltips.set(enabled);
     setSmartTooltipsEnabled(enabled);
+  }
+
+  isPinned(path: string): boolean {
+    return this.pinnedPaths().includes(normalizeToolPath(path));
+  }
+
+  togglePinTool(path: string): void {
+    const canonical = normalizeToolPath(path);
+    if (!VALID_TOOL_PATHS.has(canonical)) return;
+    const next = this.pinnedPaths().includes(canonical)
+      ? this.pinnedPaths().filter(p => p !== canonical)
+      : [canonical, ...this.pinnedPaths()];
+    this.pinnedPaths.set(next);
+    writeToolPathList(PINNED_TOOLS_STORAGE_KEY, next);
+  }
+
+  isHidden(path: string): boolean {
+    return this.hiddenPaths().includes(normalizeToolPath(path));
+  }
+
+  toggleHideTool(path: string): void {
+    const canonical = normalizeToolPath(path);
+    if (!VALID_TOOL_PATHS.has(canonical)) return;
+    const next = this.hiddenPaths().includes(canonical)
+      ? this.hiddenPaths().filter(p => p !== canonical)
+      : [...this.hiddenPaths(), canonical];
+    this.hiddenPaths.set(next);
+    writeToolPathList(HIDDEN_TOOLS_STORAGE_KEY, next);
+  }
+
+  unhideAllTools(): void {
+    this.hiddenPaths.set([]);
+    writeToolPathList(HIDDEN_TOOLS_STORAGE_KEY, []);
+  }
+
+  reloadFromStorage(): void {
+    this.startPageMode.set(getStartPageMode());
+    this.autoLoadExamples.set(isAutoLoadExamplesEnabled());
+    this.smartTooltips.set(isSmartTooltipsEnabled());
+    this.recentPaths.set(readRecentTools());
+    this.pinnedPaths.set(readToolPathList(PINNED_TOOLS_STORAGE_KEY));
+    this.hiddenPaths.set(readToolPathList(HIDDEN_TOOLS_STORAGE_KEY));
   }
 
   recordRecentTool(path: string): void {

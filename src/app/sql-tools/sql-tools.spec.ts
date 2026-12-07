@@ -1,7 +1,12 @@
 import '@angular/compiler';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { describe, expect, it } from 'vitest';
 import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
-import { formatSql, formatSqlExportString, lintSql, minifySql, removeSqlNoLock } from './sql-formatter.util';
+import { SqlParamsTool } from './sql-params/sql-params';
+import { formatSql, formatSqlExportString, lintSql, minifySql, removeSqlNoLock, repairWrappedSql } from './sql-formatter.util';
+import * as spDapperUtil from './sql-sp-dapper/sql-sp-dapper.util';
+import * as sqlToolsUtil from './sql-tools.util';
 import { bindSqlParameters, buildSqlInClause, extractSqlParameters, generateSqlFromJson } from './sql-tools.util';
 import { defaultConnConfig, generateConnectionStrings, parseConnectionString } from './sql-conn/sql-conn.util';
 import { ddlToModel } from './sql-ddl-model/sql-ddl-model.util';
@@ -269,5 +274,203 @@ describe('sql-ddl-model.util', () => {
     const json = JSON.parse(ddlToModel(ddl, 'json'));
     expect(json.IsPaid).toBe(true);
     expect(typeof json.Total).toBe('number');
+  });
+});
+
+describe('stored procedure formatting and wrapped token repair', () => {
+  it('repairs hard-wrapped usp_getTimesheetManagerEmployees chunks and formats cleanly', () => {
+    const wrappedSp = [
+      "CREATE Procedure usp_getTimesheetManagerEmployees (                   @loggedInUserId int               )               AS               BEGIN                   DROP TABLE IF EXISTS #tempManagerReportees;                                  DECLARE @devTeamI",
+      "ds varchar(max) = '',                           @isUserRoleAllowed bit = 0;                                   IF EXISTS (                       SELECT sysRoleId                       FROM mstEmployee me                       INNER JOIN mstRole mr ON me.sy",
+      "sRoleId = mr.roleId                       WHERE empId = @loggedInUserId AND mr.roleCode NOT IN (105, 107)                   )                       SET @isUserRoleAllowed = 1;                   ELSE                       SET @isUserRoleAllowed = 0;",
+      "                                  SELECT empId                    INTO #tempManagerReportees                   FROM dbo.udf_myEnggTeamMembers(@loggedInUserId, 'B');                                   SELECT           x.empId,           x.EmployeeFullName + CASE",
+      "                                  WHEN elh.taskName IS NOT NULL                                    THEN ' [' + elh.taskName + ']'                                   ELSE ''                                END AS EmployeeFullName,           x.defaultBuId,",
+      "        x.contractHrs,           x.defaultEnggTeamId,           x.defaultEnggTeamMapId,       CAST(x.lastWorkingDate AS DATE) as lastWorkingDate   FROM       (           SELECT               me.empId,               me.EmployeeFullName,               ISNUL",
+      "L(mb.BuId, 0) AS defaultBuId,               CASE                   WHEN me.contractHrs > 0 THEN me.contractHrs                   WHEN etf.contractHrs > 0 THEN etf.contractHrs                   ELSE 40               END AS contractHrs,               ISNULL",
+      "(me.defaultFunctionalTeamId, 0) AS defaultEnggTeamId,               ISNULL(mem.mapEnggTeamMemberId, 0) AS defaultEnggTeamMapId,           leh.toDate as lastWorkingDate       FROM mstEmployee me           INNER JOIN #tempManagerReportees temEmp",
+      "               ON temEmp.empId = me.empId           LEFT JOIN mapEnggTeamMember mem               ON mem.empId = me.empId               AND mem.enggTeamId = me.defaultFunctionalTeamId               AND mem.isDeleted = 0           LEFT JOIN MapEmployeeBu mb",
+      "               ON mb.EmployeeId = me.empId               AND mb.IsDefault = 1               AND mb.isDeleted = 0           LEFT JOIN mstEnggTeam etf               ON etf.enggTeamId = me.defaultFunctionalTeamId         LEFT JOIN tblEmployeeLeaveHistory leh         ON",
+      "leh.EmpId = me.EmpId         AND leh.IsDeleted = 0         AND leh.IsActive = 1         AND leh.StatusCode = 101         AND leh.LeaveTypeId IN         (             SELECT TaskId             FROM mstTask             WHERE TaskName IN ('Retirement', 'Ter",
+      "mination')         )       WHERE @isUserRoleAllowed = 1             AND me.isActive = 1             AND me.isDeleted = 0                  UNION                  SELECT               me.empId,               me.EmployeeFullName,               ISNULL(mb.BuId",
+      ", 0) AS defaultBuId,               CASE                   WHEN me.contractHrs > 0 THEN me.contractHrs                   WHEN etf.contractHrs > 0 THEN etf.contractHrs                   ELSE 40               END AS contractHrs,               ISNULL(me.defau",
+      "ltFunctionalTeamId, 0) AS defaultEnggTeamId,               ISNULL(mem.mapEnggTeamMemberId, 0) AS defaultEnggTeamMapId,           leh.toDate as lastWorkingDate       FROM mstEmployee me           LEFT JOIN mapEnggTeamMember mem               ON mem.empId =",
+      "me.empId               AND mem.enggTeamId = me.defaultFunctionalTeamId               AND mem.isDeleted = 0           LEFT JOIN MapEmployeeBu mb               ON mb.EmployeeId = me.empId               AND mb.IsDefault = 1               AND mb.isDeleted =",
+      "0           LEFT JOIN mstEnggTeam etf               ON etf.enggTeamId = me.defaultFunctionalTeamId         LEFT JOIN tblEmployeeLeaveHistory leh         ON leh.EmpId = me.EmpId         AND leh.IsDeleted = 0         AND leh.IsActive = 1         AND leh.Sta",
+      "tusCode = 101         AND leh.LeaveTypeId IN         (             SELECT TaskId             FROM mstTask             WHERE TaskName IN ('Retirement', 'Termination')         )       WHERE me.empId = @loggedInUserId       ) x       OUTER APPLY       (",
+      "      SELECT TOP 1 *           FROM tblEmployeeLeaveHistory elh      LEFT JOIN mstTask t           ON t.taskId = elh.LeaveTypeId      WHERE elh.empId = x.empId             AND elh.statusCode = 101             AND CAST(ISNULL(elh.toDate, GETDATE()) AS DATE",
+      ") >= CAST(GETDATE() AS DATE)          and t.taskName not in ('Termination','Retirement')     ORDER BY elh.toDate DESC, elh.EmployeeLeaveHistoryId DESC       ) elh                order by x.EmployeeFullName                          DROP TABLE IF EXISTS #te",
+      "mpManagerReportees;                   DROP TABLE IF EXISTS #AllowedRoleIds;               END"
+    ].join('\n\n');
+
+    const repaired = repairWrappedSql(wrappedSp);
+    expect(repaired.repairedCount).toBeGreaterThan(0);
+
+    const formatted = formatSql(wrappedSp, {
+      keywordCase: 'upper',
+      indent: '2'
+    });
+
+    // Repaired split tokens
+    expect(formatted).toContain('@devTeamIds VARCHAR(MAX)');
+    expect(formatted).not.toContain('@devTeamI ds');
+    expect(formatted).toContain('me.sysRoleId');
+    expect(formatted).toContain('ISNULL(mb.BuId, 0)');
+    expect(formatted).toContain("WHERE TaskName IN ('Retirement', 'Termination')");
+    expect(formatted).toContain('me.defaultFunctionalTeamId');
+    expect(formatted).toContain('leh.StatusCode = 101');
+    expect(formatted).toContain('#tempManagerReportees');
+    expect(formatted).toContain('ON leh.EmpId = me.EmpId');
+
+    // Structural T-SQL stored procedure formatting
+    expect(formatted).toContain('BEGIN');
+    expect(formatted).toContain('END');
+    expect(formatted).toContain('  DROP TABLE IF EXISTS #tempManagerReportees;');
+    expect(formatted).toContain('  IF EXISTS (');
+    expect(formatted).toContain('    SELECT sysRoleId');
+    expect(formatted).toContain('  SET @isUserRoleAllowed = 1;');
+    expect(formatted).toContain('  ELSE');
+    expect(formatted).toContain('  SELECT empId');
+    expect(formatted).toContain('  INTO #tempManagerReportees');
+    expect(formatted).toContain('  FROM (');
+    expect(formatted).toContain('OUTER APPLY (');
+    expect(formatted).toContain('NOT IN (');
+    expect(formatted).toContain('  DROP TABLE IF EXISTS #AllowedRoleIds;');
+  });
+
+  it('repairs isolated broken tokens without corrupting multi-line strings or adjacent alias lines', () => {
+    const isolated = [
+      'SELECT',
+      "  'line1",
+      "line2' AS multi_text,",
+      '  ISNUL',
+      'L(u.na',
+      'me, @defau',
+      'ltVal) AS display_name',
+      'FROM #Tmp',
+      't',
+      'WHERE t.id = @user',
+      'Id;'
+    ].join('\n');
+
+    const repaired = repairWrappedSql(isolated);
+    expect(repaired.sql).toContain("'line1\nline2'");
+    expect(repaired.sql).toContain('ISNULL(u.name, @defaultVal)');
+    expect(repaired.sql).toContain('FROM #Tmp\nt\nWHERE');
+    expect(repaired.sql).toContain('@userId');
+
+    const formatted = formatSql(isolated, { keywordCase: 'upper', indent: '2' });
+    expect(formatted).toContain("'line1\nline2'");
+    expect(formatted).toContain('ISNULL(u.name, @defaultVal)');
+    expect(formatted).toContain('FROM #Tmp t');
+    expect(formatted).toContain('WHERE t.id = @userId;');
+  });
+
+  it('formats CTE comma transitions and CASE boolean conditions properly', () => {
+    const sql = `WITH a AS (SELECT id FROM t1 WHERE active = 1), b AS (SELECT id, CASE WHEN x = 1 AND y = 2 THEN 1 ELSE 0 END AS flag FROM t2) SELECT a.id, b.flag FROM a INNER JOIN b ON a.id = b.id;`;
+    const formatted = formatSql(sql, { keywordCase: 'upper', indent: '2' });
+
+    expect(formatted).toContain('WITH a AS (');
+    expect(formatted).toContain('),\n  b AS (');
+    expect(formatted).toContain('SELECT a.id');
+    expect(formatted).toContain('WHEN x = 1 AND y = 2 THEN 1');
+  });
+
+  it('extracts/binds wrapped SP parameters while ignoring @@system variables and converts wrapped SP to Dapper', () => {
+    const wrappedMiniSp = [
+      'CREATE PROCEDURE usp_Demo @devTeamI',
+      'ds VARCHAR(MAX), @isAllo',
+      'wed BIT = 0 AS BEGIN SELECT @@ROWCOUNT AS rc, * FROM t WHERE id = @devTeamI',
+      'ds AND flag = @isAllo',
+      'wed; END'
+    ].join('\n\n');
+
+    const params = sqlToolsUtil.extractSqlParameters(wrappedMiniSp);
+    expect(params).toEqual(['@devTeamIds', '@isAllowed']);
+
+    const bound = sqlToolsUtil.bindSqlParameters(
+      'SELECT @@ROWCOUNT AS rc WHERE team = @devTeamI\n\nds AND ok = @isAllo\n\nwed',
+      '@devTeamIds=1,2\n@isAllowed=true',
+      'tsql'
+    );
+    expect(bound.boundCount).toBe(2);
+    expect(bound.boundSql).toContain('@@ROWCOUNT');
+    expect(bound.boundSql).toContain("team = '1,2'");
+
+    const dapper = spDapperUtil.convertStoredProcToDapper(wrappedMiniSp);
+    expect(dapper.procName).toBe('usp_Demo');
+    expect(dapper.params.length).toBe(2);
+    expect(dapper.csharpCode).toContain('devTeamIds');
+    expect(dapper.csharpCode).toContain('isAllowed');
+  });
+});
+
+describe('SQL Param Builder stored procedure (EXEC) and UI workflows', () => {
+  it('extracts and binds EXEC sp_test @userId across JSON, relaxed JSON, key=value, DECLARE/SET, and scalar inputs', () => {
+    expect(extractSqlParameters('exec sp_test @userId')).toEqual(['@userId']);
+    expect(bindSqlParameters('exec sp_test @userId', '{ "userId": 42 }', 'tsql').boundSql).toBe('exec sp_test 42');
+    expect(bindSqlParameters('exec sp_test @userId', "{ userId: 42, }", 'tsql').boundSql).toBe('exec sp_test 42');
+    expect(bindSqlParameters('exec sp_test @userId', 'userid = 42', 'tsql').boundSql).toBe('exec sp_test 42');
+    expect(bindSqlParameters('exec sp_test @userId', 'DECLARE @userId INT = 42;', 'tsql').boundSql).toBe('exec sp_test 42');
+    expect(bindSqlParameters('exec sp_test @userId', '42', 'tsql').boundSql).toBe('exec sp_test 42');
+  });
+
+  it('handles named EXEC parameters, return codes, literals, and DECLARE without corrupting argument labels', () => {
+    expect(extractSqlParameters('EXEC sp_test @userId = 42')).toEqual([]);
+    expect(bindSqlParameters('EXEC sp_test @userId = 42', '{ "userId": 99 }', 'tsql').boundSql).toBe('EXEC sp_test @userId = 42');
+
+    expect(extractSqlParameters('EXEC dbo.sp_test @userId = @userId, @status = @status')).toEqual(['@userId', '@status']);
+    const namedSp = bindSqlParameters(
+      'EXEC dbo.sp_test @userId = @userId, @status = @status',
+      "@userId = 7, @status = 'active';",
+      'tsql'
+    );
+    expect(namedSp.boundCount).toBe(2);
+    expect(namedSp.missing).toEqual([]);
+    expect(namedSp.boundSql).toBe("EXEC dbo.sp_test @userId = 7, @status = 'active'");
+
+    expect(extractSqlParameters('EXEC @rc = dbo.sp_test @userId = @uid')).toEqual(['@uid']);
+    expect(bindSqlParameters('EXEC @rc = dbo.sp_test @userId = @uid', 'uid = 5', 'tsql').boundSql).toBe(
+      'EXEC @rc = dbo.sp_test @userId = 5'
+    );
+
+    const withDecl = bindSqlParameters('DECLARE @userId INT = @uid;\nEXEC sp_test @userId;', '{ "uid": 5, "userId": 9 }', 'tsql');
+    expect(withDecl.boundSql).toBe('DECLARE @userId INT = 5;\nEXEC sp_test 9;');
+  });
+
+  it('renders inline @userId input in SqlParamsTool when adding exec sp_test @userId and binds typed output', async () => {
+    await TestBed.configureTestingModule({
+      imports: [SqlParamsTool],
+      providers: [provideRouter([])],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(SqlParamsTool);
+    const comp = fixture.componentInstance;
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const sqlEl = fixture.nativeElement.querySelector('pre.editable') as HTMLElement;
+    sqlEl.innerText = 'exec sp_test @userId';
+    comp.onSqlInput({ target: sqlEl } as unknown as Event);
+    await new Promise((r) => setTimeout(r, 15));
+    fixture.detectChanges();
+
+    expect(comp.detectedParams()).toEqual(['@userId']);
+    expect(comp.paramsInput()).toBe('');
+
+    const paramInput = fixture.nativeElement.querySelector('.param-builder-grid input.param-input') as HTMLInputElement;
+    expect(paramInput).toBeTruthy();
+
+    paramInput.value = '42';
+    comp.onParamFieldInput('@userId', { target: paramInput } as unknown as Event);
+    fixture.detectChanges();
+
+    expect(comp.boundCount()).toBe(1);
+    expect(comp.missingParams()).toEqual([]);
+    expect(comp.output()).toContain('EXEC sp_test 42');
+
+    comp.setOutputMode('dapper');
+    fixture.detectChanges();
+    expect(comp.output()).toContain('userId = 42');
+    expect(comp.output()).not.toContain('userId = "42"');
   });
 });

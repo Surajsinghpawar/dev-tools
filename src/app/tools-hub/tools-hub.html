@@ -64,6 +64,11 @@
           ★ Starred ({{ favoritePaths().length }})
         </button>
       }
+      @if (hiddenPaths().length > 0) {
+        <button type="button" class="pill-btn" (click)="unhideAll()" title="Unhide hidden tools">
+          Show {{ hiddenPaths().length }} Hidden
+        </button>
+      }
       @for (g of groups; track g.id) {
         <button type="button" class="pill-btn" [class.active]="selectedGroup() === g.id" (click)="selectedGroup.set(g.id)">
           {{ g.label }} ({{ groupCount(g.id) }})
@@ -81,7 +86,10 @@
       </h2>
       <div class="hub-quick-grid">
         @for (item of quickJumpTools(); track item.entry.path) {
-          <a class="hub-quick-card" [routerLink]="'/' + item.entry.path">
+          <a
+            class="hub-quick-card"
+            [routerLink]="'/' + item.entry.path"
+            (contextmenu)="openHubCardContextMenu($event, item.entry)">
             <span class="hub-card-icon small"><mat-icon>{{ item.entry.icon }}</mat-icon></span>
             <div class="hub-quick-copy">
               <strong>{{ item.entry.label }}</strong>
@@ -113,11 +121,17 @@
       </h2>
       <div class="hub-grid">
         @for (item of sec.items; track item.path) {
-          <a class="hub-card" [routerLink]="'/' + item.path">
+          <a
+            class="hub-card"
+            [routerLink]="'/' + item.path"
+            (contextmenu)="openHubCardContextMenu($event, item)">
             <div class="hub-card-top">
               <span class="hub-card-icon"><mat-icon>{{ item.icon }}</mat-icon></span>
               <span class="hub-card-title">{{ item.label }}</span>
-              @if (isRecent(item.path) && !isFavorite(item.path)) {
+              @if (isPinned(item.path)) {
+                <span class="hub-tag" title="Pinned to top">Pinned</span>
+              }
+              @if (isRecent(item.path) && !isFavorite(item.path) && !isPinned(item.path)) {
                 <span class="hub-tag">Recent</span>
               }
               <button

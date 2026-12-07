@@ -9,7 +9,14 @@ import { downloadTextFile } from '../../shared/download';
 import { OutputActionsComponent } from '../../shared/output-actions';
 import { HandoffTarget, readShareState, ToolHandoffService } from '../../shared/tool-handoff';
 import { formatSql } from '../sql-formatter.util';
-import { bindSqlParameters, extractSqlParameters, parseSqlParamInput, serializeSqlLiteral, SqlDialect } from '../sql-tools.util';
+import {
+  bindSqlParameters,
+  extractSqlParameters,
+  parseSqlParamInput,
+  resolveParamLookup,
+  SqlDialect,
+  transformSqlParameters
+} from '../sql-tools.util';
 
 type ParamOutputMode = 'sql' | 'dapper' | 'csharp-cmd' | 'jdbc' | 'spring-jdbc';
 
@@ -23,6 +30,9 @@ const SAMPLE_PARAMS_TSQL = JSON.stringify(
 const SAMPLE_SQL_PG =
   `SELECT id, email, status, total_amount\nFROM orders\nWHERE customer_id = $1\n  AND status = $2\n  AND total_amount >= $3;`;
 const SAMPLE_PARAMS_PG = JSON.stringify([42, 'paid', 99.5], null, 2);
+const SAMPLE_SQL_EXEC =
+  `EXEC dbo.sp_test\n  @userId = @userId,\n  @status = @status,\n  @includeInactive = @includeInactive;`;
+const SAMPLE_PARAMS_EXEC = JSON.stringify({ userId: 1042, status: 'active', includeInactive: false }, null, 2);
 
 @Component({
   selector: 'app-sql-params',
@@ -105,6 +115,8 @@ export class SqlParamsTool implements AfterViewInit {
   readonly error = signal('');
   readonly copied = signal(false);
 
+  private paramsEdited = false;
+
   readonly dialects: { value: SqlDialect; label: string }[] = [
     { value: 'tsql',     label: 'SQL Server' },
     { value: 'postgres', label: 'PostgreSQL' },
@@ -114,27 +126,20 @@ export class SqlParamsTool implements AfterViewInit {
 
   onSqlInput(e: Event): void {
     const el = e.target as HTMLElement;
-    setTimeout(() => {
-      this.sqlInput.set(el.innerText);
-      this.detectedParams.set(extractSqlParameters(this.sqlInput()));
-      this.run();
-    });
+    setTimeout(() => this.applySqlChange(el.innerText));
   }
 
   onSqlPaste(e: ClipboardEvent): void {
     e.preventDefault();
     const text = e.clipboardData?.getData('text/plain') ?? '';
     insertPlainTextAtSelection(e.target as HTMLElement, text);
-    setTimeout(() => {
-      this.sqlInput.set((e.target as HTMLElement).innerText);
-      this.detectedParams.set(extractSqlParameters(this.sqlInput()));
-      this.run();
-    });
+    setTimeout(() => this.applySqlChange((e.target as HTMLElement).innerText));
   }
 
   onParamsInput(e: Event): void {
     const el = e.target as HTMLElement;
     setTimeout(() => {
+      this.paramsEdited = true;
       this.paramsInput.set(el.innerText);
       this.run();
     });
@@ -145,9 +150,77 @@ export class SqlParamsTool implements AfterViewInit {
     const text = e.clipboardData?.getData('text/plain') ?? '';
     insertPlainTextAtSelection(e.target as HTMLElement, text);
     setTimeout(() => {
+      this.paramsEdited = true;
       this.paramsInput.set((e.target as HTMLElement).innerText);
       this.run();
     });
+  }
+
+  paramFieldValue(param: string): string {
+    try {
+      const parsed = parseSqlParamInput(this.paramsInput());
+      if (/^\d+$/.test(param) || /^\$\d+$/.test(param)) {
+        const idx = Number(param.replace('$', '')) - 1;
+        if (idx >= 0 && idx < parsed.positional.length) {
+          return this.formatInlineValue(parsed.positional[idx]);
+        }
+        const looked = resolveParamLookup(parsed, param);
+        return looked.found ? this.formatInlineValue(looked.value) : '';
+      }
+      const looked = resolveParamLookup(parsed, param);
+      return looked.found ? this.formatInlineValue(looked.value) : '';
+    } catch {
+      return '';
+    }
+  }
+
+  onParamFieldInput(param: string, e: Event): void {
+    const rawVal = (e.target as HTMLInputElement).value;
+    this.paramsEdited = true;
+    const names = this.detectedParams();
+    const isPositionalOnly = names.every(n => /^\d+$/.test(n) || /^\$\d+$/.test(n));
+
+    if (isPositionalOnly) {
+      let arr: unknown[] = [];
+      try {
+        const parsed = parseSqlParamInput(this.paramsInput());
+        arr = [...parsed.positional];
+      } catch {
+        arr = [];
+      }
+      const idx = Math.max(0, Number(param.replace('$', '')) - 1);
+      while (arr.length <= idx) arr.push('');
+      arr[idx] = rawVal === '' ? null : this.parseInlineValue(rawVal);
+      const next = JSON.stringify(arr, null, 2);
+      this.paramsInput.set(next);
+      if (this.paramsPre?.nativeElement) this.paramsPre.nativeElement.innerText = next;
+      this.run();
+      return;
+    }
+
+    const obj: Record<string, unknown> = {};
+    try {
+      const parsed = parseSqlParamInput(this.paramsInput());
+      for (const p of names) {
+        if (/^\d+$/.test(p)) continue;
+        const bare = p.replace(/^[@:$]/, '');
+        const looked = resolveParamLookup(parsed, p);
+        if (looked.found) obj[bare] = looked.value;
+      }
+    } catch {
+      // Ignore partial raw JSON when switching back to inline field edit
+    }
+    const bareParam = param.replace(/^[@:$]/, '');
+    if (rawVal === '') {
+      delete obj[bareParam];
+    } else {
+      obj[bareParam] = this.parseInlineValue(rawVal);
+    }
+
+    const next = Object.keys(obj).length ? JSON.stringify(obj, null, 2) : '';
+    this.paramsInput.set(next);
+    if (this.paramsPre?.nativeElement) this.paramsPre.nativeElement.innerText = next;
+    this.run();
   }
 
   setDialect(dialect: SqlDialect): void {
@@ -168,12 +241,27 @@ export class SqlParamsTool implements AfterViewInit {
   scaffoldParams(): void {
     const names = this.detectedParams();
     if (!names.length) return;
+    this.paramsEdited = true;
+    let parsed: ReturnType<typeof parseSqlParamInput> | null = null;
+    try {
+      parsed = parseSqlParamInput(this.paramsInput());
+    } catch {
+      parsed = null;
+    }
     let template = '';
     if (names.every(n => /^\d+$/.test(n) || /^\$\d+$/.test(n))) {
-      template = JSON.stringify(names.map((_, i) => `val_${i + 1}`), null, 2);
+      const values = names.map((n, i) => {
+        const idx = Number(n.replace('$', '')) - 1;
+        return parsed && idx >= 0 && idx < parsed.positional.length ? parsed.positional[idx] : `val_${i + 1}`;
+      });
+      template = JSON.stringify(values, null, 2);
     } else {
-      const obj: Record<string, string> = {};
-      for (const n of names) obj[n.replace(/^[@:$]/, '')] = '';
+      const obj: Record<string, unknown> = {};
+      for (const n of names) {
+        const bare = n.replace(/^[@:$]/, '');
+        const looked = parsed ? resolveParamLookup(parsed, n) : { found: false, value: undefined };
+        obj[bare] = looked.found ? looked.value : '';
+      }
       template = JSON.stringify(obj, null, 2);
     }
     this.paramsInput.set(template);
@@ -181,9 +269,10 @@ export class SqlParamsTool implements AfterViewInit {
     this.run();
   }
 
-  loadExample(preset: 'tsql' | 'pg' = 'tsql'): void {
-    const sampleSql = preset === 'pg' ? SAMPLE_SQL_PG : SAMPLE_SQL_TSQL;
-    const sampleParams = preset === 'pg' ? SAMPLE_PARAMS_PG : SAMPLE_PARAMS_TSQL;
+  loadExample(preset: 'tsql' | 'pg' | 'exec' = 'tsql'): void {
+    this.paramsEdited = false;
+    const sampleSql = preset === 'pg' ? SAMPLE_SQL_PG : preset === 'exec' ? SAMPLE_SQL_EXEC : SAMPLE_SQL_TSQL;
+    const sampleParams = preset === 'pg' ? SAMPLE_PARAMS_PG : preset === 'exec' ? SAMPLE_PARAMS_EXEC : SAMPLE_PARAMS_TSQL;
     this.dialect.set(preset === 'pg' ? 'postgres' : 'tsql');
     this.sqlInput.set(sampleSql);
     this.paramsInput.set(sampleParams);
@@ -196,13 +285,12 @@ export class SqlParamsTool implements AfterViewInit {
   async pasteSql(): Promise<void> {
     const text = await pasteFromClipboard();
     if (text === null) return;
-    this.sqlInput.set(text);
     if (this.sqlPre?.nativeElement) this.sqlPre.nativeElement.innerText = text;
-    this.detectedParams.set(extractSqlParameters(text));
-    this.run();
+    this.applySqlChange(text);
   }
 
   clear(): void {
+    this.paramsEdited = false;
     this.sqlInput.set('');
     this.paramsInput.set('');
     if (this.sqlPre?.nativeElement) this.sqlPre.nativeElement.innerText = '';
@@ -212,6 +300,52 @@ export class SqlParamsTool implements AfterViewInit {
     this.boundCount.set(0);
     this.missingParams.set([]);
     this.error.set('');
+  }
+
+  private applySqlChange(nextSql: string): void {
+    this.sqlInput.set(nextSql);
+    const detected = extractSqlParameters(nextSql);
+    this.detectedParams.set(detected);
+
+    const trimmedParams = this.paramsInput().trim();
+    const isUntouchedPreset =
+      !this.paramsEdited &&
+      (trimmedParams === SAMPLE_PARAMS_TSQL.trim() ||
+        trimmedParams === SAMPLE_PARAMS_PG.trim() ||
+        trimmedParams === SAMPLE_PARAMS_EXEC.trim());
+    if (isUntouchedPreset && detected.length) {
+      const parsed = parseSqlParamInput(trimmedParams);
+      const hasAnyMatch = detected.some((p) => {
+        if (/^\d+$/.test(p)) return Number(p) - 1 < parsed.positional.length && parsed.isPurePositional;
+        return resolveParamLookup(parsed, p).found;
+      });
+      if (!hasAnyMatch) {
+        this.paramsInput.set('');
+        if (this.paramsPre?.nativeElement) this.paramsPre.nativeElement.innerText = '';
+      }
+    }
+    this.run();
+  }
+
+  private formatInlineValue(val: unknown): string {
+    if (val === undefined) return '';
+    if (val === null) return 'null';
+    if (val === '') return '""';
+    return String(val);
+  }
+
+  private parseInlineValue(raw: string): unknown {
+    const trimmed = raw.trim();
+    if (trimmed === 'null' || trimmed === 'NULL') return null;
+    if (trimmed === 'true' || trimmed === 'TRUE') return true;
+    if (trimmed === 'false' || trimmed === 'FALSE') return false;
+    if (trimmed === '""' || trimmed === "''") return '';
+    if (/^-?(0|[1-9]\d*)(\.\d+)?$/.test(trimmed)) return Number(trimmed);
+    if ((trimmed.startsWith("'") && trimmed.endsWith("'") && trimmed.length >= 2) ||
+        (trimmed.startsWith('"') && trimmed.endsWith('"') && trimmed.length >= 2)) {
+      return trimmed.slice(1, -1);
+    }
+    return raw;
   }
 
   async copy(): Promise<void> {
@@ -331,56 +465,18 @@ export class SqlParamsTool implements AfterViewInit {
   }
 
   private replaceParamsOutsideStrings(sql: string, onParam: (token: string) => string): string {
-    let out = '';
-    for (let i = 0; i < sql.length; i++) {
-      const ch = sql[i];
-      if (ch === '-' && sql[i + 1] === '-') {
-        const end = sql.indexOf('\n', i);
-        const stop = end === -1 ? sql.length : end;
-        out += sql.slice(i, stop);
-        i = stop - 1;
-        continue;
-      }
-      if (ch === '/' && sql[i + 1] === '*') {
-        const end = sql.indexOf('*/', i + 2);
-        const stop = end === -1 ? sql.length : end + 2;
-        out += sql.slice(i, stop);
-        i = stop - 1;
-        continue;
-      }
-      if (ch === "'" || ch === '"' || ch === '`') {
-        const q = ch;
-        let j = i + 1;
-        while (j < sql.length) {
-          if (sql[j] === q && sql[j + 1] === q) { j += 2; continue; }
-          if (sql[j] === q) { j++; break; }
-          j++;
-        }
-        out += sql.slice(i, j);
-        i = j - 1;
-        continue;
-      }
-      if (ch === '?' && sql[i + 1] !== '?') {
-        out += onParam('?');
-        continue;
-      }
-      if ((ch === '@' || ch === '$' || (ch === ':' && sql[i + 1] !== ':')) && /[A-Za-z0-9_]/.test(sql[i + 1] ?? '')) {
-        let j = i + 1;
-        while (j < sql.length && /[A-Za-z0-9_]/.test(sql[j])) j++;
-        out += onParam(sql.slice(i, j));
-        i = j - 1;
-        continue;
-      }
-      out += ch;
-    }
-    return out;
+    return transformSqlParameters(sql, (token) => onParam(token));
   }
 
   private extractTypedParams(): [string, unknown][] {
     const names = this.detectedParams().map(n => n.replace(/^[@:$]/, '')).filter(Boolean);
-    const { named } = parseSqlParamInput(this.paramsInput() || '{}');
-    const keys = names.length ? names : Object.keys(named).filter(k => !/^[@:$]/.test(k));
-    return keys.map(k => [k.replace(/[^A-Za-z0-9_]/g, '_'), named[k]]);
+    const parsed = parseSqlParamInput(this.paramsInput() || '{}');
+    const keys = names.length ? names : Object.keys(parsed.named).filter(k => !/^[@:$]/.test(k));
+    return keys.map((k, idx) => {
+      const looked = resolveParamLookup(parsed, k);
+      const fallback = parsed.isPurePositional && idx < parsed.positional.length ? parsed.positional[idx] : undefined;
+      return [k.replace(/[^A-Za-z0-9_]/g, '_'), looked.found ? looked.value : fallback];
+    });
   }
 
   private jdbcSetter(pos: number, val: unknown): string {
@@ -414,24 +510,7 @@ export class SqlParamsTool implements AfterViewInit {
   }
 
   private extractDapperParams(): [string, string][] {
-    const names = this.detectedParams().map(n => n.replace(/^[@:$]/, '')).filter(Boolean);
-    let parsed: Record<string, unknown> = {};
-    const raw = this.paramsInput().trim();
-    if (raw.startsWith('{')) {
-      try {
-        const obj = JSON.parse(raw);
-        if (obj && typeof obj === 'object' && !Array.isArray(obj)) parsed = obj as Record<string, unknown>;
-      } catch {
-        // Ignore partial JSON while typing; fall back to detected parameter names
-      }
-    } else if (raw) {
-      for (const line of raw.split(/\r?\n/)) {
-        const eq = line.indexOf('=');
-        if (eq > 0) parsed[line.slice(0, eq).trim().replace(/^[@:$]/, '')] = line.slice(eq + 1).trim();
-      }
-    }
-    const keys = names.length ? names : Object.keys(parsed);
-    return keys.map(k => [k.replace(/[^A-Za-z0-9_]/g, '_'), this.toCSharpLiteral(parsed[k])]);
+    return this.extractTypedParams().map(([k, val]) => [k, this.toCSharpLiteral(val)]);
   }
 
   private toCSharpLiteral(val: unknown): string {

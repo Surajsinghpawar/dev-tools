@@ -1,0 +1,412 @@
+<div class="jsd-shell">
+  <!-- Toolbar -->
+  <mat-card class="sd-toolbar-card">
+    <div class="sd-toolbar-row">
+      <div class="sd-btn-row" role="radiogroup" aria-label="JSON Schema draft version">
+        <button type="button" class="sd-pill-btn"
+          [class.active]="schemaDoc().schemaVersion.includes('2020-12')"
+          (click)="setDraft('https://json-schema.org/draft/2020-12/schema')">
+          Draft 2020-12
+        </button>
+        <button type="button" class="sd-pill-btn"
+          [class.active]="schemaDoc().schemaVersion.includes('draft-07')"
+          (click)="setDraft('http://json-schema.org/draft-07/schema#')">
+          Draft-07
+        </button>
+      </div>
+
+      <div class="sd-btn-row">
+        <button type="button" class="sd-ghost-btn icon-only" [disabled]="!canUndo()" (click)="undo()" title="Undo (Ctrl+Z)">
+          <mat-icon>undo</mat-icon>
+        </button>
+        <button type="button" class="sd-ghost-btn icon-only" [disabled]="!canRedo()" (click)="redo()" title="Redo (Ctrl+Y)">
+          <mat-icon>redo</mat-icon>
+        </button>
+        <button type="button" class="sd-primary-btn" (click)="addProperty(schemaDoc().root.id)" [disabled]="schemaDoc().root.type !== 'object'">
+          <mat-icon>add</mat-icon>
+          Add Root Field
+        </button>
+        <button type="button" class="sd-ghost-btn" (click)="autoLayoutGraph()">
+          <mat-icon>auto_fix_high</mat-icon>
+          Auto Layout
+        </button>
+        <button type="button" class="sd-ghost-btn" [class.active]="importOpen()" (click)="toggleImportDrawer()">
+          <mat-icon>upload_file</mat-icon>
+          Import JSON / Schema
+        </button>
+        <button type="button" class="sd-ghost-btn" (click)="exportToDbErd()" title="Convert nested JSON Schema into SQL Tables + Foreign Keys">
+          <mat-icon>account_tree</mat-icon>
+          Schema → DB ERD
+        </button>
+        <button type="button" class="sd-ghost-btn" (click)="loadSample()">
+          <mat-icon>lightbulb</mat-icon>
+          Sample
+        </button>
+        <button type="button" class="sd-ghost-btn" (click)="clearAll()">
+          <mat-icon>clear</mat-icon>
+          Reset
+        </button>
+      </div>
+    </div>
+
+    @if (importOpen()) {
+      <div class="sd-import-drawer">
+        <div class="sd-import-head">
+          <span>Paste any existing <code>JSON Schema</code> or sample <code>JSON</code> payload to populate the designer</span>
+          <div class="sd-btn-row">
+            <button type="button" class="sd-primary-btn" (click)="importJsonOrSchema()">
+              <mat-icon>schema</mat-icon>
+              Import into Designer
+            </button>
+            <button type="button" class="sd-ghost-btn" (click)="toggleImportDrawer()">Close</button>
+          </div>
+        </div>
+        <textarea
+          class="sd-import-textarea"
+          rows="7"
+          [value]="importText()"
+          (input)="importText.set($any($event.target).value)"
+          placeholder='{"id": "550e8400-...", "email": "ada@dev.io"}'></textarea>
+        @if (importError()) {
+          <div class="sd-error-bar">
+            <mat-icon>error_outline</mat-icon>
+            {{ importError() }}
+          </div>
+        }
+      </div>
+    }
+  </mat-card>
+
+  <!-- Main Workspace: Visual Graph / Tree + Field Constraint Inspector -->
+  <div class="jsd-workspace">
+    <mat-card class="sd-panel-card">
+      <div class="sd-card-title">
+        <span>Schema Structure ({{ flatRows().length }} nodes)</span>
+        <div class="sd-btn-row push-right">
+          <button type="button" class="sd-tab-btn" [class.active]="stageView() === 'graph'" (click)="stageView.set('graph')">
+            <mat-icon>hub</mat-icon> Visual Graph
+          </button>
+          <button type="button" class="sd-tab-btn" [class.active]="stageView() === 'tree'" (click)="stageView.set('tree')">
+            <mat-icon>account_tree</mat-icon> Property Tree
+          </button>
+        </div>
+      </div>
+
+      @if (stageView() === 'graph') {
+        <div class="graph-viewport" (contextmenu)="openGraphContextMenu($event)">
+          <div class="graph-stage" [style.width.px]="graphBounds().width" [style.height.px]="graphBounds().height">
+            <svg class="graph-svg" [attr.width]="graphBounds().width" [attr.height]="graphBounds().height">
+              @for (edge of graph().edges; track edge.id) {
+                <path class="graph-edge" [class.is-array]="edge.isArray" [attr.d]="edge.path" />
+              }
+            </svg>
+
+            @for (edge of graph().edges; track edge.id) {
+              <span class="edge-pill" [style.left.px]="edge.midX" [style.top.px]="edge.midY">{{ edge.label }}</span>
+            }
+
+            @for (gNode of graph().nodes; track gNode.id) {
+              <div
+                class="graph-card"
+                [class.selected]="selectedNodeId() === gNode.id"
+                [style.left.px]="gNode.x"
+                [style.top.px]="gNode.y"
+                [style.width.px]="nodeWidth"
+                (click)="selectNode(gNode.id)"
+                (contextmenu)="openNodeContextMenuById($event, gNode.id)">
+                <div class="graph-card-head" [style.--node-accent]="gNode.color" (pointerdown)="startGraphNodeDrag(gNode, $event)">
+                  <span class="node-dot" [style.background]="gNode.color"></span>
+                  <span class="node-title">{{ gNode.title }}</span>
+                  <span class="node-sub">{{ gNode.subtitle }}</span>
+                  <button type="button" class="node-add-btn" title="Add property" (click)="addProperty(gNode.id, $event)">
+                    <mat-icon>add</mat-icon>
+                  </button>
+                </div>
+                <div class="graph-fields">
+                  @for (f of gNode.fields; track f.id) {
+                    <div
+                      class="graph-field-row"
+                      [class.selected]="selectedNodeId() === f.id"
+                      (click)="selectNode(f.id); $event.stopPropagation()"
+                      (contextmenu)="openNodeContextMenuById($event, f.id)">
+                      <span class="gf-name">{{ f.name }}@if (f.required) {<em class="req-star">*</em>}</span>
+                      @if (f.format) {
+                        <span class="gf-fmt">{{ f.format }}</span>
+                      }
+                      <span class="gf-type">{{ f.typeLabel }}</span>
+                    </div>
+                  } @empty {
+                    <div class="graph-empty-fields">No properties yet</div>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+        </div>
+      } @else {
+        <div class="tree-list">
+          @for (row of flatRows(); track row.node.id) {
+            <div
+              class="tree-node-row"
+              [class.selected]="selectedRow()?.node?.id === row.node.id"
+              [style.padding-left.px]="12 + row.depth * 20"
+              (click)="selectNode(row.node.id)"
+              (contextmenu)="openNodeContextMenu($event, row)">
+              <span class="tree-type-badge" [attr.data-type]="row.node.type">{{ row.node.type }}</span>
+              <span class="tree-node-name">
+                {{ row.isArrayItem ? row.node.name : row.node.name }}
+                @if (row.node.required && row.depth > 0) {
+                  <em class="req-star">*</em>
+                }
+              </span>
+              @if (row.node.format) {
+                <span class="gf-fmt">{{ row.node.format }}</span>
+              }
+              @if (row.node.readOnly) {
+                <span class="gf-fmt">readOnly</span>
+              }
+              @if (row.node.enumValues?.length) {
+                <span class="gf-fmt">enum({{ row.node.enumValues!.length }})</span>
+              }
+              <div class="tree-row-actions" (click)="$event.stopPropagation()">
+                @if (row.node.type === 'object') {
+                  <button type="button" class="sd-mini-icon-btn" title="Add child property" (click)="addProperty(row.node.id, $event)">
+                    <mat-icon>add</mat-icon>
+                  </button>
+                }
+                @if (row.parentId && !row.isArrayItem) {
+                  <button type="button" class="sd-mini-icon-btn" [disabled]="row.indexInParent === 0" (click)="moveChild(row.parentId, row.indexInParent, -1)" title="Move up">
+                    <mat-icon>arrow_upward</mat-icon>
+                  </button>
+                  <button type="button" class="sd-mini-icon-btn" [disabled]="row.indexInParent === row.siblingCount - 1" (click)="moveChild(row.parentId, row.indexInParent, 1)" title="Move down">
+                    <mat-icon>arrow_downward</mat-icon>
+                  </button>
+                  <button type="button" class="sd-mini-icon-btn danger" (click)="deleteNode(row.node.id, $event)" title="Delete property">
+                    <mat-icon>delete_outline</mat-icon>
+                  </button>
+                }
+              </div>
+            </div>
+          }
+        </div>
+      }
+    </mat-card>
+
+    <!-- Right Constraint Inspector -->
+    <mat-card class="sd-panel-card">
+      <div class="sd-card-title">
+        <span>Field Inspector</span>
+        @if (selectedRow()?.node?.type === 'object') {
+          <button type="button" class="sd-tab-btn push-right" (click)="addProperty(selectedRow()!.node.id)">
+            <mat-icon>add</mat-icon> Add Field
+          </button>
+        }
+      </div>
+
+      <div class="sd-inspector-body">
+        <div class="doc-meta-box">
+          <div class="sd-field-grid-2">
+            <label class="sd-field-box">
+              <span>Schema Title</span>
+              <input type="text" [value]="schemaDoc().title" (input)="updateDocMeta({ title: $any($event.target).value })" />
+            </label>
+            <label class="sd-field-box">
+              <span>Schema Description</span>
+              <input type="text" [value]="schemaDoc().description" placeholder="Optional..." (input)="updateDocMeta({ description: $any($event.target).value })" />
+            </label>
+          </div>
+        </div>
+
+        @if (selectedRow(); as row) {
+          @let node = row.node;
+          <div class="sd-section-bar">
+            <span>Selected: <code>{{ row.depth === 0 ? 'Root' : node.name }}</code></span>
+            @if (row.parentId && !row.isArrayItem) {
+              <button type="button" class="sd-mini-icon-btn danger" (click)="deleteNode(node.id)" title="Delete selected field">
+                <mat-icon>delete_outline</mat-icon>
+              </button>
+            }
+          </div>
+
+          <div class="sd-field-grid-2">
+            @if (row.depth > 0 && !row.isArrayItem) {
+              <label class="sd-field-box">
+                <span>Property Name</span>
+                <input type="text" [value]="node.name" (input)="updateNode(node.id, { name: $any($event.target).value })" />
+              </label>
+            }
+            <label class="sd-field-box">
+              <span>Type</span>
+              <select [value]="node.type" (change)="updateNode(node.id, { type: $any($event.target).value })">
+                @for (t of nodeTypes; track t) {
+                  <option [value]="t">{{ t }}</option>
+                }
+              </select>
+            </label>
+          </div>
+
+          <div class="sd-btn-row">
+            @if (row.depth > 0 && !row.isArrayItem) {
+              <button type="button" class="sd-flag-chip" [class.on]="node.required" (click)="updateNode(node.id, { required: !node.required })">
+                Required
+              </button>
+            }
+            <button type="button" class="sd-flag-chip" [class.on]="!!node.nullable" (click)="updateNode(node.id, { nullable: !node.nullable })" title="Emits type: [type, 'null']">
+              Nullable (type[])
+            </button>
+            <button type="button" class="sd-flag-chip" [class.on]="!!node.readOnly" (click)="updateNode(node.id, { readOnly: !node.readOnly })">
+              readOnly
+            </button>
+            @if (node.type === 'object') {
+              <button type="button" class="sd-flag-chip" [class.on]="node.additionalProperties === false"
+                (click)="updateNode(node.id, { additionalProperties: node.additionalProperties === false ? undefined : false })">
+                additionalProperties: false
+              </button>
+            }
+            @if (node.type === 'array') {
+              <button type="button" class="sd-flag-chip" [class.on]="!!node.uniqueItems" (click)="updateNode(node.id, { uniqueItems: !node.uniqueItems })">
+                uniqueItems
+              </button>
+              <button type="button" class="sd-flag-chip" [class.on]="!!node.isTuple" (click)="updateNode(node.id, { isTuple: !node.isTuple })" title="Draft 2020-12 prefixItems / Draft-07 tuple items">
+                Tuple ({{ schemaDoc().schemaVersion.includes('draft-07') ? 'items[]' : 'prefixItems' }})
+              </button>
+            }
+          </div>
+
+          <div class="sd-field-grid-2">
+            <label class="sd-field-box">
+              <span>Description</span>
+              <input type="text" [value]="node.description || ''" placeholder="Field description..." (input)="updateNode(node.id, { description: $any($event.target).value })" />
+            </label>
+            <label class="sd-field-box">
+              <span>Default Value</span>
+              <input type="text" [value]="node.defaultValue || ''" placeholder="Optional default" (input)="updateNode(node.id, { defaultValue: $any($event.target).value })" />
+            </label>
+          </div>
+
+          @if (defNames().length > 0 && row.depth > 0) {
+            <label class="sd-field-box">
+              <span>$ref Definition ({{ schemaDoc().schemaVersion.includes('draft-07') ? '#/definitions/' : '#/$defs/' }})</span>
+              <select [value]="node.refTarget || ''" (change)="updateNode(node.id, { refTarget: $any($event.target).value || undefined })">
+                <option value="">Inline schema (no $ref)</option>
+                @for (dName of defNames(); track dName) {
+                  <option [value]="dName">{{ dName }}</option>
+                }
+              </select>
+            </label>
+          }
+
+          @if (node.type === 'string') {
+            <div class="sd-field-grid-2">
+              <label class="sd-field-box">
+                <span>Format</span>
+                <select [value]="node.format || ''" (change)="updateNode(node.id, { format: $any($event.target).value })">
+                  @for (f of stringFormats; track f.value) {
+                    <option [value]="f.value">{{ f.label }}</option>
+                  }
+                </select>
+              </label>
+              <label class="sd-field-box">
+                <span>Regex Pattern</span>
+                <input type="text" [value]="node.pattern || ''" placeholder="^[A-Z0-9]+$" (input)="updateNode(node.id, { pattern: $any($event.target).value })" />
+              </label>
+            </div>
+            <div class="sd-field-grid-2">
+              <label class="sd-field-box">
+                <span>minLength</span>
+                <input type="number" min="0" [value]="node.minLength ?? ''" (input)="updateNode(node.id, { minLength: parseOptionalNumber($any($event.target).value) })" />
+              </label>
+              <label class="sd-field-box">
+                <span>maxLength</span>
+                <input type="number" min="0" [value]="node.maxLength ?? ''" (input)="updateNode(node.id, { maxLength: parseOptionalNumber($any($event.target).value) })" />
+              </label>
+            </div>
+          }
+
+          @if (node.type === 'integer' || node.type === 'number') {
+            <div class="sd-field-grid-3">
+              <label class="sd-field-box">
+                <span>minimum</span>
+                <input type="number" [value]="node.minimum ?? ''" (input)="updateNode(node.id, { minimum: parseOptionalNumber($any($event.target).value) })" />
+              </label>
+              <label class="sd-field-box">
+                <span>maximum</span>
+                <input type="number" [value]="node.maximum ?? ''" (input)="updateNode(node.id, { maximum: parseOptionalNumber($any($event.target).value) })" />
+              </label>
+              <label class="sd-field-box">
+                <span>multipleOf</span>
+                <input type="number" min="0" [value]="node.multipleOf ?? ''" (input)="updateNode(node.id, { multipleOf: parseOptionalNumber($any($event.target).value) })" />
+              </label>
+            </div>
+          }
+
+          @if (node.type === 'array') {
+            <div class="sd-field-grid-2">
+              <label class="sd-field-box">
+                <span>minItems</span>
+                <input type="number" min="0" [value]="node.minItems ?? ''" (input)="updateNode(node.id, { minItems: parseOptionalNumber($any($event.target).value) })" />
+              </label>
+              <label class="sd-field-box">
+                <span>maxItems</span>
+                <input type="number" min="0" [value]="node.maxItems ?? ''" (input)="updateNode(node.id, { maxItems: parseOptionalNumber($any($event.target).value) })" />
+              </label>
+            </div>
+            @if (node.isTuple) {
+              <button type="button" class="sd-ghost-btn" (click)="addTupleSlot(node.id)">
+                <mat-icon>add</mat-icon> Add Tuple Slot ({{ node.tupleItems?.length || 0 }})
+              </button>
+            } @else if (node.itemsNode; as items) {
+              <button type="button" class="sd-ghost-btn" (click)="selectNode(items.id)">
+                <mat-icon>tune</mat-icon>
+                Edit Array Item Schema ({{ items.type }})
+              </button>
+            }
+          }
+
+          @if (node.type !== 'object' && node.type !== 'array') {
+            <label class="sd-field-box">
+              <span>Enum Values (comma-separated)</span>
+              <input
+                type="text"
+                [value]="(node.enumValues || []).join(', ')"
+                placeholder="e.g. pending, paid, shipped"
+                (input)="updateEnumText(node.id, $any($event.target).value)" />
+            </label>
+          }
+        }
+      </div>
+    </mat-card>
+  </div>
+
+  <!-- Live Output -->
+  <mat-card class="sd-panel-card">
+    <div class="sd-card-title">
+      <div class="sd-btn-row">
+        <button type="button" class="sd-tab-btn" [class.active]="outputTab() === 'schema'" (click)="outputTab.set('schema')">
+          JSON Schema
+        </button>
+        <button type="button" class="sd-tab-btn" [class.active]="outputTab() === 'sample'" (click)="outputTab.set('sample')">
+          Sample Payload
+        </button>
+      </div>
+
+      <span class="sample-badge" [class.invalid]="sampleValidationErrors().length > 0">
+        <mat-icon>{{ sampleValidationErrors().length === 0 ? 'check_circle' : 'warning' }}</mat-icon>
+        {{ sampleValidationErrors().length === 0 ? 'Sample passes schema' : sampleValidationErrors().length + ' schema constraint note(s)' }}
+      </span>
+
+      <div class="sd-btn-row push-right">
+        <button type="button" class="sd-tab-btn" (click)="shareSchema()" title="Copy compressed fragment URL">
+          <mat-icon>share</mat-icon>
+          {{ shareFeedback() || 'Share' }}
+        </button>
+        <app-output-actions
+          [payload]="activeOutput()"
+          [downloadFilename]="outputTab() === 'schema' ? 'schema.json' : 'sample.json'"
+          [targets]="sendTargets" />
+      </div>
+    </div>
+
+    <pre class="sd-code-out">@for (tok of activeOutput() | syntaxHighlight:'json'; track $index) {<span [class]="'tok-' + tok.type">{{ tok.text }}</span>}</pre>
+  </mat-card>
+</div>

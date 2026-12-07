@@ -650,3 +650,73 @@ export function buildUnifiedPatch(lines: DiffLine[], fileA = 'a/input', fileB = 
   const body = lines.map(l => `${l.type === 'added' ? '+' : l.type === 'removed' ? '-' : ' '}${l.text}`);
   return [`--- ${fileA}`, `+++ ${fileB}`, `@@ -1,${countA} +1,${countB} @@`, ...body].join('\n');
 }
+
+function escapeJsonPatchToken(seg: string): string {
+  return seg.replace(/~/g, '~0').replace(/\//g, '~1');
+}
+
+export function diffKeyToJsonPointer(dotPath: string): string {
+  if (!dotPath || dotPath === '$') return '';
+  return '/' + dotPath.split('.').map(escapeJsonPatchToken).join('/');
+}
+
+function parsePatchScalarOrJson(raw: string | undefined): unknown {
+  if (raw === undefined) return undefined;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return raw;
+  }
+}
+
+export interface JsonPatchOperation {
+  op: 'add' | 'remove' | 'replace';
+  path: string;
+  value?: unknown;
+}
+
+/** Converts a structural TableDiffRow into an RFC 6902 JSON Patch operation. */
+export function diffRowToJsonPatchOp(row: TableDiffRow): JsonPatchOperation | null {
+  if (row.type === 'same') return null;
+  const path = diffKeyToJsonPointer(row.key);
+  if (row.type === 'added') {
+    return { op: 'add', path, value: parsePatchScalarOrJson(row.right) };
+  }
+  if (row.type === 'removed') {
+    return { op: 'remove', path };
+  }
+  return { op: 'replace', path, value: parsePatchScalarOrJson(row.right) };
+}
+
+/** Applies or removes a dot-path property inside a JSON string (returns pretty-printed JSON). */
+export function applyDiffValueToJson(
+  sourceJson: string,
+  dotPath: string,
+  compactValue: string | undefined
+): string {
+  const parsed = sourceJson.trim() ? JSON.parse(sourceJson) : {};
+  const parts = dotPath.split('.').filter(Boolean);
+  if (parts.length === 0) {
+    return JSON.stringify(parsePatchScalarOrJson(compactValue) ?? null, null, 2);
+  }
+  let cur: unknown = parsed;
+  for (let i = 0; i < parts.length - 1; i++) {
+    const key = parts[i];
+    if (!cur || typeof cur !== 'object' || Array.isArray(cur)) return sourceJson;
+    const rec = cur as Record<string, unknown>;
+    if (!rec[key] || typeof rec[key] !== 'object' || Array.isArray(rec[key])) {
+      rec[key] = {};
+    }
+    cur = rec[key];
+  }
+  const last = parts[parts.length - 1];
+  if (cur && typeof cur === 'object' && !Array.isArray(cur)) {
+    const rec = cur as Record<string, unknown>;
+    if (compactValue === undefined) {
+      delete rec[last];
+    } else {
+      rec[last] = parsePatchScalarOrJson(compactValue);
+    }
+  }
+  return JSON.stringify(parsed, null, 2);
+}

@@ -123,5 +123,15 @@
   flex-shrink: 0;
 
   mat-icon { font-size: 14px; width: 14px; height: 14px; }
-  &:hover { border-color: s.$purple; color: s.$purple; }
+  &:hover:not(:disabled) { border-color: s.$purple; color: s.$purple; }
+  &:disabled { opacity: 0.42; cursor: not-allowed; }
+}
+
+.toggle-btn.icon-btn-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 9px;
+  mat-icon { font-size: 16px; width: 16px; height: 16px; }
+  &:disabled { opacity: 0.42; cursor: not-allowed; }
 }

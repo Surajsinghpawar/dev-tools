@@ -1,0 +1,721 @@
+<div class="erd-shell">
+  <!-- Toolbar -->
+  <mat-card class="sd-toolbar-card">
+    <div class="sd-toolbar-row">
+      <div class="sd-btn-row" role="radiogroup" aria-label="Target SQL dialect">
+        @for (d of dialects; track d.value) {
+          <button type="button" class="sd-pill-btn" [class.active]="dialect() === d.value" (click)="setDialect(d.value)">
+            {{ d.label }}
+          </button>
+        }
+      </div>
+
+      <div class="sd-btn-row">
+        <button type="button" class="sd-ghost-btn icon-only" [disabled]="!canUndo()" (click)="undo()" title="Undo (Ctrl+Z)">
+          <mat-icon>undo</mat-icon>
+        </button>
+        <button type="button" class="sd-ghost-btn icon-only" [disabled]="!canRedo()" (click)="redo()" title="Redo (Ctrl+Y)">
+          <mat-icon>redo</mat-icon>
+        </button>
+        <button type="button" class="sd-primary-btn" (click)="addTable()">
+          <mat-icon>add_box</mat-icon>
+          Add Table
+        </button>
+        <button type="button" class="sd-ghost-btn" [class.active]="activeDrawer() === 'm2m'" (click)="toggleDrawer('m2m')" title="Create Many-to-Many junction table">
+          <mat-icon>join_inner</mat-icon>
+          M:N Wizard
+        </button>
+        <button type="button" class="sd-ghost-btn" [class.active]="!!armedLinkSource()" (click)="toggleKeyboardLinkMode()" title="Click-to-link FK (accessible alternative to drag)">
+          <mat-icon>add_link</mat-icon>
+          {{ armedLinkSource() ? 'Cancel Link' : 'Link FK' }}
+        </button>
+        <button type="button" class="sd-ghost-btn" (click)="autoLayout()" [disabled]="schemaModel().tables.length === 0">
+          <mat-icon>auto_fix_high</mat-icon>
+          Auto Layout
+        </button>
+        <button type="button" class="sd-ghost-btn" [class.active]="activeDrawer() === 'import'" (click)="toggleDrawer('import')">
+          <mat-icon>upload_file</mat-icon>
+          Import DDL
+        </button>
+        <button type="button" class="sd-ghost-btn" [class.active]="activeDrawer() === 'snapshots'" (click)="toggleDrawer('snapshots')">
+          <mat-icon>history</mat-icon>
+          Versions ({{ snapshots().length }})
+        </button>
+        <button type="button" class="sd-ghost-btn" (click)="exportSelectedTableToJsonSchema()" [disabled]="!selectedTable()" title="Convert selected table to Draft 2020-12 JSON Schema">
+          <mat-icon>schema</mat-icon>
+          Table → JSON
+        </button>
+        <button type="button" class="sd-ghost-btn" (click)="loadSample()">
+          <mat-icon>lightbulb</mat-icon>
+          Sample
+        </button>
+        @if (schemaModel().tables.length > 0) {
+          <button type="button" class="sd-ghost-btn" (click)="clearAll()">
+            <mat-icon>clear</mat-icon>
+            Clear
+          </button>
+        }
+      </div>
+    </div>
+
+    @if (selectedTableIds().size >= 2) {
+      <div class="align-bar">
+        <span>{{ selectedTableIds().size }} tables selected (Shift/Ctrl+Click):</span>
+        <button type="button" class="sd-tab-btn" (click)="alignSelectedTables('left')">Align Left</button>
+        <button type="button" class="sd-tab-btn" (click)="alignSelectedTables('top')">Align Top</button>
+        <button type="button" class="sd-tab-btn" (click)="alignSelectedTables('dist-h')">Distribute H</button>
+        <button type="button" class="sd-tab-btn" (click)="alignSelectedTables('dist-v')">Distribute V</button>
+      </div>
+    }
+
+    @if (armedLinkSource(); as src) {
+      <div class="link-banner">
+        <mat-icon>add_link</mat-icon>
+        <span>Click any target column to link FK from <strong>{{ src.label }}</strong> (or press <kbd>Esc</kbd> to cancel)</span>
+      </div>
+    }
+
+    @if (activeDrawer() === 'import') {
+      <div class="sd-import-drawer">
+        <div class="sd-import-head">
+          <span>Paste SQL <code>CREATE TABLE</code> / <code>ALTER TABLE</code> / <code>CREATE INDEX</code> DDL (large scripts run off-thread)</span>
+          <div class="sd-btn-row">
+            <button type="button" class="sd-primary-btn" [disabled]="importBusy()" (click)="parseDdlIntoDesigner()">
+              <mat-icon>account_tree</mat-icon>
+              {{ importBusy() ? 'Parsing…' : 'Build Diagram' }}
+            </button>
+            <button type="button" class="sd-ghost-btn" (click)="toggleDrawer('import')">Close</button>
+          </div>
+        </div>
+        <textarea
+          class="sd-import-textarea"
+          rows="7"
+          [value]="importDdlText()"
+          (input)="importDdlText.set($any($event.target).value)"
+          placeholder="CREATE TABLE customers (...); CREATE TABLE orders (...);"></textarea>
+        @if (importError()) {
+          <div class="sd-error-bar">
+            <mat-icon>error_outline</mat-icon>
+            {{ importError() }}
+          </div>
+        }
+      </div>
+    }
+
+    @if (activeDrawer() === 'm2m') {
+      <div class="sd-import-drawer">
+        <div class="sd-import-head">
+          <span><strong>Many-to-Many (N:M) Wizard</strong> — Generates a junction table with composite PK &amp; CASCADE FKs</span>
+          <button type="button" class="sd-ghost-btn" (click)="toggleDrawer('m2m')">Close</button>
+        </div>
+        <div class="m2m-grid">
+          <label class="sd-field-box">
+            <span>Table A</span>
+            <select [value]="m2mTableAId()" (change)="m2mTableAId.set($any($event.target).value)">
+              @for (t of schemaModel().tables; track t.id) {
+                <option [value]="t.id">{{ t.name }}</option>
+              }
+            </select>
+          </label>
+          <label class="sd-field-box">
+            <span>Table B</span>
+            <select [value]="m2mTableBId()" (change)="m2mTableBId.set($any($event.target).value)">
+              @for (t of schemaModel().tables; track t.id) {
+                <option [value]="t.id">{{ t.name }}</option>
+              }
+            </select>
+          </label>
+          <label class="sd-field-box">
+            <span>Junction Table Name</span>
+            <input type="text" [value]="m2mJunctionName()" (input)="m2mJunctionName.set($any($event.target).value)" />
+          </label>
+          <div class="m2m-actions">
+            <button type="button" class="sd-flag-chip" [class.on]="m2mIncludeTimestamp()" (click)="m2mIncludeTimestamp.set(!m2mIncludeTimestamp())">
+              + created_at
+            </button>
+            <button type="button" class="sd-primary-btn" [disabled]="schemaModel().tables.length === 0" (click)="createJunctionTable()">
+              <mat-icon>join_inner</mat-icon> Create Junction
+            </button>
+          </div>
+        </div>
+      </div>
+    }
+
+    @if (activeDrawer() === 'snapshots') {
+      <div class="sd-import-drawer">
+        <div class="sd-import-head">
+          <span><strong>Schema Versions &amp; Project JSON</strong> — Save named snapshots for Schema Diff, or export/import project files</span>
+          <div class="sd-btn-row">
+            <button type="button" class="sd-ghost-btn" (click)="exportProjectJson()">
+              <mat-icon>download</mat-icon> Export .schema.json
+            </button>
+            <label class="sd-ghost-btn file-label">
+              <mat-icon>folder_open</mat-icon> Import .schema.json
+              <input type="file" accept=".json,.schema.json" hidden (change)="onProjectFilePicked($event)" />
+            </label>
+            <button type="button" class="sd-ghost-btn" (click)="toggleDrawer('snapshots')">Close</button>
+          </div>
+        </div>
+        <div class="snap-create-row">
+          <input type="text" class="snap-name-inp" placeholder="Snapshot name (e.g. v1.0 baseline)"
+            [value]="snapshotNameInput()" (input)="snapshotNameInput.set($any($event.target).value)" />
+          <button type="button" class="sd-primary-btn" (click)="saveNamedSnapshot()">
+            <mat-icon>bookmark_add</mat-icon> Save Snapshot
+          </button>
+        </div>
+        @if (snapshots().length > 0) {
+          <div class="snap-list">
+            @for (snap of snapshots(); track snap.id) {
+              <div class="snap-chip">
+                <strong>{{ snap.name }}</strong>
+                <span>{{ snap.createdAt }} · {{ snap.model.tables.length }}t</span>
+                <button type="button" class="sd-tab-btn" (click)="restoreSnapshot(snap)">Restore</button>
+                <button type="button" class="sd-mini-icon-btn danger" (click)="deleteSnapshot(snap.id)" title="Delete snapshot">
+                  <mat-icon>close</mat-icon>
+                </button>
+              </div>
+            }
+          </div>
+        }
+      </div>
+    }
+  </mat-card>
+
+  <!-- Main Workspace: Visual ER Canvas + Right Inspector -->
+  <div class="erd-workspace">
+    <mat-card class="sd-panel-card">
+      <div class="sd-card-title">
+        <span>ER Diagram ({{ schemaModel().tables.length }}t · {{ schemaModel().relations.length }} FK)</span>
+        <div class="sd-btn-row push-right">
+          <button type="button" class="sd-flag-chip" [class.on]="snapToGrid()" (click)="snapToGrid.set(!snapToGrid())" title="Snap tables to 16px grid">
+            Grid
+          </button>
+          <button type="button" class="sd-flag-chip" [class.on]="showLabelsAlways()" (click)="showLabelsAlways.set(!showLabelsAlways())" title="Show FK cardinality badges always or on hover">
+            {{ showLabelsAlways() ? 'Labels: On' : 'Labels: Hover' }}
+          </button>
+          <button type="button" class="sd-tab-btn" (click)="downloadSvgDiagram()" [disabled]="schemaModel().tables.length === 0" title="Download SVG diagram">
+            SVG
+          </button>
+          <button type="button" class="sd-tab-btn" (click)="downloadPngDiagram()" [disabled]="schemaModel().tables.length === 0" title="Download PNG diagram">
+            PNG
+          </button>
+          <button type="button" class="sd-tab-btn icon-only" (click)="adjustZoom(-0.1)" title="Zoom out">
+            <mat-icon>remove</mat-icon>
+          </button>
+          <span class="zoom-pct">{{ (zoom() * 100).toFixed(0) }}%</span>
+          <button type="button" class="sd-tab-btn icon-only" (click)="adjustZoom(0.1)" title="Zoom in">
+            <mat-icon>add</mat-icon>
+          </button>
+          <button type="button" class="sd-tab-btn icon-only" (click)="fitToView()" [disabled]="schemaModel().tables.length === 0" title="Fit diagram to viewport">
+            <mat-icon>fit_screen</mat-icon>
+          </button>
+          <button type="button" class="sd-tab-btn icon-only" (click)="resetView()" title="Reset zoom & pan">
+            <mat-icon>center_focus_strong</mat-icon>
+          </button>
+        </div>
+      </div>
+
+      <div
+        #canvasViewport
+        class="erd-viewport"
+        (pointerdown)="startCanvasPan($event)"
+        (contextmenu)="openCanvasContextMenu($event)">
+        @if (schemaModel().tables.length === 0) {
+          <div class="erd-empty">
+            <mat-icon>account_tree</mat-icon>
+            <strong>No tables on canvas yet</strong>
+            <span>Click <b>Add Table</b>, <b>Import DDL</b>, or <b>Sample</b> to design your database schema.</span>
+          </div>
+        } @else {
+          <div
+            class="erd-stage"
+            [style.width.px]="canvasBounds().width"
+            [style.height.px]="canvasBounds().height"
+            [style.transform]="'translate(' + panX() + 'px, ' + panY() + 'px) scale(' + zoom() + ')'">
+
+            <svg class="erd-svg" [attr.width]="canvasBounds().width" [attr.height]="canvasBounds().height">
+              @for (item of renderedRelations(); track item.rel.id) {
+                <g class="rel-group"
+                  [class.selected]="selectedRelationId() === item.rel.id"
+                  [class.highlighted]="item.touchesHoveredOrSelected"
+                  [class.dimmed]="(focusTableId() || selectedRelationId()) && !item.touchesHoveredOrSelected">
+                  <path class="rel-hit" [attr.d]="item.geom.path"
+                    (click)="selectRelation(item.rel.id, $event)"
+                    (contextmenu)="openRelationContextMenu(item, $event)" />
+                  <path class="rel-line" [attr.d]="item.geom.path" />
+                  <path class="rel-marker" [attr.d]="item.crowsFootPath" />
+                  <path class="rel-marker" [attr.d]="item.oneTickPath" />
+                </g>
+              }
+              @if (connectingPreview(); as prev) {
+                <path class="rel-preview" [attr.d]="previewPath()" />
+              }
+            </svg>
+
+            @for (item of renderedRelations(); track item.rel.id) {
+              <button
+                type="button"
+                class="rel-pill"
+                [class.always]="showLabelsAlways()"
+                [class.selected]="selectedRelationId() === item.rel.id"
+                [class.highlighted]="item.touchesHoveredOrSelected"
+                [style.left.px]="item.geom.midX"
+                [style.top.px]="item.geom.midY"
+                [title]="item.fromLabel + ' → ' + item.toLabel + ' (' + item.rel.onDelete + ')'"
+                (click)="selectRelation(item.rel.id, $event)"
+                (contextmenu)="openRelationContextMenu(item, $event)">
+                {{ item.rel.cardinality }}
+              </button>
+            }
+
+            @for (table of schemaModel().tables; track table.id) {
+              <div
+                class="erd-table-card"
+                [class.selected]="selectedTable()?.id === table.id || selectedTableIds().has(table.id)"
+                [class.dimmed]="(hoveredTableId() || pinnedHighlightTableId() || selectedRelationId()) && !connectedTableIds().has(table.id)"
+                [style.left.px]="table.x"
+                [style.top.px]="table.y"
+                [style.width.px]="tableWidth"
+                (mouseenter)="hoveredTableId.set(table.id)"
+                (mouseleave)="hoveredTableId.set(null)"
+                (click)="selectTable(table.id, $event)"
+                (contextmenu)="openTableContextMenu(table, $event)">
+                <div class="erd-table-head" [style.--tbl-accent]="table.color" (pointerdown)="startTableDrag(table, $event)">
+                  <span class="tbl-dot" [style.background]="table.color"></span>
+                  @if (renamingTableId() === table.id) {
+                    <input
+                      type="text"
+                      class="tbl-rename-input"
+                      aria-label="Rename table"
+                      [value]="renamingTableValue()"
+                      (input)="renamingTableValue.set($any($event.target).value)"
+                      (keydown.enter)="commitRenameTable(table.id)"
+                      (keydown.escape)="cancelRenameTable()"
+                      (blur)="commitRenameTable(table.id)"
+                      (click)="$event.stopPropagation()"
+                      (pointerdown)="$event.stopPropagation()" />
+                  } @else {
+                    <span class="tbl-name" [title]="(table.schema ? table.schema + '.' : '') + table.name" (dblclick)="startRenameTable(table)">
+                      @if (table.schema) {
+                        <span class="tbl-schema">{{ table.schema }}.</span>
+                      }
+                      {{ table.name }}
+                    </span>
+                  }
+                  <div class="tbl-head-btns">
+                    <button type="button" class="tbl-icon-btn" title="Add column" (click)="addColumn(table.id, $event)">
+                      <mat-icon>add</mat-icon>
+                    </button>
+                    <button type="button" class="tbl-icon-btn danger" title="Delete table" (click)="deleteTable(table.id, $event)">
+                      <mat-icon>close</mat-icon>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="erd-col-list">
+                  @for (col of table.columns; track col.id; let ci = $index) {
+                    <div
+                      class="erd-col-row"
+                      [class.link-target]="!!armedLinkSource()"
+                      [attr.data-table-id]="table.id"
+                      [attr.data-col-id]="col.id"
+                      (click)="handleColumnRowClick(table, col, $event)"
+                      (contextmenu)="openColumnContextMenu(table, col, $event)">
+                      <span
+                        class="port port-left"
+                        title="Drag or click to link FK"
+                        (pointerdown)="startPortConnect(table, col, ci, 'left', $event)"></span>
+                      <span class="col-badges">
+                        @if (col.primaryKey) {
+                          <span class="key-tag pk" title="Primary Key">PK</span>
+                        } @else if (fkColumnIds().has(col.id)) {
+                          <span class="key-tag fk" title="Foreign Key">FK</span>
+                        } @else if (col.unique) {
+                          <span class="key-tag uq" title="Unique">UQ</span>
+                        } @else {
+                          <span class="key-spacer"></span>
+                        }
+                      </span>
+                      <span class="col-name" [class.is-pk]="col.primaryKey">{{ col.name }}</span>
+                      <span class="col-type">
+                        {{ col.type }}@if (col.length) {({{ col.length }})}@if (col.nullable && !col.primaryKey) {?}
+                      </span>
+                      <span
+                        class="port port-right"
+                        title="Drag or click to link FK"
+                        (pointerdown)="startPortConnect(table, col, ci, 'right', $event)"></span>
+                    </div>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+
+          <!-- Minimap -->
+          <div class="minimap-card" (click)="onMinimapClick($event)" title="Click minimap to jump viewport">
+            <svg [attr.viewBox]="'0 0 ' + canvasBounds().width + ' ' + canvasBounds().height" preserveAspectRatio="xMidYMid meet">
+              @for (t of schemaModel().tables; track t.id) {
+                <rect
+                  [attr.x]="t.x"
+                  [attr.y]="t.y"
+                  [attr.width]="tableWidth"
+                  [attr.height]="38 + t.columns.length * 28"
+                  [attr.fill]="t.color"
+                  fill-opacity="0.45"
+                  [attr.stroke]="selectedTable()?.id === t.id ? '#fff' : t.color"
+                  stroke-width="8"
+                  rx="12" />
+              }
+              <rect
+                class="minimap-vp"
+                [attr.x]="minimapViewportRect().x"
+                [attr.y]="minimapViewportRect().y"
+                [attr.width]="minimapViewportRect().w"
+                [attr.height]="minimapViewportRect().h" />
+            </svg>
+          </div>
+        }
+      </div>
+    </mat-card>
+
+    <!-- Inspector Card -->
+    <mat-card class="sd-panel-card inspector-card">
+      <div class="sd-card-title">
+        <span>Inspector</span>
+        <div class="sd-btn-row push-right">
+          <button type="button" class="sd-tab-btn" [class.active]="inspectorTab() === 'table'" (click)="inspectorTab.set('table')">
+            Table
+          </button>
+          <button type="button" class="sd-tab-btn" [class.active]="inspectorTab() === 'relations'" (click)="openRelationsTab()">
+            FKs ({{ schemaModel().relations.length }})
+          </button>
+          <button type="button" class="sd-tab-btn" [class.active]="inspectorTab() === 'checks'" [class.has-err]="errorCount() > 0" (click)="inspectorTab.set('checks')">
+            Checks ({{ diagnostics().length }})
+          </button>
+        </div>
+      </div>
+
+      @if (inspectorTab() === 'table') {
+        @if (selectedTable(); as tbl) {
+          <div class="sd-inspector-body">
+            <div class="sd-field-grid-2">
+              <label class="sd-field-box">
+                <span>Table Name</span>
+                <input type="text" [value]="tbl.name" (input)="updateTableField(tbl.id, { name: $any($event.target).value })" />
+              </label>
+              <label class="sd-field-box">
+                <span>Schema (opt)</span>
+                <input type="text" [value]="tbl.schema || ''" placeholder="dbo / public" (input)="updateTableField(tbl.id, { schema: $any($event.target).value })" />
+              </label>
+            </div>
+
+            <div class="sd-field-grid-2">
+              <label class="sd-field-box">
+                <span>Comment</span>
+                <input type="text" [value]="tbl.comment || ''" placeholder="Table purpose..." (input)="updateTableField(tbl.id, { comment: $any($event.target).value })" />
+              </label>
+              <div class="sd-field-box">
+                <span>Accent Color</span>
+                <div class="color-dots">
+                  @for (c of accentColors; track c) {
+                    <button
+                      type="button"
+                      class="color-dot"
+                      [style.background]="c"
+                      [class.active]="tbl.color === c"
+                      [attr.aria-label]="'Color ' + c"
+                      (click)="updateTableField(tbl.id, { color: c })"></button>
+                  }
+                </div>
+              </div>
+            </div>
+
+            <div class="sd-section-bar">
+              <span>Columns ({{ tbl.columns.length }})</span>
+              <button type="button" class="sd-tab-btn" (click)="addColumn(tbl.id)">
+                <mat-icon>add</mat-icon> Column
+              </button>
+            </div>
+
+            <div class="cols-editor">
+              @for (col of tbl.columns; track col.id; let i = $index) {
+                <div class="col-edit-card">
+                  <div class="col-edit-top">
+                    <input
+                      type="text"
+                      class="col-name-inp"
+                      [value]="col.name"
+                      placeholder="column_name"
+                      (input)="updateColumn(tbl.id, col.id, { name: $any($event.target).value })" />
+                    <select
+                      class="col-type-sel"
+                      [value]="col.type"
+                      (change)="updateColumn(tbl.id, col.id, { type: $any($event.target).value })">
+                      @for (t of sqlTypes; track t) {
+                        <option [value]="t">{{ t }}</option>
+                      }
+                      @if (!sqlTypes.includes($any(col.type))) {
+                        <option [value]="col.type">{{ col.type }}</option>
+                      }
+                    </select>
+                    <input
+                      type="text"
+                      class="col-len-inp"
+                      [value]="col.length || ''"
+                      placeholder="len"
+                      title="Length / Precision (e.g. 120 or 18,2)"
+                      (input)="updateColumn(tbl.id, col.id, { length: $any($event.target).value })" />
+                  </div>
+
+                  <div class="col-edit-bottom">
+                    <button type="button" class="sd-flag-chip" [class.on]="col.primaryKey" (click)="updateColumn(tbl.id, col.id, { primaryKey: !col.primaryKey })" title="Primary Key">PK</button>
+                    <button type="button" class="sd-flag-chip" [class.on]="!col.nullable && !col.primaryKey" [disabled]="col.primaryKey" (click)="updateColumn(tbl.id, col.id, { nullable: !col.nullable })" title="NOT NULL">NN</button>
+                    <button type="button" class="sd-flag-chip" [class.on]="col.unique" (click)="updateColumn(tbl.id, col.id, { unique: !col.unique })" title="Unique">UQ</button>
+                    <button type="button" class="sd-flag-chip" [class.on]="col.autoIncrement" (click)="updateColumn(tbl.id, col.id, { autoIncrement: !col.autoIncrement })" title="Identity / Auto Increment">AI</button>
+                    <input
+                      type="text"
+                      class="col-def-inp"
+                      [value]="col.defaultValue || ''"
+                      placeholder="DEFAULT"
+                      (input)="updateColumn(tbl.id, col.id, { defaultValue: $any($event.target).value })" />
+                    <button type="button" class="sd-mini-icon-btn" (click)="moveColumn(tbl.id, i, -1)" [disabled]="i === 0" title="Move up">
+                      <mat-icon>arrow_upward</mat-icon>
+                    </button>
+                    <button type="button" class="sd-mini-icon-btn" (click)="moveColumn(tbl.id, i, 1)" [disabled]="i === tbl.columns.length - 1" title="Move down">
+                      <mat-icon>arrow_downward</mat-icon>
+                    </button>
+                    <button type="button" class="sd-mini-icon-btn danger" (click)="deleteColumn(tbl.id, col.id)" title="Delete column">
+                      <mat-icon>delete_outline</mat-icon>
+                    </button>
+                  </div>
+                </div>
+              }
+            </div>
+
+            <div class="sd-section-bar">
+              <span>Indexes ({{ tbl.indexes.length }})</span>
+              <button type="button" class="sd-tab-btn" (click)="addIndex(tbl.id)">
+                <mat-icon>add</mat-icon> Index
+              </button>
+            </div>
+
+            @for (ix of tbl.indexes; track ix.id) {
+              <div class="idx-card">
+                <div class="idx-head">
+                  <input type="text" class="idx-name-inp" [value]="ix.name" (input)="updateIndex(tbl.id, ix.id, { name: $any($event.target).value })" />
+                  <button type="button" class="sd-flag-chip" [class.on]="ix.unique" (click)="updateIndex(tbl.id, ix.id, { unique: !ix.unique })">UNIQUE</button>
+                  <button type="button" class="sd-mini-icon-btn danger" (click)="deleteIndex(tbl.id, ix.id)" title="Remove index">
+                    <mat-icon>close</mat-icon>
+                  </button>
+                </div>
+                <div class="idx-cols">
+                  @for (c of tbl.columns; track c.id) {
+                    <button type="button" class="sd-flag-chip" [class.on]="ix.columns.includes(c.name)" (click)="toggleIndexColumn(tbl.id, ix.id, c.name)">
+                      {{ c.name }}
+                    </button>
+                  }
+                </div>
+              </div>
+            }
+          </div>
+        } @else {
+          <div class="inspector-empty">Select or add a table to edit columns and indexes.</div>
+        }
+      } @else if (inspectorTab() === 'relations') {
+        <div class="sd-inspector-body">
+          <div class="rel-builder">
+            <div class="rel-builder-head">
+              <span class="rel-builder-title">New Foreign Key (Single or Composite)</span>
+              <button type="button" class="sd-tab-btn" (click)="addCompositePair()">+ Col Pair</button>
+            </div>
+            <div class="sd-field-grid-2">
+              <label class="sd-field-box">
+                <span>Child Table (FK)</span>
+                <select [value]="relFromTableId()" (change)="onRelFromTableChange($any($event.target).value)">
+                  @for (t of schemaModel().tables; track t.id) {
+                    <option [value]="t.id">{{ t.name }}</option>
+                  }
+                </select>
+              </label>
+              <label class="sd-field-box">
+                <span>Parent Table (PK)</span>
+                <select [value]="relToTableId()" (change)="onRelToTableChange($any($event.target).value)">
+                  @for (t of schemaModel().tables; track t.id) {
+                    <option [value]="t.id">{{ t.name }}</option>
+                  }
+                </select>
+              </label>
+            </div>
+
+            @for (pair of relPairs(); track $index; let pi = $index) {
+              <div class="pair-row">
+                <select [value]="pair.fromColId" (change)="updateCompositePair(pi, { fromColId: $any($event.target).value })">
+                  @for (c of relFromColumns(); track c.id) {
+                    <option [value]="c.id">{{ c.name }}</option>
+                  }
+                </select>
+                <span class="pair-arrow">→</span>
+                <select [value]="pair.toColId" (change)="updateCompositePair(pi, { toColId: $any($event.target).value })">
+                  @for (c of relToColumns(); track c.id) {
+                    <option [value]="c.id">{{ c.name }}</option>
+                  }
+                </select>
+                @if (relPairs().length > 1) {
+                  <button type="button" class="sd-mini-icon-btn danger" (click)="removeCompositePair(pi)" title="Remove column pair">
+                    <mat-icon>close</mat-icon>
+                  </button>
+                }
+              </div>
+            }
+
+            <div class="sd-field-grid-3">
+              <label class="sd-field-box">
+                <span>Cardinality</span>
+                <select [value]="relCardinality()" (change)="relCardinality.set($any($event.target).value)">
+                  <option value="N:1">N:1</option>
+                  <option value="1:1">1:1 (Unique)</option>
+                </select>
+              </label>
+              <label class="sd-field-box">
+                <span>ON DELETE</span>
+                <select [value]="relOnDelete()" (change)="relOnDelete.set($any($event.target).value)">
+                  <option value="CASCADE">CASCADE</option>
+                  <option value="NO ACTION">NO ACTION</option>
+                  <option value="RESTRICT">RESTRICT</option>
+                  <option value="SET NULL">SET NULL</option>
+                </select>
+              </label>
+              <label class="sd-field-box">
+                <span>ON UPDATE</span>
+                <select [value]="relOnUpdate()" (change)="relOnUpdate.set($any($event.target).value)">
+                  <option value="NO ACTION">NO ACTION</option>
+                  <option value="CASCADE">CASCADE</option>
+                  <option value="RESTRICT">RESTRICT</option>
+                  <option value="SET NULL">SET NULL</option>
+                </select>
+              </label>
+            </div>
+            <button type="button" class="sd-primary-btn" [disabled]="schemaModel().tables.length === 0" (click)="addRelationFromForm()">
+              <mat-icon>add_link</mat-icon>
+              Create Relation
+            </button>
+          </div>
+
+          <div class="sd-section-bar">
+            <span>Active Relations ({{ renderedRelations().length }})</span>
+          </div>
+
+          @for (item of renderedRelations(); track item.rel.id) {
+            <div class="rel-item" [class.selected]="selectedRelationId() === item.rel.id" (click)="selectRelation(item.rel.id, $event, true)">
+              <div class="rel-item-top">
+                <strong>{{ item.fromLabel }} → {{ item.toLabel }}</strong>
+                <button type="button" class="sd-mini-icon-btn danger" (click)="deleteRelation(item.rel.id); $event.stopPropagation()" title="Remove relation">
+                  <mat-icon>delete_outline</mat-icon>
+                </button>
+              </div>
+              <div class="rel-item-controls" (click)="$event.stopPropagation()">
+                <select [value]="item.rel.cardinality" (change)="updateRelation(item.rel.id, { cardinality: $any($event.target).value })">
+                  <option value="N:1">N:1</option>
+                  <option value="1:1">1:1</option>
+                </select>
+                <select [value]="item.rel.onDelete" (change)="updateRelation(item.rel.id, { onDelete: $any($event.target).value })" title="ON DELETE action">
+                  <option value="CASCADE">DEL: CASCADE</option>
+                  <option value="NO ACTION">DEL: NO ACTION</option>
+                  <option value="RESTRICT">DEL: RESTRICT</option>
+                  <option value="SET NULL">DEL: SET NULL</option>
+                </select>
+                <select [value]="item.rel.onUpdate" (change)="updateRelation(item.rel.id, { onUpdate: $any($event.target).value })" title="ON UPDATE action">
+                  <option value="NO ACTION">UPD: NO ACTION</option>
+                  <option value="CASCADE">UPD: CASCADE</option>
+                  <option value="RESTRICT">UPD: RESTRICT</option>
+                  <option value="SET NULL">UPD: SET NULL</option>
+                </select>
+              </div>
+            </div>
+          } @empty {
+            <div class="inspector-empty">No foreign keys yet. Drag/click column ports or use the form above.</div>
+          }
+        </div>
+      } @else {
+        <!-- Schema Validation Panel -->
+        <div class="sd-inspector-body">
+          <div class="diag-summary">
+            <span class="diag-pill err">{{ errorCount() }} Error(s)</span>
+            <span class="diag-pill warn">{{ warningCount() }} Warning(s)</span>
+          </div>
+          @for (d of diagnostics(); track d.id) {
+            <div class="diag-card" [class.is-error]="d.severity === 'error'">
+              <div class="diag-msg">
+                <mat-icon>{{ d.severity === 'error' ? 'error_outline' : 'warning_amber' }}</mat-icon>
+                <span>{{ d.message }}</span>
+              </div>
+              <div class="diag-actions">
+                <button type="button" class="sd-tab-btn" (click)="focusDiagnostic(d)">Focus</button>
+                @if (d.fixKind) {
+                  <button type="button" class="sd-tab-btn active" (click)="applyQuickFix(d)">Quick Fix</button>
+                }
+              </div>
+            </div>
+          } @empty {
+            <div class="diag-ok">
+              <mat-icon>verified</mat-icon>
+              <span>All validation checks passed for {{ dialect().toUpperCase() }}!</span>
+            </div>
+          }
+        </div>
+      }
+    </mat-card>
+  </div>
+
+  <!-- Live Generated Output -->
+  <mat-card class="sd-panel-card">
+    <div class="sd-card-title">
+      <div class="sd-btn-row">
+        @for (t of outputTabs; track t.value) {
+          <button type="button" class="sd-tab-btn" [class.active]="outputTab() === t.value" (click)="outputTab.set(t.value)">
+            {{ t.label }}
+          </button>
+        }
+      </div>
+
+      @if (outputTab() === 'ddl') {
+        <div class="sd-btn-row">
+          <button type="button" class="sd-flag-chip" [class.on]="ifNotExists()" (click)="ifNotExists.set(!ifNotExists())">IF NOT EXISTS</button>
+          <button type="button" class="sd-flag-chip" [class.on]="includeForeignKeys()" (click)="includeForeignKeys.set(!includeForeignKeys())">FKs</button>
+          <button type="button" class="sd-flag-chip" [class.on]="includeIndexes()" (click)="includeIndexes.set(!includeIndexes())">Indexes</button>
+          <button type="button" class="sd-flag-chip" [class.on]="includeComments()" (click)="includeComments.set(!includeComments())">Comments</button>
+        </div>
+      } @else if (outputTab() === 'diff') {
+        <div class="sd-btn-row diff-pickers">
+          <select [value]="diffBaseSnapshotId()" (change)="diffBaseSnapshotId.set($any($event.target).value)" aria-label="Base snapshot">
+            <option value="__current__">Base: Current</option>
+            @for (s of snapshots(); track s.id) {
+              <option [value]="s.id">Base: {{ s.name }}</option>
+            }
+          </select>
+          <span>→</span>
+          <select [value]="diffTargetSnapshotId()" (change)="diffTargetSnapshotId.set($any($event.target).value)" aria-label="Target snapshot">
+            <option value="__current__">Target: Current</option>
+            @for (s of snapshots(); track s.id) {
+              <option [value]="s.id">Target: {{ s.name }}</option>
+            }
+          </select>
+          <button type="button" class="sd-tab-btn" (click)="openSqlDiffInDiffViewer()">Open in Diff Viewer</button>
+        </div>
+      }
+
+      <div class="sd-btn-row push-right">
+        <button type="button" class="sd-tab-btn" (click)="shareProject()" title="Copy compressed fragment URL (downloads file if >4KB)">
+          <mat-icon>share</mat-icon>
+          {{ shareFeedback() || 'Share' }}
+        </button>
+        <app-output-actions
+          [payload]="debouncedOutput()"
+          [downloadFilename]="downloadFilename()"
+          [targets]="outputTab() === 'ddl' ? sendTargets : []" />
+      </div>
+    </div>
+
+    <pre class="sd-code-out">@for (tok of debouncedOutput() | syntaxHighlight:outputSyntax(); track $index) {<span [class]="'tok-' + tok.type">{{ tok.text }}</span>}</pre>
+  </mat-card>
+</div>

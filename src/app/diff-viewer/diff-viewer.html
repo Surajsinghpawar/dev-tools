@@ -48,6 +48,8 @@
       }
 
       <div class="opt-group right">
+        <button type="button" class="copy-btn" [disabled]="!canUndo()" (click)="undo()" title="Undo (Ctrl+Z)"><mat-icon>undo</mat-icon></button>
+        <button type="button" class="copy-btn" [disabled]="!canRedo()" (click)="redo()" title="Redo (Ctrl+Y)"><mat-icon>redo</mat-icon></button>
         <button type="button" class="copy-btn" [class.seq-active]="pasteNextSide() === 'right'" (click)="pasteSequence()" title="Quick compare: click once to paste Clipboard into A, click again to paste into B">
           <mat-icon>content_paste_go</mat-icon> {{ pasteNextSide() === 'left' ? 'Paste A → B' : 'Paste B now' }}
         </button>
@@ -293,7 +295,11 @@
           </div>
           @for (line of tableDiff(); track line.key; let i = $index) {
             @if (line.type !== 'same' || showSame()) {
-              <div class="diff-row {{ line.type }}" [attr.data-diff-idx]="i" [class.nav-focus]="activeChangeIdx() === i">
+              <div
+                class="diff-row {{ line.type }}"
+                [attr.data-diff-idx]="i"
+                [class.nav-focus]="activeChangeIdx() === i"
+                (contextmenu)="openTableRowContextMenu($event, line)">
                 <span class="diff-key">
                   {{ line.key }}
                   @if (line.typeChange) {

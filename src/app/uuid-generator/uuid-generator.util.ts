@@ -213,3 +213,28 @@ export function inspectUuidOrUlid(raw: string): InspectedToken | null {
 
   return null;
 }
+
+/** Wraps a UUID/token in curly braces ({...}). */
+export function formatBracedToken(val: string): string {
+  const trimmed = val.trim().replace(/^\{|\}$/g, '');
+  return `{${trimmed}}`;
+}
+
+/** Formats a UUID as C# Guid.Parse("..."). */
+export function formatCsharpGuidParse(val: string): string {
+  return `Guid.Parse(${JSON.stringify(val.trim())})`;
+}
+
+/** Formats a UUID or hex/ASCII token as comma-separated 0xHH hex bytes. */
+export function formatTokenAsHexBytes(val: string): string {
+  const hexCandidate = val.replace(/-/g, '').trim();
+  if (/^[0-9a-f]+$/i.test(hexCandidate) && hexCandidate.length % 2 === 0 && hexCandidate.length > 0) {
+    const pairs: string[] = [];
+    for (let i = 0; i < hexCandidate.length; i += 2) {
+      pairs.push(`0x${hexCandidate.slice(i, i + 2).toLowerCase()}`);
+    }
+    return pairs.join(', ');
+  }
+  const bytes = new TextEncoder().encode(val);
+  return Array.from(bytes, b => `0x${b.toString(16).padStart(2, '0')}`).join(', ');
+}

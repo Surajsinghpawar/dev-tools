@@ -1,3 +1,5 @@
+import { repairWrappedSql } from './sql-formatter.util';
+
 export type SqlDialect = 'postgres' | 'mysql' | 'tsql' | 'sqlite';
 
 export type InValueMode = 'auto' | 'string' | 'number';
@@ -383,141 +385,62 @@ export function generateSqlFromJson(rawJson: string, opts: JsonToSqlOptions): st
   return sections.join('\n\n');
 }
 
-/** Extracts parameter placeholder names from SQL while ignoring strings and comments. */
-export function extractSqlParameters(sql: string): string[] {
-  const found: string[] = [];
-  const seen = new Set<string>();
-  let posIndex = 0;
+export interface ParsedSqlParams {
+  named: Record<string, unknown>;
+  namedLower: Record<string, unknown>;
+  positional: unknown[];
+  isPurePositional: boolean;
+}
+
+const EXEC_BREAK_KEYWORDS = new Set([
+  'SELECT', 'INSERT', 'UPDATE', 'DELETE', 'MERGE', 'WITH', 'DECLARE', 'SET',
+  'CREATE', 'ALTER', 'DROP', 'TRUNCATE', 'IF', 'ELSE', 'BEGIN', 'END',
+  'TRY', 'CATCH', 'RETURN', 'WHILE', 'PRINT', 'THROW', 'RAISERROR', 'GO',
+  'EXEC', 'EXECUTE', 'UNION', 'INTERSECT', 'EXCEPT'
+]);
+
+/**
+ * Walks SQL outside strings, brackets, and comments while understanding T-SQL EXEC/EXECUTE
+ * named-argument labels (`EXEC sp @p = @val`, `EXEC @rc = sp`), `DECLARE @var`, and `@@globals`.
+ */
+export function transformSqlParameters(
+  rawSql: string,
+  onParam: (token: string, isPositionalQuestion: boolean) => string
+): string {
+  const sql = repairWrappedSql(rawSql).sql;
+  let out = '';
+  let parenDepth = 0;
+  let stmtMode: '' | 'exec' | 'declare' = '';
+  let execState: 'head' | 'args' = 'head';
+  let execExpectLabel = false;
+  let declareExpectName = false;
+
+  const peekNextNonSpaceChar = (idx: number): string => {
+    let k = idx;
+    while (k < sql.length && /\s/.test(sql[k])) k++;
+    return sql[k] ?? '';
+  };
 
   for (let i = 0; i < sql.length; i++) {
     const ch = sql[i];
+
+    // Line comment --
     if (ch === '-' && sql[i + 1] === '-') {
       const end = sql.indexOf('\n', i);
-      i = end === -1 ? sql.length : end;
+      const stop = end === -1 ? sql.length : end;
+      out += sql.slice(i, stop);
+      i = stop - 1;
       continue;
     }
+    // Block comment /* ... */
     if (ch === '/' && sql[i + 1] === '*') {
       const end = sql.indexOf('*/', i + 2);
-      i = end === -1 ? sql.length : end + 1;
+      const stop = end === -1 ? sql.length : end + 2;
+      out += sql.slice(i, stop);
+      i = stop - 1;
       continue;
     }
-    if (ch === "'" || ch === '"' || ch === '`') {
-      const q = ch;
-      i++;
-      while (i < sql.length) {
-        if (sql[i] === q && sql[i + 1] === q) { i += 2; continue; }
-        if (sql[i] === q) break;
-        i++;
-      }
-      continue;
-    }
-    if (ch === '?' && sql[i + 1] !== '?') {
-      posIndex++;
-      const name = String(posIndex);
-      if (!seen.has(name)) { seen.add(name); found.push(name); }
-      continue;
-    }
-    if ((ch === '@' || ch === '$' || (ch === ':' && sql[i + 1] !== ':')) && /[A-Za-z0-9_]/.test(sql[i + 1] ?? '')) {
-      let j = i + 1;
-      while (j < sql.length && /[A-Za-z0-9_]/.test(sql[j])) j++;
-      const token = sql.slice(i, j);
-      if (!seen.has(token)) { seen.add(token); found.push(token); }
-      i = j - 1;
-    }
-  }
-  return found;
-}
-
-/** Parses JSON object, JSON array, or key=value lines into a parameter map. */
-export function parseSqlParamInput(rawParams: string): { named: Record<string, unknown>; positional: unknown[] } {
-  const trimmed = rawParams.trim();
-  if (!trimmed) return { named: {}, positional: [] };
-
-  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
-    const parsed = JSON.parse(trimmed);
-    if (Array.isArray(parsed)) {
-      const named: Record<string, unknown> = {};
-      parsed.forEach((v, idx) => {
-        named[String(idx + 1)] = v;
-        named[`$${idx + 1}`] = v;
-      });
-      return { named, positional: parsed };
-    }
-    if (parsed && typeof parsed === 'object') {
-      const named: Record<string, unknown> = {};
-      for (const [k, v] of Object.entries(parsed)) {
-        named[k] = v;
-        if (!k.startsWith('@') && !k.startsWith(':') && !k.startsWith('$')) {
-          named[`@${k}`] = v;
-          named[`:${k}`] = v;
-          named[`$${k}`] = v;
-        } else {
-          named[k.slice(1)] = v;
-        }
-      }
-      return { named, positional: Object.values(parsed) };
-    }
-  }
-
-  const named: Record<string, unknown> = {};
-  const positional: unknown[] = [];
-  for (const rawLine of trimmed.split(/\r?\n/)) {
-    const line = rawLine.trim();
-    if (!line || line.startsWith('#') || line.startsWith('--')) continue;
-    const eqIdx = line.indexOf('=');
-    const colonIdx = line.indexOf(':');
-    const sepIdx = eqIdx !== -1 ? eqIdx : colonIdx;
-    if (sepIdx === -1) continue;
-    const key = line.slice(0, sepIdx).trim();
-    const valRaw = line.slice(sepIdx + 1).trim().replace(/,$/, '');
-    let parsedVal: unknown = valRaw;
-    if (valRaw === 'null' || valRaw === 'NULL') parsedVal = null;
-    else if (valRaw === 'true' || valRaw === 'TRUE') parsedVal = true;
-    else if (valRaw === 'false' || valRaw === 'FALSE') parsedVal = false;
-    else if (/^-?(0|[1-9]\d*)(\.\d+)?$/.test(valRaw)) parsedVal = Number(valRaw);
-    else if ((valRaw.startsWith('"') && valRaw.endsWith('"')) || (valRaw.startsWith("'") && valRaw.endsWith("'"))) {
-      parsedVal = valRaw.slice(1, -1);
-    }
-    named[key] = parsedVal;
-    const cleanKey = key.replace(/^[@:$]/, '');
-    named[cleanKey] = parsedVal;
-    named[`@${cleanKey}`] = parsedVal;
-    named[`:${cleanKey}`] = parsedVal;
-    named[`$${cleanKey}`] = parsedVal;
-    positional.push(parsedVal);
-  }
-  return { named, positional };
-}
-
-/** Binds named (@p, :p, $p) and positional (?, $1) parameters safely outside quotes/comments. */
-export function bindSqlParameters(
-  sql: string,
-  rawParams: string,
-  dialect: SqlDialect = 'postgres'
-): { boundSql: string; boundCount: number; missing: string[] } {
-  const { named, positional } = parseSqlParamInput(rawParams);
-  let out = '';
-  let posIdx = 0;
-  let boundCount = 0;
-  const missingSet = new Set<string>();
-
-  for (let i = 0; i < sql.length; i++) {
-    const ch = sql[i];
-
-    if (ch === '-' && sql[i + 1] === '-') {
-      let end = sql.indexOf('\n', i);
-      if (end === -1) end = sql.length;
-      out += sql.slice(i, end);
-      i = end - 1;
-      continue;
-    }
-    if (ch === '/' && sql[i + 1] === '*') {
-      let end = sql.indexOf('*/', i + 2);
-      end = end === -1 ? sql.length : end + 2;
-      out += sql.slice(i, end);
-      i = end - 1;
-      continue;
-    }
+    // Quoted literals & identifiers: '...', "...", `...`
     if (ch === "'" || ch === '"' || ch === '`') {
       const q = ch;
       let j = i + 1;
@@ -526,51 +449,159 @@ export function bindSqlParameters(
         if (sql[j] === q) { j++; break; }
         j++;
       }
+      if (q !== "'" && stmtMode === 'exec' && execState === 'head' && parenDepth === 0) {
+        let k = j;
+        while (k < sql.length && /\s/.test(sql[k])) k++;
+        if (sql[k] !== '.') {
+          execState = 'args';
+          execExpectLabel = true;
+        }
+      }
+      out += sql.slice(i, j);
+      i = j - 1;
+      continue;
+    }
+    // Bracketed identifier [...]
+    if (ch === '[') {
+      const end = sql.indexOf(']', i + 1);
+      const stop = end === -1 ? sql.length : end + 1;
+      if (stmtMode === 'exec' && execState === 'head' && parenDepth === 0) {
+        let k = stop;
+        while (k < sql.length && /\s/.test(sql[k])) k++;
+        if (sql[k] !== '.') {
+          execState = 'args';
+          execExpectLabel = true;
+        }
+      }
+      out += sql.slice(i, stop);
+      i = stop - 1;
+      continue;
+    }
+
+    if (ch === ';') {
+      stmtMode = '';
+      execState = 'head';
+      execExpectLabel = false;
+      declareExpectName = false;
+      parenDepth = 0;
+      out += ch;
+      continue;
+    }
+    if (ch === '(') {
+      if (stmtMode === 'exec' && execState === 'head' && parenDepth === 0) {
+        // Dynamic SQL EXEC(@sql) / EXEC('...') uses normal expressions inside parens
+        stmtMode = '';
+      }
+      parenDepth++;
+      out += ch;
+      continue;
+    }
+    if (ch === ')') {
+      parenDepth = Math.max(0, parenDepth - 1);
+      out += ch;
+      continue;
+    }
+    if (ch === ',' && parenDepth === 0) {
+      if (stmtMode === 'exec' && execState === 'args') execExpectLabel = true;
+      if (stmtMode === 'declare') declareExpectName = true;
+      out += ch;
+      continue;
+    }
+
+    // Positional '?'
+    if (ch === '?' && sql[i + 1] !== '?') {
+      if (stmtMode === 'exec' && execState === 'args') execExpectLabel = false;
+      out += onParam('?', true);
+      continue;
+    }
+
+    // System globals: @@ROWCOUNT, @@IDENTITY, etc.
+    if (ch === '@' && sql[i + 1] === '@') {
+      let j = i + 2;
+      while (j < sql.length && /[A-Za-z0-9_]/.test(sql[j])) j++;
       out += sql.slice(i, j);
       i = j - 1;
       continue;
     }
 
-    if (ch === '?' && sql[i + 1] !== '?') {
-      const numKey = String(posIdx + 1);
-      if (posIdx < positional.length) {
-        out += serializeSqlLiteral(positional[posIdx], dialect);
-        boundCount++;
-      } else if (Object.hasOwn(named, numKey)) {
-        out += serializeSqlLiteral(named[numKey], dialect);
-        boundCount++;
-      } else {
-        out += '?';
-        missingSet.add(`? (#${posIdx + 1})`);
-      }
-      posIdx++;
-      continue;
-    }
-
+    // Parameters: @name, :name, $1 / $name
     if ((ch === '@' || ch === '$' || (ch === ':' && sql[i + 1] !== ':')) && /[A-Za-z0-9_]/.test(sql[i + 1] ?? '')) {
       let j = i + 1;
       while (j < sql.length && /[A-Za-z0-9_]/.test(sql[j])) j++;
       const token = sql.slice(i, j);
-      const bare = token.slice(1);
-      if (Object.hasOwn(named, token)) {
-        out += serializeSqlLiteral(named[token], dialect);
-        boundCount++;
-      } else if (Object.hasOwn(named, bare)) {
-        out += serializeSqlLiteral(named[bare], dialect);
-        boundCount++;
-      } else if (ch === '$' && /^\d+$/.test(bare)) {
-        const idx = Number(bare) - 1;
-        if (idx >= 0 && idx < positional.length) {
-          out += serializeSqlLiteral(positional[idx], dialect);
-          boundCount++;
-        } else {
+      const nextChar = peekNextNonSpaceChar(j);
+
+      if (ch === '@') {
+        if (stmtMode === 'exec' && execState === 'head' && parenDepth === 0 && nextChar === '=') {
+          // Return-code receiver: EXEC @ret = dbo.sp_test ...
           out += token;
-          missingSet.add(token);
+          i = j - 1;
+          continue;
         }
-      } else {
-        out += token;
-        missingSet.add(token);
+        if (stmtMode === 'exec' && execState === 'args' && parenDepth === 0 && execExpectLabel && nextChar === '=') {
+          // Formal SP parameter label: EXEC sp_test @userId = @val (or = 42)
+          execExpectLabel = false;
+          out += token;
+          i = j - 1;
+          continue;
+        }
+        if (stmtMode === 'declare' && parenDepth === 0 && declareExpectName) {
+          // Declared variable name: DECLARE @userId INT [= @input]
+          declareExpectName = false;
+          out += token;
+          i = j - 1;
+          continue;
+        }
       }
+
+      if (stmtMode === 'exec' && execState === 'args' && parenDepth === 0) {
+        execExpectLabel = false;
+      }
+      out += onParam(token, false);
+      i = j - 1;
+      continue;
+    }
+
+    // SQL words / statement tracking
+    if (/[A-Za-z_]/.test(ch)) {
+      let j = i + 1;
+      while (j < sql.length && /[A-Za-z0-9_]/.test(sql[j])) j++;
+      const word = sql.slice(i, j);
+      const upper = word.toUpperCase();
+      const prevNonSpace = (() => {
+        let p = i - 1;
+        while (p >= 0 && /\s/.test(sql[p])) p--;
+        return p >= 0 ? sql[p] : '';
+      })();
+
+      if (parenDepth === 0) {
+        if (prevNonSpace !== '.' && EXEC_BREAK_KEYWORDS.has(upper)) {
+          if (upper === 'EXEC' || upper === 'EXECUTE') {
+            stmtMode = 'exec';
+            execState = 'head';
+            execExpectLabel = false;
+            declareExpectName = false;
+          } else if (upper === 'DECLARE') {
+            stmtMode = 'declare';
+            declareExpectName = true;
+            execExpectLabel = false;
+          } else {
+            stmtMode = '';
+            execState = 'head';
+            execExpectLabel = false;
+            declareExpectName = false;
+          }
+        } else if (stmtMode === 'exec' && execState === 'head') {
+          let k = j;
+          while (k < sql.length && /\s/.test(sql[k])) k++;
+          if (sql[k] !== '.') {
+            execState = 'args';
+            execExpectLabel = true;
+          }
+        }
+      }
+
+      out += word;
       i = j - 1;
       continue;
     }
@@ -578,5 +609,327 @@ export function bindSqlParameters(
     out += ch;
   }
 
-  return { boundSql: out, boundCount, missing: Array.from(missingSet) };
+  return out;
+}
+
+/** Extracts parameter placeholder names from SQL while ignoring strings, comments, and SP argument labels. */
+export function extractSqlParameters(rawSql: string): string[] {
+  const found: string[] = [];
+  const seen = new Set<string>();
+  let posIndex = 0;
+
+  transformSqlParameters(rawSql, (token, isPositionalQuestion) => {
+    const key = isPositionalQuestion ? String(++posIndex) : token;
+    if (!seen.has(key)) {
+      seen.add(key);
+      found.push(key);
+    }
+    return token;
+  });
+
+  return found;
+}
+
+function tryParseRelaxedJson(raw: string): unknown {
+  let out = '';
+  let inSingle = false;
+  let inDouble = false;
+
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i];
+    if (inDouble) {
+      out += ch;
+      if (ch === '\\' && i + 1 < raw.length) {
+        out += raw[++i];
+      } else if (ch === '"') {
+        inDouble = false;
+      }
+      continue;
+    }
+    if (inSingle) {
+      if (ch === '\\' && i + 1 < raw.length) {
+        const next = raw[++i];
+        out += next === "'" ? "'" : `\\${next}`;
+      } else if (ch === "'" && raw[i + 1] === "'") {
+        out += "'";
+        i++;
+      } else if (ch === "'") {
+        out += '"';
+        inSingle = false;
+      } else if (ch === '"') {
+        out += '\\"';
+      } else {
+        out += ch;
+      }
+      continue;
+    }
+    if (ch === '"') { inDouble = true; out += ch; continue; }
+    if (ch === "'") { inSingle = true; out += '"'; continue; }
+    out += ch;
+  }
+
+  const normalized = out
+    .replace(/([{,]\s*)([@:$]?[A-Za-z_][A-Za-z0-9_$-]*)(\s*:)/g, '$1"$2"$3')
+    .replace(/,\s*([}\]])/g, '$1');
+  return JSON.parse(normalized);
+}
+
+function parseParamScalar(valRaw: string): unknown {
+  const trimmed = valRaw.trim();
+  if (trimmed === 'null' || trimmed === 'NULL') return null;
+  if (trimmed === 'true' || trimmed === 'TRUE') return true;
+  if (trimmed === 'false' || trimmed === 'FALSE') return false;
+  if (/^-?(0|[1-9]\d*)(\.\d+)?$/.test(trimmed)) return Number(trimmed);
+  if (/^[Nn]'[\s\S]*'$/.test(trimmed)) {
+    return trimmed.slice(2, -1).replace(/''/g, "'");
+  }
+  if (trimmed.startsWith("'") && trimmed.endsWith("'") && trimmed.length >= 2) {
+    return trimmed.slice(1, -1).replace(/''/g, "'");
+  }
+  if (trimmed.startsWith('"') && trimmed.endsWith('"') && trimmed.length >= 2) {
+    return trimmed.slice(1, -1).replace(/""/g, '"');
+  }
+  return trimmed;
+}
+
+function splitParamAssignments(line: string): string[] {
+  const parts: string[] = [];
+  let inSingle = false;
+  let inDouble = false;
+  let start = 0;
+
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inSingle) {
+      if (ch === "'" && line[i + 1] === "'") { i++; continue; }
+      if (ch === "'") inSingle = false;
+      continue;
+    }
+    if (inDouble) {
+      if (ch === '\\' && i + 1 < line.length) { i++; continue; }
+      if (ch === '"') inDouble = false;
+      continue;
+    }
+    if (ch === "'") { inSingle = true; continue; }
+    if (ch === '"') { inDouble = true; continue; }
+    if (ch === ',') {
+      const rest = line.slice(i + 1);
+      if (/^\s*(?:DECLARE\s+|SET\s+)?[@:$]?[A-Za-z_][A-Za-z0-9_]*\s*(?:[A-Za-z_][A-Za-z0-9_]*(?:\([^)]*\))?\s+)?(?:=|:)/i.test(rest)) {
+        parts.push(line.slice(start, i));
+        start = i + 1;
+      }
+    }
+  }
+  parts.push(line.slice(start));
+  return parts;
+}
+
+function splitUnquotedCommas(text: string): string[] {
+  const parts: string[] = [];
+  let inSingle = false;
+  let inDouble = false;
+  let start = 0;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inSingle) {
+      if (ch === "'" && text[i + 1] === "'") { i++; continue; }
+      if (ch === "'") inSingle = false;
+      continue;
+    }
+    if (inDouble) {
+      if (ch === '\\' && i + 1 < text.length) { i++; continue; }
+      if (ch === '"') inDouble = false;
+      continue;
+    }
+    if (ch === "'") { inSingle = true; continue; }
+    if (ch === '"') { inDouble = true; continue; }
+    if (ch === ',') {
+      parts.push(text.slice(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(text.slice(start));
+  return parts;
+}
+
+/** Parses JSON object, JSON array, or key=value / DECLARE / SET / scalar lines into a parameter map. */
+export function parseSqlParamInput(rawParams: string): ParsedSqlParams {
+  const trimmed = rawParams.trim();
+  if (!trimmed) return { named: {}, namedLower: {}, positional: [], isPurePositional: false };
+
+  const registerNamed = (
+    named: Record<string, unknown>,
+    namedLower: Record<string, unknown>,
+    rawKey: string,
+    val: unknown
+  ) => {
+    const clean = rawKey.replace(/^[@:$]/, '');
+    const keys = rawKey.startsWith('@') || rawKey.startsWith(':') || rawKey.startsWith('$')
+      ? [rawKey, clean]
+      : [rawKey, `@${clean}`, `:${clean}`, `$${clean}`];
+    for (const k of keys) {
+      if (!k) continue;
+      named[k] = val;
+      namedLower[k.toLowerCase()] = val;
+    }
+  };
+
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch {
+      parsed = tryParseRelaxedJson(trimmed);
+    }
+    if (Array.isArray(parsed)) {
+      const named: Record<string, unknown> = {};
+      const namedLower: Record<string, unknown> = {};
+      parsed.forEach((v, idx) => {
+        named[String(idx + 1)] = v;
+        named[`$${idx + 1}`] = v;
+        namedLower[String(idx + 1)] = v;
+        namedLower[`$${idx + 1}`] = v;
+      });
+      return { named, namedLower, positional: parsed, isPurePositional: true };
+    }
+    if (parsed && typeof parsed === 'object') {
+      const named: Record<string, unknown> = {};
+      const namedLower: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(parsed)) {
+        registerNamed(named, namedLower, k, v);
+      }
+      return { named, namedLower, positional: Object.values(parsed), isPurePositional: false };
+    }
+  }
+
+  const named: Record<string, unknown> = {};
+  const namedLower: Record<string, unknown> = {};
+  const positional: unknown[] = [];
+  let hasNamedEntry = false;
+
+  for (const rawLine of trimmed.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#') || line.startsWith('--')) continue;
+
+    for (const rawEntry of splitParamAssignments(line)) {
+      const entry = rawEntry.trim().replace(/^[;,]+|[;,]+$/g, '').trim();
+      if (!entry) continue;
+      const cleanedDecl = entry.replace(/^(?:DECLARE|SET)\s+/i, '');
+      const eqIdx = cleanedDecl.indexOf('=');
+      const colonIdx = cleanedDecl.indexOf(':');
+      const sepIdx = eqIdx !== -1 ? eqIdx : colonIdx;
+      if (sepIdx === -1) continue;
+
+      hasNamedEntry = true;
+      const keyPart = cleanedDecl.slice(0, sepIdx).trim();
+      const keyTokenMatch = /^([@:$]?[A-Za-z_][A-Za-z0-9_]*)/.exec(keyPart);
+      const key = keyTokenMatch ? keyTokenMatch[1] : keyPart;
+      const valRaw = cleanedDecl.slice(sepIdx + 1).trim().replace(/[;,]+$/, '').trim();
+      const parsedVal = parseParamScalar(valRaw);
+      registerNamed(named, namedLower, key, parsedVal);
+      positional.push(parsedVal);
+    }
+  }
+
+  if (!hasNamedEntry) {
+    const rawItems: unknown[] = [];
+    for (const rawLine of trimmed.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith('#') || line.startsWith('--')) continue;
+      for (const piece of splitUnquotedCommas(line)) {
+        const cleaned = piece.trim().replace(/;$/, '').trim();
+        if (cleaned) rawItems.push(parseParamScalar(cleaned));
+      }
+    }
+    if (rawItems.length) {
+      rawItems.forEach((v, idx) => {
+        named[String(idx + 1)] = v;
+        named[`$${idx + 1}`] = v;
+        namedLower[String(idx + 1)] = v;
+        namedLower[`$${idx + 1}`] = v;
+      });
+      return { named, namedLower, positional: rawItems, isPurePositional: true };
+    }
+  }
+
+  return { named, namedLower, positional, isPurePositional: false };
+}
+
+export function resolveParamLookup(
+  parsed: ParsedSqlParams,
+  token: string
+): { found: boolean; value: unknown } {
+  const bare = /^[@:$]/.test(token) ? token.slice(1) : token;
+  if (Object.hasOwn(parsed.named, token)) return { found: true, value: parsed.named[token] };
+  if (Object.hasOwn(parsed.named, bare)) return { found: true, value: parsed.named[bare] };
+  const lowerToken = token.toLowerCase();
+  const lowerBare = bare.toLowerCase();
+  if (Object.hasOwn(parsed.namedLower, lowerToken)) return { found: true, value: parsed.namedLower[lowerToken] };
+  if (Object.hasOwn(parsed.namedLower, lowerBare)) return { found: true, value: parsed.namedLower[lowerBare] };
+  return { found: false, value: undefined };
+}
+
+/** Binds named (@p, :p, $p) and positional (?, $1) parameters safely outside quotes/comments. */
+export function bindSqlParameters(
+  rawSql: string,
+  rawParams: string,
+  dialect: SqlDialect = 'postgres'
+): { boundSql: string; boundCount: number; missing: string[] } {
+  const parsed = parseSqlParamInput(rawParams);
+  let posIdx = 0;
+  let namedPosCursor = 0;
+  let boundCount = 0;
+  const missingSet = new Set<string>();
+  const namedPosMap = new Map<string, number>();
+
+  const boundSql = transformSqlParameters(rawSql, (token, isPositionalQuestion) => {
+    if (isPositionalQuestion) {
+      const numKey = String(posIdx + 1);
+      if (posIdx < parsed.positional.length) {
+        boundCount++;
+        const outVal = serializeSqlLiteral(parsed.positional[posIdx], dialect);
+        posIdx++;
+        return outVal;
+      }
+      if (Object.hasOwn(parsed.named, numKey)) {
+        boundCount++;
+        posIdx++;
+        return serializeSqlLiteral(parsed.named[numKey], dialect);
+      }
+      missingSet.add(`? (#${posIdx + 1})`);
+      posIdx++;
+      return '?';
+    }
+
+    const looked = resolveParamLookup(parsed, token);
+    if (looked.found) {
+      boundCount++;
+      return serializeSqlLiteral(looked.value, dialect);
+    }
+
+    const bare = token.slice(1);
+    if (token.startsWith('$') && /^\d+$/.test(bare)) {
+      const idx = Number(bare) - 1;
+      if (idx >= 0 && idx < parsed.positional.length) {
+        boundCount++;
+        return serializeSqlLiteral(parsed.positional[idx], dialect);
+      }
+    } else if (parsed.isPurePositional && parsed.positional.length > 0) {
+      const mapKey = bare.toLowerCase();
+      let idx = namedPosMap.get(mapKey);
+      if (idx === undefined) {
+        idx = namedPosCursor++;
+        namedPosMap.set(mapKey, idx);
+      }
+      if (idx < parsed.positional.length) {
+        boundCount++;
+        return serializeSqlLiteral(parsed.positional[idx], dialect);
+      }
+    }
+
+    missingSet.add(token);
+    return token;
+  });
+
+  return { boundSql, boundCount, missing: Array.from(missingSet) };
 }

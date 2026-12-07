@@ -1,4 +1,4 @@
-import { AfterViewInit, Component, computed, effect, ElementRef, HostListener, inject, signal, ViewChild } from '@angular/core';
+import { AfterViewInit, Component, computed, DestroyRef, effect, ElementRef, HostListener, inject, signal, ViewChild } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -8,6 +8,7 @@ import { shouldAutoLoadExample } from '../shared/app-preferences';
 import { copyToClipboard } from '../shared/clipboard';
 import { JsonTreeComponent } from '../shared/json-tree';
 import { SendToMenuComponent } from '../shared/send-to';
+import { ToolActionsService } from '../shared/tool-actions.service';
 import { buildShareUrl, clearToolDraft, HandoffTarget, readShareState, readToolDraft, saveToolDraft, ToolHandoffService } from '../shared/tool-handoff';
 import {
   AcronymMode,
@@ -47,6 +48,8 @@ const SAMPLE_CONVERTER_JSON = `[
 })
 export class JsonConverter implements AfterViewInit {
   private readonly handoff = inject(ToolHandoffService);
+  private readonly toolActions = inject(ToolActionsService);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly syntaxPipe = new SyntaxHighlightPipe();
   private conversionSeq = 0;
 
@@ -203,6 +206,15 @@ export class JsonConverter implements AfterViewInit {
         this.workerBusy.set(false);
       });
     });
+
+    this.toolActions.register(this.destroyRef, () => [
+      { id: 'jc-camel', label: 'Key Converter: Convert to camelCase', icon: 'transform', category: 'Key Converter', run: () => this.caseMode.set('camel') },
+      { id: 'jc-snake', label: 'Key Converter: Convert to snake_case', icon: 'transform', category: 'Key Converter', run: () => this.caseMode.set('snake') },
+      { id: 'jc-pascal', label: 'Key Converter: Convert to PascalCase', icon: 'transform', category: 'Key Converter', run: () => this.caseMode.set('pascal') },
+      { id: 'jc-tree', label: 'Key Converter: Toggle Tree / Code View', icon: 'account_tree', category: 'Key Converter', run: () => this.viewMode.update(v => (v === 'tree' ? 'code' : 'tree')) },
+      { id: 'jc-swap', label: 'Key Converter: Move Output → Input', icon: 'swap_horiz', category: 'Key Converter', disabled: !this.convertedJson(), run: () => this.swapToInput() },
+      { id: 'jc-example', label: 'Key Converter: Load Example', icon: 'auto_fix_high', category: 'Key Converter', run: () => this.loadExample() },
+    ]);
   }
 
   @HostListener('document:click', ['$event'])

@@ -1,7 +1,20 @@
-import { Component, computed, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, effect, inject, input, output, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { copyToClipboard } from './clipboard';
-import { flattenJsonTree, formatJsonTreeKeySegment, JsonTreeRow } from './json-tree.util';
+import { ContextMenuItem, ContextMenuService } from './context-menu.service';
+import {
+  deleteNodeAtPointer,
+  findMatchingPathsByKey,
+  flattenJsonTree,
+  formatJsonTreeKeySegment,
+  inferTypeScriptTypeFromValue,
+  JsonTreeRow,
+  sortObjectKeysAtPointer,
+  updateValueAtPointer,
+} from './json-tree.util';
+import { buildJsonTreeAsync, JSON_TREE_WORKER_THRESHOLD_CHARS } from './json-tree.worker';
+import { buildSendToSubmenu } from './tool-context-menu';
+import { HandoffTarget, ToolHandoffService } from './tool-handoff';
 
 export { flattenJsonTree, type JsonTreeRow, type JsonTreeValueType } from './json-tree.util';
 
@@ -9,6 +22,7 @@ export { flattenJsonTree, type JsonTreeRow, type JsonTreeValueType } from './jso
   selector: 'app-json-tree',
   standalone: true,
   imports: [MatIconModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="tree-toolbar">
       <div class="search-wrap">
@@ -24,16 +38,26 @@ export { flattenJsonTree, type JsonTreeRow, type JsonTreeValueType } from './jso
         }
       </div>
       <div class="tree-actions">
+        @if (statusMessage()) {
+          <span class="tree-status-pill">{{ statusMessage() }}</span>
+        }
+        @if (workerBusy()) {
+          <span class="tree-status-pill">Parsing in worker…</span>
+        }
         <button type="button" class="mini-btn" (click)="expandAll()">Expand All</button>
         <button type="button" class="mini-btn" (click)="collapseAll()">Collapse All</button>
       </div>
     </div>
     <div class="tree-body">
       @if (rows().length === 0) {
-        <div class="tree-empty">No matching keys or values.</div>
+        <div class="tree-empty">{{ workerBusy() ? 'Parsing large JSON in Web Worker...' : 'No matching keys or values.' }}</div>
       } @else {
         @for (row of rows(); track row.path) {
-          <div class="tree-row" [class.is-match]="row.matched" [style.padding-left.px]="12 + row.depth * 18">
+          <div
+            class="tree-row"
+            [class.is-match]="row.matched"
+            [style.padding-left.px]="12 + row.depth * 18"
+            (contextmenu)="openRowContextMenu($event, row)">
             @if (row.expandable) {
               <button type="button" class="chev-btn" (click)="toggleNode(row.path)" [title]="row.expanded ? 'Collapse' : 'Expand'">
                 <mat-icon>{{ row.expanded ? 'expand_more' : 'chevron_right' }}</mat-icon>
@@ -47,7 +71,20 @@ export { flattenJsonTree, type JsonTreeRow, type JsonTreeValueType } from './jso
               <span class="t-colon">:</span>
             }
 
-            <span [class]="'t-val t-' + row.type">{{ row.preview }}</span>
+            @if (editingPointer() === row.pointer) {
+              <input
+                type="text"
+                class="tree-edit-input"
+                aria-label="Edit node value"
+                [value]="editingText()"
+                (input)="editingText.set($any($event.target).value)"
+                (keydown.enter)="commitInlineEdit(row)"
+                (keydown.escape)="cancelInlineEdit()"
+                (blur)="commitInlineEdit(row)"
+                (click)="$event.stopPropagation()" />
+            } @else {
+              <span [class]="'t-val t-' + row.type">{{ row.preview }}</span>
+            }
 
             <button
               type="button"
@@ -62,38 +99,48 @@ export { flattenJsonTree, type JsonTreeRow, type JsonTreeValueType } from './jso
     </div>
   `,
   styles: [`
-    :host { display: flex; flex-direction: column; background: var(--app-code-bg); color: var(--app-code-fg); min-height: 220px; }
+    :host { display: block; width: 100%; }
     .tree-toolbar {
       display: flex;
       align-items: center;
-      flex-wrap: wrap;
-      gap: 8px;
+      justify-content: space-between;
+      gap: 10px;
       padding: 8px 12px;
       border-bottom: 1px solid rgba(255, 255, 255, 0.08);
       background: rgba(255, 255, 255, 0.02);
+      flex-wrap: wrap;
     }
     .search-wrap {
-      flex: 1 1 180px;
       display: flex;
       align-items: center;
       gap: 6px;
+      flex: 1;
+      min-width: 180px;
       padding: 4px 10px;
-      border-radius: 6px;
+      border-radius: 7px;
       border: 1px solid rgba(255, 255, 255, 0.12);
-      background: rgba(0, 0, 0, 0.25);
+      background: rgba(0, 0, 0, 0.18);
     }
-    .search-wrap mat-icon { font-size: 15px; width: 15px; height: 15px; color: #858ba0; }
+    .search-wrap mat-icon { font-size: 16px; width: 16px; height: 16px; color: #858ba0; }
     .tree-search {
       flex: 1;
       border: none;
-      outline: none;
       background: transparent;
-      color: var(--app-code-fg);
+      color: inherit;
       font-size: 12px;
-      font-family: inherit;
+      outline: none;
     }
     .clear-x { border: none; background: transparent; color: #858ba0; cursor: pointer; font-size: 14px; line-height: 1; padding: 0 2px; }
-    .tree-actions { display: flex; gap: 6px; }
+    .tree-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .tree-status-pill {
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--app-purple);
+      background: var(--app-purple-light);
+      border: 1px solid var(--app-purple-border);
+    }
     .mini-btn {
       padding: 4px 9px;
       border-radius: 6px;
@@ -122,6 +169,16 @@ export { flattenJsonTree, type JsonTreeRow, type JsonTreeValueType } from './jso
     }
     .tree-row:hover { background: rgba(255, 255, 255, 0.04); }
     .tree-row.is-match { background: rgba(100, 181, 255, 0.12); }
+    .tree-edit-input {
+      min-width: 140px;
+      padding: 1px 6px;
+      border-radius: 5px;
+      border: 1px solid var(--app-purple);
+      background: rgba(0, 0, 0, 0.35);
+      color: inherit;
+      font: inherit;
+      outline: none;
+    }
     .chev-btn, .chev-spacer {
       width: 18px;
       height: 18px;
@@ -159,26 +216,77 @@ export { flattenJsonTree, type JsonTreeRow, type JsonTreeValueType } from './jso
   `],
 })
 export class JsonTreeComponent {
+  private readonly ctxMenu = inject(ContextMenuService);
+  private readonly handoff = inject(ToolHandoffService, { optional: true });
+  private readonly destroyRef = inject(DestroyRef);
+
   readonly json = input<string>('');
+  readonly editable = input<boolean>(false);
+  readonly jsonChange = output<string>();
+
   readonly searchQuery = signal('');
   readonly collapsedPaths = signal<Set<string>>(new Set());
   readonly copiedPath = signal('');
+  readonly statusMessage = signal('');
+  readonly workerBusy = signal(false);
 
-  readonly parsed = computed<unknown>(() => {
-    const raw = this.json();
-    if (!raw.trim()) return undefined;
-    try {
-      return JSON.parse(raw);
-    } catch {
-      return undefined;
-    }
-  });
+  readonly parsed = signal<unknown>(undefined);
+  readonly rows = signal<JsonTreeRow[]>([]);
 
-  readonly rows = computed<JsonTreeRow[]>(() => {
-    const val = this.parsed();
-    if (val === undefined) return [];
-    return flattenJsonTree(val, this.collapsedPaths(), this.searchQuery());
-  });
+  readonly editingPointer = signal<string | null>(null);
+  readonly editingText = signal('');
+
+  private buildSeq = 0;
+  private statusTimer: ReturnType<typeof setTimeout> | null = null;
+
+  private readonly treeSendTargets: HandoffTarget[] = [
+    { path: 'converter', label: 'Key Converter', icon: 'transform' },
+    { path: 'clean', label: 'Clean & Format JSON', icon: 'cleaning_services' },
+    { path: 'json-models', label: 'JSON → TS / C# / Java', icon: 'code' },
+    { path: 'diff', label: 'Diff Viewer', icon: 'difference' },
+  ];
+
+  constructor() {
+    this.destroyRef.onDestroy(() => {
+      this.ctxMenu.close();
+      if (this.statusTimer) clearTimeout(this.statusTimer);
+    });
+
+    effect(() => {
+      const raw = this.json();
+      const collapsed = this.collapsedPaths();
+      const query = this.searchQuery();
+      const seq = ++this.buildSeq;
+
+      if (!raw.trim()) {
+        this.workerBusy.set(false);
+        this.parsed.set(undefined);
+        this.rows.set([]);
+        return;
+      }
+
+      if (raw.length < JSON_TREE_WORKER_THRESHOLD_CHARS || typeof Worker === 'undefined') {
+        this.workerBusy.set(false);
+        try {
+          const val = JSON.parse(raw);
+          this.parsed.set(val);
+          this.rows.set(flattenJsonTree(val, collapsed, query));
+        } catch {
+          this.parsed.set(undefined);
+          this.rows.set([]);
+        }
+        return;
+      }
+
+      this.workerBusy.set(true);
+      void buildJsonTreeAsync(raw, collapsed, query).then(res => {
+        if (seq !== this.buildSeq) return;
+        this.workerBusy.set(false);
+        this.parsed.set(res.parsed);
+        this.rows.set(res.rows);
+      });
+    });
+  }
 
   onSearch(event: Event): void {
     this.searchQuery.set((event.target as HTMLInputElement).value);
@@ -217,9 +325,204 @@ export class JsonTreeComponent {
   }
 
   async copyPath(path: string): Promise<void> {
-    if (await copyToClipboard(path)) {
-      this.copiedPath.set(path);
-      setTimeout(() => this.copiedPath.set(''), 1500);
+    await this.copyText(path, path);
+  }
+
+  startEditNode(row: JsonTreeRow): void {
+    if (!this.editable()) return;
+    this.editingPointer.set(row.pointer);
+    this.editingText.set(row.type === 'string' ? String(row.value) : JSON.stringify(row.value));
+    if (typeof window !== 'undefined') {
+      setTimeout(() => {
+        const inp = window.document.querySelector('.tree-edit-input') as HTMLInputElement | null;
+        inp?.focus();
+        inp?.select();
+      }, 20);
+    }
+  }
+
+  commitInlineEdit(row: JsonTreeRow): void {
+    if (this.editingPointer() !== row.pointer) return;
+    const raw = this.editingText();
+    this.editingPointer.set(null);
+
+    let nextVal: unknown;
+    try {
+      nextVal = JSON.parse(raw);
+    } catch {
+      nextVal = raw;
+    }
+
+    const updatedRoot = updateValueAtPointer(this.parsed(), row.pointer, nextVal);
+    this.jsonChange.emit(JSON.stringify(updatedRoot, null, 2));
+    this.flashStatus(`Updated ${row.path}`);
+  }
+
+  cancelInlineEdit(): void {
+    this.editingPointer.set(null);
+  }
+
+  openRowContextMenu(event: MouseEvent, row: JsonTreeRow): void {
+    const hasKey = row.key !== null && !/^\[\d+\]$/.test(row.key);
+    const serializedValue =
+      typeof row.value === 'string'
+        ? row.value
+        : row.type === 'object' || row.type === 'array'
+          ? JSON.stringify(row.value, null, 2)
+          : String(row.value);
+    const nodeJsonForHandoff = () =>
+      row.type === 'object' || row.type === 'array' ? JSON.stringify(row.value, null, 2) : this.json();
+    const isEditable = this.editable();
+
+    const items: ContextMenuItem[] = [
+      {
+        label: 'Copy JSONPath',
+        icon: 'route',
+        action: () => void this.copyPath(row.path),
+      },
+      {
+        label: row.dotPath ? `Copy Dot Path (${row.dotPath})` : 'Copy Dot Path',
+        icon: 'commit',
+        disabled: !row.dotPath,
+        disabledReason: 'Root "$" has no relative property path',
+        action: () => void this.copyText(row.dotPath, row.path),
+      },
+      {
+        label: `Copy JSON Pointer (${row.pointer || '/'})`,
+        icon: 'link',
+        action: () => void this.copyText(row.pointer || '/', row.path),
+      },
+      {
+        label: 'Copy Key',
+        icon: 'key',
+        disabled: !hasKey,
+        disabledReason: row.path === '$' ? 'Root node has no property key' : 'Array elements do not have property keys',
+        action: () => { if (row.key) void this.copyText(row.key, row.path); },
+      },
+      {
+        label: row.expandable ? 'Copy JSON Value' : 'Copy Value',
+        icon: 'content_copy',
+        action: () => void this.copyText(serializedValue, row.path),
+      },
+      {
+        label: 'Copy as TypeScript Type',
+        icon: 'code',
+        action: () => {
+          const tsType = inferTypeScriptTypeFromValue(row.value, row.key ?? 'RootModel');
+          void this.copyText(tsType, row.path);
+          this.flashStatus('TypeScript type copied');
+        },
+      },
+      { kind: 'separator' },
+      {
+        label: hasKey ? `Find All Keys Named "${row.key}"` : 'Find All Matching Keys',
+        icon: 'manage_search',
+        disabled: !hasKey,
+        disabledReason: 'Right-click an object property key to search all occurrences',
+        action: () => {
+          if (!row.key) return;
+          const matches = findMatchingPathsByKey(this.parsed(), row.key);
+          this.searchQuery.set(row.key);
+          this.flashStatus(`Found ${matches.length} key match${matches.length === 1 ? '' : 'es'}`);
+        },
+      },
+      {
+        label: 'Send to JSONPath Tester',
+        icon: 'filter_alt',
+        disabled: !this.handoff || !this.json().trim(),
+        disabledReason: 'JSONPath handoff unavailable',
+        action: () => this.handoff?.send('jsonpath', this.json(), { expression: row.path }),
+      },
+      buildSendToSubmenu(this.handoff, this.treeSendTargets, nodeJsonForHandoff),
+      { kind: 'separator' },
+      {
+        label: isEditable ? 'Sort Keys at This Node' : 'Copy Sorted Node JSON',
+        icon: 'sort_by_alpha',
+        disabled: row.type !== 'object',
+        disabledReason: 'Only object nodes have sortable keys',
+        action: () => {
+          const sortedRoot = sortObjectKeysAtPointer(this.parsed(), row.pointer, true);
+          if (isEditable) {
+            this.jsonChange.emit(JSON.stringify(sortedRoot, null, 2));
+            this.flashStatus(`Sorted keys at ${row.path}`);
+          } else {
+            const nodeText = JSON.stringify(
+              row.type === 'object' ? sortObjectKeysAtPointer(row.value, '', true) : row.value,
+              null,
+              2
+            );
+            void this.copyText(nodeText, row.path);
+            this.flashStatus('Sorted node JSON copied');
+          }
+        },
+      },
+      {
+        label: 'Edit Node Value',
+        icon: 'edit',
+        disabled: !isEditable,
+        disabledReason: 'This tree displays read-only output — edit the input editor instead',
+        action: () => this.startEditNode(row),
+      },
+      {
+        label: 'Delete Node',
+        icon: 'delete_outline',
+        shortcut: 'Del',
+        danger: true,
+        disabled: !isEditable || row.path === '$',
+        disabledReason: !isEditable ? 'This tree displays read-only output' : 'Root node "$" cannot be deleted',
+        action: () => {
+          const nextRoot = deleteNodeAtPointer(this.parsed(), row.pointer);
+          this.jsonChange.emit(JSON.stringify(nextRoot, null, 2));
+          this.flashStatus(`Deleted ${row.path}`);
+        },
+      },
+    ];
+
+    if (row.expandable) {
+      items.push(
+        { kind: 'separator' },
+        {
+          label: row.expanded ? 'Collapse Node' : 'Expand Node',
+          icon: row.expanded ? 'unfold_less' : 'unfold_more',
+          action: () => this.toggleNode(row.path),
+        }
+      );
+    }
+
+    items.push(
+      { kind: 'separator' },
+      {
+        label: 'Expand All',
+        icon: 'unfold_more',
+        action: () => this.expandAll(),
+      },
+      {
+        label: 'Collapse All',
+        icon: 'unfold_less',
+        action: () => this.collapseAll(),
+      }
+    );
+
+    this.ctxMenu.open(event, {
+      title: row.path,
+      items,
+    });
+  }
+
+  private flashStatus(msg: string): void {
+    this.statusMessage.set(msg);
+    if (this.statusTimer) clearTimeout(this.statusTimer);
+    this.statusTimer = setTimeout(() => this.statusMessage.set(''), 2400);
+  }
+
+  private async copyText(text: string, highlightPath: string): Promise<void> {
+    if (await copyToClipboard(text)) {
+      this.copiedPath.set(highlightPath);
+      setTimeout(() => {
+        if (this.copiedPath() === highlightPath) {
+          this.copiedPath.set('');
+        }
+      }, 1500);
     }
   }
 }

@@ -69,9 +69,65 @@
 .card-title .stat-pill + .btn-group,
 .card-title .warn-pill + .btn-group { margin-left: 8px; }
 
+.card-action-btn {
+  margin-left: auto;
+}
+
+.param-builder-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 14px;
+  border-bottom: 1px solid s.$border;
+  background: s.$surface-2;
+}
+
+.param-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid s.$border;
+  background: s.$surface;
+  font-size: 12px;
+  transition: border-color 0.15s;
+
+  &:focus-within {
+    border-color: s.$purple;
+  }
+
+  &.unbound {
+    border-color: var(--app-warning);
+  }
+}
+
+.param-name {
+  font-family: s.$code-font;
+  font-weight: 600;
+  font-size: 12px;
+  color: s.$purple;
+}
+
+.param-input {
+  width: 110px;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: s.$text;
+  font-family: s.$code-font;
+  font-size: 12px;
+
+  &::placeholder {
+    color: s.$text-muted;
+    opacity: 0.7;
+  }
+}
+
 pre {
   @include s.code-pre(300px);
   &.small-pre { height: 280px; }
+  &.small-pre.with-builder { height: 224px; }
   &.editable { @include s.editable-pre(); }
 }
 

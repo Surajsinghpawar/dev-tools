@@ -1,0 +1,45 @@
+<div class="page">
+  <div class="mode-header">
+    <div class="mode-switch" role="tablist" aria-label="Schema Designer mode">
+      <button
+        type="button"
+        role="tab"
+        class="mode-btn"
+        [attr.aria-selected]="mode() === 'sql'"
+        [class.active]="mode() === 'sql'"
+        (click)="setMode('sql')">
+        <mat-icon>account_tree</mat-icon>
+        <span>Database ERD &amp; SQL DDL</span>
+      </button>
+      <button
+        type="button"
+        role="tab"
+        class="mode-btn"
+        [attr.aria-selected]="mode() === 'json'"
+        [class.active]="mode() === 'json'"
+        (click)="setMode('json')">
+        <mat-icon>schema</mat-icon>
+        <span>JSON Schema (Draft 2020-12)</span>
+      </button>
+    </div>
+
+    @if (bridgeNote()) {
+      <span class="bridge-note" role="status">
+        <mat-icon>auto_awesome</mat-icon>
+        {{ bridgeNote() }}
+      </span>
+    }
+  </div>
+
+  @if (mode() === 'sql') {
+    <app-db-erd-designer
+      [(schemaModel)]="dbModel"
+      [(dialect)]="dialect"
+      [(snapshots)]="snapshots"
+      (convertToJsonSchema)="onConvertTableToJsonSchema($event)" />
+  } @else {
+    <app-json-schema-designer
+      [(schemaDoc)]="jsonDoc"
+      (convertToDbSchema)="onConvertJsonSchemaToDb($event)" />
+  }
+</div>

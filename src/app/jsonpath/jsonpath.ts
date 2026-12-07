@@ -1,8 +1,11 @@
-import { AfterViewInit, Component, computed, ElementRef, inject, signal, ViewChild } from '@angular/core';
+import { AfterViewInit, Component, DestroyRef, computed, ElementRef, inject, signal, ViewChild } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { shouldAutoLoadExample } from '../shared/app-preferences';
 import { copyToClipboard, insertPlainTextAtSelection } from '../shared/clipboard';
+import { ContextMenuService } from '../shared/context-menu.service';
+import { ToolActionsService } from '../shared/tool-actions.service';
+import { buildSendToSubmenu } from '../shared/tool-context-menu';
 import { downloadTextFile } from '../shared/download';
 import { JsonTreeComponent } from '../shared/json-tree';
 import { OutputActionsComponent } from '../shared/output-actions';
@@ -41,7 +44,19 @@ const PRESETS = [
 })
 export class JsonPathTool implements AfterViewInit {
   private readonly handoff = inject(ToolHandoffService);
+  private readonly ctxMenu = inject(ContextMenuService);
+  private readonly toolActions = inject(ToolActionsService);
+  private readonly destroyRef = inject(DestroyRef);
   @ViewChild('inputPre') inputPre?: ElementRef<HTMLElement>;
+
+  constructor() {
+    this.destroyRef.onDestroy(() => this.ctxMenu.close());
+    this.toolActions.register(this.destroyRef, () => [
+      { id: 'jp-copy-paths', label: 'JSONPath: Copy All Matched Paths', icon: 'select_all', category: 'JSONPath Tester', disabled: this.paths().length === 0, run: () => void copyToClipboard(this.paths().join('\n')) },
+      { id: 'jp-unwrap', label: 'JSONPath: Toggle Unwrap Single Match', icon: 'unfold_less', category: 'JSONPath Tester', run: () => this.toggleUnwrap() },
+      { id: 'jp-example', label: 'JSONPath: Load Example', icon: 'auto_fix_high', category: 'JSONPath Tester', run: () => this.loadExample() },
+    ]);
+  }
 
   readonly expression = signal('$.store.books[?(@.inStock == true)].title');
   readonly rawInput = signal('');
@@ -71,8 +86,10 @@ export class JsonPathTool implements AfterViewInit {
 
   ngAfterViewInit(): void {
     const incoming = this.handoff.consume('jsonpath');
+    const handoffMeta = this.handoff.consumeMeta<{ expression?: string }>('jsonpath');
     const sharedState = readShareState<{ expr?: string; json?: string; unwrapSingle?: boolean }>();
-    if (sharedState?.expr) this.expression.set(sharedState.expr);
+    if (handoffMeta?.expression) this.expression.set(handoffMeta.expression);
+    else if (sharedState?.expr) this.expression.set(sharedState.expr);
     if (typeof sharedState?.unwrapSingle === 'boolean') this.unwrapSingle.set(sharedState.unwrapSingle);
     const initial = incoming ?? sharedState?.json ?? readToolDraft('jsonpath');
     if (initial && !this.rawInput()) {
@@ -164,6 +181,43 @@ export class JsonPathTool implements AfterViewInit {
       this.copiedPath.set(path);
       setTimeout(() => this.copiedPath.set(''), 1400);
     }
+  }
+
+  openPathContextMenu(event: MouseEvent, path: string): void {
+    const cleanDotPath = path.replace(/^\$\.?/, '');
+    this.ctxMenu.open(event, {
+      title: path,
+      items: [
+        {
+          label: 'Use as Query Expression',
+          icon: 'play_arrow',
+          action: () => this.applyPreset(path),
+        },
+        {
+          label: 'Copy JSONPath',
+          icon: 'route',
+          action: () => void this.copySinglePath(path),
+        },
+        ...(cleanDotPath
+          ? [
+              {
+                label: 'Copy Relative Path',
+                icon: 'content_copy',
+                action: () => void copyToClipboard(cleanDotPath),
+              },
+            ]
+          : []),
+        buildSendToSubmenu(this.handoff, this.sendTargets, () => this.output()),
+        { kind: 'separator' },
+        {
+          label: 'Copy All Matched Paths',
+          icon: 'select_all',
+          disabled: this.paths().length === 0,
+          disabledReason: 'Run a JSONPath expression that matches at least one node',
+          action: () => void copyToClipboard(this.paths().join('\n')),
+        },
+      ],
+    });
   }
 
   private run(): void {

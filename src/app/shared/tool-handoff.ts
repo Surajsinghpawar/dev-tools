@@ -32,12 +32,15 @@ export function notifyDraftSaved(): void {
 export class ToolHandoffService {
   private readonly router = inject(Router);
   private readonly pending = new Map<string, string>();
+  private readonly pendingMeta = new Map<string, Record<string, unknown>>();
   private recentConsumeAt = new Map<string, number>();
 
-  /** Queues payload for target route and navigates immediately. */
-  send(targetPath: string, payload: string): void {
+  /** Queues payload (and optional structured metadata) for target route and navigates immediately. */
+  send(targetPath: string, payload: string, meta?: Record<string, unknown>): void {
     const canonical = normalizeToolPath(targetPath);
     if (payload) this.pending.set(canonical, payload);
+    if (meta) this.pendingMeta.set(canonical, meta);
+    else this.pendingMeta.delete(canonical);
     this.router.navigate(['/' + targetPath]);
   }
 
@@ -50,6 +53,15 @@ export class ToolHandoffService {
     if (val !== null) {
       this.recentConsumeAt.set(canonical, Date.now());
     }
+    return val;
+  }
+
+  /** Consumes optional structured handoff metadata (e.g. initial JSONPath expression). */
+  consumeMeta<T = Record<string, unknown>>(toolPath: string): T | null {
+    const canonical = normalizeToolPath(toolPath);
+    const val = (this.pendingMeta.get(canonical) ?? this.pendingMeta.get(toolPath) ?? null) as T | null;
+    this.pendingMeta.delete(canonical);
+    this.pendingMeta.delete(toolPath);
     return val;
   }
 
@@ -126,18 +138,52 @@ export function clearToolDraft(path: string): void {
   }
 }
 
-function toBase64Url(text: string): string {
-  const bytes = new TextEncoder().encode(text);
+function bytesToBase64Url(bytes: Uint8Array): string {
   let bin = '';
   for (const b of bytes) bin += String.fromCharCode(b);
   return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-function fromBase64Url(encoded: string): string {
+function base64UrlToBytes(encoded: string): Uint8Array {
   const padded = encoded.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((encoded.length + 3) % 4);
   const bin = atob(padded);
-  const bytes = Uint8Array.from(bin, ch => ch.charCodeAt(0));
-  return new TextDecoder().decode(bytes);
+  return Uint8Array.from(bin, ch => ch.charCodeAt(0));
+}
+
+function toBase64Url(text: string): string {
+  return bytesToBase64Url(new TextEncoder().encode(text));
+}
+
+function fromBase64Url(encoded: string): string {
+  return new TextDecoder().decode(base64UrlToBytes(encoded));
+}
+
+async function deflateBytes(input: Uint8Array): Promise<Uint8Array | null> {
+  if (typeof CompressionStream === 'undefined') return null;
+  try {
+    const cs = new CompressionStream('deflate-raw');
+    const writer = cs.writable.getWriter();
+    await writer.write(new Uint8Array(input));
+    await writer.close();
+    const buf = await new Response(cs.readable).arrayBuffer();
+    return new Uint8Array(buf);
+  } catch {
+    return null;
+  }
+}
+
+async function inflateBytes(input: Uint8Array): Promise<Uint8Array | null> {
+  if (typeof DecompressionStream === 'undefined') return null;
+  try {
+    const ds = new DecompressionStream('deflate-raw');
+    const writer = ds.writable.getWriter();
+    await writer.write(new Uint8Array(input));
+    await writer.close();
+    const buf = await new Response(ds.readable).arrayBuffer();
+    return new Uint8Array(buf);
+  } catch {
+    return null;
+  }
 }
 
 /** Encodes compact tool state into a shareable hash-route URL. */
@@ -147,17 +193,58 @@ export function buildShareUrl(toolPath: string, state: unknown): string {
   return `${window.location.origin}${window.location.pathname}#/${toolPath}?s=${encoded}`;
 }
 
+/** Compresses state with deflate-raw into the URL fragment so payloads never hit a server, signaling when too large. */
+export async function buildCompressedShareUrl(
+  toolPath: string,
+  state: unknown,
+  maxUrlChars = 4000
+): Promise<{ url: string; tooLarge: boolean; compressed: boolean }> {
+  const json = JSON.stringify(state);
+  const rawBytes = new TextEncoder().encode(json);
+  const deflated = await deflateBytes(rawBytes);
+  const param = deflated ? `z=${bytesToBase64Url(deflated)}` : `s=${bytesToBase64Url(rawBytes)}`;
+  const prefix = typeof window === 'undefined' ? '' : `${window.location.origin}${window.location.pathname}`;
+  const url = `${prefix}#/${toolPath}?${param}`;
+  return { url, tooLarge: url.length > maxUrlChars, compressed: Boolean(deflated) };
+}
+
+function extractShareSearch(): string | null {
+  if (typeof window === 'undefined') return null;
+  const hash = window.location.hash || '';
+  const qIdx = hash.indexOf('?');
+  const search = qIdx !== -1 ? hash.slice(qIdx + 1) : window.location.search.slice(1);
+  return search || null;
+}
+
 /** Reads shared state from `?s=` in the hash or query string if present. */
 export function readShareState<T = Record<string, unknown>>(): T | null {
-  if (typeof window === 'undefined') return null;
   try {
-    const hash = window.location.hash || '';
-    const qIdx = hash.indexOf('?');
-    const search = qIdx !== -1 ? hash.slice(qIdx + 1) : window.location.search.slice(1);
+    const search = extractShareSearch();
     if (!search) return null;
     const raw = new URLSearchParams(search).get('s');
     if (!raw) return null;
     return JSON.parse(fromBase64Url(raw)) as T;
+  } catch {
+    return null;
+  }
+}
+
+/** Reads either compressed (`?z=`) or plain (`?s=`) state from the URL fragment. */
+export async function readShareStateAsync<T = Record<string, unknown>>(): Promise<T | null> {
+  try {
+    const search = extractShareSearch();
+    if (!search) return null;
+    const params = new URLSearchParams(search);
+    const z = params.get('z');
+    if (z) {
+      const inflated = await inflateBytes(base64UrlToBytes(z));
+      if (inflated) {
+        return JSON.parse(new TextDecoder().decode(inflated)) as T;
+      }
+    }
+    const s = params.get('s');
+    if (s) return JSON.parse(fromBase64Url(s)) as T;
+    return null;
   } catch {
     return null;
   }

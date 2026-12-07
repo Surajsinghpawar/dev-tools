@@ -1,13 +1,25 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, DestroyRef, HostListener, inject, OnInit, signal } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
+import { DesignerHistory } from '../schema-designer/history.util';
 import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
 import { shouldAutoLoadExample } from '../shared/app-preferences';
 import { copyToClipboard, pasteFromClipboard } from '../shared/clipboard';
+import { ContextMenuService } from '../shared/context-menu.service';
 import { JsonTreeComponent } from '../shared/json-tree';
 import { OutputActionsComponent } from '../shared/output-actions';
-import { HandoffTarget, readShareState, ToolHandoffService } from '../shared/tool-handoff';
-import { jsonToQueryString, parseQueryToJson, QueryParamEntry } from './query-string.util';
+import { ToolActionsService } from '../shared/tool-actions.service';
+import { buildSendToSubmenu } from '../shared/tool-context-menu';
+import { HandoffTarget, readShareState, readToolDraft, saveToolDraft, ToolHandoffService } from '../shared/tool-handoff';
+import {
+  buildQueryCurlSnippet,
+  buildQueryFetchSnippet,
+  jsonToQueryString,
+  parseQueryToJson,
+  queryEntriesToGroupedJson,
+  QueryParamEntry,
+  rebuildQueryUrlFromEntries,
+} from './query-string.util';
 
 type QueryMode = 'query-to-json' | 'json-to-query';
 
@@ -20,6 +32,31 @@ type QueryMode = 'query-to-json' | 'json-to-query';
 })
 export class QueryStringTool implements OnInit {
   private readonly handoff = inject(ToolHandoffService);
+  private readonly ctxMenu = inject(ContextMenuService);
+  private readonly toolActions = inject(ToolActionsService);
+  private readonly destroyRef = inject(DestroyRef);
+
+  private readonly history = new DesignerHistory<{ mode: QueryMode; input: string; baseUrl: string }>(40);
+  readonly historyTick = signal(0);
+  readonly canUndo = computed(() => {
+    this.historyTick();
+    return this.history.canUndo;
+  });
+  readonly canRedo = computed(() => {
+    this.historyTick();
+    return this.history.canRedo;
+  });
+
+  constructor() {
+    this.destroyRef.onDestroy(() => this.ctxMenu.close());
+    this.toolActions.register(this.destroyRef, () => [
+      { id: 'qs-curl', label: 'Query String: Copy as curl Snippet', icon: 'terminal', category: 'Query String', disabled: this.entries().length === 0, run: () => void copyToClipboard(buildQueryCurlSnippet(this.detectedBaseUrl() || this.baseUrl(), this.entries(), this.spaceAsPlus())) },
+      { id: 'qs-fetch', label: 'Query String: Copy as fetch Snippet', icon: 'javascript', category: 'Query String', disabled: this.entries().length === 0, run: () => void copyToClipboard(buildQueryFetchSnippet(this.detectedBaseUrl() || this.baseUrl(), this.entries(), this.spaceAsPlus())) },
+      { id: 'qs-swap', label: 'Query String: Swap Mode & Payload', icon: 'swap_horiz', category: 'Query String', disabled: !this.output(), run: () => this.swap() },
+      { id: 'qs-undo', label: 'Query String: Undo', icon: 'undo', shortcut: 'Ctrl+Z', category: 'Query String', disabled: !this.canUndo(), run: () => this.undo() },
+      { id: 'qs-redo', label: 'Query String: Redo', icon: 'redo', shortcut: 'Ctrl+Y', category: 'Query String', disabled: !this.canRedo(), run: () => this.redo() },
+    ]);
+  }
   readonly mode = signal<QueryMode>('query-to-json');
   readonly viewMode = signal<'code' | 'tree'>('code');
   readonly sortKeys = signal(false);
@@ -62,9 +99,80 @@ export class QueryStringTool implements OnInit {
         this.mode.set('json-to-query');
       }
       this.input.set(initial);
+      this.convert(false);
+    } else if (!this.input()) {
+      let restored = false;
+      const draftRaw = readToolDraft('query-string');
+      if (draftRaw) {
+        try {
+          const parsed = JSON.parse(draftRaw) as {
+            mode?: QueryMode;
+            input?: string;
+            baseUrl?: string;
+            sortKeys?: boolean;
+            skipEmpty?: boolean;
+            spaceAsPlus?: boolean;
+          };
+          if (parsed && typeof parsed.input === 'string' && parsed.input.trim()) {
+            if (parsed.mode) this.mode.set(parsed.mode);
+            if (typeof parsed.baseUrl === 'string') this.baseUrl.set(parsed.baseUrl);
+            if (typeof parsed.sortKeys === 'boolean') this.sortKeys.set(parsed.sortKeys);
+            if (typeof parsed.skipEmpty === 'boolean') this.skipEmpty.set(parsed.skipEmpty);
+            if (typeof parsed.spaceAsPlus === 'boolean') this.spaceAsPlus.set(parsed.spaceAsPlus);
+            this.input.set(parsed.input);
+            this.convert(false);
+            restored = true;
+          }
+        } catch {
+          // Ignore malformed draft.
+        }
+      }
+      if (!restored && shouldAutoLoadExample('query-string')) {
+        this.loadExample();
+      }
+    }
+  }
+
+  @HostListener('window:keydown', ['$event'])
+  onQueryKeyDown(event: KeyboardEvent): void {
+    const target = event.target as HTMLElement | null;
+    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+      return;
+    }
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
+      event.preventDefault();
+      if (event.shiftKey) this.redo();
+      else this.undo();
+    } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'y') {
+      event.preventDefault();
+      this.redo();
+    }
+  }
+
+  private pushHistorySnapshot(): void {
+    this.history.push({ mode: this.mode(), input: this.input(), baseUrl: this.baseUrl() });
+    this.historyTick.update(v => v + 1);
+  }
+
+  undo(): void {
+    const prev = this.history.undo({ mode: this.mode(), input: this.input(), baseUrl: this.baseUrl() });
+    if (prev) {
+      this.mode.set(prev.mode);
+      this.baseUrl.set(prev.baseUrl);
+      this.input.set(prev.input);
       this.convert();
-    } else if (!this.input() && shouldAutoLoadExample('query-string')) {
-      this.loadExample();
+      this.historyTick.update(v => v + 1);
+    }
+  }
+
+  redo(): void {
+    const next = this.history.redo({ mode: this.mode(), input: this.input(), baseUrl: this.baseUrl() });
+    if (next) {
+      this.mode.set(next.mode);
+      this.baseUrl.set(next.baseUrl);
+      this.input.set(next.input);
+      this.convert();
+      this.historyTick.update(v => v + 1);
     }
   }
   readonly input = signal('');
@@ -150,7 +258,92 @@ export class QueryStringTool implements OnInit {
     this.error.set('');
   }
 
-  private convert(): void {
+  openEntryContextMenu(event: MouseEvent, entry: QueryParamEntry, index: number): void {
+    const encodedPair = `${encodeURIComponent(entry.key)}=${encodeURIComponent(entry.value)}`;
+    const activeBase = this.detectedBaseUrl() || this.baseUrl();
+    const activeTargets = this.mode() === 'query-to-json' ? this.jsonSendTargets : this.querySendTargets;
+
+    this.ctxMenu.open(event, {
+      title: entry.key,
+      items: [
+        {
+          label: 'Copy Key',
+          icon: 'key',
+          action: () => void copyToClipboard(entry.key),
+        },
+        {
+          label: 'Copy Value',
+          icon: 'content_copy',
+          action: () => void copyToClipboard(entry.value),
+        },
+        {
+          label: 'Copy key=value (Encoded)',
+          icon: 'link',
+          action: () => void copyToClipboard(encodedPair),
+        },
+        {
+          label: 'Copy Raw Pair',
+          icon: 'text_fields',
+          action: () => void copyToClipboard(`${entry.key}=${entry.value}`),
+        },
+        { kind: 'separator' },
+        {
+          label: 'Copy as fetch() Snippet',
+          icon: 'javascript',
+          action: () => void copyToClipboard(buildQueryFetchSnippet(activeBase, this.entries(), this.spaceAsPlus())),
+        },
+        {
+          label: 'Copy as curl Snippet',
+          icon: 'terminal',
+          action: () => void copyToClipboard(buildQueryCurlSnippet(activeBase, this.entries(), this.spaceAsPlus())),
+        },
+        buildSendToSubmenu(this.handoff, activeTargets, () => this.output()),
+        { kind: 'separator' },
+        {
+          label: 'Duplicate Param',
+          icon: 'content_copy',
+          action: () => this.duplicateParamAt(index),
+        },
+        {
+          label: 'Delete Param',
+          icon: 'delete_outline',
+          shortcut: 'Del',
+          danger: true,
+          action: () => this.deleteParamAt(index),
+        },
+      ],
+    });
+  }
+
+  duplicateParamAt(index: number): void {
+    const list = this.entries();
+    if (index < 0 || index >= list.length) return;
+    this.pushHistorySnapshot();
+    const next = [...list];
+    next.splice(index + 1, 0, { ...list[index] });
+    this.applyModifiedEntries(next);
+  }
+
+  deleteParamAt(index: number): void {
+    const list = this.entries();
+    if (index < 0 || index >= list.length) return;
+    this.pushHistorySnapshot();
+    const next = list.filter((_, i) => i !== index);
+    this.applyModifiedEntries(next);
+  }
+
+  private applyModifiedEntries(nextEntries: QueryParamEntry[]): void {
+    if (this.mode() === 'query-to-json') {
+      this.input.set(
+        rebuildQueryUrlFromEntries(this.detectedBaseUrl(), this.detectedHash(), nextEntries, this.spaceAsPlus())
+      );
+    } else {
+      this.input.set(queryEntriesToGroupedJson(nextEntries, this.sortKeys()));
+    }
+    this.convert();
+  }
+
+  private convert(save = true): void {
     const raw = this.input();
     if (!raw.trim()) {
       this.output.set('');
@@ -179,6 +372,16 @@ export class QueryStringTool implements OnInit {
         this.detectedHash.set('');
       }
       this.error.set('');
+      if (save) {
+        saveToolDraft('query-string', JSON.stringify({
+          mode: this.mode(),
+          input: this.input(),
+          baseUrl: this.baseUrl(),
+          sortKeys: this.sortKeys(),
+          skipEmpty: this.skipEmpty(),
+          spaceAsPlus: this.spaceAsPlus(),
+        }));
+      }
     } catch (e: unknown) {
       this.error.set(e instanceof Error ? e.message : 'Conversion error');
       this.output.set('');

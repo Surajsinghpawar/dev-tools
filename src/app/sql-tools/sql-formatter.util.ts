@@ -58,7 +58,21 @@ const SQL_KEYWORDS = new Set([
   'JSON', 'JSONB', 'XML', 'BLOB', 'BYTEA', 'GO', 'DECLARE', 'EXEC', 'EXECUTE', 'NOLOCK',
   'PRINT', 'THROW', 'RAISERROR', 'RETURN', 'RETURNS', 'PROC', 'PROCEDURE', 'FUNCTION',
   'TRIGGER', 'TRY', 'CATCH', 'WHILE', 'BREAK', 'CONTINUE', 'TRAN', 'WORK', 'NOCOUNT',
-  'CURSOR', 'OPEN', 'CLOSE', 'DEALLOCATE', 'READONLY', 'OUTPUT', 'OR', 'ALTER'
+  'CURSOR', 'OPEN', 'CLOSE', 'DEALLOCATE', 'READONLY', 'OUTPUT', 'OUT', 'VARYING',
+  'RANGE', 'UNBOUNDED', 'PRECEDING', 'FOLLOWING', 'CURRENT', 'ROW', 'OFF', 'PERCENT', 'TIES',
+  'XACT_ABORT', 'ANSI_NULLS', 'QUOTED_IDENTIFIER', 'SP_EXECUTESQL', 'PIVOT', 'UNPIVOT',
+  'WITHIN', 'ROLLUP', 'CUBE', 'GROUPING', 'SETS', 'LATERAL', 'VARBINARY', 'IMAGE', 'SQL_VARIANT',
+  'SYSNAME', 'TEMP', 'TEMPORARY', 'GOTO', 'WAITFOR', 'DELAY', 'OPTION', 'RECOMPILE', 'MAXDOP',
+  'CALL', 'SOURCE', 'TARGET'
+]);
+
+const SQL_DATA_TYPES = new Set([
+  'INT', 'INTEGER', 'BIGINT', 'SMALLINT', 'TINYINT', 'MEDIUMINT', 'DECIMAL', 'NUMERIC',
+  'FLOAT', 'DOUBLE', 'PRECISION', 'REAL', 'MONEY', 'SMALLMONEY', 'BOOLEAN', 'BOOL', 'BIT',
+  'CHAR', 'NCHAR', 'VARCHAR', 'NVARCHAR', 'VARCHAR2', 'NVARCHAR2', 'TEXT', 'NTEXT',
+  'DATE', 'TIME', 'TIMESTAMP', 'TIMESTAMPTZ', 'DATETIME', 'DATETIME2', 'SMALLDATETIME',
+  'DATETIMEOFFSET', 'UUID', 'UNIQUEIDENTIFIER', 'JSON', 'JSONB', 'XML', 'BLOB', 'BYTEA',
+  'VARBINARY', 'BINARY', 'SERIAL', 'BIGSERIAL', 'SYSNAME', 'IMAGE', 'SQL_VARIANT'
 ]);
 
 const SQL_FUNCTION_NAMES = new Set([
@@ -84,7 +98,7 @@ const NON_FUNC_CONTEXT_CLAUSES = new Set([
 const MAJOR_CLAUSES = new Set([
   'SELECT', 'FROM', 'WHERE', 'GROUP BY', 'HAVING', 'ORDER BY',
   'LIMIT', 'OFFSET', 'FETCH', 'UNION', 'UNION ALL', 'INTERSECT', 'EXCEPT',
-  'INSERT INTO', 'VALUES', 'UPDATE', 'SET', 'DELETE FROM', 'RETURNING',
+  'INSERT', 'INSERT INTO', 'VALUES', 'UPDATE', 'SET', 'DELETE FROM', 'RETURNING',
   'ON CONFLICT', 'DO UPDATE', 'DO NOTHING', 'WITH', 'WITH RECURSIVE',
   'CREATE TABLE', 'CREATE OR REPLACE', 'ALTER TABLE', 'DROP TABLE',
   'CREATE PROCEDURE', 'CREATE OR ALTER PROCEDURE', 'ALTER PROCEDURE', 'DROP PROCEDURE',
@@ -179,6 +193,253 @@ const MULTI_WORD_PREFIXES: string[][] = [
   ['NOT', 'NULL'],
   ['NOT', 'IN'],
 ];
+
+const SHORT_JOIN_SKIP = new Set(['AS', 'AT', 'BY', 'DO', 'GO', 'IF', 'IN', 'IS', 'NO', 'OF', 'ON', 'OR', 'TO']);
+const CLAUSE_BREAK_RIGHT_WORDS = new Set([
+  'SELECT', 'DISTINCT', 'TOP', 'INTO', 'FROM', 'WHERE', 'AND', 'OR', 'INNER', 'LEFT',
+  'RIGHT', 'FULL', 'OUTER', 'CROSS', 'NATURAL', 'APPLY', 'JOIN', 'ON', 'GROUP', 'ORDER',
+  'HAVING', 'UNION', 'INTERSECT', 'EXCEPT', 'BEGIN', 'END', 'IF', 'ELSE', 'CASE', 'WHEN',
+  'THEN', 'DECLARE', 'SET', 'DROP', 'CREATE', 'ALTER', 'INSERT', 'UPDATE', 'DELETE',
+  'VALUES', 'AS', 'GO', 'RETURN', 'RETURNS', 'THROW', 'RAISERROR', 'PRINT', 'EXEC',
+  'EXECUTE', 'WITH', 'INT', 'BIGINT', 'SMALLINT', 'TINYINT', 'BIT', 'VARCHAR', 'NVARCHAR',
+  'CHAR', 'NCHAR', 'DECIMAL', 'NUMERIC', 'FLOAT', 'DATE', 'DATETIME', 'DATETIME2',
+  'DATETIMEOFFSET', 'UNIQUEIDENTIFIER', 'OUT', 'OUTPUT', 'READONLY'
+]);
+
+function scanLexicalStateAtEnd(
+  text: string,
+  state: { inSingle: boolean; inDouble: boolean; inBracket: boolean; inBlockComment: boolean }
+): { inSingle: boolean; inDouble: boolean; inBracket: boolean; inBlockComment: boolean; endsInLineComment: boolean } {
+  let { inSingle, inDouble, inBracket, inBlockComment } = state;
+  let inLineComment = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    const next = text[i + 1] ?? '';
+    if (inLineComment) {
+      if (ch === '\n') inLineComment = false;
+      continue;
+    }
+    if (inBlockComment) {
+      if (ch === '*' && next === '/') { inBlockComment = false; i++; }
+      continue;
+    }
+    if (inSingle) {
+      if (ch === "'" && next === "'") { i++; continue; }
+      if (ch === '\\' && i + 1 < text.length) { i++; continue; }
+      if (ch === "'") inSingle = false;
+      continue;
+    }
+    if (inDouble) {
+      if (ch === '"' && next === '"') { i++; continue; }
+      if (ch === '"') inDouble = false;
+      continue;
+    }
+    if (inBracket) {
+      if (ch === ']') inBracket = false;
+      continue;
+    }
+    if (ch === '-' && next === '-') { inLineComment = true; i++; continue; }
+    if (ch === '/' && next === '*') { inBlockComment = true; i++; continue; }
+    if (ch === "'") { inSingle = true; continue; }
+    if (ch === '"') { inDouble = true; continue; }
+    if (ch === '[') { inBracket = true; continue; }
+  }
+  return { inSingle, inDouble, inBracket, inBlockComment, endsInLineComment: inLineComment };
+}
+
+function stitchFixedWidthChunks(chunks: string[]): { text: string; repairs: number } {
+  let acc = chunks[0];
+  let repairs = 0;
+  let curState = scanLexicalStateAtEnd(chunks[0], {
+    inSingle: false,
+    inDouble: false,
+    inBracket: false,
+    inBlockComment: false,
+  });
+
+  for (let idx = 1; idx < chunks.length; idx++) {
+    const next = chunks[idx];
+    const lastChar = acc.slice(-1);
+    const firstChar = next[0] ?? '';
+
+    let sep = '';
+    if (curState.inSingle || curState.inDouble || curState.inBracket || curState.inBlockComment) {
+      sep = '';
+      if (lastChar && firstChar && !/\s/.test(lastChar) && !/\s/.test(firstChar)) repairs++;
+    } else if (curState.endsInLineComment) {
+      const leadLead = /^([A-Za-z_]+)/.exec(next.trimStart())?.[1]?.toUpperCase() ?? '';
+      sep = CLAUSE_BREAK_RIGHT_WORDS.has(leadLead) && !/^--/.test(next.trimStart()) ? '\n' : ' ';
+    } else if (!lastChar || /\s/.test(lastChar) || !firstChar || /\s/.test(firstChar)) {
+      sep = '';
+    } else if (firstChar === ',' || firstChar === ';' || firstChar === ')' || firstChar === '.') {
+      sep = '';
+    } else if (firstChar === '(') {
+      const prevWord = /([A-Za-z_][A-Za-z0-9_]*)$/.exec(acc)?.[1]?.toUpperCase() ?? '';
+      sep = SQL_FUNCTION_NAMES.has(prevWord) || SQL_DATA_TYPES.has(prevWord) || !SQL_KEYWORDS.has(prevWord) ? '' : ' ';
+    } else if (lastChar === '=' || lastChar === '(' || lastChar === '.' || lastChar === ',' || lastChar === '+' || lastChar === '-') {
+      sep = '';
+    } else {
+      const prevTok = /([@#:$A-Za-z0-9_.]+)$/.exec(acc)?.[1] ?? '';
+      const nextTok = /^([A-Za-z0-9_]+)/.exec(next)?.[1] ?? '';
+      const prevTail = prevTok.split('.').pop() ?? prevTok;
+      const prevTailU = prevTail.toUpperCase();
+      const nextU = nextTok.toUpperCase();
+      const mergedU = (prevTail + nextTok).toUpperCase();
+
+      if (SQL_KEYWORDS.has(mergedU) || SQL_FUNCTION_NAMES.has(mergedU)) {
+        sep = '';
+        repairs++;
+      } else if ((SQL_KEYWORDS.has(prevTailU) || SQL_FUNCTION_NAMES.has(prevTailU)) && !prevTok.includes('.') && !/^[@#$:]/.test(prevTok)) {
+        sep = ' ';
+      } else if (CLAUSE_BREAK_RIGHT_WORDS.has(nextU) && !/^[@#$:]/.test(prevTok) && !prevTok.includes('.')) {
+        sep = ' ';
+      } else if (CLAUSE_BREAK_RIGHT_WORDS.has(nextU) && /^[@#$:]/.test(prevTok) && SQL_DATA_TYPES.has(nextU)) {
+        sep = ' ';
+      } else if (/^\d+$/.test(prevTok) && /^\d+$/.test(nextTok)) {
+        sep = '';
+        repairs++;
+      } else if (prevTok && nextTok) {
+        sep = '';
+        repairs++;
+      } else {
+        sep = ' ';
+      }
+    }
+
+    acc += sep + next;
+    curState = scanLexicalStateAtEnd(sep + next, {
+      inSingle: curState.inSingle,
+      inDouble: curState.inDouble,
+      inBracket: curState.inBracket,
+      inBlockComment: curState.inBlockComment,
+    });
+  }
+
+  return { text: acc, repairs };
+}
+
+function repairSplitTokensOutsideLiterals(sql: string): { text: string; repairs: number } {
+  const tokenRe = /(--[^\n]*|\/\*[\s\S]*?\*\/|[NnEe]?'(?:''|\\.|[^'\\])*'|"(?:""|[^"])*"|\[[^\]]*\])/g;
+  const segments: Array<{ raw: string; code: boolean }> = [];
+  let last = 0;
+  let m: RegExpExecArray | null;
+  while ((m = tokenRe.exec(sql)) !== null) {
+    if (m.index > last) segments.push({ raw: sql.slice(last, m.index), code: true });
+    segments.push({ raw: m[0], code: false });
+    last = tokenRe.lastIndex;
+  }
+  if (last < sql.length) segments.push({ raw: sql.slice(last), code: true });
+
+  let repairs = 0;
+  const out = segments
+    .map(seg => {
+      if (!seg.code) {
+        if (seg.raw.startsWith('[') && seg.raw.includes('\n')) {
+          repairs++;
+          return seg.raw.replace(/\n+/g, '');
+        }
+        return seg.raw;
+      }
+      let s = seg.raw;
+
+      // 1. Broken @params, @@globals, #temp, ##globalTemp split across newlines with col-0 continuation
+      s = s.replace(
+        /((?:@{1,2}|#{1,2})[A-Za-z_][A-Za-z0-9_]*)\n(?:[ \t]*\n)*([A-Za-z0-9_]+)/g,
+        (full, left: string, right: string, offset: number, whole: string) => {
+          const rightU = right.toUpperCase();
+          if (SQL_KEYWORDS.has(rightU) || SQL_FUNCTION_NAMES.has(rightU)) return full;
+          if (left.startsWith('#')) {
+            const beforeCtx = whole.slice(Math.max(0, offset - 32), offset).trim().toUpperCase();
+            if (/\b(?:FROM|JOIN|APPLY|INTO|UPDATE|USING)$/.test(beforeCtx) && /^[A-Za-z][A-Za-z0-9]{0,3}$/.test(right)) {
+              const esc = (v: string) => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+              const mergedRe = new RegExp(`(?<![@#\\w])${esc(left + right)}\\b`, 'i');
+              if (!mergedRe.test(whole)) {
+                return full;
+              }
+            }
+          }
+          repairs++;
+          return left + right;
+        }
+      );
+
+      // 2. Broken qualified identifiers (alias.colPart + colRest) split across newlines
+      s = s.replace(
+        /(\b[A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*)\n(?:[ \t]*\n)*([A-Za-z0-9_]+)(?=[ \t]*(?:[=<>!+\-*,);]|$|\s+(?:AS|IN|IS|NOT|AND|OR|BETWEEN|LIKE)\b))/gi,
+        (full, left: string, right: string, offset: number, whole: string) => {
+          const rightU = right.toUpperCase();
+          if (SQL_KEYWORDS.has(rightU) || SQL_FUNCTION_NAMES.has(rightU)) return full;
+          const beforeCtx = whole.slice(Math.max(0, offset - 32), offset).trim().toUpperCase();
+          if (/\b(?:FROM|JOIN|INTO|EXEC|EXECUTE|PROCEDURE|PROC|TABLE|VIEW)$/.test(beforeCtx) && /^[A-Za-z]{1,4}$/.test(right)) {
+            return full;
+          }
+          repairs++;
+          return left + right;
+        }
+      );
+
+      // 3. Broken SQL keywords / functions split mid-word across newlines
+      s = s.replace(
+        /\b([A-Za-z]{2,})\n(?:[ \t]*\n)*([A-Za-z]+)\b/g,
+        (full, left: string, right: string) => {
+          const leftU = left.toUpperCase();
+          const rightU = right.toUpperCase();
+          if (SHORT_JOIN_SKIP.has(leftU) || SQL_KEYWORDS.has(leftU) || SQL_KEYWORDS.has(rightU)) return full;
+          const mergedU = leftU + rightU;
+          if (SQL_KEYWORDS.has(mergedU) || SQL_FUNCTION_NAMES.has(mergedU)) {
+            repairs++;
+            return left + right;
+          }
+          return full;
+        }
+      );
+
+      return s;
+    })
+    .join('');
+
+  return { text: out, repairs };
+}
+
+/**
+ * Repairs SQL / Stored Procedures accidentally hard-wrapped across lines (e.g., by SSMS text output,
+ * chat tools, or terminals slicing `@param`, `table.column`, keywords, or `'strings'` mid-token).
+ */
+export function repairWrappedSql(sql: string): { sql: string; repairedCount: number } {
+  if (!sql) return { sql: '', repairedCount: 0 };
+  let working = sql.replace(/\r\n?/g, '\n');
+  let totalRepairs = 0;
+
+  const checkAndStitch = (chunks: string[]) => {
+    if (chunks.length < 4) return false;
+    const prefixLens = chunks.slice(0, -1).map(c => c.length);
+    const sorted = [...prefixLens].sort((a, b) => a - b);
+    const medianLen = sorted[Math.floor(sorted.length * 0.5)];
+    if (medianLen < 60) return false;
+    const tolerance = Math.max(24, Math.round(medianLen * 0.18));
+    const nearMedianCount = prefixLens.filter(len => Math.abs(len - medianLen) <= tolerance).length;
+    if (nearMedianCount < Math.max(3, Math.ceil(prefixLens.length * 0.6))) return false;
+    const candidate = stitchFixedWidthChunks(chunks);
+    if (candidate.repairs > 0) {
+      working = candidate.text;
+      totalRepairs += candidate.repairs;
+      return true;
+    }
+    return false;
+  };
+
+  const paraChunks = working.split(/\n{2,}/);
+  if (!checkAndStitch(paraChunks)) {
+    const lineChunks = working.split('\n');
+    checkAndStitch(lineChunks);
+  }
+
+  const isolated = repairSplitTokensOutsideLiterals(working);
+  working = isolated.text;
+  totalRepairs += isolated.repairs;
+
+  return { sql: working, repairedCount: totalRepairs };
+}
 
 export function tokenizeSql(sql: string): SqlToken[] {
   const tokens: SqlToken[] = [];
@@ -368,11 +629,15 @@ const NON_FUNCTION_WORDS = new Set([
 function isFunctionToken(
   tok: SqlToken,
   nextTok: SqlToken | undefined,
-  activeClause: string
+  activeClause: string,
+  prevTok?: SqlToken
 ): boolean {
   if (tok.type !== 'word' || nextTok?.value !== '(') return false;
-  if (NON_FUNCTION_WORDS.has(tok.upper)) return false;
+  if (NON_FUNCTION_WORDS.has(tok.upper) || tok.upper === 'OVER') return false;
   if (activeClause === 'WITH' || NON_FUNC_CONTEXT_CLAUSES.has(activeClause)) return false;
+  if (prevTok?.value !== '.' && /^CREATE\b|^ALTER\b/.test(activeClause) && /\b(?:PROCEDURE|PROC|TRIGGER)$/.test(activeClause)) {
+    return false;
+  }
   return SQL_FUNCTION_NAMES.has(tok.upper) || !SQL_KEYWORDS.has(tok.upper);
 }
 
@@ -387,10 +652,21 @@ function formatWord(
   kwCase: SqlKeywordCase,
   fnCase: SqlKeywordCase = 'preserve',
   nextTok?: SqlToken,
-  activeClause = ''
+  activeClause = '',
+  prevTok?: SqlToken,
+  prev2Tok?: SqlToken
 ): string {
   if (tok.type !== 'word') return tok.value;
-  if (isFunctionToken(tok, nextTok, activeClause)) {
+  if (
+    tok.upper === 'MAX' &&
+    nextTok?.value === ')' &&
+    prevTok?.value === '(' &&
+    prev2Tok &&
+    (prev2Tok.upper === 'VARCHAR' || prev2Tok.upper === 'NVARCHAR' || prev2Tok.upper === 'VARBINARY')
+  ) {
+    return applyWordCase(tok.value, tok.upper, kwCase);
+  }
+  if (isFunctionToken(tok, nextTok, activeClause, prevTok)) {
     return applyWordCase(tok.value, tok.upper, fnCase);
   }
   if (!SQL_KEYWORDS.has(tok.upper)) return tok.value;
@@ -442,19 +718,25 @@ function isSimpleCompactParen(
     const t = tokens[i];
     if (t.type === 'line-comment' || t.type === 'block-comment') return null;
     if (t.type === 'word' && (t.upper === 'SELECT' || t.upper === 'WITH')) return null;
-    const text = formatWord(t, kwCase, fnCase, tokens[i + 1], prevClause);
+    const text = formatWord(t, kwCase, fnCase, tokens[i + 1], prevClause, tokens[i - 1], tokens[i - 2]);
     estLen += text.length + 1;
     if (estLen > maxLineWidth) return null;
   }
   return renderFlatRange(tokens, openIdx, closeIdx, kwCase, fnCase, prevClause);
 }
 
-function needsSpaceBetween(prev: SqlToken | null, curr: SqlToken): boolean {
+function needsSpaceBetween(prev: SqlToken | null, curr: SqlToken, activeClause = ''): boolean {
   if (!prev) return false;
   if (prev.value === '(' || curr.value === ')' || curr.value === ',' || curr.value === ';') return false;
   if (prev.value === '.' || curr.value === '.' || prev.value === '::' || curr.value === '::') return false;
   if (prev.type === 'word' && curr.value === '(') {
-    return ['IN', 'NOT', 'ON', 'AS', 'VALUES', 'EXISTS', 'AND', 'OR', 'USING', 'CHECK', 'WHEN', 'CASE', 'WHERE', 'WITH'].includes(prev.upper);
+    if (prev.upper.includes(' ')) return true;
+    if (SQL_DATA_TYPES.has(prev.upper)) return false;
+    if (prev.upper === 'VALUES' || prev.upper === 'EXISTS' || prev.upper === 'OVER') return true;
+    if (SQL_FUNCTION_NAMES.has(prev.upper)) return false;
+    if (SQL_KEYWORDS.has(prev.upper)) return true;
+    if (/^(?:CREATE|ALTER)\b/.test(activeClause) && /\b(?:PROCEDURE|PROC)$/.test(activeClause)) return true;
+    return false;
   }
   return true;
 }
@@ -471,8 +753,8 @@ function renderFlatRange(
   let prev: SqlToken | null = null;
   for (let i = start; i <= end; i++) {
     const tok = tokens[i];
-    if (needsSpaceBetween(prev, tok)) out += ' ';
-    out += formatWord(tok, kwCase, fnCase, tokens[i + 1], activeClause);
+    if (needsSpaceBetween(prev, tok, activeClause)) out += ' ';
+    out += formatWord(tok, kwCase, fnCase, tokens[i + 1], activeClause, tokens[i - 1], tokens[i - 2]);
     prev = tok;
   }
   return out;
@@ -481,7 +763,8 @@ function renderFlatRange(
 /** Formats raw SQL into consistently indented, readable multi-line statements. */
 export function formatSql(sql: string, options: SqlFormatOptions): string {
   if (!sql.trim()) return '';
-  const tokens = tokenizeSql(sql);
+  const repaired = repairWrappedSql(sql).sql;
+  const tokens = tokenizeSql(repaired);
   if (!tokens.length) return '';
 
   const indentUnit = options.indent === 'tab' ? '\t' : options.indent === '4' ? '    ' : '  ';
@@ -497,7 +780,7 @@ export function formatSql(sql: string, options: SqlFormatOptions): string {
   let lastToken: SqlToken | null = null;
   let activeClause = '';
   let parenDepth = 0;
-  const blockStack: Array<{ kind: 'subquery' | 'ddl' | 'paren' | 'case' | 'begin'; baseIndent: number }> = [];
+  const blockStack: Array<{ kind: 'subquery' | 'ddl' | 'paren' | 'case' | 'begin'; baseIndent: number; prevClause?: string }> = [];
 
   const flushLine = () => {
     const trimmed = currentLine.trimEnd();
@@ -508,9 +791,9 @@ export function formatSql(sql: string, options: SqlFormatOptions): string {
     lastToken = null;
   };
 
-  const appendToken = (tok: SqlToken, textOverride?: string, nextTok?: SqlToken) => {
-    const text = textOverride ?? formatWord(tok, kwCase, fnCase, nextTok, activeClause);
-    if (currentLine && needsSpaceBetween(lastToken, tok)) {
+  const appendToken = (tok: SqlToken, textOverride?: string, nextTok?: SqlToken, prevTok?: SqlToken, prev2Tok?: SqlToken) => {
+    const text = textOverride ?? formatWord(tok, kwCase, fnCase, nextTok, activeClause, prevTok, prev2Tok);
+    if (currentLine && needsSpaceBetween(lastToken, tok, activeClause)) {
       currentLine += ' ';
     }
     currentLine += text;
@@ -532,15 +815,17 @@ export function formatSql(sql: string, options: SqlFormatOptions): string {
       continue;
     }
 
-    // Statement terminator
+    // Statement terminator (preserve active BEGIN ... END nesting inside stored procedures)
     if (tok.value === ';') {
       currentLine += ';';
       flushLine();
-      indentLevel = 0;
+      while (blockStack.length && blockStack[blockStack.length - 1].kind !== 'begin') {
+        blockStack.pop();
+      }
+      indentLevel = blockStack.length ? blockStack[blockStack.length - 1].baseIndent : 0;
       parenDepth = 0;
-      blockStack.length = 0;
       activeClause = '';
-      if (options.blankLinesBetweenStatements !== false && i < tokens.length - 1) {
+      if (options.blankLinesBetweenStatements !== false && i < tokens.length - 1 && !blockStack.length) {
         lines.push('');
       }
       continue;
@@ -652,6 +937,15 @@ export function formatSql(sql: string, options: SqlFormatOptions): string {
         continue;
       }
 
+      if (tok.upper === 'INTO' && activeClause === 'SELECT') {
+        if (currentLine) flushLine();
+        const blockBase = blockStack.length ? blockStack[blockStack.length - 1].baseIndent : 0;
+        indentLevel = blockBase;
+        activeClause = 'INTO';
+        appendToken(tok, undefined, tokens[i + 1], tokens[i - 1], tokens[i - 2]);
+        continue;
+      }
+
       if (MAJOR_CLAUSES.has(tok.upper) && !(tok.upper === 'SET' && lastToken?.upper === 'CHARACTER')) {
         if (currentLine) flushLine();
         const blockBase = blockStack.length ? blockStack[blockStack.length - 1].baseIndent : 0;
@@ -700,7 +994,7 @@ export function formatSql(sql: string, options: SqlFormatOptions): string {
         continue;
       }
 
-      if ((tok.upper === 'AND' || tok.upper === 'OR') && (activeClause === 'WHERE' || activeClause === 'HAVING' || activeClause === 'JOIN' || activeClause === 'ON')) {
+      if ((tok.upper === 'AND' || tok.upper === 'OR') && blockStack[blockStack.length - 1]?.kind !== 'case' && (activeClause === 'WHERE' || activeClause === 'HAVING' || activeClause === 'JOIN' || activeClause === 'ON')) {
         if (currentLine) flushLine();
         const blockBase = blockStack.length ? blockStack[blockStack.length - 1].baseIndent : 0;
         indentLevel = blockBase + 1;
@@ -709,7 +1003,7 @@ export function formatSql(sql: string, options: SqlFormatOptions): string {
       }
 
       if (tok.upper === 'CASE') {
-        blockStack.push({ kind: 'case', baseIndent: indentLevel + 1 });
+        blockStack.push({ kind: 'case', baseIndent: indentLevel + 1, prevClause: activeClause });
         appendToken(tok);
         continue;
       }
@@ -738,6 +1032,7 @@ export function formatSql(sql: string, options: SqlFormatOptions): string {
           indentLevel = Math.max(0, top.baseIndent - 1);
           appendToken(tok);
           if (top.kind === 'begin') activeClause = 'END';
+          else if (top.prevClause !== undefined) activeClause = top.prevClause;
           continue;
         }
       }
@@ -748,7 +1043,7 @@ export function formatSql(sql: string, options: SqlFormatOptions): string {
       const closeIdx = findMatchingParen(tokens, i);
       const compact = isSimpleCompactParen(tokens, i, closeIdx, activeClause, parenDepth, kwCase, fnCase, maxWidth);
       if (compact !== null) {
-        if (needsSpaceBetween(lastToken, tok) && currentLine) {
+        if (needsSpaceBetween(lastToken, tok, activeClause) && currentLine) {
           currentLine += ' ';
         }
         currentLine += compact;
@@ -759,9 +1054,9 @@ export function formatSql(sql: string, options: SqlFormatOptions): string {
 
       const nextTok = tokens[i + 1];
       const isSubquery = nextTok?.type === 'word' && (nextTok.upper === 'SELECT' || nextTok.upper === 'WITH');
-      const isDdl = activeClause === 'CREATE TABLE' && parenDepth === 0;
+      const isDdl = (activeClause === 'CREATE TABLE' || lastToken?.upper === 'TABLE') && parenDepth === 0;
 
-      if ((isDdl || needsSpaceBetween(lastToken, tok)) && currentLine) currentLine += ' ';
+      if ((isDdl || needsSpaceBetween(lastToken, tok, activeClause)) && currentLine) currentLine += ' ';
       currentLine += '(';
       flushLine();
       parenDepth++;
@@ -769,6 +1064,7 @@ export function formatSql(sql: string, options: SqlFormatOptions): string {
       blockStack.push({
         kind: isSubquery ? 'subquery' : isDdl ? 'ddl' : 'paren',
         baseIndent: nextIndent,
+        prevClause: activeClause,
       });
       indentLevel = nextIndent;
       lastToken = null;
@@ -780,20 +1076,27 @@ export function formatSql(sql: string, options: SqlFormatOptions): string {
       parenDepth = Math.max(0, parenDepth - 1);
       const popped = blockStack.pop();
       indentLevel = Math.max(0, (popped?.baseIndent ?? indentLevel) - 1);
+      if (popped?.prevClause !== undefined) activeClause = popped.prevClause;
       currentLine = ')';
       lastToken = tok;
       continue;
     }
 
-    // Comma breaks for SELECT, CREATE TABLE, GROUP BY, ORDER BY, SET, expanded lists
+    // Comma breaks for SELECT, DECLARE, CREATE TABLE, CTEs, GROUP BY, ORDER BY, SET, expanded lists
     if (tok.value === ',') {
       const inBlockList = blockStack.some(b => b.kind === 'ddl' || b.kind === 'paren');
       const shouldBreakList =
         activeClause === 'SELECT' ||
+        activeClause === 'DECLARE' ||
+        activeClause === 'WITH' ||
         activeClause === 'SET' ||
         activeClause === 'GROUP BY' ||
         activeClause === 'ORDER BY' ||
         activeClause === 'CREATE TABLE' ||
+        activeClause === 'CREATE PROCEDURE' ||
+        activeClause === 'CREATE OR ALTER PROCEDURE' ||
+        activeClause === 'CREATE PROC' ||
+        activeClause === 'ALTER PROCEDURE' ||
         activeClause === 'VALUES' ||
         inBlockList;
 
@@ -823,7 +1126,7 @@ export function formatSql(sql: string, options: SqlFormatOptions): string {
       indentLevel = Math.max(indentLevel, blockBase + 1);
     }
 
-    appendToken(tok, undefined, tokens[i + 1]);
+    appendToken(tok, undefined, tokens[i + 1], tokens[i - 1], tokens[i - 2]);
   }
 
   if (currentLine) flushLine();
@@ -833,14 +1136,16 @@ export function formatSql(sql: string, options: SqlFormatOptions): string {
 /** Minifies SQL to a compact single line per statement, stripping comments cleanly. */
 export function minifySql(sql: string, keywordCase: SqlKeywordCase = 'preserve'): string {
   if (!sql.trim()) return '';
-  const tokens = tokenizeSql(sql).filter(t => t.type !== 'line-comment' && t.type !== 'block-comment');
+  const repaired = repairWrappedSql(sql).sql;
+  const tokens = tokenizeSql(repaired).filter(t => t.type !== 'line-comment' && t.type !== 'block-comment');
   if (!tokens.length) return '';
 
   let out = '';
   let prev: SqlToken | null = null;
-  for (const tok of tokens) {
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
     if (needsSpaceBetween(prev, tok)) out += ' ';
-    out += formatWord(tok, keywordCase);
+    out += formatWord(tok, keywordCase, 'preserve', tokens[i + 1], '', tokens[i - 1], tokens[i - 2]);
     prev = tok;
   }
   return out.trim();
@@ -856,7 +1161,8 @@ export interface SqlLintWarning {
 /** Detects common SQL safety and performance anti-patterns without false positives inside strings/comments. */
 export function lintSql(sql: string): SqlLintWarning[] {
   if (!sql.trim()) return [];
-  const tokens = tokenizeSql(sql).filter(t => t.type !== 'line-comment' && t.type !== 'block-comment');
+  const repaired = repairWrappedSql(sql).sql;
+  const tokens = tokenizeSql(repaired).filter(t => t.type !== 'line-comment' && t.type !== 'block-comment');
   const statements: SqlToken[][] = [[]];
   for (const tok of tokens) {
     if (tok.type === 'punct' && tok.value === ';') {

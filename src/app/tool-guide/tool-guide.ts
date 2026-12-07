@@ -1,5 +1,6 @@
-import { Component, computed, effect, input, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
+import { ToolActionsService } from '../shared/tool-actions.service';
 import type { ToolGuideInfo } from './tool-guides.data';
 
 const STORAGE_KEY = 'dev-tools-guide-open';
@@ -23,10 +24,12 @@ function readStoredOpenState(): boolean {
   styleUrl: './tool-guide.scss'
 })
 export class ToolGuideComponent {
+  private readonly toolActions = inject(ToolActionsService);
   readonly toolPath = input<string>('');
   readonly expanded = signal<boolean>(readStoredOpenState());
   private readonly guidesMap = signal<Record<string, ToolGuideInfo> | null>(null);
   private loadStarted = false;
+  private lastGuideTick = this.toolActions.guideOpenTick();
 
   readonly guide = computed<ToolGuideInfo | null>(() => {
     const path = this.toolPath().trim();
@@ -42,6 +45,13 @@ export class ToolGuideComponent {
         import('./tool-guides.data')
           .then(m => this.guidesMap.set(m.TOOL_GUIDES))
           .catch(() => {});
+      }
+    });
+    effect(() => {
+      const tick = this.toolActions.guideOpenTick();
+      if (tick !== this.lastGuideTick) {
+        this.lastGuideTick = tick;
+        this.expanded.set(true);
       }
     });
   }

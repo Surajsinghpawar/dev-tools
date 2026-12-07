@@ -25,6 +25,7 @@ const SAMPLE_JSON = JSON.stringify([
 export class SqlInsertTool implements AfterViewInit {
   private readonly handoff = inject(ToolHandoffService);
   readonly sendTargets: HandoffTarget[] = [
+    { path: 'schema-designer', label: 'DB Schema Designer', icon: 'account_tree' },
     { path: 'sql-formatter', label: 'SQL Formatter', icon: 'format_align_left' },
     { path: 'sql-ddl-model', label: 'DDL → Models', icon: 'code' },
     { path: 'sql-dialect', label: 'SQL Dialect Conv', icon: 'translate' },

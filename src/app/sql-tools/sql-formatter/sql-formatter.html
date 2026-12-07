@@ -95,7 +95,11 @@
         [attr.data-placeholder]="'Paste SELECT, INSERT, UPDATE, WITH, or CREATE TABLE SQL...'"></pre>
       <div class="editor-statusbar">
         <span class="status-metrics">{{ inputStatsLabel() }}</span>
-        @if (!input().trim()) {
+        @if (repairedWrapCount(); as wrapCount) {
+          <button type="button" class="status-badge warn interactive" (click)="fixWrappedInput()" title="Unwrap hard-wrapped @params, table.columns, keywords &amp; strings in the input box">
+            <mat-icon>wrap_text</mat-icon> Fix {{ wrapCount }} wrapped {{ wrapCount === 1 ? 'token' : 'tokens' }}
+          </button>
+        } @else if (!input().trim()) {
           <span class="status-tip">Edit or paste SQL</span>
         }
       </div>

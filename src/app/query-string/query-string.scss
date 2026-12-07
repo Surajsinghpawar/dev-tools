@@ -37,8 +37,9 @@
   transition: all 0.15s;
 
   mat-icon { font-size: 16px; height: 16px; width: 16px; }
-  &:hover { border-color: s.$purple; color: s.$purple; }
+  &:hover:not(:disabled) { border-color: s.$purple; color: s.$purple; }
   &.active { background: var(--app-btn-bg, s.$purple); color: #fff; border-color: var(--app-btn-bg, s.$purple); }
+  &:disabled { opacity: 0.42; cursor: not-allowed; }
 }
 
 .base-label {

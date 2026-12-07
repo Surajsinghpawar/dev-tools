@@ -49,6 +49,7 @@ export class JsonSchema implements AfterViewInit {
   @ViewChild('schemaPre') schemaPre?: ElementRef<HTMLElement>;
 
   readonly sendTargets: HandoffTarget[] = [
+    { path: 'json-schema-designer', label: 'JSON Schema Designer', icon: 'schema' },
     { path: 'converter', label: 'Key Converter', icon: 'swap_horiz' },
     { path: 'clean', label: 'Clean JSON', icon: 'cleaning_services' },
     { path: 'diff', label: 'Diff Viewer', icon: 'difference' },

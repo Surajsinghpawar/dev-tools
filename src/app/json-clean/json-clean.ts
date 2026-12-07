@@ -110,6 +110,12 @@ export class JsonClean implements AfterViewInit {
     if (this.hasParsed) this.generate();
   }
 
+  onTreeEdited(nextJson: string): void {
+    if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = nextJson;
+    saveToolDraft('clean', nextJson);
+    this.process(nextJson);
+  }
+
   swapToInput(): void {
     const out = this.output();
     if (!out) return;

@@ -14,6 +14,7 @@ import {
   lintSql,
   minifySql,
   removeSqlNoLock,
+  repairWrappedSql,
   SqlIndentStyle,
   SqlKeywordCase,
   SqlStringExportFormat,
@@ -66,6 +67,9 @@ export class SqlFormatterTool implements AfterViewInit {
 
   readonly lintWarnings = computed(() => lintSql(this.output() || this.input()));
   readonly hasNolockWarning = computed(() => this.lintWarnings().some(w => w.rule === 'nolock'));
+  readonly repairedWrapCount = computed(() =>
+    this.input().trim() ? repairWrappedSql(this.input()).repairedCount : 0
+  );
   readonly hasStyleOverrides = computed(() =>
     this.firstColNewLine() || this.commaFirst() || this.maxLineWidth() !== 80 || !this.blankLinesBetweenStatements()
   );
@@ -294,6 +298,16 @@ export class SqlFormatterTool implements AfterViewInit {
       this.sqlPre.nativeElement.innerText = cleaned;
     }
     this.lintMenuOpen.set(false);
+    this.run();
+  }
+
+  fixWrappedInput(): void {
+    const { sql, repairedCount } = repairWrappedSql(this.input());
+    if (!repairedCount) return;
+    this.input.set(sql);
+    if (this.sqlPre?.nativeElement) {
+      this.sqlPre.nativeElement.innerText = sql;
+    }
     this.run();
   }
 

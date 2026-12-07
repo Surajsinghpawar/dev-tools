@@ -124,3 +124,53 @@ export function jsonToQueryString(rawJson: string, baseUrl = '', options?: Query
   if (!cleanBase) return query ? `?${query}` : '';
   return query ? `${cleanBase}${cleanBase.includes('?') ? '&' : '?'}${query}` : cleanBase;
 }
+
+/** Reconstructs a URL or query string directly from ordered QueryParamEntry items. */
+export function rebuildQueryUrlFromEntries(
+  baseUrl: string,
+  hash: string,
+  entries: readonly QueryParamEntry[],
+  spaceAsPlus = true
+): string {
+  const params = new URLSearchParams();
+  for (const e of entries) params.append(e.key, e.value);
+  let q = params.toString();
+  if (!spaceAsPlus) q = q.replace(/\+/g, '%20');
+  const cleanBase = baseUrl.trim().replace(/\?$/, '');
+  const prefix = cleanBase ? (q ? `${cleanBase}?${q}` : cleanBase) : (q ? `?${q}` : '');
+  return hash ? `${prefix}${hash}` : prefix;
+}
+
+/** Rebuilds grouped JSON text from ordered QueryParamEntry items. */
+export function queryEntriesToGroupedJson(entries: readonly QueryParamEntry[], sortKeys = false): string {
+  const obj: Record<string, string | string[]> = {};
+  for (const e of entries) {
+    if (UNSAFE_KEYS.has(e.key)) continue;
+    if (Object.hasOwn(obj, e.key)) {
+      const prev = obj[e.key];
+      obj[e.key] = Array.isArray(prev) ? [...prev, e.value] : [prev, e.value];
+    } else {
+      obj[e.key] = e.value;
+    }
+  }
+  if (sortKeys) {
+    const sorted: Record<string, string | string[]> = {};
+    for (const k of Object.keys(obj).sort()) sorted[k] = obj[k];
+    return JSON.stringify(sorted, null, 2);
+  }
+  return JSON.stringify(obj, null, 2);
+}
+
+/** Builds a copyable JavaScript fetch() call from baseUrl + entries. */
+export function buildQueryFetchSnippet(baseUrl: string, entries: readonly QueryParamEntry[], spaceAsPlus = true): string {
+  const targetBase = baseUrl.trim() || 'https://api.example.com/endpoint';
+  const url = rebuildQueryUrlFromEntries(targetBase, '', entries, spaceAsPlus);
+  return `fetch(${JSON.stringify(url)}, {\n  method: 'GET',\n  headers: { 'Accept': 'application/json' }\n});`;
+}
+
+/** Builds a copyable shell curl command from baseUrl + entries. */
+export function buildQueryCurlSnippet(baseUrl: string, entries: readonly QueryParamEntry[], spaceAsPlus = true): string {
+  const targetBase = baseUrl.trim() || 'https://api.example.com/endpoint';
+  const url = rebuildQueryUrlFromEntries(targetBase, '', entries, spaceAsPlus);
+  return `curl -X GET '${url.replace(/'/g, "'\\''")}' \\\n  -H 'Accept: application/json'`;
+}

@@ -71,6 +71,32 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
     formats: ['type / integer', 'required', 'properties / items', 'min / max / length', 'enum & pattern'],
     tip: 'Deep object/array enum comparisons and invalid schema regex patterns are caught and reported safely.'
   },
+  'schema-designer': {
+    path: 'schema-designer',
+    category: 'SQL Tools',
+    title: 'DB Schema Designer & Visual ERD',
+    icon: 'account_tree',
+    summary: 'Design relational tables, composite PK/FK relationships, and indexes on an interactive ER diagram with live validation, schema diffing, snapshots, and DDL/DBML/Prisma/EF Core export.',
+    howToUse: [
+      'Drag table headers (Shift/Ctrl+Click to multi-select & align), drag or click column ports to link single/composite FKs, or run the M:N Wizard to scaffold junction tables.',
+      'Inspect validation diagnostics (SET NULL on NOT NULL, SQL Server Error 1785 cascade paths, FK type/uniqueness, cycles, identifier limits) and export SQL DDL, Mermaid, DBML, Prisma, EF Core, SVG, or PNG.'
+    ],
+    formats: ['Interactive ER Diagram + Minimap', 'SQL Server / PostgreSQL / MySQL / SQLite DDL', 'DBML / Prisma / EF Core / Mermaid / SVG / PNG', 'Snapshots & Schema Diff ALTER'],
+    tip: 'Table → JSON Schema mapping: nullable → type: [T, "null"], VARCHAR(n) → maxLength: n, DATETIMEOFFSET/TIMESTAMPTZ → format: "date-time", IDENTITY/SERIAL/AUTO_INCREMENT → readOnly: true, FK → $ref (#/$defs) + x-foreign-key.'
+  },
+  'json-schema-designer': {
+    path: 'json-schema-designer',
+    category: 'JSON & Data',
+    title: 'Visual JSON Schema Designer',
+    icon: 'schema',
+    summary: 'Visually build Draft 2020-12 or Draft-07 JSON Schemas using an object graph and property tree with type-array nullables, prefixItems/tuple items, $defs/definitions, and live validated samples.',
+    howToUse: [
+      'Add properties, nested objects, arrays, or tuple items in the Visual Graph or Property Tree, then configure format, readOnly, bounds, regex pattern, and enum constraints in the Inspector.',
+      'Import existing JSON Schemas ($defs/definitions, $ref) or sample JSON payloads, or convert nested schemas into FK-linked SQL tables (Schema → DB ERD).'
+    ],
+    formats: ['Draft 2020-12 ($defs, prefixItems)', 'Draft-07 (definitions, tuple items)', 'type: ["...", "null"] Nullables', 'SQL ↔ JSON Schema Bridge'],
+    tip: 'SQL ↔ JSON Schema mapping: nullable columns emit type: [T, "null"], VARCHAR(n) maps to maxLength, DATETIMEOFFSET maps to format: "date-time", identity columns map to readOnly: true, and FKs map to $ref + x-foreign-key.'
+  },
   'json-models': {
     path: 'json-models',
     category: 'JSON & Data',

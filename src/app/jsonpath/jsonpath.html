@@ -76,7 +76,11 @@
         } @else if (viewMode() === 'paths') {
           <div class="paths-list">
             @for (p of paths(); track p) {
-              <button type="button" class="path-item" (click)="copySinglePath(p)">
+              <button
+                type="button"
+                class="path-item"
+                (click)="copySinglePath(p)"
+                (contextmenu)="openPathContextMenu($event, p)">
                 <code>{{ p }}</code>
                 <span>{{ copiedPath() === p ? 'Copied!' : 'Copy' }}</span>
               </button>

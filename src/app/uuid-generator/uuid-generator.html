@@ -47,7 +47,9 @@
         </div>
       }
 
-      <button class="gen-btn" (click)="generate()">
+      <button type="button" class="toggle-btn icon-btn-tool" [disabled]="!canUndo()" (click)="undo()" title="Undo (Ctrl+Z)"><mat-icon>undo</mat-icon></button>
+      <button type="button" class="toggle-btn icon-btn-tool" [disabled]="!canRedo()" (click)="redo()" title="Redo (Ctrl+Y)"><mat-icon>redo</mat-icon></button>
+      <button type="button" class="gen-btn" (click)="generate()">
         <mat-icon>refresh</mat-icon> Regenerate
       </button>
     </div>
@@ -125,7 +127,7 @@
 
     <div class="items-list">
       @for (item of itemDetails(); track $index) {
-        <div class="item-row">
+        <div class="item-row" (contextmenu)="openItemContextMenu($event, $index, item)">
           <span class="item-idx">{{ $index + 1 }}</span>
           <code class="item-val" [attr.data-smart-hover]="item.value">{{ item.value }}</code>
           @if (item.timeHint) {
