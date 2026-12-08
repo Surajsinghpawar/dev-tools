@@ -15,14 +15,15 @@ import {
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { copyToClipboard } from '../shared/clipboard';
+import { CodeEditorComponent } from '../shared/code-editor';
 import { ContextMenuItem, ContextMenuService } from '../shared/context-menu.service';
 import { downloadTextFile } from '../shared/download';
+import { CodeEditorMarker, MonacoLoaderService } from '../shared/monaco-loader.service';
 import { OutputActionsComponent } from '../shared/output-actions';
 import { ToolActionsService } from '../shared/tool-actions.service';
 import { buildSendToSubmenu } from '../shared/tool-context-menu';
 import { buildCompressedShareUrl, HandoffTarget, ToolHandoffService } from '../shared/tool-handoff';
 import { buildJsonSchemaObject, dbTableToJsonSchemaDoc } from './json-schema-designer.util';
-import { SyntaxHighlightPipe, SyntaxLanguage } from '../syntax-highlight/syntax-highlight.pipe';
 import {
   applyDiagnosticQuickFix,
   autoLayoutDbTables,
@@ -92,7 +93,7 @@ CREATE TABLE [dbo].[employees] (
 @Component({
   selector: 'app-db-erd-designer',
   standalone: true,
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, OutputActionsComponent],
+  imports: [MatCardModule, MatIconModule, CodeEditorComponent, OutputActionsComponent],
   templateUrl: './db-erd-designer.html',
   styleUrl: './db-erd-designer.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -102,6 +103,7 @@ export class DbErdDesignerComponent {
   private readonly handoff = inject(ToolHandoffService);
   private readonly ctxMenu = inject(ContextMenuService);
   private readonly toolActions = inject(ToolActionsService);
+  private readonly monacoLoader = inject(MonacoLoaderService);
   @ViewChild('canvasViewport') canvasViewport?: ElementRef<HTMLElement>;
 
   readonly schemaModel = model.required<DbSchemaModel>();
@@ -213,7 +215,16 @@ export class DbErdDesignerComponent {
   readonly debouncedOutput = signal('');
 
   constructor() {
+    const unregisterSqlCtx = this.monacoLoader.registerSqlSchemaContext(() =>
+      this.schemaModel().tables.map(t => ({
+        schema: t.schema,
+        name: t.name,
+        columns: t.columns.map(c => ({ name: c.name, type: c.length ? `${c.type}(${c.length})` : c.type, primaryKey: c.primaryKey })),
+      }))
+    );
+
     this.destroyRef.onDestroy(() => {
+      unregisterSqlCtx();
       this.activeCleanup?.();
       this.ctxMenu.close();
       if (this.dragRafId !== null && typeof cancelAnimationFrame === 'function') {
@@ -390,11 +401,30 @@ export class DbErdDesignerComponent {
     return out;
   });
 
-  readonly outputSyntax = computed<SyntaxLanguage>(() => {
+  readonly importMarkers = computed<CodeEditorMarker[]>(() => {
+    const markers: CodeEditorMarker[] = [];
+    const err = this.importError();
+    if (err) {
+      const m = /^Line\s+(\d+):\s*(.+)$/i.exec(err);
+      markers.push({
+        line: m ? Number(m[1]) : 1,
+        message: m ? m[2] : err,
+        severity: 'error',
+      });
+    }
+    const ddl = this.importDdlText();
+    if (ddl.length > 0 && ddl.length < 80_000) {
+      markers.push(...this.monacoLoader.computeSqlLintMarkers(ddl));
+    }
+    return markers;
+  });
+
+  readonly outputMonacoLang = computed<string>(() => {
     const tab = this.outputTab();
     if (tab === 'efcore') return 'csharp';
-    if (tab === 'ddl' || tab === 'diff') return 'sql';
-    return 'typescript';
+    if (tab === 'prisma') return 'typescript';
+    if (tab === 'ddl' || tab === 'diff') return this.dialect();
+    return 'markdown';
   });
 
   readonly downloadFilename = computed(() => {

@@ -76,12 +76,13 @@
             <button type="button" class="sd-ghost-btn" (click)="toggleImportDrawer()">Close</button>
           </div>
         </div>
-        <textarea
-          class="sd-import-textarea"
-          rows="7"
-          [value]="importText()"
-          (input)="importText.set($any($event.target).value)"
-          placeholder='{"id": "550e8400-...", "email": "ada@dev.io"}'></textarea>
+        <app-code-editor
+          [(value)]="importText"
+          language="json"
+          [markers]="importMarkers()"
+          height="200px"
+          placeholder='{"id": "550e8400-...", "email": "ada@dev.io"}'
+          ariaLabel="JSON Schema or payload import editor" />
         @if (importError()) {
           <div class="sd-error-bar">
             <mat-icon>error_outline</mat-icon>
@@ -432,7 +433,13 @@
       </div>
     </div>
 
-    <pre class="sd-code-out">@for (tok of activeOutput() | syntaxHighlight:'json'; track $index) {<span [class]="'tok-' + tok.type">{{ tok.text }}</span>}</pre>
+    <app-code-editor
+      [value]="activeOutput()"
+      language="json"
+      [readOnly]="true"
+      [minimap]="!isFullscreen()"
+      [height]="isFullscreen() ? '185px' : '280px'"
+      ariaLabel="Generated JSON Schema output" />
   </mat-card>
   }
 </div>

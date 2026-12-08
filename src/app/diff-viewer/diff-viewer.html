@@ -12,7 +12,13 @@
         @if (mode() === 'json') {
           <button type="button" role="radio" [attr.aria-checked]="viewMode() === 'table'" class="seg-btn" [class.active]="viewMode() === 'table'" (click)="viewMode.set('table')">Key Table</button>
         }
+        <button type="button" role="radio" [attr.aria-checked]="viewMode() === 'monaco'" class="seg-btn" [class.active]="viewMode() === 'monaco'" (click)="viewMode.set('monaco')" title="VS Code Monaco side-by-side / inline diff editor">IDE Diff</button>
       </div>
+
+      <button type="button" class="sql-opt-pill toggle-pill" [class.active]="useMonacoInputs()" [attr.aria-pressed]="useMonacoInputs()" (click)="useMonacoInputs.set(!useMonacoInputs())" title="Use Monaco IDE editors with diagnostics & IntelliSense for A & B">
+        <span class="pill-dot" [class.on]="useMonacoInputs()" aria-hidden="true"></span>
+        IDE Editors
+      </button>
 
       <button type="button" class="sql-opt-pill toggle-pill" [class.active]="showSame()" [attr.aria-pressed]="showSame()" (click)="showSame.set(!showSame())">
         <span class="pill-dot" [class.on]="showSame()" aria-hidden="true"></span>
@@ -112,7 +118,15 @@
         </div>
       </div>
 
-      @if (mode() === 'json') {
+      @if (useMonacoInputs()) {
+        <app-code-editor
+          [value]="leftRaw()"
+          (valueChange)="onMonacoSideChange('left', $event)"
+          [language]="mode() === 'json' ? 'json' : 'plaintext'"
+          [markers]="leftMarkers()"
+          [height]="editorHeight() + 'px'"
+          ariaLabel="Original input Monaco editor" />
+      } @else if (mode() === 'json') {
         <pre
           #leftPre
           contenteditable="true"
@@ -176,7 +190,15 @@
         </div>
       </div>
 
-      @if (mode() === 'json') {
+      @if (useMonacoInputs()) {
+        <app-code-editor
+          [value]="rightRaw()"
+          (valueChange)="onMonacoSideChange('right', $event)"
+          [language]="mode() === 'json' ? 'json' : 'plaintext'"
+          [markers]="rightMarkers()"
+          [height]="editorHeight() + 'px'"
+          ariaLabel="Modified input Monaco editor" />
+      } @else if (mode() === 'json') {
         <pre
           #rightPre
           contenteditable="true"
@@ -214,7 +236,34 @@
     </mat-card>
   </div>
 
-  @if (lineDiff().length && !hasDifferences() && !showSame()) {
+  @if (viewMode() === 'monaco') {
+    <mat-card class="result-card" #diffResultEl>
+      <div class="json-title result-header">
+        <span>Monaco IDE Diff</span>
+        <div class="stats-chips">
+          <span class="stat-chip added">+{{ stats().added }} added</span>
+          <span class="stat-chip removed">-{{ stats().removed }} removed</span>
+          <span class="stat-chip same">{{ stats().same }} unchanged</span>
+        </div>
+        <div class="btn-group">
+          <button type="button" class="copy-btn" (click)="monacoSideBySide.set(!monacoSideBySide())">
+            <mat-icon>view_column</mat-icon>
+            {{ monacoSideBySide() ? 'Side-by-Side' : 'Unified' }}
+          </button>
+          <app-send-to [payload]="diffPayloadText()" [targets]="sendTargets" />
+        </div>
+      </div>
+      <app-monaco-diff-editor
+        [original]="leftRaw()"
+        (originalChange)="onMonacoSideChange('left', $event)"
+        [modified]="rightRaw()"
+        (modifiedChange)="onMonacoSideChange('right', $event)"
+        [language]="mode() === 'json' ? 'json' : 'plaintext'"
+        [renderSideBySide]="monacoSideBySide()"
+        [hideUnchanged]="!showSame()"
+        height="460px" />
+    </mat-card>
+  } @else if (lineDiff().length && !hasDifferences() && !showSame()) {
     <mat-card class="result-card">
       <div class="no-diff">
         <mat-icon>check_circle</mat-icon>

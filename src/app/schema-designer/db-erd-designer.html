@@ -102,12 +102,13 @@
             <button type="button" class="sd-ghost-btn" (click)="toggleDrawer('import')">Close</button>
           </div>
         </div>
-        <textarea
-          class="sd-import-textarea"
-          rows="7"
-          [value]="importDdlText()"
-          (input)="importDdlText.set($any($event.target).value)"
-          placeholder="CREATE TABLE customers (...); CREATE TABLE orders (...);"></textarea>
+        <app-code-editor
+          [(value)]="importDdlText"
+          [language]="dialect()"
+          [markers]="importMarkers()"
+          height="220px"
+          placeholder="CREATE TABLE customers (...); CREATE TABLE orders (...);"
+          ariaLabel="SQL DDL input editor" />
         @if (importError()) {
           <div class="sd-error-bar">
             <mat-icon>error_outline</mat-icon>
@@ -760,7 +761,13 @@
       </div>
     </div>
 
-    <pre class="sd-code-out">@for (tok of debouncedOutput() | syntaxHighlight:outputSyntax(); track $index) {<span [class]="'tok-' + tok.type">{{ tok.text }}</span>}</pre>
+    <app-code-editor
+      [value]="debouncedOutput()"
+      [language]="outputMonacoLang()"
+      [readOnly]="true"
+      [minimap]="!isFullscreen()"
+      [height]="isFullscreen() ? '185px' : '290px'"
+      ariaLabel="Generated schema output" />
   </mat-card>
   }
 </div>

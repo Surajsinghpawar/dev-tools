@@ -5,8 +5,11 @@ import { MatIconModule } from '@angular/material/icon';
 import { DesignerHistory } from '../schema-designer/history.util';
 import { shouldAutoLoadExample } from '../shared/app-preferences';
 import { copyToClipboard, insertPlainTextAtSelection, pasteFromClipboard } from '../shared/clipboard';
+import { CodeEditorComponent } from '../shared/code-editor';
 import { ContextMenuItem, ContextMenuService } from '../shared/context-menu.service';
 import { downloadTextFile } from '../shared/download';
+import { MonacoDiffEditorComponent } from '../shared/monaco-diff-editor';
+import { CodeEditorMarker } from '../shared/monaco-loader.service';
 import { SendToMenuComponent } from '../shared/send-to';
 import { ToolActionsService } from '../shared/tool-actions.service';
 import { buildSendToSubmenu } from '../shared/tool-context-menu';
@@ -66,7 +69,7 @@ log_level=warn`;
 
 @Component({
   selector: 'app-diff-viewer',
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightInputDirective, SendToMenuComponent],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightInputDirective, CodeEditorComponent, MonacoDiffEditorComponent, SendToMenuComponent],
   standalone: true,
   templateUrl: './diff-viewer.html',
   styleUrl: './diff-viewer.scss'
@@ -101,7 +104,9 @@ export class DiffViewerTool implements OnInit, AfterViewInit, OnDestroy {
   readonly leftParseError = signal<JsonParseErrorInfo | null>(null);
   readonly rightParseError = signal<JsonParseErrorInfo | null>(null);
 
-  readonly viewMode = signal<'line' | 'side' | 'table'>('line');
+  readonly viewMode = signal<'line' | 'side' | 'table' | 'monaco'>('line');
+  readonly useMonacoInputs = signal(false);
+  readonly monacoSideBySide = signal(true);
   readonly showSame = signal(true);
   readonly sortKeys = signal(false);
   readonly syncScroll = signal(true);
@@ -323,6 +328,8 @@ export class DiffViewerTool implements OnInit, AfterViewInit, OnDestroy {
       { id: 'diff-mode-json', label: 'Diff Viewer: Switch to JSON Diff', icon: 'data_object', category: 'Diff Viewer', run: () => this.setMode('json') },
       { id: 'diff-mode-text', label: 'Diff Viewer: Switch to Text Diff', icon: 'notes', category: 'Diff Viewer', run: () => this.setMode('text') },
       { id: 'diff-view-table', label: 'Diff Viewer: Key Table View', icon: 'table_chart', category: 'Diff Viewer', disabled: this.mode() !== 'json', run: () => this.viewMode.set('table') },
+      { id: 'diff-view-monaco', label: 'Diff Viewer: Monaco IDE Diff View', icon: 'difference', category: 'Diff Viewer', run: () => this.viewMode.set('monaco') },
+      { id: 'diff-toggle-monaco-inputs', label: 'Diff Viewer: Toggle Monaco Input Editors', icon: 'code', category: 'Diff Viewer', run: () => this.useMonacoInputs.update(v => !v) },
       { id: 'diff-swap', label: 'Diff Viewer: Swap A & B', icon: 'swap_horiz', category: 'Diff Viewer', disabled: !this.leftRaw() && !this.rightRaw(), run: () => this.swap() },
       { id: 'diff-undo', label: 'Diff Viewer: Undo', icon: 'undo', shortcut: 'Ctrl+Z', category: 'Diff Viewer', disabled: !this.canUndo(), run: () => this.undo() },
       { id: 'diff-redo', label: 'Diff Viewer: Redo', icon: 'redo', shortcut: 'Ctrl+Y', category: 'Diff Viewer', disabled: !this.canRedo(), run: () => this.redo() },
@@ -333,7 +340,7 @@ export class DiffViewerTool implements OnInit, AfterViewInit, OnDestroy {
     const incoming = this.handoff.consume('diff');
     const sharedState = readShareState<{
       mode?: 'json' | 'text';
-      viewMode?: 'line' | 'side' | 'table';
+      viewMode?: 'line' | 'side' | 'table' | 'monaco';
       left?: string;
       right?: string;
       sortKeys?: boolean;
@@ -621,6 +628,23 @@ export class DiffViewerTool implements OnInit, AfterViewInit, OnDestroy {
     const el = event.target as HTMLElement;
     insertPlainTextAtSelection(el, text);
     setTimeout(() => this.updateSide(side, el.innerText));
+  }
+
+  readonly leftMarkers = computed<CodeEditorMarker[]>(() => {
+    const err = this.leftParseError();
+    return err ? [{ line: err.line, column: err.column, message: err.message, severity: 'error' }] : [];
+  });
+
+  readonly rightMarkers = computed<CodeEditorMarker[]>(() => {
+    const err = this.rightParseError();
+    return err ? [{ line: err.line, column: err.column, message: err.message, severity: 'error' }] : [];
+  });
+
+  onMonacoSideChange(side: 'left' | 'right', val: string): void {
+    const current = side === 'left' ? this.leftRaw() : this.rightRaw();
+    if (current !== val) {
+      this.updateSide(side, val);
+    }
   }
 
   onTextAreaInput(side: 'left' | 'right', event: Event): void {

@@ -3,6 +3,7 @@ import {
   Component,
   computed,
   DestroyRef,
+  effect,
   HostListener,
   inject,
   model,
@@ -13,13 +14,14 @@ import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { validateAgainstSchema } from '../json-schema/json-schema.util';
 import { copyToClipboard } from '../shared/clipboard';
+import { CodeEditorComponent } from '../shared/code-editor';
 import { ContextMenuItem, ContextMenuService } from '../shared/context-menu.service';
 import { downloadTextFile } from '../shared/download';
+import { CodeEditorMarker, MonacoLoaderService } from '../shared/monaco-loader.service';
 import { OutputActionsComponent } from '../shared/output-actions';
 import { ToolActionsService } from '../shared/tool-actions.service';
 import { buildSendToSubmenu } from '../shared/tool-context-menu';
 import { buildCompressedShareUrl, HandoffTarget, ToolHandoffService } from '../shared/tool-handoff';
-import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
 import { nextDesignerId } from './db-schema.util';
 import { DesignerHistory } from './history.util';
 import {
@@ -67,7 +69,7 @@ const SAMPLE_IMPORT_JSON = JSON.stringify({
 @Component({
   selector: 'app-json-schema-designer',
   standalone: true,
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, OutputActionsComponent],
+  imports: [MatCardModule, MatIconModule, CodeEditorComponent, OutputActionsComponent],
   templateUrl: './json-schema-designer.html',
   styleUrl: './json-schema-designer.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -77,6 +79,7 @@ export class JsonSchemaDesignerComponent {
   private readonly ctxMenu = inject(ContextMenuService);
   private readonly handoff = inject(ToolHandoffService, { optional: true });
   private readonly toolActions = inject(ToolActionsService);
+  private readonly monacoLoader = inject(MonacoLoaderService);
 
   readonly schemaDoc = model.required<JsonSchemaDocument>();
   readonly convertToDbSchema = output<JsonSchemaDocument>();
@@ -118,6 +121,14 @@ export class JsonSchemaDesignerComponent {
   private shareTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
+    effect(() => {
+      const schemaObj = this.schemaObject();
+      if (!this.monacoLoader.isBrowserCapable()) return;
+      void this.monacoLoader.configureJsonSchemas([
+        { uri: 'inmemory://dev-tools/active-schema.json', fileMatch: ['*'], schema: schemaObj },
+      ]);
+    });
+
     this.destroyRef.onDestroy(() => {
       this.ctxMenu.close();
       this.activeCleanup?.();
@@ -205,6 +216,13 @@ export class JsonSchemaDesignerComponent {
   readonly sampleValidationErrors = computed(() =>
     validateAgainstSchema(this.samplePayloadValue(), this.schemaObject())
   );
+
+  readonly importMarkers = computed<CodeEditorMarker[]>(() => {
+    const err = this.importError();
+    if (!err) return [];
+    const m = /line\s+(\d+)/i.exec(err);
+    return [{ line: m ? Number(m[1]) : 1, message: err, severity: 'error' }];
+  });
 
   readonly activeOutput = computed(() =>
     this.outputTab() === 'schema' ? this.schemaJsonOutput() : this.sampleJsonOutput()
