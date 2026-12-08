@@ -1,16 +1,42 @@
 @use '../../_shared' as s;
 
-.jsd-shell { display: flex; flex-direction: column; gap: 14px; }
+.jsd-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  &.fullscreen {
+    position: fixed;
+    inset: 0;
+    z-index: 900;
+    width: 100vw;
+    height: 100dvh;
+    padding: 10px 12px;
+    box-sizing: border-box;
+    background: var(--app-shell-bg, var(--app-bg));
+    overflow: hidden;
+  }
+}
 .push-right { margin-left: auto; }
 
-.jsd-workspace { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(300px, 1fr); gap: 14px; align-items: stretch; }
+.jsd-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: 12px;
+  align-items: stretch;
+  &.inspector-collapsed { grid-template-columns: minmax(0, 1fr); }
+  .fullscreen & { flex: 1; min-height: 0; }
+}
 @media (max-width: 1080px) { .jsd-workspace { grid-template-columns: 1fr; } }
 
+.jsd-canvas-card { display: flex; flex-direction: column; min-height: 0; }
+
 .graph-viewport {
-  height: 490px; overflow: auto; position: relative;
+  height: clamp(560px, calc(100dvh - 245px), 840px);
+  overflow: auto; position: relative;
   background-color: var(--app-code-bg);
   background-image: radial-gradient(rgba(148, 163, 184, 0.2) 1px, transparent 1px);
   background-size: 20px 20px;
+  .fullscreen & { flex: 1; height: auto; min-height: 0; }
 }
 .graph-stage { position: relative; }
 .graph-svg { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
@@ -61,7 +87,26 @@
 .gf-type { font-size: 10.5px; color: #94a3b8; font-family: s.$code-font; }
 .graph-empty-fields { padding: 12px; font-size: 11.5px; color: #94a3b8; text-align: center; }
 
-.tree-list { max-height: 490px; overflow-y: auto; background: s.$code-bg; color: s.$code-fg; padding: 6px 0; }
+.tree-list {
+  height: clamp(560px, calc(100dvh - 245px), 840px);
+  overflow-y: auto; background: s.$code-bg; color: s.$code-fg; padding: 6px 0;
+  .fullscreen & { flex: 1; height: auto; min-height: 0; }
+}
+.jsd-inspector-card {
+  display: flex;
+  flex-direction: column;
+  height: clamp(604px, calc(100dvh - 200px), 884px);
+  min-height: 0;
+  .sd-inspector-body { max-height: none; flex: 1; min-height: 0; overflow-y: auto; }
+  .fullscreen & { height: 100%; }
+}
+@media (max-width: 1080px) { .jsd-inspector-card { height: auto; max-height: 540px; } }
+.fullscreen-output-card {
+  max-height: 240px;
+  display: flex;
+  flex-direction: column;
+  .sd-code-out { max-height: 190px; overflow: auto; }
+}
 .tree-node-row {
   display: flex; align-items: center; gap: 8px; padding: 6px 12px; cursor: pointer; font-size: 12.5px;
   &:hover { background: rgba(255, 255, 255, 0.05); }

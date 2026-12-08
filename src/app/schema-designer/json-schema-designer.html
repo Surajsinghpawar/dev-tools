@@ -1,4 +1,4 @@
-<div class="jsd-shell">
+<div class="jsd-shell" [class.fullscreen]="isFullscreen()">
   <!-- Toolbar -->
   <mat-card class="sd-toolbar-card">
     <div class="sd-toolbar-row">
@@ -46,6 +46,21 @@
           <mat-icon>clear</mat-icon>
           Reset
         </button>
+        @if (isFullscreen()) {
+          <button type="button" class="sd-ghost-btn" [class.active]="fullscreenShowOutput()" (click)="fullscreenShowOutput.set(!fullscreenShowOutput())">
+            <mat-icon>code</mat-icon>
+            Schema Output
+          </button>
+          <button type="button" class="sd-primary-btn" (click)="isFullscreen.set(false)" title="Exit Full Screen (Esc or F)">
+            <mat-icon>fullscreen_exit</mat-icon>
+            Exit Full Screen
+          </button>
+        } @else {
+          <button type="button" class="sd-ghost-btn" (click)="isFullscreen.set(true)" title="Full Screen Design (F)">
+            <mat-icon>fullscreen</mat-icon>
+            Full Screen
+          </button>
+        }
       </div>
     </div>
 
@@ -78,8 +93,8 @@
   </mat-card>
 
   <!-- Main Workspace: Visual Graph / Tree + Field Constraint Inspector -->
-  <div class="jsd-workspace">
-    <mat-card class="sd-panel-card">
+  <div class="jsd-workspace" [class.inspector-collapsed]="inspectorCollapsed()">
+    <mat-card class="sd-panel-card jsd-canvas-card">
       <div class="sd-card-title">
         <span>Schema Structure ({{ flatRows().length }} nodes)</span>
         <div class="sd-btn-row push-right">
@@ -88,6 +103,13 @@
           </button>
           <button type="button" class="sd-tab-btn" [class.active]="stageView() === 'tree'" (click)="stageView.set('tree')">
             <mat-icon>account_tree</mat-icon> Property Tree
+          </button>
+          <button type="button" class="sd-tab-btn" [class.active]="!inspectorCollapsed()" (click)="inspectorCollapsed.set(!inspectorCollapsed())" title="Show or hide Inspector sidebar">
+            <mat-icon>view_sidebar</mat-icon>
+            {{ inspectorCollapsed() ? 'Show Inspector' : 'Hide Inspector' }}
+          </button>
+          <button type="button" class="sd-tab-btn icon-only" [class.active]="isFullscreen()" (click)="isFullscreen.set(!isFullscreen())" [title]="isFullscreen() ? 'Exit Full Screen (Esc)' : 'Full Screen Design (F)'">
+            <mat-icon>{{ isFullscreen() ? 'fullscreen_exit' : 'fullscreen' }}</mat-icon>
           </button>
         </div>
       </div>
@@ -192,8 +214,9 @@
       }
     </mat-card>
 
+    @if (!inspectorCollapsed()) {
     <!-- Right Constraint Inspector -->
-    <mat-card class="sd-panel-card">
+    <mat-card class="sd-panel-card jsd-inspector-card">
       <div class="sd-card-title">
         <span>Field Inspector</span>
         @if (selectedRow()?.node?.type === 'object') {
@@ -376,10 +399,12 @@
         }
       </div>
     </mat-card>
+    }
   </div>
 
   <!-- Live Output -->
-  <mat-card class="sd-panel-card">
+  @if (!isFullscreen() || fullscreenShowOutput()) {
+  <mat-card class="sd-panel-card" [class.fullscreen-output-card]="isFullscreen()">
     <div class="sd-card-title">
       <div class="sd-btn-row">
         <button type="button" class="sd-tab-btn" [class.active]="outputTab() === 'schema'" (click)="outputTab.set('schema')">
@@ -409,4 +434,5 @@
 
     <pre class="sd-code-out">@for (tok of activeOutput() | syntaxHighlight:'json'; track $index) {<span [class]="'tok-' + tok.type">{{ tok.text }}</span>}</pre>
   </mat-card>
+  }
 </div>

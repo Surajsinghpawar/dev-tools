@@ -19,11 +19,12 @@
           <input
             #hubSearchInput
             type="search"
-            aria-label="Search developer tools"
+            aria-label="Search developer tools or paste payload to auto-detect"
             [value]="query()"
-            [placeholder]="'Search all ' + tools.length + ' tools (e.g. spring, jwt, diff, yaml)...'"
-            (input)="query.set($any($event.target).value)"
-            (keydown.escape)="query.set('')" />
+            [placeholder]="'Search tools or paste JSON / JWT / SQL / cURL to detect...'"
+            (input)="query.set($any($event.target).value); pastedSample.set('')"
+            (paste)="onHubSearchPaste($event)"
+            (keydown.escape)="query.set(''); pastedSample.set('')" />
           @if (query()) {
             <button type="button" class="hub-clear-btn" (click)="query.set('')" aria-label="Clear search">
               <mat-icon>close</mat-icon>
@@ -42,6 +43,23 @@
         }
       </div>
     </div>
+
+    @if (detectedSuggestion(); as det) {
+      <div class="hub-detect-banner" role="region" aria-label="Detected payload suggestions">
+        <span class="hub-detect-label">
+          <mat-icon>auto_awesome</mat-icon>
+          <strong>{{ det.kindLabel }}:</strong>
+        </span>
+        <div class="hub-detect-actions">
+          @for (t of det.tools; track t.path) {
+            <button type="button" class="hub-workflow-pill" (click)="openDetectedTool(t.path)">
+              <mat-icon>{{ t.icon }}</mat-icon>
+              <span>Open in {{ t.label }}</span>
+            </button>
+          }
+        </div>
+      </div>
+    }
 
     @if (!query().trim() && selectedGroup() === 'all') {
       <div class="hub-workflows" aria-label="Popular developer workflows">
@@ -74,8 +92,74 @@
           {{ g.label }} ({{ groupCount(g.id) }})
         </button>
       }
+      <button type="button" class="pill-btn" [class.active]="pipelineOpen()" (click)="pipelineOpen.set(!pipelineOpen())" title="Chain multiple transformations (e.g. Clean JSON → Flatten → CSV) and save recipes">
+        ⚡ Pipelines &amp; Recipes ({{ allRecipes().length }})
+      </button>
     </div>
   </mat-card>
+
+  @if (pipelineOpen()) {
+    <mat-card class="hub-pipeline-card" role="region" aria-label="Tool Pipelines & Saved Recipes">
+      <div class="hub-pipe-head">
+        <div>
+          <strong>Client-Side Tool Pipeline Runner</strong>
+          <span class="hub-pipe-sub">Chain multiple steps in-browser without intermediate copy/paste</span>
+        </div>
+        <div class="hub-pipe-recipes">
+          @for (rec of allRecipes(); track rec.id) {
+            <span class="hub-recipe-chip">
+              <button type="button" class="sd-tab-btn" [class.active]="rec.steps.join(',') === pipelineSteps().join(',')" (click)="applyPipelineRecipe(rec)">
+                {{ rec.name }}
+              </button>
+              @if (!rec.builtin) {
+                <button type="button" class="sd-mini-icon-btn danger" title="Delete custom recipe" (click)="deleteCustomRecipe(rec.id)">
+                  <mat-icon>close</mat-icon>
+                </button>
+              }
+            </span>
+          }
+        </div>
+      </div>
+
+      <div class="hub-pipe-steps">
+        @for (st of pipelineSteps(); track $index; let last = $last) {
+          <span class="hub-step-pill">
+            <span>{{ $index + 1 }}. {{ st }}</span>
+            <button type="button" aria-label="Remove step" (click)="removePipelineStep($index)">×</button>
+          </span>
+          @if (!last) {
+            <span aria-hidden="true">→</span>
+          }
+        }
+        <select aria-label="Add pipeline step" class="hub-step-select" #stepPicker (change)="addPipelineStep($any($event.target).value); stepPicker.value = ''">
+          <option value="">+ Add step…</option>
+          @for (def of pipelineStepDefs; track def.id) {
+            <option [value]="def.id">{{ def.label }}</option>
+          }
+        </select>
+        <input type="text" class="hub-recipe-name" [value]="pipelineRecipeName()" (input)="pipelineRecipeName.set($any($event.target).value)" placeholder="Save recipe name..." />
+        <button type="button" class="sd-tab-btn" [disabled]="pipelineSteps().length === 0" (click)="saveCurrentRecipe()">Save Recipe</button>
+      </div>
+
+      <div class="hub-pipe-io">
+        <textarea class="hub-pipe-text" rows="6" [value]="pipelineInput()" (input)="pipelineInput.set($any($event.target).value)" aria-label="Pipeline input JSON"></textarea>
+        <div class="hub-pipe-out-wrap">
+          <div class="hub-pipe-out-bar">
+            <span>Output ({{ pipelineResult().outputKind }})</span>
+            <div class="sd-btn-row push-right">
+              <button type="button" class="sd-tab-btn" [disabled]="!pipelineResult().ok" (click)="copyPipelineOutput()">{{ pipelineCopied() ? 'Copied!' : 'Copy' }}</button>
+              <button type="button" class="sd-tab-btn" [disabled]="!pipelineResult().ok" (click)="sendPipelineOutput()">Send to Tool</button>
+            </div>
+          </div>
+          @if (pipelineResult().ok) {
+            <pre class="hub-pipe-pre">{{ pipelineResult().output }}</pre>
+          } @else {
+            <div class="sd-error-bar">{{ $any(pipelineResult()).error }}</div>
+          }
+        </div>
+      </div>
+    </mat-card>
+  }
 
   @if (!query().trim() && selectedGroup() === 'all' && quickJumpTools().length > 0) {
     <section class="hub-section" aria-label="Recent and starred tools">
@@ -145,7 +229,7 @@
                 <mat-icon>star</mat-icon>
               </button>
             </div>
-            <p class="hub-card-desc">{{ item.summary }}</p>
+            <p class="hub-card-desc">{{ item.whenToUse || item.summary }}</p>
             <div class="hub-card-foot">
               <span class="hub-card-route">/{{ item.path }}</span>
               <mat-icon class="hub-card-arrow" aria-hidden="true">arrow_outward</mat-icon>

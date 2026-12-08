@@ -155,4 +155,61 @@ describe('Schema Designer Context Menus (ERD & JSON Schema)', () => {
     expect(schemaObj.$defs?.['Customer']).toBeTruthy();
     expect(schemaObj.properties?.['customer']?.$ref).toBe('#/$defs/Customer');
   });
+
+  it('supports collapsible Inspector, Jump-to-Table, and Full Screen Design mode with F / Esc shortcuts', async () => {
+    await TestBed.configureTestingModule({
+      imports: [SchemaDesignerTool],
+      providers: [{ provide: ActivatedRoute, useValue: { snapshot: { data: { mode: 'sql' } } } }],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(SchemaDesignerTool);
+    const comp = fixture.componentInstance;
+    fixture.detectChanges();
+
+    const hostEl = fixture.nativeElement as HTMLElement;
+    expect(hostEl.querySelector('.erd-shell')).toBeTruthy();
+    expect(hostEl.querySelector('.erd-shell.fullscreen')).toBeNull();
+    expect(hostEl.querySelector('.inspector-card')).toBeTruthy();
+
+    // Collapse Inspector sidebar
+    const hideInspBtn = Array.from(hostEl.querySelectorAll('button')).find(b =>
+      b.textContent?.includes('Hide Inspector')
+    ) as HTMLButtonElement;
+    hideInspBtn.click();
+    fixture.detectChanges();
+    expect(hostEl.querySelector('.erd-workspace.inspector-collapsed')).toBeTruthy();
+    expect(hostEl.querySelector('.inspector-card')).toBeNull();
+
+    // Enter Full Screen via button
+    const fsBtn = Array.from(hostEl.querySelectorAll('button')).find(b =>
+      b.textContent?.includes('Full Screen')
+    ) as HTMLButtonElement;
+    fsBtn.click();
+    fixture.detectChanges();
+    expect(hostEl.querySelector('.erd-shell.fullscreen')).toBeTruthy();
+    expect(hostEl.querySelector('.sd-code-out')).toBeNull();
+
+    // Toggle SQL Output drawer while in Full Screen
+    const sqlOutBtn = Array.from(hostEl.querySelectorAll('button')).find(b =>
+      b.textContent?.includes('SQL Output')
+    ) as HTMLButtonElement;
+    sqlOutBtn.click();
+    fixture.detectChanges();
+    expect(hostEl.querySelector('.fullscreen-output-card')).toBeTruthy();
+
+    // Exit Full Screen with Escape key
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    fixture.detectChanges();
+    expect(hostEl.querySelector('.erd-shell.fullscreen')).toBeNull();
+
+    // Re-enter Full Screen with F key in JSON Schema mode
+    comp.setMode('json');
+    fixture.detectChanges();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f' }));
+    fixture.detectChanges();
+    expect(hostEl.querySelector('.jsd-shell.fullscreen')).toBeTruthy();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    fixture.detectChanges();
+    expect(hostEl.querySelector('.jsd-shell.fullscreen')).toBeNull();
+  });
 });

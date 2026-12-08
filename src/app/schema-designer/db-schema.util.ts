@@ -1,4 +1,18 @@
-import { quoteSqlIdent } from '../sql-tools/sql-tools.util';
+import { DDLGenerator, getSqlAdapter } from './sql-adapters';
+import type {
+  SqlAlterTableAst,
+  SqlCommentAst,
+  SqlForeignKeyConstraintAst,
+  SqlFunctionAst,
+  SqlIndexAst,
+  SqlProcedureAst,
+  SqlScriptAst,
+  SqlSequenceAst,
+  SqlTableAst,
+  SqlTriggerAst,
+  SqlViewAst,
+} from './sql-ast';
+import { SqlParser } from './sql-ast-parser';
 
 export type DbSqlDialect = 'tsql' | 'postgres' | 'mysql' | 'sqlite';
 export type DbCardinality = '1:1' | '1:N' | 'N:1';
@@ -15,6 +29,19 @@ export interface DbColumn {
   autoIncrement: boolean;
   defaultValue?: string;
   comment?: string;
+  identity?: {
+    seed: number;
+    increment: number;
+    generated?: 'ALWAYS' | 'BY DEFAULT' | 'AUTO_INCREMENT' | 'AUTOINCREMENT' | 'SERIAL';
+  };
+  computedExpression?: string;
+  persisted?: boolean;
+  isArray?: boolean;
+  enumValues?: string[];
+  collation?: string;
+  defaultConstraintName?: string;
+  checkExpression?: string;
+  onUpdateCurrentTimestamp?: boolean;
 }
 
 export interface DbIndex {
@@ -22,6 +49,9 @@ export interface DbIndex {
   name: string;
   columns: string[];
   unique: boolean;
+  clustered?: boolean;
+  includedColumns?: string[];
+  whereClause?: string;
 }
 
 export interface DbTable {
@@ -32,6 +62,9 @@ export interface DbTable {
   y: number;
   color: string;
   comment?: string;
+  pkConstraintName?: string;
+  checks?: Array<{ id: string; name?: string; expression: string }>;
+  detectedManyToMany?: boolean;
   columns: DbColumn[];
   indexes: DbIndex[];
 }
@@ -54,6 +87,14 @@ export interface DbRelation {
 export interface DbSchemaModel {
   tables: DbTable[];
   relations: DbRelation[];
+  databaseName?: string;
+  schemas?: string[];
+  views?: SqlViewAst[];
+  materializedViews?: SqlViewAst[];
+  procedures?: SqlProcedureAst[];
+  functions?: SqlFunctionAst[];
+  triggers?: SqlTriggerAst[];
+  sequences?: SqlSequenceAst[];
 }
 
 export interface DbDdlOptions {
@@ -283,186 +324,9 @@ export function createSampleDbSchema(): DbSchemaModel {
   };
 }
 
-function cleanSqlIdent(raw: string): string {
-  const parts = splitQualifiedSqlIdent(raw);
-  return parts[parts.length - 1] ?? '';
-}
-
-function splitQualifiedSqlIdent(raw: string): string[] {
-  const tokens: string[] = [];
-  let cur = '';
-  let inBracket = false;
-  let quoteChar = '';
-  const trimmed = raw.trim();
-
-  for (let i = 0; i < trimmed.length; i++) {
-    const ch = trimmed[i];
-    if (inBracket) {
-      if (ch === ']' && trimmed[i + 1] === ']') {
-        cur += ']';
-        i++;
-      } else if (ch === ']') {
-        inBracket = false;
-      } else {
-        cur += ch;
-      }
-      continue;
-    }
-    if (quoteChar) {
-      if (ch === quoteChar && trimmed[i + 1] === quoteChar) {
-        cur += ch;
-        i++;
-      } else if (ch === quoteChar) {
-        quoteChar = '';
-      } else {
-        cur += ch;
-      }
-      continue;
-    }
-    if (ch === '[') {
-      inBracket = true;
-    } else if (ch === '"' || ch === '`') {
-      quoteChar = ch;
-    } else if (ch === '.') {
-      if (cur.trim()) tokens.push(cur.trim());
-      cur = '';
-    } else {
-      cur += ch;
-    }
-  }
-  if (cur.trim()) tokens.push(cur.trim());
-  return tokens;
-}
-
-function formatQualifiedTable(table: DbTable, dialect: DbSqlDialect): string {
-  const name = quoteSqlIdent(table.name || 'table_name', dialect);
-  if (table.schema?.trim() && dialect !== 'sqlite') {
-    return `${quoteSqlIdent(table.schema.trim(), dialect)}.${name}`;
-  }
-  return name;
-}
-
 /** Maps a designer column definition to dialect-specific SQL type + identity syntax. */
 export function mapColumnTypeForDialect(col: DbColumn, dialect: DbSqlDialect): string {
-  const rawBase = (col.type || 'VARCHAR').trim().toUpperCase();
-  const base = rawBase.replace(/\(.*\)/, '').trim();
-  const len = col.length?.trim();
-
-  if (col.autoIncrement) {
-    if (dialect === 'postgres') {
-      return base === 'BIGINT' || base === 'BIGSERIAL' ? 'BIGSERIAL' : 'SERIAL';
-    }
-    if (dialect === 'tsql') {
-      const intType = base === 'BIGINT' ? 'BIGINT' : base === 'SMALLINT' ? 'SMALLINT' : 'INT';
-      return `${intType} IDENTITY(1,1)`;
-    }
-    if (dialect === 'mysql') {
-      const intType = base === 'BIGINT' ? 'BIGINT' : base === 'SMALLINT' ? 'SMALLINT' : 'INT';
-      return `${intType} AUTO_INCREMENT`;
-    }
-    if (dialect === 'sqlite') {
-      return 'INTEGER';
-    }
-  }
-
-  switch (base) {
-    case 'UUID':
-    case 'UNIQUEIDENTIFIER':
-      if (dialect === 'tsql') return 'UNIQUEIDENTIFIER';
-      if (dialect === 'postgres') return 'UUID';
-      if (dialect === 'mysql') return 'CHAR(36)';
-      return 'TEXT';
-    case 'BOOLEAN':
-    case 'BOOL':
-    case 'BIT':
-      if (dialect === 'tsql') return 'BIT';
-      if (dialect === 'postgres') return 'BOOLEAN';
-      if (dialect === 'mysql') return 'TINYINT(1)';
-      return 'INTEGER';
-    case 'NVARCHAR':
-      if (dialect === 'tsql') return `NVARCHAR(${len || '255'})`;
-      if (dialect === 'sqlite') return 'TEXT';
-      return `VARCHAR(${len && len.toUpperCase() !== 'MAX' ? len : '255'})`;
-    case 'VARCHAR':
-      if (dialect === 'sqlite') return 'TEXT';
-      return `VARCHAR(${len || '255'})`;
-    case 'TEXT':
-    case 'NTEXT':
-      if (dialect === 'tsql') return 'NVARCHAR(MAX)';
-      return 'TEXT';
-    case 'DECIMAL':
-    case 'NUMERIC':
-      if (dialect === 'sqlite') return 'REAL';
-      return `${base === 'NUMERIC' && dialect === 'postgres' ? 'NUMERIC' : 'DECIMAL'}(${len || '18, 2'})`;
-    case 'FLOAT':
-    case 'DOUBLE':
-      if (dialect === 'postgres') return 'DOUBLE PRECISION';
-      if (dialect === 'sqlite') return 'REAL';
-      return base;
-    case 'TIMESTAMPTZ':
-    case 'DATETIMEOFFSET':
-      if (dialect === 'tsql') return 'DATETIMEOFFSET';
-      if (dialect === 'postgres') return 'TIMESTAMPTZ';
-      if (dialect === 'mysql') return 'DATETIME';
-      return 'TEXT';
-    case 'DATETIME':
-    case 'DATETIME2':
-      if (dialect === 'tsql') return 'DATETIME2';
-      if (dialect === 'postgres') return 'TIMESTAMP';
-      if (dialect === 'mysql') return 'DATETIME';
-      return 'TEXT';
-    case 'TIMESTAMP':
-      if (dialect === 'tsql') return 'DATETIME2';
-      if (dialect === 'sqlite') return 'TEXT';
-      return 'TIMESTAMP';
-    case 'JSON':
-    case 'JSONB':
-      if (dialect === 'tsql') return 'NVARCHAR(MAX)';
-      if (dialect === 'postgres') return 'JSONB';
-      if (dialect === 'mysql') return 'JSON';
-      return 'TEXT';
-    case 'BYTEA':
-    case 'VARBINARY':
-    case 'BLOB':
-      if (dialect === 'tsql') return `VARBINARY(${len || 'MAX'})`;
-      if (dialect === 'postgres') return 'BYTEA';
-      return 'BLOB';
-    case 'SERIAL':
-      return dialect === 'postgres' ? 'SERIAL' : mapColumnTypeForDialect({ ...col, type: 'INT', autoIncrement: true }, dialect);
-    case 'BIGSERIAL':
-      return dialect === 'postgres' ? 'BIGSERIAL' : mapColumnTypeForDialect({ ...col, type: 'BIGINT', autoIncrement: true }, dialect);
-    default:
-      return len ? `${base}(${len})` : base;
-  }
-}
-
-function formatDefaultLiteral(rawDefault: string, col: DbColumn, dialect: DbSqlDialect): string {
-  const val = rawDefault.trim().replace(/[\r\n]+/g, ' ');
-  const upper = val.toUpperCase();
-  if (upper === 'CURRENT_TIMESTAMP' || upper === 'NOW()' || upper === 'GETDATE()' || upper === 'GETUTCDATE()') {
-    if (dialect === 'tsql') return 'SYSUTCDATETIME()';
-    return 'CURRENT_TIMESTAMP';
-  }
-  if (upper === 'NEWID()' || upper === 'GEN_RANDOM_UUID()' || upper === 'UUID()') {
-    if (dialect === 'tsql') return 'NEWID()';
-    if (dialect === 'postgres') return 'gen_random_uuid()';
-    if (dialect === 'mysql') return '(UUID())';
-    return "''";
-  }
-  if ((col.type.toUpperCase() === 'BOOLEAN' || col.type.toUpperCase() === 'BIT') && (upper === 'TRUE' || upper === 'FALSE' || val === '1' || val === '0')) {
-    const isTrue = upper === 'TRUE' || val === '1';
-    return dialect === 'tsql' || dialect === 'sqlite' ? (isTrue ? '1' : '0') : (isTrue ? 'TRUE' : 'FALSE');
-  }
-  if (val.startsWith("'") && val.endsWith("'") && val.length >= 2) {
-    const inner = val.slice(1, -1).replace(/''/g, "'");
-    return `'${escapeSqlStringLiteral(inner)}'`;
-  }
-  const tUpper = col.type.toUpperCase();
-  const isTextLike = tUpper.includes('CHAR') || tUpper === 'TEXT' || tUpper === 'NTEXT' || tUpper === 'UUID';
-  if (isTextLike && !/^\(.*\)$/.test(val) && !/^-?\d+(\.\d+)?$/.test(val)) {
-    return `'${escapeSqlStringLiteral(val)}'`;
-  }
-  return val;
+  return getSqlAdapter(dialect).mapColumnType(col);
 }
 
 /** Orders tables topologically so referenced parent tables appear before dependent child tables; handles cycles gracefully. */
@@ -506,34 +370,7 @@ export function sortTablesTopologically(model: DbSchemaModel): DbTable[] {
   return ordered;
 }
 
-function buildFkClause(
-  rel: DbRelation,
-  fromTable: DbTable,
-  toTable: DbTable,
-  dialect: DbSqlDialect
-): string | null {
-  const { fromIds, toIds } = getRelationColumnPairs(rel);
-  if (!fromIds.length || fromIds.length !== toIds.length) return null;
-
-  const fromCols = fromIds.map(id => fromTable.columns.find(c => c.id === id)).filter((c): c is DbColumn => Boolean(c));
-  const toCols = toIds.map(id => toTable.columns.find(c => c.id === id)).filter((c): c is DbColumn => Boolean(c));
-  if (fromCols.length !== fromIds.length || toCols.length !== toIds.length) return null;
-
-  const fkName = quoteSqlIdent(rel.name?.trim() || `fk_${fromTable.name}_${fromCols.map(c => c.name).join('_')}`, dialect);
-  const fromList = fromCols.map(c => quoteSqlIdent(c.name, dialect)).join(', ');
-  const toList = toCols.map(c => quoteSqlIdent(c.name, dialect)).join(', ');
-
-  let fkClause = `CONSTRAINT ${fkName} FOREIGN KEY (${fromList}) REFERENCES ${formatQualifiedTable(toTable, dialect)} (${toList})`;
-  if (rel.onDelete && rel.onDelete !== 'NO ACTION') fkClause += ` ON DELETE ${rel.onDelete}`;
-  if (rel.onUpdate && rel.onUpdate !== 'NO ACTION') {
-    if (dialect !== 'tsql' || rel.onUpdate !== 'RESTRICT') {
-      fkClause += ` ON UPDATE ${rel.onUpdate}`;
-    }
-  }
-  return fkClause;
-}
-
-function hasUniqueCoverage(table: DbTable, colIds: string[]): boolean {
+export function hasUniqueCoverage(table: DbTable, colIds: string[]): boolean {
   const cols = colIds.map(id => table.columns.find(c => c.id === id)).filter((c): c is DbColumn => Boolean(c));
   if (cols.length !== colIds.length || cols.length === 0) return false;
   if (cols.length === 1 && cols[0].unique) return true;
@@ -551,134 +388,7 @@ export function generateDbSchemaDdl(
   dialect: DbSqlDialect = 'tsql',
   options: DbDdlOptions = {}
 ): string {
-  if (!model.tables.length) return '-- Add tables to generate SQL DDL';
-
-  const ifNotExists = options.ifNotExists ?? false;
-  const includeFks = options.includeForeignKeys ?? true;
-  const includeIndexes = options.includeIndexes ?? true;
-  const includeComments = options.includeComments ?? true;
-
-  const tablesById = new Map(model.tables.map(t => [t.id, t]));
-  const orderedTables = sortTablesTopologically(model);
-  const tableOrderIndex = new Map(orderedTables.map((t, idx) => [t.id, idx]));
-
-  const statements: string[] = [];
-  if (dialect === 'sqlite' && includeFks) {
-    statements.push('PRAGMA foreign_keys = ON;');
-  }
-
-  const deferredAlterFks: string[] = [];
-
-  for (const table of orderedTables) {
-    const lines: string[] = [];
-    const pkCols = table.columns.filter(c => c.primaryKey);
-    const useSqliteInlinePk = dialect === 'sqlite' && pkCols.length === 1 && pkCols[0].autoIncrement;
-
-    for (const col of table.columns) {
-      const parts: string[] = [quoteSqlIdent(col.name || 'col', dialect), mapColumnTypeForDialect(col, dialect)];
-      if (useSqliteInlinePk && col.primaryKey) {
-        parts.push('PRIMARY KEY AUTOINCREMENT');
-      } else {
-        parts.push(col.nullable && !col.primaryKey ? 'NULL' : 'NOT NULL');
-        if (col.unique && !col.primaryKey) parts.push('UNIQUE');
-      }
-      if (col.defaultValue?.trim()) {
-        parts.push(`DEFAULT ${formatDefaultLiteral(col.defaultValue, col, dialect)}`);
-      }
-      let line = `  ${parts.join(' ')}`;
-      if (includeComments && col.comment?.trim() && dialect !== 'mysql') {
-        const cleanComment = sanitizeSqlComment(col.comment);
-        if (cleanComment) line += ` -- ${cleanComment}`;
-      }
-      lines.push(line);
-    }
-
-    if (pkCols.length > 0 && !useSqliteInlinePk) {
-      const pkName = quoteSqlIdent(`pk_${table.name}`, dialect);
-      const pkColList = pkCols.map(c => quoteSqlIdent(c.name, dialect)).join(', ');
-      lines.push(`  CONSTRAINT ${pkName} PRIMARY KEY (${pkColList})`);
-    }
-
-    if (includeFks) {
-      const rels = model.relations.filter(r => r.fromTableId === table.id);
-      for (const rel of rels) {
-        const toTable = tablesById.get(rel.toTableId);
-        if (!toTable) continue;
-        const { fromIds } = getRelationColumnPairs(rel);
-        const fromCols = fromIds.map(id => table.columns.find(c => c.id === id)).filter((c): c is DbColumn => Boolean(c));
-
-        // 1:1 cardinality requires a UNIQUE constraint on the FK column(s) unless already PK or UNIQUE
-        if (rel.cardinality === '1:1' && fromCols.length > 0 && !hasUniqueCoverage(table, fromIds)) {
-          const uqName = quoteSqlIdent(`uq_${table.name}_${fromCols.map(c => c.name).join('_')}`, dialect);
-          const uqList = fromCols.map(c => quoteSqlIdent(c.name, dialect)).join(', ');
-          lines.push(`  CONSTRAINT ${uqName} UNIQUE (${uqList})`);
-        }
-
-        const fkClause = buildFkClause(rel, table, toTable, dialect);
-        if (!fkClause) continue;
-
-        const fromIdx = tableOrderIndex.get(table.id) ?? 0;
-        const toIdx = tableOrderIndex.get(toTable.id) ?? 0;
-        const isSelfRef = table.id === toTable.id;
-        const isForwardOrCycle = toIdx >= fromIdx; // includes self-ref and back-edges in cycles
-
-        // Defer cycles & self-references to ALTER TABLE after all CREATE TABLEs (except SQLite which lacks ALTER TABLE ADD CONSTRAINT)
-        if ((isSelfRef || isForwardOrCycle) && dialect !== 'sqlite') {
-          deferredAlterFks.push(`ALTER TABLE ${formatQualifiedTable(table, dialect)} ADD ${fkClause};`);
-        } else {
-          lines.push(`  ${fkClause}`);
-        }
-      }
-    }
-
-    const qTable = formatQualifiedTable(table, dialect);
-    let header = '';
-    if (includeComments && table.comment?.trim()) {
-      const cleanComment = sanitizeSqlComment(table.comment);
-      if (cleanComment) header += `-- ${sanitizeSqlComment(table.name)}: ${cleanComment}\n`;
-    }
-    if (ifNotExists) {
-      if (dialect === 'tsql') {
-        const fullLiteral = table.schema?.trim()
-          ? `${escapeSqlStringLiteral(table.schema.trim())}.${escapeSqlStringLiteral(table.name)}`
-          : escapeSqlStringLiteral(table.name);
-        header += `IF OBJECT_ID(N'${fullLiteral}', N'U') IS NULL\n`;
-        header += `CREATE TABLE ${qTable} (\n`;
-      } else {
-        header += `CREATE TABLE IF NOT EXISTS ${qTable} (\n`;
-      }
-    } else {
-      header += `CREATE TABLE ${qTable} (\n`;
-    }
-
-    const tableBody = lines.map((l, idx) => {
-      const commentIdx = l.indexOf(' -- ');
-      const isLast = idx === lines.length - 1;
-      if (isLast) return l;
-      if (commentIdx !== -1) {
-        return `${l.slice(0, commentIdx)},${l.slice(commentIdx)}`;
-      }
-      return `${l},`;
-    }).join('\n');
-
-    statements.push(`${header}${tableBody}\n);`);
-
-    if (includeIndexes && table.indexes.length > 0) {
-      for (const idx of table.indexes) {
-        if (!idx.columns.length) continue;
-        const uniqueKw = idx.unique ? 'UNIQUE ' : '';
-        const idxName = quoteSqlIdent(idx.name || `ix_${table.name}_${idx.columns.join('_')}`, dialect);
-        const colList = idx.columns.map(c => quoteSqlIdent(c, dialect)).join(', ');
-        statements.push(`CREATE ${uniqueKw}INDEX ${idxName} ON ${qTable} (${colList});`);
-      }
-    }
-  }
-
-  if (deferredAlterFks.length > 0) {
-    statements.push(deferredAlterFks.join('\n'));
-  }
-
-  return statements.join('\n\n');
+  return new DDLGenerator().generate(model, dialect, options);
 }
 
 /** Normalizes SQL types across dialects for FK compatibility checks. */
@@ -1115,415 +825,344 @@ export function generateMermaidErDiagram(model: DbSchemaModel): string {
   return lines.join('\n');
 }
 
-function splitTopLevelCommas(body: string): string[] {
-  const parts: string[] = [];
-  let cur = '';
-  let depth = 0;
-  let inQuote = false;
-  let quoteChar = '';
-  for (let i = 0; i < body.length; i++) {
-    const ch = body[i];
-    if (inQuote) {
-      cur += ch;
-      if (ch === quoteChar && body[i - 1] !== '\\') {
-        if (body[i + 1] === quoteChar) {
-          cur += body[i + 1];
-          i++;
-        } else {
-          inQuote = false;
-        }
-      }
-      continue;
-    }
-    if (ch === "'" || ch === '"' || ch === '`') {
-      inQuote = true;
-      quoteChar = ch;
-      cur += ch;
-      continue;
-    }
-    if (ch === '(') depth++;
-    else if (ch === ')') depth = Math.max(0, depth - 1);
-    else if (ch === ',' && depth === 0) {
-      parts.push(cur.trim());
-      cur = '';
-      continue;
-    }
-    cur += ch;
+interface PendingFkRef {
+  fromSchema?: string;
+  fromTableName: string;
+  fromColNames: string[];
+  toSchema?: string;
+  toTableName: string;
+  toColNames: string[];
+  name?: string;
+  onDelete: DbFkAction;
+  onUpdate: DbFkAction;
+}
+
+function findTableMatch(tables: DbTable[], name: string, schema?: string): DbTable | undefined {
+  const nameLower = name.toLowerCase();
+  if (schema) {
+    const schemaLower = schema.toLowerCase();
+    const exact = tables.find(t => t.name.toLowerCase() === nameLower && (t.schema || '').toLowerCase() === schemaLower);
+    if (exact) return exact;
   }
-  if (cur.trim()) parts.push(cur.trim());
-  return parts;
+  return tables.find(t => t.name.toLowerCase() === nameLower);
 }
 
-function normalizeParsedType(rawType: string): { type: string; length?: string } {
-  const m = /^([A-Za-z_][A-Za-z0-9_ ]*?)\s*(?:\(([^)]+)\))?$/.exec(rawType.trim());
-  if (!m) return { type: rawType.toUpperCase() };
-  let base = m[1].trim().toUpperCase();
-  const len = m[2]?.trim();
-
-  if (base === 'UNIQUEIDENTIFIER') base = 'UUID';
-  else if (base === 'BIT' || base === 'BOOL') base = 'BOOLEAN';
-  else if (base === 'TINYINT' && len === '1') return { type: 'BOOLEAN' };
-  else if (base === 'DATETIMEOFFSET') base = 'TIMESTAMPTZ';
-  else if (base === 'DATETIME2') base = 'DATETIME';
-  else if (base === 'NUMERIC') base = 'DECIMAL';
-  else if (base === 'DOUBLE PRECISION') base = 'DOUBLE';
-  else if (base === 'SERIAL') base = 'INT';
-  else if (base === 'BIGSERIAL') base = 'BIGINT';
-  else if (base === 'INTEGER') base = 'INT';
-
-  return len ? { type: base, length: len } : { type: base };
+/** Parses SQL DDL into a typed AST without converting to ERD model (useful for AST inspection and tooling). */
+export function parseSqlDdlToAst(ddl: string): SqlScriptAst {
+  return new SqlParser().parse(ddl);
 }
 
-/** Replaces comments with spaces while preserving line breaks so line-number errors remain exact. */
-function stripCommentsPreservingLines(ddl: string): string {
-  let out = '';
-  let i = 0;
-  let inSingle = false;
-  let inDouble = false;
-  let inBacktick = false;
+/** Detects likely Many-to-Many (M:N) junction tables linking two or more entity tables. */
+export function detectManyToManyTables(model: DbSchemaModel): string[] {
+  const detectedIds: string[] = [];
+  for (const tbl of model.tables) {
+    const outgoingRels = model.relations.filter(r => r.fromTableId === tbl.id && r.toTableId !== tbl.id);
+    const uniqueTargetTables = new Set(outgoingRels.map(r => r.toTableId));
+    if (uniqueTargetTables.size < 2) continue;
 
-  while (i < ddl.length) {
-    const ch = ddl[i];
-    const next = ddl[i + 1];
-
-    if (inSingle) {
-      out += ch;
-      if (ch === "'" && next === "'") {
-        out += next;
-        i += 2;
-        continue;
-      }
-      if (ch === '\\' && next) {
-        out += next;
-        i += 2;
-        continue;
-      }
-      if (ch === "'") inSingle = false;
-      i++;
-      continue;
-    }
-    if (inDouble) {
-      out += ch;
-      if (ch === '"') inDouble = false;
-      i++;
-      continue;
-    }
-    if (inBacktick) {
-      out += ch;
-      if (ch === '`') inBacktick = false;
-      i++;
-      continue;
+    const fkColIds = new Set<string>();
+    for (const rel of outgoingRels) {
+      const { fromIds } = getRelationColumnPairs(rel);
+      for (const id of fromIds) fkColIds.add(id);
     }
 
-    if (ch === "'") { inSingle = true; out += ch; i++; continue; }
-    if (ch === '"') { inDouble = true; out += ch; i++; continue; }
-    if (ch === '`') { inBacktick = true; out += ch; i++; continue; }
+    const pkCols = tbl.columns.filter(c => c.primaryKey);
+    const pkCoveredByFks = pkCols.length >= 2 && pkCols.every(p => fkColIds.has(p.id));
+    const nonFkCols = tbl.columns.filter(c => !fkColIds.has(c.id) && !c.primaryKey);
+    const isLeanJunction = nonFkCols.length <= 3;
 
-    if (ch === '-' && next === '-') {
-      while (i < ddl.length && ddl[i] !== '\n') {
-        out += ddl[i] === '\r' ? '\r' : ' ';
-        i++;
-      }
-      continue;
+    if (pkCoveredByFks || (outgoingRels.length >= 2 && isLeanJunction)) {
+      detectedIds.push(tbl.id);
     }
-    if (ch === '/' && next === '*') {
-      out += '  ';
-      i += 2;
-      while (i < ddl.length && !(ddl[i] === '*' && ddl[i + 1] === '/')) {
-        out += ddl[i] === '\n' || ddl[i] === '\r' ? ddl[i] : ' ';
-        i++;
-      }
-      if (i < ddl.length) {
-        out += '  ';
-        i += 2;
-      }
-      continue;
-    }
-    out += ch;
-    i++;
   }
-  return out;
+  return detectedIds;
 }
 
-function lineNumberAt(text: string, index: number): number {
-  let line = 1;
-  for (let i = 0; i < index && i < text.length; i++) {
-    if (text[i] === '\n') line++;
-  }
-  return line;
-}
-
-/** Parses one or more SQL CREATE TABLE / INDEX / ALTER TABLE DDL statements into a DbSchemaModel with line-numbered errors. */
+/** Parses multi-dialect SQL DDL scripts (SSMS/T-SQL, PostgreSQL, MySQL, SQLite) into a DbSchemaModel via tokenizer + AST. */
 export function parseSqlDdlToSchema(ddl: string): DbSchemaModel {
-  if (!ddl.trim()) {
-    throw new Error('Line 1: Empty SQL DDL input.');
-  }
-  const cleanDdl = stripCommentsPreservingLines(ddl);
-
+  const ast = new SqlParser().parse(ddl);
   const tables: DbTable[] = [];
-  const pendingFks: Array<{
-    fromTableName: string;
-    fromColNames: string[];
-    toTableName: string;
-    toColNames: string[];
-    name?: string;
-    onDelete: DbFkAction;
-    onUpdate: DbFkAction;
-  }> = [];
-
-  const identPattern = '(?:\\[[^\\]]+\\]|"[^"]+"|`[^`]+`|[A-Za-z_][A-Za-z0-9_$]*)';
-  const qualIdentPattern = `${identPattern}(?:\\s*\\.\\s*${identPattern})*`;
-  const createTableRe = new RegExp(`CREATE\\s+(?:TEMP(?:ORARY)?\\s+)?TABLE\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?(${qualIdentPattern})\\s*\\(`, 'gi');
-  let match: RegExpExecArray | null;
+  const pendingFks: PendingFkRef[] = [];
+  const views: SqlViewAst[] = [];
+  const materializedViews: SqlViewAst[] = [];
+  const procedures: SqlProcedureAst[] = [];
+  const functions: SqlFunctionAst[] = [];
+  const triggers: SqlTriggerAst[] = [];
+  const sequences: SqlSequenceAst[] = [];
+  const alterStmts: SqlAlterTableAst[] = [];
+  const indexStmts: SqlIndexAst[] = [];
+  const commentStmts: SqlCommentAst[] = [];
   let colorIdx = 0;
 
-  while ((match = createTableRe.exec(cleanDdl)) !== null) {
-    const startLine = lineNumberAt(cleanDdl, match.index);
-    const rawParts = splitQualifiedSqlIdent(match[1]);
-    const schemaName = rawParts.length > 1 ? rawParts[rawParts.length - 2] : undefined;
-    const tableName = rawParts[rawParts.length - 1] || 'table';
+  for (const stmt of ast.statements) {
+    if (stmt.kind === 'table') {
+      const tblAst: SqlTableAst = stmt;
+      const columns: DbColumn[] = [];
+      const indexes: DbIndex[] = [];
+      const checks: Array<{ id: string; name?: string; expression: string }> = [];
+      const pkCols = new Set<string>();
+      const uniqueCols = new Set<string>();
+      let pkConstraintName: string | undefined;
 
-    const openIdx = match.index + match[0].length - 1;
-    let depth = 0;
-    let closeIdx = -1;
-    let inQuote = false;
-    let quoteChar = '';
-
-    for (let i = openIdx; i < cleanDdl.length; i++) {
-      const ch = cleanDdl[i];
-      if (inQuote) {
-        if (ch === quoteChar && cleanDdl[i - 1] !== '\\') inQuote = false;
-        continue;
-      }
-      if (ch === "'" || ch === '"' || ch === '`') {
-        inQuote = true;
-        quoteChar = ch;
-        continue;
-      }
-      if (ch === '(') depth++;
-      else if (ch === ')') {
-        depth--;
-        if (depth === 0) {
-          closeIdx = i;
-          break;
-        }
-      }
-    }
-    if (closeIdx === -1) {
-      throw new Error(`Line ${startLine}: Unclosed CREATE TABLE (${tableName}) parenthesis.`);
-    }
-
-    const body = cleanDdl.slice(openIdx + 1, closeIdx);
-    const defs = splitTopLevelCommas(body);
-    const columns: DbColumn[] = [];
-    const indexes: DbIndex[] = [];
-    const pkCols = new Set<string>();
-    const uniqueCols = new Set<string>();
-
-    for (const def of defs) {
-      const pkMatch = /^(?:CONSTRAINT\s+(?:\[[^\]]+\]|"[^"]+"|`[^`]+`|[A-Za-z0-9_$]+)\s+)?PRIMARY\s+KEY(?:\s+(?:CLUSTERED|NONCLUSTERED))?\s*\(([^)]+)\)/i.exec(def);
-      if (pkMatch) {
-        for (const rawCol of pkMatch[1].split(',')) {
-          const cleaned = cleanSqlIdent(rawCol.replace(/\b(?:ASC|DESC)\b/gi, '').trim()).toLowerCase();
-          if (cleaned) pkCols.add(cleaned);
-        }
-        continue;
-      }
-
-      const fkMatch = new RegExp(
-        `^(?:CONSTRAINT\\s+(${identPattern})\\s+)?FOREIGN\\s+KEY\\s*\\(([^)]+)\\)\\s*REFERENCES\\s+(${qualIdentPattern})\\s*(?:\\(([^)]+)\\))?(.*)$`,
-        'i'
-      ).exec(def);
-      if (fkMatch) {
-        const fkName = fkMatch[1] ? cleanSqlIdent(fkMatch[1]) : undefined;
-        const fromColNames = fkMatch[2].split(',').map(c => cleanSqlIdent(c)).filter(Boolean);
-        const toTableName = cleanSqlIdent(fkMatch[3]);
-        const toColNames = fkMatch[4]
-          ? fkMatch[4].split(',').map(c => cleanSqlIdent(c)).filter(Boolean)
-          : ['id'];
-        const fkTail = (fkMatch[5] ?? '').toUpperCase();
-        const delM = /ON\s+DELETE\s+(CASCADE|SET\s+NULL|RESTRICT|NO\s+ACTION)/.exec(fkTail);
-        const updM = /ON\s+UPDATE\s+(CASCADE|SET\s+NULL|RESTRICT|NO\s+ACTION)/.exec(fkTail);
-        pendingFks.push({
-          fromTableName: tableName,
-          fromColNames,
-          toTableName,
-          toColNames,
-          name: fkName,
-          onDelete: (delM?.[1]?.replace(/\s+/g, ' ') as DbFkAction) || 'NO ACTION',
-          onUpdate: (updM?.[1]?.replace(/\s+/g, ' ') as DbFkAction) || 'NO ACTION',
-        });
-        continue;
-      }
-
-      const ukMatch = new RegExp(
-        `^(?:CONSTRAINT\\s+(${identPattern})\\s+)?UNIQUE(?:\\s+(?:KEY|INDEX|CLUSTERED|NONCLUSTERED))?(?:\\s+${identPattern})?\\s*\\(([^)]+)\\)`,
-        'i'
-      ).exec(def);
-      if (ukMatch) {
-        const uCols = ukMatch[2].split(',').map(c => cleanSqlIdent(c.replace(/\b(?:ASC|DESC)\b/gi, ''))).filter(Boolean);
-        if (uCols.length === 1) {
-          uniqueCols.add(uCols[0].toLowerCase());
-        } else if (uCols.length > 1) {
-          indexes.push({
-            id: nextDesignerId('idx'),
-            name: ukMatch[1] ? cleanSqlIdent(ukMatch[1]) : `ux_${tableName}_${uCols.join('_')}`,
-            columns: uCols,
-            unique: true,
+      for (const cAst of tblAst.columns) {
+        if (cAst.inlinePrimaryKey) pkCols.add(cAst.name.toLowerCase());
+        if (cAst.inlineUnique) uniqueCols.add(cAst.name.toLowerCase());
+        if (cAst.inlineForeignKey) {
+          pendingFks.push({
+            fromSchema: tblAst.schema,
+            fromTableName: tblAst.name,
+            fromColNames: cAst.inlineForeignKey.columns,
+            toSchema: cAst.inlineForeignKey.refSchema,
+            toTableName: cAst.inlineForeignKey.refTable,
+            toColNames: cAst.inlineForeignKey.refColumns,
+            name: cAst.inlineForeignKey.name,
+            onDelete: cAst.inlineForeignKey.onDelete,
+            onUpdate: cAst.inlineForeignKey.onUpdate,
           });
         }
-        continue;
-      }
-
-      const keyIdxMatch = /^(?:INDEX|KEY)\s+(?:\[[^\]]+\]|"[^"]+"|`[^`]+`|[A-Za-z0-9_$]+)\s*\(([^)]+)\)/i.exec(def);
-      if (keyIdxMatch) {
-        const kCols = keyIdxMatch[1].split(',').map(c => cleanSqlIdent(c.replace(/\b(?:ASC|DESC)\b/gi, ''))).filter(Boolean);
-        if (kCols.length > 0) {
-          indexes.push({
-            id: nextDesignerId('idx'),
-            name: `ix_${tableName}_${kCols.join('_')}`,
-            columns: kCols,
-            unique: false,
-          });
+        if (cAst.inlineChecks?.length) {
+          for (const chk of cAst.inlineChecks) {
+            checks.push({ id: nextDesignerId('chk'), name: chk.name, expression: chk.expression });
+          }
         }
-        continue;
-      }
-
-      if (/^(?:CONSTRAINT|CHECK)\b/i.test(def)) continue;
-
-      const colMatch = /^(\[[^\]]+\]|"[^"]+"|`[^`]+`|[A-Za-z_][A-Za-z0-9_$]*)\s+([A-Za-z_][A-Za-z0-9_]*(?:\s+PRECISION|\s+VARYING)?(?:\s*\([^)]*\))?)(.*)$/i.exec(def);
-      if (!colMatch) {
-        if (def.trim()) {
-          throw new Error(`Line ${startLine}: Could not parse definition "${def.slice(0, 60)}" in table "${tableName}".`);
-        }
-        continue;
-      }
-
-      const colName = cleanSqlIdent(colMatch[1]);
-      const rawType = colMatch[2].replace(/\s+VARYING/i, '').trim();
-      const tail = colMatch[3] ?? '';
-      const tailUpper = tail.toUpperCase();
-      const normalized = normalizeParsedType(rawType);
-      const isInlinePk = /\bPRIMARY\s+KEY\b/.test(tailUpper);
-      const isNotNull = isInlinePk || /\bNOT\s+NULL\b/.test(tailUpper);
-      const isUnique = /\bUNIQUE\b/.test(tailUpper);
-      const isAi = /\b(?:IDENTITY(?:\s*\([^)]*\))?|AUTO_INCREMENT|AUTOINCREMENT|GENERATED\s+(?:ALWAYS|BY\s+DEFAULT)\s+AS\s+IDENTITY)\b/.test(tailUpper)
-        || /^SERIAL$|^BIGSERIAL$/i.test(rawType.trim());
-
-      const defMatch = /\bDEFAULT\s+((?:'(?:''|[^'])*'|\([^)]*\)|[^\s,]+))/i.exec(tail);
-      let defaultValue = defMatch ? defMatch[1].trim() : undefined;
-      if (defaultValue && defaultValue.startsWith('(') && defaultValue.endsWith(')') && !/\(/.test(defaultValue.slice(1, -1))) {
-        defaultValue = defaultValue.slice(1, -1).trim();
-      }
-
-      const commentMatch = /\bCOMMENT\s+'((?:''|[^'])*)'/i.exec(tail);
-      const comment = commentMatch ? commentMatch[1].replace(/''/g, "'") : undefined;
-
-      const refMatch = new RegExp(`\\bREFERENCES\\s+(${qualIdentPattern})\\s*(?:\\(([^)]+)\\))?(.*)$`, 'i').exec(tail);
-      if (refMatch) {
-        const refTail = (refMatch[3] ?? '').toUpperCase();
-        const delM = /ON\s+DELETE\s+(CASCADE|SET\s+NULL|RESTRICT|NO\s+ACTION)/.exec(refTail);
-        const updM = /ON\s+UPDATE\s+(CASCADE|SET\s+NULL|RESTRICT|NO\s+ACTION)/.exec(refTail);
-        pendingFks.push({
-          fromTableName: tableName,
-          fromColNames: [colName],
-          toTableName: cleanSqlIdent(refMatch[1]),
-          toColNames: refMatch[2] ? [cleanSqlIdent(refMatch[2])] : ['id'],
-          onDelete: (delM?.[1]?.replace(/\s+/g, ' ') as DbFkAction) || 'NO ACTION',
-          onUpdate: (updM?.[1]?.replace(/\s+/g, ' ') as DbFkAction) || 'NO ACTION',
+        columns.push({
+          id: nextDesignerId('col'),
+          name: cAst.name,
+          type: cAst.baseType,
+          length: cAst.length,
+          nullable: cAst.inlinePrimaryKey ? false : cAst.nullable,
+          primaryKey: Boolean(cAst.inlinePrimaryKey),
+          unique: Boolean(cAst.inlineUnique),
+          autoIncrement: Boolean(cAst.identity),
+          defaultValue: cAst.defaultExpression,
+          comment: cAst.comment,
+          identity: cAst.identity,
+          computedExpression: cAst.computedExpression,
+          persisted: cAst.persisted,
+          isArray: cAst.isArray,
+          enumValues: cAst.enumValues,
+          collation: cAst.collation,
+          defaultConstraintName: cAst.defaultConstraintName,
+          checkExpression: cAst.inlineChecks?.[0]?.expression,
+          onUpdateCurrentTimestamp: cAst.onUpdateCurrentTimestamp,
         });
       }
 
-      columns.push({
-        id: nextDesignerId('col'),
-        name: colName,
-        type: normalized.type,
-        length: normalized.length,
-        nullable: !isNotNull,
-        primaryKey: isInlinePk,
-        unique: isUnique,
-        autoIncrement: isAi,
-        defaultValue,
-        comment,
-      });
-    }
-
-    for (const col of columns) {
-      if (pkCols.has(col.name.toLowerCase())) {
-        col.primaryKey = true;
-        col.nullable = false;
+      for (const constraint of tblAst.constraints) {
+        if (constraint.kind === 'primaryKey') {
+          if (constraint.name) pkConstraintName = constraint.name;
+          for (const pkCol of constraint.columns) {
+            pkCols.add(pkCol.name.toLowerCase());
+          }
+        } else if (constraint.kind === 'unique') {
+          const isMysqlNonUniqueKey = constraint.name?.startsWith('__mysql_key__');
+          if (isMysqlNonUniqueKey) {
+            const idxName = constraint.name!.replace(/^__mysql_key__:?/, '') || `ix_${tblAst.name}_${constraint.columns.map(c => c.name).join('_')}`;
+            if (constraint.columns.length > 0) {
+              indexes.push({
+                id: nextDesignerId('idx'),
+                name: idxName,
+                columns: constraint.columns.map(c => c.name),
+                unique: false,
+              });
+            }
+          } else if (constraint.columns.length === 1) {
+            uniqueCols.add(constraint.columns[0].name.toLowerCase());
+          } else if (constraint.columns.length > 1) {
+            indexes.push({
+              id: nextDesignerId('idx'),
+              name: constraint.name || `ux_${tblAst.name}_${constraint.columns.map(c => c.name).join('_')}`,
+              columns: constraint.columns.map(c => c.name),
+              unique: true,
+              clustered: constraint.clustered,
+            });
+          }
+        } else if (constraint.kind === 'foreignKey') {
+          pendingFks.push({
+            fromSchema: tblAst.schema,
+            fromTableName: tblAst.name,
+            fromColNames: constraint.columns,
+            toSchema: constraint.refSchema,
+            toTableName: constraint.refTable,
+            toColNames: constraint.refColumns,
+            name: constraint.name,
+            onDelete: constraint.onDelete,
+            onUpdate: constraint.onUpdate,
+          });
+        } else if (constraint.kind === 'check') {
+          checks.push({ id: nextDesignerId('chk'), name: constraint.name, expression: constraint.expression });
+        } else if (constraint.kind === 'default' && constraint.forColumn) {
+          const col = columns.find(c => c.name.toLowerCase() === constraint.forColumn!.toLowerCase());
+          if (col) {
+            col.defaultValue = constraint.expression;
+            col.defaultConstraintName = constraint.name;
+          }
+        }
       }
-      if (uniqueCols.has(col.name.toLowerCase())) {
-        col.unique = true;
+
+      for (const col of columns) {
+        if (pkCols.has(col.name.toLowerCase())) {
+          col.primaryKey = true;
+          col.nullable = false;
+        }
+        if (uniqueCols.has(col.name.toLowerCase())) {
+          col.unique = true;
+        }
       }
-    }
 
-    if (columns.length > 0) {
-      tables.push({
-        id: nextDesignerId('tbl'),
-        name: tableName,
-        schema: schemaName,
-        x: 40,
-        y: 40,
-        color: TABLE_ACCENT_COLORS[colorIdx % TABLE_ACCENT_COLORS.length],
-        columns,
-        indexes,
-      });
-      colorIdx += 1;
+      if (columns.length > 0) {
+        tables.push({
+          id: nextDesignerId('tbl'),
+          name: tblAst.name,
+          schema: tblAst.schema,
+          x: 40,
+          y: 40,
+          color: TABLE_ACCENT_COLORS[colorIdx % TABLE_ACCENT_COLORS.length],
+          comment: tblAst.comment,
+          pkConstraintName,
+          checks: checks.length ? checks : undefined,
+          columns,
+          indexes,
+        });
+        colorIdx += 1;
+      }
+    } else if (stmt.kind === 'alterTable') {
+      alterStmts.push(stmt);
+    } else if (stmt.kind === 'index') {
+      indexStmts.push(stmt);
+    } else if (stmt.kind === 'view') {
+      if (stmt.materialized) materializedViews.push(stmt);
+      else views.push(stmt);
+    } else if (stmt.kind === 'procedure') {
+      procedures.push(stmt);
+    } else if (stmt.kind === 'function') {
+      functions.push(stmt);
+    } else if (stmt.kind === 'trigger') {
+      triggers.push(stmt);
+    } else if (stmt.kind === 'sequence') {
+      sequences.push(stmt);
+    } else if (stmt.kind === 'comment') {
+      commentStmts.push(stmt);
     }
-
-    createTableRe.lastIndex = closeIdx + 1;
   }
 
-  if (!tables.length) {
-    throw new Error('Line 1: No valid CREATE TABLE (...) definitions found.');
+  // Apply ALTER TABLE actions onto parsed tables
+  for (const alt of alterStmts) {
+    const tbl = findTableMatch(tables, alt.name, alt.schema);
+    if (!tbl) continue;
+
+    for (const act of alt.actions) {
+      if (act.type === 'addColumn') {
+        if (!tbl.columns.some(c => c.name.toLowerCase() === act.column.name.toLowerCase())) {
+          const cAst = act.column;
+          tbl.columns.push({
+            id: nextDesignerId('col'),
+            name: cAst.name,
+            type: cAst.baseType,
+            length: cAst.length,
+            nullable: cAst.inlinePrimaryKey ? false : cAst.nullable,
+            primaryKey: Boolean(cAst.inlinePrimaryKey),
+            unique: Boolean(cAst.inlineUnique),
+            autoIncrement: Boolean(cAst.identity),
+            defaultValue: cAst.defaultExpression,
+            comment: cAst.comment,
+            identity: cAst.identity,
+            computedExpression: cAst.computedExpression,
+            persisted: cAst.persisted,
+            isArray: cAst.isArray,
+            enumValues: cAst.enumValues,
+            collation: cAst.collation,
+            defaultConstraintName: cAst.defaultConstraintName,
+          });
+        }
+      } else if (act.type === 'addConstraint') {
+        const c = act.constraint;
+        if (c.kind === 'foreignKey') {
+          pendingFks.push({
+            fromSchema: alt.schema,
+            fromTableName: alt.name,
+            fromColNames: c.columns,
+            toSchema: c.refSchema,
+            toTableName: c.refTable,
+            toColNames: c.refColumns,
+            name: c.name,
+            onDelete: c.onDelete,
+            onUpdate: c.onUpdate,
+          });
+        } else if (c.kind === 'default' && c.forColumn) {
+          const targetCol = tbl.columns.find(col => col.name.toLowerCase() === c.forColumn!.toLowerCase());
+          if (targetCol) {
+            targetCol.defaultValue = c.expression;
+            if (c.name) targetCol.defaultConstraintName = c.name;
+          }
+        } else if (c.kind === 'primaryKey') {
+          if (c.name) tbl.pkConstraintName = c.name;
+          for (const pkCol of c.columns) {
+            const targetCol = tbl.columns.find(col => col.name.toLowerCase() === pkCol.name.toLowerCase());
+            if (targetCol) {
+              targetCol.primaryKey = true;
+              targetCol.nullable = false;
+            }
+          }
+        } else if (c.kind === 'unique') {
+          if (c.columns.length === 1) {
+            const targetCol = tbl.columns.find(col => col.name.toLowerCase() === c.columns[0].name.toLowerCase());
+            if (targetCol) targetCol.unique = true;
+          } else if (c.columns.length > 1) {
+            tbl.indexes.push({
+              id: nextDesignerId('idx'),
+              name: c.name || `ux_${tbl.name}_${c.columns.map(x => x.name).join('_')}`,
+              columns: c.columns.map(x => x.name),
+              unique: true,
+              clustered: c.clustered,
+            });
+          }
+        } else if (c.kind === 'check') {
+          tbl.checks = [...(tbl.checks ?? []), { id: nextDesignerId('chk'), name: c.name, expression: c.expression }];
+        }
+      }
+    }
   }
 
-  const alterFkRe = new RegExp(
-    `ALTER\\s+TABLE\\s+(${qualIdentPattern})\\s+ADD\\s+(?:CONSTRAINT\\s+(${identPattern})\\s+)?FOREIGN\\s+KEY\\s*\\(([^)]+)\\)\\s*REFERENCES\\s+(${qualIdentPattern})\\s*(?:\\(([^)]+)\\))?([^;]*)`,
-    'gi'
-  );
-  let altMatch: RegExpExecArray | null;
-  while ((altMatch = alterFkRe.exec(cleanDdl)) !== null) {
-    const tail = (altMatch[6] ?? '').toUpperCase();
-    const delM = /ON\s+DELETE\s+(CASCADE|SET\s+NULL|RESTRICT|NO\s+ACTION)/.exec(tail);
-    const updM = /ON\s+UPDATE\s+(CASCADE|SET\s+NULL|RESTRICT|NO\s+ACTION)/.exec(tail);
-    pendingFks.push({
-      fromTableName: cleanSqlIdent(altMatch[1]),
-      fromColNames: altMatch[3].split(',').map(c => cleanSqlIdent(c)).filter(Boolean),
-      toTableName: cleanSqlIdent(altMatch[4]),
-      toColNames: altMatch[5] ? altMatch[5].split(',').map(c => cleanSqlIdent(c)).filter(Boolean) : ['id'],
-      name: altMatch[2] ? cleanSqlIdent(altMatch[2]) : undefined,
-      onDelete: (delM?.[1]?.replace(/\s+/g, ' ') as DbFkAction) || 'NO ACTION',
-      onUpdate: (updM?.[1]?.replace(/\s+/g, ' ') as DbFkAction) || 'NO ACTION',
+  // Apply CREATE INDEX statements
+  for (const idx of indexStmts) {
+    const tbl = findTableMatch(tables, idx.tableName, idx.tableSchema);
+    if (!tbl || !idx.columns.length) continue;
+    tbl.indexes.push({
+      id: nextDesignerId('idx'),
+      name: idx.name,
+      columns: idx.columns.map(c => c.name),
+      unique: idx.unique,
+      clustered: idx.clustered,
+      includedColumns: idx.includeColumns,
+      whereClause: idx.whereClause,
     });
   }
 
-  const idxRe = new RegExp(
-    `CREATE\\s+(UNIQUE\\s+)?(?:CLUSTERED\\s+|NONCLUSTERED\\s+)?INDEX\\s+(?:IF\\s+NOT\\s+EXISTS\\s+)?(${identPattern})\\s+ON\\s+(${qualIdentPattern})\\s*\\(([^)]+)\\)`,
-    'gi'
-  );
-  let idxMatch: RegExpExecArray | null;
-  while ((idxMatch = idxRe.exec(cleanDdl)) !== null) {
-    const targetName = cleanSqlIdent(idxMatch[3]).toLowerCase();
-    const table = tables.find(t => t.name.toLowerCase() === targetName);
-    if (!table) continue;
-    const cols = idxMatch[4].split(',').map(c => cleanSqlIdent(c.replace(/\b(?:ASC|DESC)\b/gi, ''))).filter(Boolean);
-    if (cols.length > 0) {
-      table.indexes.push({
-        id: nextDesignerId('idx'),
-        name: cleanSqlIdent(idxMatch[2]),
-        columns: cols,
-        unique: Boolean(idxMatch[1]),
-      });
+  // Apply COMMENT ON / sp_addextendedproperty statements
+  for (const cmt of commentStmts) {
+    if (!cmt.table || !cmt.text) continue;
+    const tbl = findTableMatch(tables, cmt.table, cmt.schema);
+    if (!tbl) continue;
+    if (cmt.targetType === 'COLUMN' && cmt.column) {
+      const col = tbl.columns.find(c => c.name.toLowerCase() === cmt.column!.toLowerCase());
+      if (col) col.comment = cmt.text;
+    } else if (cmt.targetType === 'TABLE') {
+      tbl.comment = cmt.text;
     }
   }
 
-  const tableByLowerName = new Map(tables.map(t => [t.name.toLowerCase(), t]));
+  if (!tables.length && !views.length && !sequences.length) {
+    throw new Error('Line 1: No valid CREATE TABLE (...) definitions found.');
+  }
+
+  // Resolve FK references (supporting schema-qualified names, composite keys, and deduplication)
   const relations: DbRelation[] = [];
+  const seenRelSignatures = new Set<string>();
+
   for (const fk of pendingFks) {
-    const fromTbl = tableByLowerName.get(fk.fromTableName.toLowerCase());
-    const toTbl = tableByLowerName.get(fk.toTableName.toLowerCase());
+    const fromTbl = findTableMatch(tables, fk.fromTableName, fk.fromSchema);
+    const toTbl = findTableMatch(tables, fk.toTableName, fk.toSchema);
     if (!fromTbl || !toTbl) continue;
 
     const fromCols = fk.fromColNames
@@ -1542,6 +1181,10 @@ export function parseSqlDdlToSchema(ddl: string): DbSchemaModel {
 
     const fromIds = fromCols.map(c => c.id);
     const toIds = toCols.map(c => c.id);
+    const sig = `${fromTbl.id}:${fromIds.join(',')}->${toTbl.id}:${toIds.join(',')}`;
+    if (seenRelSignatures.has(sig)) continue;
+    seenRelSignatures.add(sig);
+
     const isOneToOne = hasUniqueCoverage(fromTbl, fromIds);
 
     relations.push({
@@ -1559,7 +1202,25 @@ export function parseSqlDdlToSchema(ddl: string): DbSchemaModel {
     });
   }
 
-  return autoLayoutDbTables({ tables, relations });
+  const baseModel: DbSchemaModel = {
+    tables,
+    relations,
+    databaseName: ast.databases[0],
+    schemas: ast.schemas.length ? ast.schemas : undefined,
+    views: views.length ? views : undefined,
+    materializedViews: materializedViews.length ? materializedViews : undefined,
+    procedures: procedures.length ? procedures : undefined,
+    functions: functions.length ? functions : undefined,
+    triggers: triggers.length ? triggers : undefined,
+    sequences: sequences.length ? sequences : undefined,
+  };
+
+  const m2mIds = new Set(detectManyToManyTables(baseModel));
+  if (m2mIds.size > 0) {
+    baseModel.tables = baseModel.tables.map(t => (m2mIds.has(t.id) ? { ...t, detectedManyToMany: true } : t));
+  }
+
+  return autoLayoutDbTables(baseModel);
 }
 
 /** Arranges database tables into clean topological columns/rows on the ERD canvas without overlap. */
@@ -1592,16 +1253,27 @@ export function autoLayoutDbTables(model: DbSchemaModel): DbSchemaModel {
 
   const colPitch = 340;
   const rowGap = 48;
+  const maxTablesPerCol = 7;
   const positioned = new Map<string, { x: number; y: number }>();
 
   const sortedDepths = Array.from(columnsByDepth.keys()).sort((a, b) => a - b);
+  let visualCol = 0;
+
   for (const d of sortedDepths) {
     const group = columnsByDepth.get(d)!;
-    let curY = 44;
-    for (const t of group) {
-      positioned.set(t.id, { x: 44 + d * colPitch, y: curY });
-      const cardHeight = DB_TABLE_HEADER_HEIGHT + Math.max(1, t.columns.length) * DB_TABLE_ROW_HEIGHT + 24;
-      curY += cardHeight + rowGap;
+    // Split wide/tall root tiers across compact horizontal sub-columns when importing 30-70+ tables
+    const subColCount = group.length > maxTablesPerCol ? Math.ceil(group.length / maxTablesPerCol) : 1;
+    const chunkSize = Math.ceil(group.length / subColCount);
+
+    for (let sc = 0; sc < subColCount; sc++) {
+      const slice = group.slice(sc * chunkSize, (sc + 1) * chunkSize);
+      let curY = 44;
+      for (const t of slice) {
+        positioned.set(t.id, { x: 44 + visualCol * colPitch, y: curY });
+        const cardHeight = DB_TABLE_HEADER_HEIGHT + Math.max(1, t.columns.length) * DB_TABLE_ROW_HEIGHT + 24;
+        curY += cardHeight + rowGap;
+      }
+      visualCol++;
     }
   }
 

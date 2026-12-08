@@ -1,13 +1,16 @@
 import { ChangeDetectionStrategy, Component, effect, inject, OnInit, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
+import { downloadTextFile } from '../shared/download';
 import { readShareStateAsync, readToolDraft, saveToolDraft, ToolHandoffService } from '../shared/tool-handoff';
 import { DbErdDesignerComponent } from './db-erd-designer';
 import { createSampleDbSchema, DbSchemaModel, DbSqlDialect, DbTable, parseSqlDdlToSchema } from './db-schema.util';
 import { JsonSchemaDesignerComponent } from './json-schema-designer';
 import {
+  buildJsonSchemaObject,
   createSampleJsonSchemaDoc,
   dbTableToJsonSchemaDoc,
+  generateSamplePayloadFromNode,
   JsonSchemaDocument,
   jsonSchemaDocToDbModel,
   parseJsonSchemaOrDataToDoc,
@@ -149,5 +152,52 @@ export class SchemaDesignerTool implements OnInit {
     this.bridgeNote.set(msg);
     if (this.noteTimer) clearTimeout(this.noteTimer);
     this.noteTimer = setTimeout(() => this.bridgeNote.set(''), 3500);
+  }
+
+  exportProjectWorkspace(): void {
+    const doc = this.jsonDoc();
+    const payload = JSON.stringify({
+      kind: 'dev-tools-workspace',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      dialect: this.dialect(),
+      dbModel: this.dbModel(),
+      snapshots: this.snapshots(),
+      jsonDoc: doc,
+      schemaObject: buildJsonSchemaObject(doc),
+      samplePayload: generateSamplePayloadFromNode(doc.root, 0, doc.defs),
+    }, null, 2);
+    downloadTextFile('project.workspace.json', payload, 'application/json;charset=utf-8');
+    this.showBridgeNote('Exported unified project workspace (ERD + JSON Schema + Sample JSON)');
+  }
+
+  onWorkspaceFilePicked(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result ?? '')) as {
+          kind?: string;
+          dialect?: DbSqlDialect;
+          dbModel?: DbSchemaModel;
+          snapshots?: SchemaSnapshot[];
+          jsonDoc?: JsonSchemaDocument;
+        };
+        if (parsed.kind !== 'dev-tools-workspace' || !parsed.dbModel?.tables || !parsed.jsonDoc?.root) {
+          throw new Error('Expected a valid .workspace.json file with dbModel and jsonDoc');
+        }
+        if (parsed.dialect) this.dialect.set(parsed.dialect);
+        this.dbModel.set(parsed.dbModel);
+        if (Array.isArray(parsed.snapshots)) this.snapshots.set(parsed.snapshots);
+        this.jsonDoc.set(parsed.jsonDoc);
+        this.showBridgeNote('Imported project workspace (ERD + JSON Schema + Snapshots)');
+      } catch (e) {
+        this.showBridgeNote(e instanceof Error ? e.message : 'Invalid workspace JSON');
+      }
+      input.value = '';
+    };
+    reader.readAsText(file);
   }
 }

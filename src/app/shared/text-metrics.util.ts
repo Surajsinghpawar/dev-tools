@@ -28,6 +28,101 @@ function lineColFromPosition(text: string, pos: number): { line: number; column:
   return { line, column: clamped - lastNewline };
 }
 
+function findJsonErrorOffset(text: string): number | null {
+  let i = 0;
+  const len = text.length;
+  const skipWs = () => {
+    while (i < len && (text[i] === ' ' || text[i] === '\t' || text[i] === '\n' || text[i] === '\r')) i++;
+  };
+  const parseString = (): boolean => {
+    if (text[i] !== '"') return false;
+    i++;
+    while (i < len) {
+      const ch = text[i];
+      if (ch === '\\') {
+        if (i + 1 >= len) return false;
+        i += 2;
+        continue;
+      }
+      if (ch === '"') {
+        i++;
+        return true;
+      }
+      if (ch === '\n' || ch === '\r' || ch.charCodeAt(0) < 0x20) return false;
+      i++;
+    }
+    return false;
+  };
+  const parseValue = (): boolean => {
+    skipWs();
+    if (i >= len) return false;
+    const ch = text[i];
+    if (ch === '{') {
+      i++;
+      skipWs();
+      if (text[i] === '}') {
+        i++;
+        return true;
+      }
+      while (i < len) {
+        skipWs();
+        if (!parseString()) return false;
+        skipWs();
+        if (text[i] !== ':') return false;
+        i++;
+        if (!parseValue()) return false;
+        skipWs();
+        if (text[i] === ',') {
+          i++;
+          continue;
+        }
+        if (text[i] === '}') {
+          i++;
+          return true;
+        }
+        return false;
+      }
+      return false;
+    }
+    if (ch === '[') {
+      i++;
+      skipWs();
+      if (text[i] === ']') {
+        i++;
+        return true;
+      }
+      while (i < len) {
+        if (!parseValue()) return false;
+        skipWs();
+        if (text[i] === ',') {
+          i++;
+          continue;
+        }
+        if (text[i] === ']') {
+          i++;
+          return true;
+        }
+        return false;
+      }
+      return false;
+    }
+    if (ch === '"') return parseString();
+    if (text.startsWith('true', i)) { i += 4; return true; }
+    if (text.startsWith('false', i)) { i += 5; return true; }
+    if (text.startsWith('null', i)) { i += 4; return true; }
+    if (/^-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?/.test(text.slice(i))) {
+      const m = text.slice(i).match(/^-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?/)!;
+      i += m[0].length;
+      return true;
+    }
+    return false;
+  };
+
+  if (!parseValue()) return Math.min(i, len);
+  skipWs();
+  return i < len ? i : null;
+}
+
 export function parseJsonWithLocation(text: string): JsonParseResult {
   try {
     return { ok: true, value: JSON.parse(text) };
@@ -47,6 +142,12 @@ export function parseJsonWithLocation(text: string): JsonParseResult {
       const { line, column } = lineColFromPosition(text, pos);
       const cleanMsg = rawMsg.replace(/\s*(at )?position \d+.*$/i, '').trim() || 'Invalid JSON';
       return { ok: false, message: cleanMsg, line, column };
+    }
+
+    const fallbackPos = findJsonErrorOffset(text);
+    if (fallbackPos !== null) {
+      const { line, column } = lineColFromPosition(text, fallbackPos);
+      return { ok: false, message: rawMsg, line, column };
     }
 
     return { ok: false, message: rawMsg, line: 1, column: 1 };

@@ -12,6 +12,35 @@ export const SMART_TOOLTIPS_STORAGE_KEY = 'dev-tools-smart-tooltips';
 export const RECENT_TOOLS_STORAGE_KEY = 'dev-tools-recent';
 export const PINNED_TOOLS_STORAGE_KEY = 'dev-tools-pinned';
 export const HIDDEN_TOOLS_STORAGE_KEY = 'dev-tools-hidden';
+export const DEFAULT_INDENT_STORAGE_KEY = 'dev-tools-default-indent';
+export const DEFAULT_EOL_STORAGE_KEY = 'dev-tools-default-eol';
+
+export const LARGE_INPUT_WARN_CHARS = 200_000;
+export const MAX_SAFE_INPUT_CHARS = 2_000_000;
+
+export function checkInputSizeGuard(raw: string): { ok: boolean; warning?: string; error?: string } {
+  if (raw.length > MAX_SAFE_INPUT_CHARS) {
+    return {
+      ok: false,
+      error: `Input is ${(raw.length / 1_000_000).toFixed(2)} MB, exceeding the ${(MAX_SAFE_INPUT_CHARS / 1_000_000).toFixed(1)}M character browser safety limit. Split the file or reduce rows.`,
+    };
+  }
+  if (raw.length >= LARGE_INPUT_WARN_CHARS) {
+    return {
+      ok: true,
+      warning: `Large input (${raw.length.toLocaleString()} chars) — heavy parsing is offloaded to Web Workers where supported.`,
+    };
+  }
+  return { ok: true };
+}
+
+export function getDefaultIndent(storage: Pick<Storage, 'getItem'> | null = getSafeStorage()): 2 | 4 {
+  return storage?.getItem(DEFAULT_INDENT_STORAGE_KEY) === '4' ? 4 : 2;
+}
+
+export function getDefaultLineEnding(storage: Pick<Storage, 'getItem'> | null = getSafeStorage()): '\n' | '\r\n' {
+  return storage?.getItem(DEFAULT_EOL_STORAGE_KEY) === 'crlf' ? '\r\n' : '\n';
+}
 
 const VALID_TOOL_PATHS = new Set(TOOL_CATALOG.map(t => t.path));
 
@@ -214,6 +243,8 @@ export interface WorkspaceSettingsBundle {
   pinnedTools?: string[];
   hiddenTools?: string[];
   recentTools?: string[];
+  defaultIndent?: 2 | 4;
+  defaultLineEnding?: '\n' | '\r\n';
   sidebarCollapsed?: boolean;
   sidebarCompact?: boolean;
   expandedGroups?: Record<string, boolean>;
@@ -243,6 +274,8 @@ export function exportWorkspaceSettingsBundle(
     pinnedTools: pinnedFromStorage.length ? pinnedFromStorage : (overrides?.pinnedTools ?? []),
     hiddenTools: hiddenFromStorage.length ? hiddenFromStorage : (overrides?.hiddenTools ?? []),
     recentTools: recentFromStorage.length ? recentFromStorage : (overrides?.recentTools ?? []),
+    defaultIndent: getDefaultIndent(storage),
+    defaultLineEnding: getDefaultLineEnding(storage),
     sidebarCollapsed: storage?.getItem('dev-tools-sidebar-collapsed') === 'true',
     sidebarCompact: storage?.getItem('dev-tools-sidebar-compact') === 'true',
   };
@@ -302,6 +335,8 @@ export function importWorkspaceSettingsBundle(
     }
     if (typeof parsed.sidebarCollapsed === 'boolean') storage.setItem('dev-tools-sidebar-collapsed', String(parsed.sidebarCollapsed));
     if (typeof parsed.sidebarCompact === 'boolean') storage.setItem('dev-tools-sidebar-compact', String(parsed.sidebarCompact));
+    if (parsed.defaultIndent === 2 || parsed.defaultIndent === 4) storage.setItem(DEFAULT_INDENT_STORAGE_KEY, String(parsed.defaultIndent));
+    if (parsed.defaultLineEnding === '\r\n' || parsed.defaultLineEnding === '\n') storage.setItem(DEFAULT_EOL_STORAGE_KEY, parsed.defaultLineEnding === '\r\n' ? 'crlf' : 'lf');
     if (parsed.expandedGroups && typeof parsed.expandedGroups === 'object') {
       storage.setItem('dev-tools-sections-v2', JSON.stringify(parsed.expandedGroups));
     }
@@ -327,6 +362,18 @@ export class AppPreferencesService {
   readonly recentPaths = signal<string[]>(readRecentTools());
   readonly pinnedPaths = signal<string[]>(readToolPathList(PINNED_TOOLS_STORAGE_KEY));
   readonly hiddenPaths = signal<string[]>(readToolPathList(HIDDEN_TOOLS_STORAGE_KEY));
+  readonly defaultIndent = signal<2 | 4>(getDefaultIndent());
+  readonly defaultLineEnding = signal<'\n' | '\r\n'>(getDefaultLineEnding());
+
+  setDefaultIndent(indent: 2 | 4): void {
+    this.defaultIndent.set(indent);
+    try { getSafeStorage()?.setItem(DEFAULT_INDENT_STORAGE_KEY, String(indent)); } catch {}
+  }
+
+  setDefaultLineEnding(eol: '\n' | '\r\n'): void {
+    this.defaultLineEnding.set(eol);
+    try { getSafeStorage()?.setItem(DEFAULT_EOL_STORAGE_KEY, eol === '\r\n' ? 'crlf' : 'lf'); } catch {}
+  }
 
   setStartPage(mode: StartPageMode): void {
     this.startPageMode.set(mode);
@@ -383,6 +430,8 @@ export class AppPreferencesService {
     this.recentPaths.set(readRecentTools());
     this.pinnedPaths.set(readToolPathList(PINNED_TOOLS_STORAGE_KEY));
     this.hiddenPaths.set(readToolPathList(HIDDEN_TOOLS_STORAGE_KEY));
+    this.defaultIndent.set(getDefaultIndent());
+    this.defaultLineEnding.set(getDefaultLineEnding());
   }
 
   recordRecentTool(path: string): void {

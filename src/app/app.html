@@ -12,7 +12,7 @@
         <mat-icon class="app-icon">data_object</mat-icon>
         <span>Dev Tools</span>
       </a>
-      <span class="app-version" [attr.title]="versionSummary()">v{{ version }}</span>
+      <button type="button" class="app-version" style="cursor:pointer;font-family:inherit" [attr.title]="versionSummary() + ' · Click for changelog & feedback'" (click)="changelogOpen.set(true)">v{{ version }}</button>
       @if (activeToolLabel(); as activeTool) {
         <span class="top-crumb" aria-hidden="true">/</span>
         <span class="top-active-tool">{{ activeTool }}</span>
@@ -115,6 +115,16 @@
             </div>
             <span class="prefs-pill-state" [class.on]="rememberDrafts()">{{ rememberDrafts() ? 'ON' : 'OFF' }}</span>
           </button>
+
+          <div class="prefs-section">
+            <span class="prefs-label">Global Default Formatting</span>
+            <div class="prefs-seg">
+              <button type="button" [class.active]="prefs.defaultIndent() === 2" (click)="setDefaultIndent(2)">2 Spaces</button>
+              <button type="button" [class.active]="prefs.defaultIndent() === 4" (click)="setDefaultIndent(4)">4 Spaces</button>
+              <button type="button" [class.active]="prefs.defaultLineEnding() === '\n'" (click)="setDefaultLineEnding('\n')">LF (\n)</button>
+              <button type="button" [class.active]="prefs.defaultLineEnding() === '\r\n'" (click)="setDefaultLineEnding('\r\n')">CRLF</button>
+            </div>
+          </div>
 
           <button type="button" class="prefs-toggle-row" [attr.aria-pressed]="prefs.smartTooltips()" (click)="toggleSmartTooltips()">
             <div class="prefs-toggle-copy">
@@ -236,6 +246,50 @@
             <div class="kbd-cheat-row"><span>JSON Schema &amp; JSON Tree</span><span>Extract $defs/$ref, wrap array, JSON Pointer, TS type, sort/edit</span></div>
             <div class="kbd-cheat-row"><span>Diff / Query / UUID / Sidebar</span><span>RFC 6902 patch, accept/revert, curl/fetch, Guid.Parse, pin/hide</span></div>
           </div>
+        </div>
+      </div>
+    </div>
+  }
+
+  @if (changelogOpen()) {
+    <div class="kbd-cheat-backdrop" (click)="changelogOpen.set(false)">
+      <div class="kbd-cheat-modal" role="dialog" aria-modal="true" aria-label="Changelog and Feedback" (click)="$event.stopPropagation()">
+        <div class="kbd-cheat-head">
+          <div>
+            <h3>Dev Tools Changelog (v{{ version }})</h3>
+            <span class="kbd-cheat-sub">Built-in client-side developer utilities · Semantic Versioning · 100% browser-local PWA</span>
+          </div>
+          <button type="button" class="prefs-close" aria-label="Close changelog" (click)="changelogOpen.set(false)">
+            <mat-icon>close</mat-icon>
+          </button>
+        </div>
+
+        <div class="changelog-list">
+          @for (rel of changelogEntries; track rel.version) {
+            <div class="changelog-card">
+              <div class="changelog-rel-head">
+                <span class="app-version">v{{ rel.version }}</span>
+                <strong>{{ rel.title }}</strong>
+                <span class="changelog-date">{{ rel.date }}</span>
+              </div>
+              <ul>
+                @for (item of rel.highlights; track $index) {
+                  <li>{{ item }}</li>
+                }
+              </ul>
+            </div>
+          }
+        </div>
+
+        <div class="changelog-foot">
+          <a class="sd-ghost-btn" [href]="feedbackUrl()" target="_blank" rel="noopener noreferrer">
+            <mat-icon>bug_report</mat-icon>
+            Report Bug (Pre-filled)
+          </a>
+          <a class="sd-ghost-btn" [href]="featureRequestUrl()" target="_blank" rel="noopener noreferrer">
+            <mat-icon>lightbulb</mat-icon>
+            Request Feature
+          </a>
         </div>
       </div>
     </div>
@@ -369,7 +423,7 @@
       </nav>
       <footer class="sidebar-footer" [attr.title]="versionSummary() + ' · Runs locally in your browser, nothing uploaded'">
         <div class="footer-ver-line">
-          <span class="version-main">v{{ version }}</span>
+          <button type="button" class="footer-ver-btn" (click)="changelogOpen.set(true)" title="View release changelog &amp; send feedback">v{{ version }}</button>
           <span class="version-meta">· {{ totalToolsCount() }} tools · {{ buildDate }}</span>
         </div>
         <div class="footer-local-badge">

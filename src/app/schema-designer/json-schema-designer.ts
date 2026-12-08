@@ -104,6 +104,9 @@ export class JsonSchemaDesignerComponent {
   readonly stageView = signal<'graph' | 'tree'>('graph');
   readonly outputTab = signal<'schema' | 'sample'>('schema');
   readonly importOpen = signal(false);
+  readonly isFullscreen = signal(false);
+  readonly inspectorCollapsed = signal(false);
+  readonly fullscreenShowOutput = signal(false);
   readonly importText = signal('');
   readonly importError = signal('');
   readonly shareFeedback = signal('');
@@ -133,6 +136,8 @@ export class JsonSchemaDesignerComponent {
         { id: 'js-extract-def', label: 'JSON Schema: Extract Selected to $defs', icon: 'bookmark_add', category: 'JSON Schema', disabled: !sel || sel.depth === 0, run: () => { if (sel) this.extractToDefs(sel.node.id); } },
         { id: 'js-auto-layout', label: 'JSON Schema: Auto Layout Graph', icon: 'auto_awesome', category: 'JSON Schema', run: () => this.autoLayoutGraph() },
         { id: 'js-toggle-view', label: 'JSON Schema: Toggle Graph / Tree View', icon: 'account_tree', category: 'JSON Schema', run: () => this.stageView.update(v => (v === 'graph' ? 'tree' : 'graph')) },
+        { id: 'js-fullscreen', label: this.isFullscreen() ? 'JSON Schema: Exit Full Screen' : 'JSON Schema: Full Screen Design', icon: this.isFullscreen() ? 'fullscreen_exit' : 'fullscreen', shortcut: 'F', category: 'JSON Schema', run: () => this.isFullscreen.update(v => !v) },
+        { id: 'js-inspector', label: this.inspectorCollapsed() ? 'JSON Schema: Show Inspector' : 'JSON Schema: Hide Inspector', icon: 'view_sidebar', category: 'JSON Schema', run: () => this.inspectorCollapsed.update(v => !v) },
         { id: 'js-undo', label: 'JSON Schema: Undo', icon: 'undo', shortcut: 'Ctrl+Z', category: 'JSON Schema', disabled: !this.canUndo(), run: () => this.undo() },
         { id: 'js-redo', label: 'JSON Schema: Redo', icon: 'redo', shortcut: 'Ctrl+Y', category: 'JSON Schema', disabled: !this.canRedo(), run: () => this.redo() },
       ];
@@ -208,7 +213,17 @@ export class JsonSchemaDesignerComponent {
   @HostListener('window:keydown', ['$event'])
   onKeyDown(event: KeyboardEvent): void {
     const target = event.target as HTMLElement | null;
-    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) {
+    const isEditingText = Boolean(
+      target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)
+    );
+    if (event.key === 'Escape' && !isEditingText && this.isFullscreen()) {
+      this.isFullscreen.set(false);
+      return;
+    }
+    if (isEditingText) return;
+    if (!event.ctrlKey && !event.metaKey && !event.altKey && event.key.toLowerCase() === 'f') {
+      event.preventDefault();
+      this.isFullscreen.update(v => !v);
       return;
     }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {

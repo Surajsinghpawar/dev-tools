@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, effect, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, output, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
+import { checkInputSizeGuard } from './app-preferences';
 import { copyToClipboard } from './clipboard';
 import { ContextMenuItem, ContextMenuService } from './context-menu.service';
 import {
@@ -38,6 +39,9 @@ export { flattenJsonTree, type JsonTreeRow, type JsonTreeValueType } from './jso
         }
       </div>
       <div class="tree-actions">
+        @if (sizeNote()) {
+          <span class="tree-status-pill" [class.is-err]="sizeLimitExceeded()">{{ sizeNote() }}</span>
+        }
         @if (statusMessage()) {
           <span class="tree-status-pill">{{ statusMessage() }}</span>
         }
@@ -48,15 +52,22 @@ export { flattenJsonTree, type JsonTreeRow, type JsonTreeValueType } from './jso
         <button type="button" class="mini-btn" (click)="collapseAll()">Collapse All</button>
       </div>
     </div>
-    <div class="tree-body">
-      @if (rows().length === 0) {
+    <div class="tree-body" role="tree" aria-label="JSON structure tree">
+      @if (sizeLimitExceeded()) {
+        <div class="tree-empty">{{ sizeNote() }}</div>
+      } @else if (rows().length === 0) {
         <div class="tree-empty">{{ workerBusy() ? 'Parsing large JSON in Web Worker...' : 'No matching keys or values.' }}</div>
       } @else {
-        @for (row of rows(); track row.path) {
+        @for (row of visibleRows(); track row.path) {
           <div
             class="tree-row"
+            role="treeitem"
+            tabindex="0"
+            [attr.aria-level]="row.depth + 1"
+            [attr.aria-expanded]="row.expandable ? row.expanded : null"
             [class.is-match]="row.matched"
             [style.padding-left.px]="12 + row.depth * 18"
+            (keydown)="onTreeRowKeyDown($event, row)"
             (contextmenu)="openRowContextMenu($event, row)">
             @if (row.expandable) {
               <button type="button" class="chev-btn" (click)="toggleNode(row.path)" [title]="row.expanded ? 'Collapse' : 'Expand'">
@@ -93,6 +104,13 @@ export { flattenJsonTree, type JsonTreeRow, type JsonTreeValueType } from './jso
               [title]="'Copy path: ' + row.path">
               {{ copiedPath() === row.path ? 'Copied!' : row.path }}
             </button>
+          </div>
+        }
+        @if (rows().length > visibleLimit()) {
+          <div class="tree-window-bar">
+            <span>Showing {{ visibleRows().length }} of {{ rows().length }} nodes</span>
+            <button type="button" class="mini-btn" (click)="showMoreRows()">Show +500</button>
+            <button type="button" class="mini-btn" (click)="visibleLimit.set(rows().length)">Show All</button>
           </div>
         }
       }
@@ -140,6 +158,11 @@ export { flattenJsonTree, type JsonTreeRow, type JsonTreeValueType } from './jso
       color: var(--app-purple);
       background: var(--app-purple-light);
       border: 1px solid var(--app-purple-border);
+      &.is-err { color: var(--app-error); background: var(--app-error-bg); border-color: var(--app-error); }
+    }
+    .tree-window-bar {
+      display: flex; align-items: center; gap: 8px; padding: 8px 14px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08); font-size: 11.5px; color: #94a3b8;
     }
     .mini-btn {
       padding: 4px 9px;
@@ -232,6 +255,10 @@ export class JsonTreeComponent {
 
   readonly parsed = signal<unknown>(undefined);
   readonly rows = signal<JsonTreeRow[]>([]);
+  readonly visibleLimit = signal(500);
+  readonly visibleRows = computed(() => this.rows().slice(0, this.visibleLimit()));
+  readonly sizeNote = signal('');
+  readonly sizeLimitExceeded = signal(false);
 
   readonly editingPointer = signal<string | null>(null);
   readonly editingText = signal('');
@@ -260,10 +287,24 @@ export class JsonTreeComponent {
 
       if (!raw.trim()) {
         this.workerBusy.set(false);
+        this.sizeNote.set('');
+        this.sizeLimitExceeded.set(false);
         this.parsed.set(undefined);
         this.rows.set([]);
         return;
       }
+
+      const guard = checkInputSizeGuard(raw);
+      if (!guard.ok) {
+        this.workerBusy.set(false);
+        this.sizeNote.set(guard.error ?? 'Input exceeds maximum safe size');
+        this.sizeLimitExceeded.set(true);
+        this.parsed.set(undefined);
+        this.rows.set([]);
+        return;
+      }
+      this.sizeLimitExceeded.set(false);
+      this.sizeNote.set(guard.warning ?? '');
 
       if (raw.length < JSON_TREE_WORKER_THRESHOLD_CHARS || typeof Worker === 'undefined') {
         this.workerBusy.set(false);
@@ -289,6 +330,7 @@ export class JsonTreeComponent {
   }
 
   onSearch(event: Event): void {
+    this.visibleLimit.set(500);
     this.searchQuery.set((event.target as HTMLInputElement).value);
   }
 
@@ -303,6 +345,41 @@ export class JsonTreeComponent {
 
   expandAll(): void {
     this.collapsedPaths.set(new Set());
+  }
+
+  showMoreRows(): void {
+    this.visibleLimit.update(v => v + 500);
+  }
+
+  onTreeRowKeyDown(event: KeyboardEvent, row: JsonTreeRow): void {
+    const target = event.target as HTMLElement | null;
+    if (target && target.tagName === 'INPUT') return;
+
+    if ((event.key === 'F10' && event.shiftKey) || event.key === 'ContextMenu') {
+      event.preventDefault();
+      const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+      this.openRowContextMenu(
+        new MouseEvent('contextmenu', {
+          bubbles: true,
+          cancelable: true,
+          clientX: Math.round(rect.left + 40),
+          clientY: Math.round(rect.bottom - 2),
+        }),
+        row
+      );
+      return;
+    }
+
+    if (event.key === 'ArrowRight' && row.expandable && !row.expanded) {
+      event.preventDefault();
+      this.toggleNode(row.path);
+    } else if (event.key === 'ArrowLeft' && row.expandable && row.expanded) {
+      event.preventDefault();
+      this.toggleNode(row.path);
+    } else if ((event.key === 'Enter' || event.key === 'F2') && this.editable()) {
+      event.preventDefault();
+      this.startEditNode(row);
+    }
   }
 
   collapseAll(): void {

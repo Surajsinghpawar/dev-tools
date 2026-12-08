@@ -2,7 +2,9 @@
 
 .page {
   @include s.page-layout;
-  max-width: 1420px;
+  max-width: none;
+  padding: 10px 14px 16px;
+  gap: 10px;
 }
 
 .mode-header {

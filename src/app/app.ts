@@ -16,13 +16,14 @@ import {
   StartPageMode,
 } from './shared/app-preferences';
 import { getSafeStorage, onCopySuccess } from './shared/clipboard';
+import { buildFeedbackIssueUrl, CHANGELOG_ENTRIES } from './shared/changelog.data';
 import { ContextMenuService } from './shared/context-menu.service';
 import { downloadTextFile } from './shared/download';
 import { FavoritesService, normalizeToolPath } from './shared/favorites';
 import { EditorAssistDirective } from './shared/editor-assist.directive';
 import { ToolActionsService } from './shared/tool-actions.service';
 import { openToolNavContextMenu } from './shared/tool-context-menu';
-import { TOOL_CATALOG, TOOL_CATEGORY_GROUPS, ToolCatalogEntry, ToolGroupId, toolSupportsEditorPrefs } from './shared/tool-catalog';
+import { scoreFuzzyToolMatch, TOOL_CATALOG, TOOL_CATEGORY_GROUPS, ToolCatalogEntry, ToolGroupId, toolSupportsEditorPrefs } from './shared/tool-catalog';
 import { onDraftSaved, isDraftMemoryEnabled, setDraftMemoryEnabled } from './shared/tool-handoff';
 import { ToolGuideComponent } from './tool-guide/tool-guide';
 
@@ -84,8 +85,12 @@ export class App implements OnInit {
   readonly pinnedPaths = this.prefs.pinnedPaths;
   readonly hiddenPaths = this.prefs.hiddenPaths;
   readonly prefsOpen = signal(false);
+  readonly changelogOpen = signal(false);
+  readonly changelogEntries = CHANGELOG_ENTRIES;
   readonly draftsClearedNote = signal('');
   readonly settingsNote = signal('');
+  readonly feedbackUrl = computed(() => buildFeedbackIssueUrl(this.version, this.canonicalPath(), 'bug'));
+  readonly featureRequestUrl = computed(() => buildFeedbackIssueUrl(this.version, this.canonicalPath(), 'feature'));
 
   private draftSaveTimer: ReturnType<typeof setTimeout> | null = null;
   private draftsClearedTimer: ReturnType<typeof setTimeout> | null = null;
@@ -149,13 +154,10 @@ export class App implements OnInit {
       return [...matchedActions, ...toolItems];
     }
     const matchedTools = tabs
-      .filter(t =>
-        t.label.toLowerCase().includes(q) ||
-        t.path.toLowerCase().includes(q) ||
-        t.category.toLowerCase().includes(q) ||
-        t.keywords.toLowerCase().includes(q)
-      )
-      .map(t => ({ kind: 'tool' as const, key: t.path, ...t, badge: t.category, shortcut: undefined, disabled: false, run: undefined }));
+      .map(t => ({ tool: t, score: scoreFuzzyToolMatch(t, q) }))
+      .filter(x => x.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .map(x => ({ kind: 'tool' as const, key: x.tool.path, ...x.tool, badge: x.tool.category, shortcut: undefined, disabled: false, run: undefined }));
     return [...matchedActions, ...matchedTools];
   });
 
@@ -270,6 +272,14 @@ export class App implements OnInit {
 
   toggleSmartTooltips(): void {
     this.prefs.setSmartTooltips(!this.prefs.smartTooltips());
+  }
+
+  setDefaultIndent(indent: 2 | 4): void {
+    this.prefs.setDefaultIndent(indent);
+  }
+
+  setDefaultLineEnding(eol: '\n' | '\r\n'): void {
+    this.prefs.setDefaultLineEnding(eol);
   }
 
   clearAllDrafts(): void {
@@ -562,6 +572,10 @@ export class App implements OnInit {
       };
       const onGlobalKey = (event: KeyboardEvent) => {
         if (event.key === 'Escape') {
+          if (this.changelogOpen()) {
+            this.changelogOpen.set(false);
+            return;
+          }
           if (this.toolActions.shortcutSheetOpen()) {
             this.toolActions.closeShortcutSheet();
             return;

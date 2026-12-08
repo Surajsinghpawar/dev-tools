@@ -3,11 +3,30 @@ import { Router, RouterLink } from '@angular/router';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { AppPreferencesService } from '../shared/app-preferences';
+import { copyToClipboard } from '../shared/clipboard';
 import { ContextMenuService } from '../shared/context-menu.service';
 import { FavoritesService } from '../shared/favorites';
+import {
+  BUILTIN_PIPELINE_RECIPES,
+  PIPELINE_STEP_DEFS,
+  PipelineRecipe,
+  PipelineStepKind,
+  readCustomRecipes,
+  runPipelineSteps,
+  writeCustomRecipes,
+} from '../shared/pipeline.util';
 import { ToolActionsService } from '../shared/tool-actions.service';
+import {
+  DetectedInputSuggestion,
+  detectPayloadToolSuggestions,
+  scoreFuzzyToolMatch,
+  TOOL_CATALOG,
+  TOOL_CATEGORY_GROUPS,
+  ToolCatalogEntry,
+  ToolGroupId,
+} from '../shared/tool-catalog';
+import { ToolHandoffService } from '../shared/tool-handoff';
 import { openToolNavContextMenu } from '../shared/tool-context-menu';
-import { TOOL_CATALOG, TOOL_CATEGORY_GROUPS, ToolCatalogEntry, ToolGroupId } from '../shared/tool-catalog';
 
 interface WorkflowShortcut {
   id: string;
@@ -38,6 +57,7 @@ export class ToolsHubComponent {
   private readonly router = inject(Router);
   private readonly ctxMenu = inject(ContextMenuService);
   private readonly toolActions = inject(ToolActionsService);
+  private readonly handoff = inject(ToolHandoffService);
   private readonly destroyRef = inject(DestroyRef);
 
   constructor() {
@@ -51,11 +71,35 @@ export class ToolsHubComponent {
   readonly workflows = FEATURED_WORKFLOWS;
 
   readonly query = signal('');
+  readonly pastedSample = signal('');
+  readonly detectedSuggestion = computed<DetectedInputSuggestion | null>(() => {
+    const raw = this.pastedSample().trim() || this.query().trim();
+    return detectPayloadToolSuggestions(raw);
+  });
   readonly selectedGroup = signal<ToolGroupId | 'all' | 'starred'>('all');
   readonly favoritePaths = this.favoritesService.favoritePaths;
   readonly recentPaths = this.prefs.recentPaths;
   readonly pinnedPaths = this.prefs.pinnedPaths;
   readonly hiddenPaths = this.prefs.hiddenPaths;
+
+  // Tool Pipelines / Saved Recipes workbench
+  readonly pipelineOpen = signal(false);
+  readonly pipelineStepDefs = PIPELINE_STEP_DEFS;
+  readonly builtinRecipes = BUILTIN_PIPELINE_RECIPES;
+  readonly customRecipes = signal<PipelineRecipe[]>(readCustomRecipes());
+  readonly pipelineInput = signal('[\n  { "user_id": 1, "first_name": "Ada", "notes": null, "meta": { "role": "admin" } }\n]');
+  readonly pipelineSteps = signal<PipelineStepKind[]>(['clean-json', 'flatten-json', 'json-to-csv']);
+  readonly pipelineRecipeName = signal('');
+  readonly pipelineCopied = signal(false);
+
+  readonly allRecipes = computed(() => [...this.builtinRecipes, ...this.customRecipes()]);
+  readonly pipelineResult = computed(() => {
+    try {
+      return { ok: true as const, ...runPipelineSteps(this.pipelineInput(), this.pipelineSteps()) };
+    } catch (e) {
+      return { ok: false as const, error: e instanceof Error ? e.message : 'Pipeline error', output: '', outputKind: 'json' as const, trace: [] };
+    }
+  });
 
   private readonly toolsByPath = new Map(this.tools.map(t => [t.path, t]));
   private readonly groupCountsMap = this.groups.reduce<Record<ToolGroupId, number>>(
@@ -110,12 +154,7 @@ export class ToolsHubComponent {
       if (sel === 'starred' && !favSet.has(t.path)) return false;
       if (sel !== 'all' && sel !== 'starred' && t.group !== sel) return false;
       if (!q) return true;
-      return (
-        t.label.toLowerCase().includes(q) ||
-        t.summary.toLowerCase().includes(q) ||
-        t.keywords.toLowerCase().includes(q) ||
-        t.category.toLowerCase().includes(q)
-      );
+      return scoreFuzzyToolMatch(t, q) > 0;
     };
 
     return this.groups
@@ -177,6 +216,68 @@ export class ToolsHubComponent {
 
   unhideAll(): void {
     this.prefs.unhideAllTools();
+  }
+
+  onHubSearchPaste(event: ClipboardEvent): void {
+    const text = event.clipboardData?.getData('text/plain') ?? '';
+    if (text.trim().length >= 3) {
+      this.pastedSample.set(text);
+    }
+  }
+
+  openDetectedTool(path: string): void {
+    const payload = this.pastedSample().trim() || this.query().trim();
+    this.pastedSample.set('');
+    this.query.set('');
+    this.handoff.send(path, payload);
+  }
+
+  applyPipelineRecipe(recipe: PipelineRecipe): void {
+    this.pipelineSteps.set([...recipe.steps]);
+    this.pipelineOpen.set(true);
+  }
+
+  addPipelineStep(step: PipelineStepKind): void {
+    this.pipelineSteps.update(s => [...s, step]);
+  }
+
+  removePipelineStep(idx: number): void {
+    this.pipelineSteps.update(s => s.filter((_, i) => i !== idx));
+  }
+
+  saveCurrentRecipe(): void {
+    const steps = this.pipelineSteps();
+    if (!steps.length) return;
+    const name = this.pipelineRecipeName().trim() || `Recipe #${this.customRecipes().length + 1}`;
+    const next: PipelineRecipe = { id: `cust_${Date.now()}`, name, steps: [...steps] };
+    const updated = [next, ...this.customRecipes()];
+    this.customRecipes.set(updated);
+    writeCustomRecipes(updated);
+    this.pipelineRecipeName.set('');
+  }
+
+  deleteCustomRecipe(id: string): void {
+    const updated = this.customRecipes().filter(r => r.id !== id);
+    this.customRecipes.set(updated);
+    writeCustomRecipes(updated);
+  }
+
+  copyPipelineOutput(): void {
+    const res = this.pipelineResult();
+    if (!res.ok || !res.output) return;
+    void copyToClipboard(res.output).then(ok => {
+      if (ok) {
+        this.pipelineCopied.set(true);
+        setTimeout(() => this.pipelineCopied.set(false), 1600);
+      }
+    });
+  }
+
+  sendPipelineOutput(): void {
+    const res = this.pipelineResult();
+    if (!res.ok || !res.output) return;
+    const target = res.outputKind === 'csv' ? 'csv-xml' : res.outputKind === 'typescript' ? 'diff' : 'converter';
+    this.handoff.send(target, res.output);
   }
 
   openHubCardContextMenu(event: MouseEvent, item: Pick<ToolCatalogEntry, 'label' | 'path' | 'icon'>): void {

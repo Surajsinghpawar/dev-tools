@@ -157,6 +157,9 @@ export class DbErdDesignerComponent {
   readonly copiedTable = signal<DbTable | null>(null);
 
   readonly activeDrawer = signal<DrawerKind>('none');
+  readonly isFullscreen = signal(false);
+  readonly inspectorCollapsed = signal(false);
+  readonly fullscreenShowOutput = signal(false);
   readonly importDdlText = signal('');
   readonly importError = signal('');
   readonly importBusy = signal(false);
@@ -263,6 +266,8 @@ export class DbErdDesignerComponent {
       { id: 'erd-layout', label: 'ERD: Auto Layout Tables', icon: 'auto_fix_high', category: 'ER Diagram', disabled: this.schemaModel().tables.length === 0, run: () => this.autoLayout() },
       { id: 'erd-fit', label: 'ERD: Fit Diagram to View', icon: 'fit_screen', category: 'ER Diagram', disabled: this.schemaModel().tables.length === 0, run: () => this.fitToView() },
       { id: 'erd-reset-zoom', label: 'ERD: Reset Zoom & Pan', icon: 'center_focus_strong', category: 'ER Diagram', run: () => this.resetView() },
+      { id: 'erd-fullscreen', label: this.isFullscreen() ? 'ERD: Exit Full Screen' : 'ERD: Full Screen Design', icon: this.isFullscreen() ? 'fullscreen_exit' : 'fullscreen', shortcut: 'F', category: 'ER Diagram', run: () => this.toggleFullscreen() },
+      { id: 'erd-toggle-inspector', label: this.inspectorCollapsed() ? 'ERD: Show Inspector' : 'ERD: Hide Inspector', icon: 'view_sidebar', category: 'ER Diagram', run: () => this.inspectorCollapsed.update(v => !v) },
       { id: 'erd-import', label: 'ERD: Import SQL DDL', icon: 'upload_file', category: 'ER Diagram', run: () => this.toggleDrawer('import') },
       { id: 'erd-svg', label: 'ERD: Export SVG Diagram', icon: 'image', category: 'ER Diagram', disabled: this.schemaModel().tables.length === 0, run: () => this.downloadSvgDiagram() },
       { id: 'erd-png', label: 'ERD: Export PNG Diagram', icon: 'image', category: 'ER Diagram', disabled: this.schemaModel().tables.length === 0, run: () => this.downloadPngDiagram() },
@@ -434,12 +439,24 @@ export class DbErdDesignerComponent {
       target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)
     );
 
-    if (event.key === 'Escape' && this.armedLinkSource()) {
-      this.armedLinkSource.set(null);
-      return;
+    if (event.key === 'Escape') {
+      if (this.armedLinkSource()) {
+        this.armedLinkSource.set(null);
+        return;
+      }
+      if (!isEditingText && this.isFullscreen()) {
+        this.isFullscreen.set(false);
+        return;
+      }
     }
 
     if (isEditingText) return;
+
+    if (!event.ctrlKey && !event.metaKey && !event.altKey && event.key.toLowerCase() === 'f') {
+      event.preventDefault();
+      this.toggleFullscreen();
+      return;
+    }
 
     if ((event.key === 'Delete' || event.key === 'Backspace') && this.selectedRelationId()) {
       event.preventDefault();
@@ -856,6 +873,17 @@ export class DbErdDesignerComponent {
           action: () => this.fitToView(),
         },
         { label: 'Reset Zoom & Pan', icon: 'center_focus_strong', action: () => this.resetView() },
+        {
+          label: this.isFullscreen() ? 'Exit Full Screen' : 'Full Screen Design',
+          icon: this.isFullscreen() ? 'fullscreen_exit' : 'fullscreen',
+          shortcut: 'F',
+          action: () => this.toggleFullscreen(),
+        },
+        {
+          label: this.inspectorCollapsed() ? 'Show Inspector' : 'Hide Inspector',
+          icon: 'view_sidebar',
+          action: () => this.inspectorCollapsed.update(v => !v),
+        },
         { kind: 'separator' },
         { label: 'Import SQL DDL…', icon: 'upload_file', action: () => this.toggleDrawer('import') },
         {
@@ -1018,6 +1046,44 @@ export class DbErdDesignerComponent {
     this.zoom.set(nextZoom);
     this.panX.set(Math.round((viewW - boxW * nextZoom) / 2 - minX * nextZoom));
     this.panY.set(Math.round((viewH - boxH * nextZoom) / 2 - minY * nextZoom));
+  }
+
+  onTableCardKeyDown(event: KeyboardEvent, table: DbTable): void {
+    const target = event.target as HTMLElement | null;
+    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')) return;
+
+    if ((event.key === 'F10' && event.shiftKey) || event.key === 'ContextMenu') {
+      event.preventDefault();
+      const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+      this.openTableContextMenu(
+        table,
+        new MouseEvent('contextmenu', {
+          bubbles: true,
+          cancelable: true,
+          clientX: Math.round(rect.left + 28),
+          clientY: Math.round(rect.top + 28),
+        })
+      );
+      return;
+    }
+
+    const step = this.snapToGrid() ? 16 : 8;
+    let dx = 0;
+    let dy = 0;
+    if (event.key === 'ArrowLeft') dx = -step;
+    else if (event.key === 'ArrowRight') dx = step;
+    else if (event.key === 'ArrowUp') dy = -step;
+    else if (event.key === 'ArrowDown') dy = step;
+
+    if (dx !== 0 || dy !== 0) {
+      event.preventDefault();
+      this.mutateSchema(m => ({
+        ...m,
+        tables: m.tables.map(t =>
+          t.id === table.id ? { ...t, x: Math.max(12, t.x + dx), y: Math.max(12, t.y + dy) } : t
+        ),
+      }));
+    }
   }
 
   deleteTable(tableId: string, event?: Event): void {
@@ -1755,6 +1821,24 @@ export class DbErdDesignerComponent {
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
+  }
+
+  toggleFullscreen(): void {
+    this.isFullscreen.update(v => !v);
+  }
+
+  jumpToTableById(tableId: string): void {
+    if (!tableId) return;
+    const tbl = this.schemaModel().tables.find(t => t.id === tableId);
+    if (!tbl) return;
+    this.selectedTableId.set(tbl.id);
+    this.selectedTableIds.set(new Set([tbl.id]));
+    this.selectedRelationId.set(null);
+    const vp = this.canvasViewport?.nativeElement;
+    const rect = vp?.getBoundingClientRect();
+    const z = this.zoom();
+    this.panX.set(Math.round((rect?.width || 800) / 2 - (tbl.x + DB_TABLE_WIDTH / 2) * z));
+    this.panY.set(Math.round((rect?.height || 620) / 2 - (tbl.y + 80) * z));
   }
 
   previewPath(): string {

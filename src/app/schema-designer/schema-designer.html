@@ -29,6 +29,16 @@
         {{ bridgeNote() }}
       </span>
     }
+
+    <div class="sd-btn-row" style="margin-left:auto">
+      <button type="button" class="sd-ghost-btn" (click)="exportProjectWorkspace()" title="Export combined ERD + JSON Schema + Sample JSON workspace file">
+        <mat-icon>inventory_2</mat-icon> Export Workspace
+      </button>
+      <label class="sd-ghost-btn" style="cursor:pointer" title="Import .workspace.json bundle">
+        <mat-icon>folder_open</mat-icon> Import Workspace
+        <input type="file" accept=".json,.workspace.json" hidden (change)="onWorkspaceFilePicked($event)" />
+      </label>
+    </div>
   </div>
 
   @if (mode() === 'sql') {

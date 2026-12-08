@@ -1,4 +1,4 @@
-<div class="erd-shell">
+<div class="erd-shell" [class.fullscreen]="isFullscreen()">
   <!-- Toolbar -->
   <mat-card class="sd-toolbar-card">
     <div class="sd-toolbar-row">
@@ -55,6 +55,21 @@
             Clear
           </button>
         }
+        @if (isFullscreen()) {
+          <button type="button" class="sd-ghost-btn" [class.active]="fullscreenShowOutput()" (click)="fullscreenShowOutput.set(!fullscreenShowOutput())" title="Toggle live generated SQL / Code panel">
+            <mat-icon>code</mat-icon>
+            SQL Output
+          </button>
+          <button type="button" class="sd-primary-btn" (click)="toggleFullscreen()" title="Exit full screen design (Esc or F)">
+            <mat-icon>fullscreen_exit</mat-icon>
+            Exit Full Screen
+          </button>
+        } @else {
+          <button type="button" class="sd-ghost-btn" (click)="toggleFullscreen()" title="Expand to full screen design canvas (F)">
+            <mat-icon>fullscreen</mat-icon>
+            Full Screen
+          </button>
+        }
       </div>
     </div>
 
@@ -78,7 +93,7 @@
     @if (activeDrawer() === 'import') {
       <div class="sd-import-drawer">
         <div class="sd-import-head">
-          <span>Paste SQL <code>CREATE TABLE</code> / <code>ALTER TABLE</code> / <code>CREATE INDEX</code> DDL (large scripts run off-thread)</span>
+          <span>Paste SQL DDL (SSMS T-SQL <code>[dbo]</code>/<code>GO</code>, PostgreSQL, MySQL, SQLite — large scripts run off-thread)</span>
           <div class="sd-btn-row">
             <button type="button" class="sd-primary-btn" [disabled]="importBusy()" (click)="parseDdlIntoDesigner()">
               <mat-icon>account_tree</mat-icon>
@@ -182,10 +197,25 @@
   </mat-card>
 
   <!-- Main Workspace: Visual ER Canvas + Right Inspector -->
-  <div class="erd-workspace">
-    <mat-card class="sd-panel-card">
+  <div class="erd-workspace" [class.inspector-collapsed]="inspectorCollapsed()">
+    <mat-card class="sd-panel-card erd-canvas-card">
       <div class="sd-card-title">
-        <span>ER Diagram ({{ schemaModel().tables.length }}t · {{ schemaModel().relations.length }} FK)</span>
+        <span>
+          ER Diagram ({{ schemaModel().tables.length }}t · {{ schemaModel().relations.length }} FK@if (schemaModel().views?.length) { · {{ schemaModel().views!.length }}v}@if (schemaModel().procedures?.length) { · {{ schemaModel().procedures!.length }}sp}@if (schemaModel().functions?.length) { · {{ schemaModel().functions!.length }}fn}@if (schemaModel().triggers?.length) { · {{ schemaModel().triggers!.length }}trg}@if (schemaModel().sequences?.length) { · {{ schemaModel().sequences!.length }}seq})
+        </span>
+        @if (schemaModel().tables.length > 0) {
+          <select
+            class="table-jump-select"
+            [value]="selectedTableId() || ''"
+            (change)="jumpToTableById($any($event.target).value)"
+            aria-label="Jump to table"
+            title="Jump & center on table">
+            <option value="">Jump to table…</option>
+            @for (t of schemaModel().tables; track t.id) {
+              <option [value]="t.id">{{ t.schema ? t.schema + '.' : '' }}{{ t.name }}</option>
+            }
+          </select>
+        }
         <div class="sd-btn-row push-right">
           <button type="button" class="sd-flag-chip" [class.on]="snapToGrid()" (click)="snapToGrid.set(!snapToGrid())" title="Snap tables to 16px grid">
             Grid
@@ -211,6 +241,13 @@
           </button>
           <button type="button" class="sd-tab-btn icon-only" (click)="resetView()" title="Reset zoom & pan">
             <mat-icon>center_focus_strong</mat-icon>
+          </button>
+          <button type="button" class="sd-tab-btn" [class.active]="!inspectorCollapsed()" (click)="inspectorCollapsed.set(!inspectorCollapsed())" title="Show or hide Inspector sidebar for wider canvas">
+            <mat-icon>view_sidebar</mat-icon>
+            {{ inspectorCollapsed() ? 'Show Inspector' : 'Hide Inspector' }}
+          </button>
+          <button type="button" class="sd-tab-btn icon-only" [class.active]="isFullscreen()" (click)="toggleFullscreen()" [title]="isFullscreen() ? 'Exit Full Screen (Esc)' : 'Full Screen Design (F)'">
+            <mat-icon>{{ isFullscreen() ? 'fullscreen_exit' : 'fullscreen' }}</mat-icon>
           </button>
         </div>
       </div>
@@ -271,6 +308,9 @@
             @for (table of schemaModel().tables; track table.id) {
               <div
                 class="erd-table-card"
+                tabindex="0"
+                role="region"
+                [attr.aria-label]="'Table ' + table.name + ', press arrow keys to move or Shift+F10 for context menu'"
                 [class.selected]="selectedTable()?.id === table.id || selectedTableIds().has(table.id)"
                 [class.dimmed]="(hoveredTableId() || pinnedHighlightTableId() || selectedRelationId()) && !connectedTableIds().has(table.id)"
                 [style.left.px]="table.x"
@@ -279,6 +319,7 @@
                 (mouseenter)="hoveredTableId.set(table.id)"
                 (mouseleave)="hoveredTableId.set(null)"
                 (click)="selectTable(table.id, $event)"
+                (keydown)="onTableCardKeyDown($event, table)"
                 (contextmenu)="openTableContextMenu(table, $event)">
                 <div class="erd-table-head" [style.--tbl-accent]="table.color" (pointerdown)="startTableDrag(table, $event)">
                   <span class="tbl-dot" [style.background]="table.color"></span>
@@ -378,6 +419,7 @@
       </div>
     </mat-card>
 
+    @if (!inspectorCollapsed()) {
     <!-- Inspector Card -->
     <mat-card class="sd-panel-card inspector-card">
       <div class="sd-card-title">
@@ -665,10 +707,12 @@
         </div>
       }
     </mat-card>
+    }
   </div>
 
   <!-- Live Generated Output -->
-  <mat-card class="sd-panel-card">
+  @if (!isFullscreen() || fullscreenShowOutput()) {
+  <mat-card class="sd-panel-card" [class.fullscreen-output-card]="isFullscreen()">
     <div class="sd-card-title">
       <div class="sd-btn-row">
         @for (t of outputTabs; track t.value) {
@@ -718,4 +762,5 @@
 
     <pre class="sd-code-out">@for (tok of debouncedOutput() | syntaxHighlight:outputSyntax(); track $index) {<span [class]="'tok-' + tok.type">{{ tok.text }}</span>}</pre>
   </mat-card>
+  }
 </div>
