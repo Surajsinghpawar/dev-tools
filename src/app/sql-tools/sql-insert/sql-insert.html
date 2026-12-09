@@ -1,118 +1,134 @@
-<div class="page">
-  <mat-card class="options-card">
-    <div class="opt-row">
-      <div class="opt-group">
-        @for (m of modes; track m.value) {
-          <button class="mode-btn" [class.active]="mode() === m.value" (click)="setMode(m.value)">
-            {{ m.label }}
-          </button>
-        }
-      </div>
+<app-tool-shell
+  toolPath="sql-insert"
+  [hasOptions]="true"
+  [hasExtraOptions]="true"
+  extraOptionsLabel="Script Options"
+  extraOptionsTitle="Configure batching, IF NOT EXISTS, snake_case column naming, and match key">
 
-      <div class="opt-group">
-        <span class="opt-label">Dialect:</span>
+  <ng-container toolOptions>
+    <div class="seg-group" role="radiogroup" aria-label="SQL generation mode">
+      @for (m of modes; track m.value) {
+        <button type="button" role="radio" [attr.aria-checked]="mode() === m.value" class="seg-btn" [class.active]="mode() === m.value" (click)="setMode(m.value)">
+          {{ m.label }}
+        </button>
+      }
+    </div>
+
+    <div class="opt-group" role="radiogroup" aria-label="SQL dialect">
+      <span class="opt-label">Dialect</span>
+      <div class="seg-group">
         @for (d of dialects; track d.value) {
-          <button class="pill-btn" [class.active]="dialect() === d.value" (click)="setDialect(d.value)">
+          <button type="button" role="radio" [attr.aria-checked]="dialect() === d.value" class="seg-btn" [class.active]="dialect() === d.value" (click)="setDialect(d.value)">
             {{ d.label }}
           </button>
         }
       </div>
-
-      <div class="opt-group right">
-        <button class="pill-btn" (click)="loadExample(jsonPre)">
-          <mat-icon>auto_fix_high</mat-icon> Example
-        </button>
-        <button class="pill-btn" (click)="paste(jsonPre)">
-          <mat-icon>content_paste</mat-icon> Paste
-        </button>
-        <button class="pill-btn" (click)="clear()">
-          <mat-icon>delete_outline</mat-icon> Clear
-        </button>
-      </div>
     </div>
+  </ng-container>
 
-    <div class="opt-row">
-      <label class="field-label">
-        Table
-        <input type="text" class="text-input" [value]="tableName()" (input)="onTableInput($event)" />
+  <ng-container toolExtraOptions>
+    <label class="field-label">
+      <span>Table</span>
+      <input type="text" class="text-input" [value]="tableName()" (input)="onTableInput($event)" />
+    </label>
+
+    @if (mode() === 'insert' || mode() === 'both' || mode() === 'upsert' || mode() === 'delete') {
+      <label class="dt-toggle">
+        <input type="checkbox" [checked]="batchInsert()" (change)="toggleBatch()" />
+        <span class="dt-toggle-track"></span>
+        <span class="dt-toggle-label">{{ mode() === 'delete' ? 'Batch IN (...)' : 'Batch VALUES' }}</span>
       </label>
+    }
 
-      @if (mode() === 'insert' || mode() === 'both' || mode() === 'upsert' || mode() === 'delete') {
-        <button class="pill-btn" [class.active]="batchInsert()" (click)="toggleBatch()">
-          {{ mode() === 'delete' ? 'Batch IN (...)' : 'Batch VALUES' }}
-        </button>
-      }
+    @if (mode() === 'ddl' || mode() === 'both') {
+      <label class="dt-toggle" title="Add IF NOT EXISTS guard to CREATE TABLE">
+        <input type="checkbox" [checked]="ifNotExists()" (change)="toggleIfNotExists()" />
+        <span class="dt-toggle-track"></span>
+        <span class="dt-toggle-label">IF NOT EXISTS</span>
+      </label>
+    }
 
-      @if (mode() === 'ddl' || mode() === 'both') {
-        <button class="pill-btn" [class.active]="ifNotExists()" (click)="toggleIfNotExists()" title="Add IF NOT EXISTS guard to CREATE TABLE">
-          IF NOT EXISTS
-        </button>
-      }
+    <label class="dt-toggle" title="Convert camelCase JSON keys to snake_case SQL columns">
+      <input type="checkbox" [checked]="snakeCaseColumns()" (change)="toggleSnakeCase()" />
+      <span class="dt-toggle-track"></span>
+      <span class="dt-toggle-label">snake_case cols</span>
+    </label>
 
-      <button class="pill-btn" [class.active]="snakeCaseColumns()" (click)="toggleSnakeCase()" title="Convert camelCase JSON keys to snake_case SQL columns">
-        snake_case cols
-      </button>
-
-      @if (mode() === 'update' || mode() === 'upsert' || mode() === 'delete') {
-        <label class="field-label">
-          Key col
-          <input type="text" class="text-input short" [value]="whereKey()" (input)="onWhereInput($event)" />
-        </label>
-      }
-    </div>
-  </mat-card>
+    @if (mode() === 'update' || mode() === 'upsert' || mode() === 'delete') {
+      <label class="field-label">
+        <span>Key col</span>
+        <input type="text" class="text-input short" [value]="whereKey()" (input)="onWhereInput($event)" />
+      </label>
+    }
+  </ng-container>
 
   <div class="io-row">
-    <mat-card class="io-card">
-      <div class="card-title">JSON Input (Object or Array)</div>
+    <app-editor-panel
+      title="JSON Input (Object or Array)"
+      mode="input"
+      [text]="rawJson"
+      [hasContent]="!!rawJson"
+      [error]="parseError()"
+      [valid]="!!rawJson.trim() && !parseError()"
+      validLabel="Valid JSON"
+      emptyHint="Paste JSON object or array of rows"
+      accept=".json,.txt"
+      [showPaste]="true"
+      [showUpload]="true"
+      [showClear]="true"
+      [showExample]="true"
+      (pasteText)="onPanelPaste($event)"
+      (fileLoad)="onPanelFileLoad($event)"
+      (clearClick)="clear()"
+      (exampleClick)="loadExample(jsonPre)">
       <pre
         #jsonPre
         contenteditable="true"
+        spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"
+        data-gramm="false" data-gramm_editor="false" data-enable-grammarly="false"
         class="editable"
         [appSyntaxHighlightInput]="'json'"
         [class.has-error]="parseError()"
         (input)="onInput($event)"
         (paste)="onPaste($event)"
         [attr.data-placeholder]="'Paste JSON object or array of rows...'"></pre>
-      @if (parseError()) {
-        <div class="error-bar">{{ parseError() }}</div>
-      }
-    </mat-card>
+    </app-editor-panel>
 
-    <mat-card class="io-card">
-      <div class="card-title">
-        Generated SQL
-        @if (output()) {
-          <app-output-actions
-            [payload]="output()"
-            [downloadFilename]="tableName() + '.sql'"
-            [targets]="sendTargets"
-            shareTool="sql-insert"
-            [shareState]="{
-              json: rawJson,
-              mode: mode(),
-              dialect: dialect(),
-              tableName: tableName(),
-              whereKey: whereKey(),
-              batchInsert: batchInsert(),
-              ifNotExists: ifNotExists(),
-              snakeCaseColumns: snakeCaseColumns()
-            }" />
-        }
-      </div>
+    <app-editor-panel
+      title="Generated SQL"
+      mode="output"
+      [text]="output()"
+      [hasContent]="!!output()"
+      [valid]="!!output()"
+      validLabel="Generated"
+      emptyHint="Generated SQL appears here"
+      [showOutputActions]="!!output()"
+      [outputPayload]="output()"
+      [downloadFilename]="tableName() + '.sql'"
+      shareTool="sql-insert"
+      [shareState]="{
+        json: rawJson,
+        mode: mode(),
+        dialect: dialect(),
+        tableName: tableName(),
+        whereKey: whereKey(),
+        batchInsert: batchInsert(),
+        ifNotExists: ifNotExists(),
+        snakeCaseColumns: snakeCaseColumns()
+      }"
+      [targets]="sendTargets"
+      (exampleClick)="loadExample(jsonPre)">
       @if (output()) {
         <pre>@for (part of output() | syntaxHighlight:'sql'; track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
       } @else {
-        <div class="empty-state">
+        <div class="dt-empty-state">
           <mat-icon>table_chart</mat-icon>
-          <span>Paste JSON rows to generate SQL &amp; DDL</span>
-          <div class="empty-state-cta">
-            <button type="button" class="copy-btn" (click)="loadExample(jsonPre)">
-              <mat-icon>auto_fix_high</mat-icon> Try Example
-            </button>
-          </div>
+          <span>Paste a JSON array of objects on the left to generate CREATE TABLE &amp; INSERT statements.</span>
+          <button type="button" class="dt-btn-secondary" (click)="loadExample(jsonPre)">
+            <mat-icon>auto_fix_high</mat-icon> Load Sample
+          </button>
         </div>
       }
-    </mat-card>
+    </app-editor-panel>
   </div>
-</div>
+</app-tool-shell>

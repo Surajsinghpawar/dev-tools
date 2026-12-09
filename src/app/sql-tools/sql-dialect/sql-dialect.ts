@@ -3,8 +3,9 @@ import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { shouldAutoLoadExample } from '../../shared/app-preferences';
 import { insertPlainTextAtSelection, pasteFromClipboard } from '../../shared/clipboard';
-import { OutputActionsComponent } from '../../shared/output-actions';
+import { EditorPanelComponent } from '../../shared/editor-panel';
 import { HandoffTarget, readShareState, ToolHandoffService } from '../../shared/tool-handoff';
+import { ToolShellComponent } from '../../shared/tool-shell';
 import { SyntaxHighlightInputDirective } from '../../syntax-highlight/syntax-highlight-input.directive';
 import { SyntaxHighlightPipe } from '../../syntax-highlight/syntax-highlight.pipe';
 import { convertSqlDialect, DialectTarget } from './sql-dialect.util';
@@ -67,7 +68,7 @@ FETCH FIRST 25 ROWS ONLY;`,
 @Component({
   selector: 'app-sql-dialect',
   standalone: true,
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective, OutputActionsComponent],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective, ToolShellComponent, EditorPanelComponent],
   templateUrl: './sql-dialect.html',
   styleUrl: './sql-dialect.scss',
 })
@@ -111,6 +112,16 @@ export class SqlDialectTool implements AfterViewInit {
     } else if (!this.input() && shouldAutoLoadExample('sql-dialect')) {
       this.loadExample();
     }
+  }
+
+  onPanelPaste(text: string): void {
+    this.input.set(text);
+    if (this.sqlPre?.nativeElement) this.sqlPre.nativeElement.innerText = text;
+    this.run();
+  }
+
+  onPanelFileLoad(payload: { filename: string; content: string }): void {
+    this.onPanelPaste(payload.content);
   }
 
   onInput(e: Event): void {

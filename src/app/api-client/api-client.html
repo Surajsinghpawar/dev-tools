@@ -1,100 +1,121 @@
-<div class="page">
-  <mat-card class="options-card">
-    <div class="options-row">
-      <div class="mode-group">
-        <button class="mode-btn" [class.active]="inputMode() === 'curl'" (click)="setInputMode('curl')">cURL Command</button>
-        <button class="mode-btn" [class.active]="inputMode() === 'openapi'" (click)="setInputMode('openapi')">OpenAPI 3.x (JSON/YAML)</button>
-      </div>
+<app-tool-shell
+  toolPath="api-client"
+  [hasOptions]="true"
+  [hasExtraOptions]="true"
+  extraOptionsLabel="Naming &amp; Package Options"
+  [extraOptionsDefaultOpen]="false">
 
-      @if (inputMode() === 'openapi' && target() === 'angular') {
-        <input type="text" class="secret-input" style="max-width:160px" [value]="serviceName()" placeholder="Service Name" (input)="onServiceName($event)" />
-        <div class="mode-group">
-          <button class="pill-btn" [class.active]="angularView() === 'full'" (click)="angularView.set('full')">Full</button>
-          <button class="pill-btn" [class.active]="angularView() === 'service'" (click)="angularView.set('service')">Service</button>
-          <button class="pill-btn" [class.active]="angularView() === 'models'" (click)="angularView.set('models')">DTOs</button>
-        </div>
-      } @else if (target().startsWith('spring-')) {
-        <input type="text" class="secret-input" style="max-width:170px" [value]="javaPackage()" placeholder="Java package" (input)="onJavaPackage($event)" />
-        @if (target() === 'spring-controller') {
-          <input type="text" class="secret-input" style="max-width:120px" [value]="controllerBasePath()" placeholder="/api" title="Base @RequestMapping path" (input)="onControllerBasePath($event)" />
-        }
-      }
-
-      <div class="btn-group right">
-        <label class="copy-btn" style="cursor:pointer" title="Upload OpenAPI JSON or YAML spec">
-          <mat-icon>upload_file</mat-icon> Upload Spec
-          <input type="file" accept=".json,.yaml,.yml,.txt" hidden (change)="onFileSelected($event)" />
-        </label>
-        <button class="copy-btn" (click)="loadExample('curl')"><mat-icon>terminal</mat-icon> cURL</button>
-        <button class="copy-btn" (click)="loadExample('openapi-yaml')"><mat-icon>auto_fix_high</mat-icon> OpenAPI YAML</button>
-        <button class="copy-btn" (click)="loadExample('openapi-json')">OpenAPI JSON</button>
-        @if (input()) {
-          <button class="copy-btn" (click)="clear()"><mat-icon>clear</mat-icon> Clear</button>
-        }
-      </div>
+  <ng-container toolOptions>
+    <div class="seg-group" role="radiogroup" aria-label="Input specification format">
+      <button type="button" role="radio" [attr.aria-checked]="inputMode() === 'curl'" class="seg-btn" [class.active]="inputMode() === 'curl'" (click)="setInputMode('curl')">cURL Command</button>
+      <button type="button" role="radio" [attr.aria-checked]="inputMode() === 'openapi'" class="seg-btn" [class.active]="inputMode() === 'openapi'" (click)="setInputMode('openapi')">OpenAPI 3 (YAML / JSON)</button>
     </div>
 
-    <div class="options-row" style="margin-top:8px">
-      <span class="preset-label">Target:</span>
-      <div class="mode-group">
+    <label class="target-field">
+      <span>Target</span>
+      <select class="dt-select" aria-label="Generated code target" [value]="target()" (change)="setTarget($any($event.target).value)">
         @for (t of targets; track t.value) {
-          <button class="pill-btn" [class.active]="target() === t.value" (click)="setTarget(t.value)">
-            {{ t.label }}
-          </button>
+          <option [value]="t.value">{{ t.label }}</option>
         }
+      </select>
+    </label>
+
+    @if (inputMode() === 'openapi' && target() === 'angular') {
+      <div class="seg-group" role="radiogroup" aria-label="Angular output view">
+        <button type="button" role="radio" [attr.aria-checked]="angularView() === 'full'" class="seg-btn" [class.active]="angularView() === 'full'" (click)="angularView.set('full')">Full</button>
+        <button type="button" role="radio" [attr.aria-checked]="angularView() === 'service'" class="seg-btn" [class.active]="angularView() === 'service'" (click)="angularView.set('service')">Service</button>
+        <button type="button" role="radio" [attr.aria-checked]="angularView() === 'models'" class="seg-btn" [class.active]="angularView() === 'models'" (click)="angularView.set('models')">Models</button>
       </div>
-    </div>
-  </mat-card>
+    }
+  </ng-container>
+
+  <ng-container toolExtraOptions>
+    <label class="extra-field">
+      <span>Service / Class Name</span>
+      <input type="text" class="secret-input" spellcheck="false" autocomplete="off" [value]="serviceName()" (input)="onServiceName($event)" />
+    </label>
+    @if (target().startsWith('spring-')) {
+      <label class="extra-field">
+        <span>Java Package</span>
+        <input type="text" class="secret-input" spellcheck="false" autocomplete="off" [value]="javaPackage()" (input)="onJavaPackage($event)" />
+      </label>
+    }
+    @if (target() === 'spring-controller') {
+      <label class="extra-field">
+        <span>Base Path</span>
+        <input type="text" class="secret-input" spellcheck="false" autocomplete="off" [value]="controllerBasePath()" (input)="onControllerBasePath($event)" />
+      </label>
+    }
+  </ng-container>
 
   <div class="io-row">
-    <mat-card class="io-card">
-      <div class="card-title">{{ inputMode() === 'curl' ? 'cURL Command Input' : 'OpenAPI / Swagger Input' }}</div>
+    <app-editor-panel
+      [title]="inputMode() === 'curl' ? 'cURL Input' : 'OpenAPI 3 Specification'"
+      mode="input"
+      [text]="input()"
+      [hasContent]="!!input()"
+      [error]="error()"
+      [valid]="!!input().trim() && !error()"
+      validLabel="Parsed"
+      emptyHint="Paste cURL or OpenAPI YAML/JSON"
+      accept=".yaml,.yml,.json,.txt,.sh"
+      [showPaste]="true"
+      [showUpload]="true"
+      [showClear]="true"
+      [showExample]="true"
+      (pasteText)="onPanelPaste($event)"
+      (fileLoad)="onPanelFileLoad($event)"
+      (clearClick)="clear()"
+      (exampleClick)="loadDefaultExample()">
+      <ng-container ngProjectAs="[panelActions]">
+        <button type="button" class="dt-btn-ghost" (click)="loadExample('curl')" title="Load sample cURL request">cURL Sample</button>
+        <button type="button" class="dt-btn-ghost" (click)="loadExample('openapi-yaml')" title="Load sample OpenAPI 3 YAML">OpenAPI YAML</button>
+        <button type="button" class="dt-btn-ghost" (click)="loadExample('openapi-json')" title="Load sample OpenAPI 3 JSON">OpenAPI JSON</button>
+      </ng-container>
+
       <textarea
         class="code-textarea"
         spellcheck="false"
+        autocomplete="off"
+        autocorrect="off"
+        autocapitalize="off"
+        data-gramm="false"
+        data-gramm_editor="false"
+        data-enable-grammarly="false"
+        [class.has-error]="!!error()"
         [value]="input()"
-        [class.has-error]="error()"
-        [placeholder]="inputMode() === 'curl' ? 'Paste any curl command (auto-switches if you paste OpenAPI JSON/YAML)...' : 'Paste OpenAPI 3.0 YAML or JSON (auto-switches if you paste curl)...'"
+        placeholder="Paste curl command or OpenAPI 3 YAML/JSON specification..."
         (input)="onInput($event)"></textarea>
-      @if (error()) { <div class="error-bar">{{ error() }}</div> }
-    </mat-card>
+    </app-editor-panel>
 
-    <mat-card class="io-card">
-      <div class="card-title">
-        Generated Output
-        @if (stats(); as st) {
-          <span class="status-badge info" style="margin-left:8px">{{ st.endpoints }} endpoints · {{ st.models }} DTOs</span>
-        }
-        @if (displayedOutput()) {
-          <app-output-actions
-            [payload]="displayedOutput()"
-            [downloadFilename]="outputFilename()"
-            [targets]="sendTargets"
-            shareTool="api-client"
-            [shareState]="{
-              inputMode: inputMode(),
-              target: target(),
-              angularView: angularView(),
-              serviceName: serviceName(),
-              javaPackage: javaPackage(),
-              controllerBasePath: controllerBasePath(),
-              input: input()
-            }" />
-        }
-      </div>
+    <app-editor-panel
+      title="Generated Client / Controller"
+      mode="output"
+      [text]="displayedOutput()"
+      [hasContent]="!!displayedOutput()"
+      [infoLabel]="stats() ? (stats()!.endpoints + ' endpoints · ' + stats()!.models + ' models') : ''"
+      [valid]="!!displayedOutput()"
+      validLabel="Generated"
+      emptyHint="Generated code appears here"
+      [showOutputActions]="true"
+      [outputPayload]="displayedOutput()"
+      [copyVariants]="apiCopyVariants()"
+      [downloadFilename]="outputFilename()"
+      shareTool="api-client"
+      [shareState]="shareStateObj()"
+      [targets]="sendTargets"
+      (exampleClick)="loadDefaultExample()">
       @if (displayedOutput()) {
         <pre>@for (part of displayedOutput() | syntaxHighlight:outputSyntax(); track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
       } @else {
-        <div class="empty-state">
+        <div class="dt-empty-state">
           <mat-icon>api</mat-icon>
-          <span>Paste a cURL command or OpenAPI 3.x spec to generate code</span>
-          <div class="empty-state-cta">
-            <button type="button" class="copy-btn" (click)="loadExample(inputMode() === 'openapi' ? 'openapi-yaml' : 'curl')">
-              <mat-icon>auto_fix_high</mat-icon> Try Example
-            </button>
-          </div>
+          <span>Paste a cURL command or OpenAPI 3 spec to generate typed client code.</span>
+          <button type="button" class="dt-btn-secondary" (click)="loadDefaultExample()">
+            <mat-icon>auto_fix_high</mat-icon> Load Sample
+          </button>
         </div>
       }
-    </mat-card>
+    </app-editor-panel>
   </div>
-</div>
+</app-tool-shell>

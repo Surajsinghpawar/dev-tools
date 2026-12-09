@@ -5,6 +5,8 @@ import { shouldAutoLoadExample } from '../shared/app-preferences';
 import { copyToClipboard, pasteFromClipboard } from '../shared/clipboard';
 import { downloadTextFile } from '../shared/download';
 import { OutputActionsComponent } from '../shared/output-actions';
+import { ToolShellComponent } from '../shared/tool-shell';
+import { EditorPanelComponent } from '../shared/editor-panel';
 import { HandoffTarget, readShareState, ToolHandoffService } from '../shared/tool-handoff';
 
 function safeInjectHandoff(): ToolHandoffService | null {
@@ -24,7 +26,7 @@ const SAMPLE_LINES = `  apple
 
 @Component({
   selector: 'app-text-format',
-  imports: [MatCardModule, MatIconModule, OutputActionsComponent],
+  imports: [MatIconModule, ToolShellComponent, EditorPanelComponent],
   standalone: true,
   templateUrl: './text-format.html',
   styleUrl: './text-format.scss'
@@ -101,6 +103,15 @@ export class TextFormat implements OnInit {
     if (!out) return;
     this.input.set(out);
     this.process();
+  }
+
+  onPanelPaste(text: string): void {
+    this.input.set(text);
+    this.process();
+  }
+
+  onPanelFileLoad(payload: { filename: string; content: string }): void {
+    this.onPanelPaste(payload.content);
   }
 
   onInput(e: Event): void {

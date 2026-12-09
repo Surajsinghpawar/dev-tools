@@ -38,10 +38,14 @@ import { MonacoLoaderService } from './monaco-loader.service';
         position: relative;
         width: 100%;
         min-height: 260px;
-        border: 1px solid var(--app-border);
-        border-radius: 8px;
+        border: 1px solid var(--dt-border, var(--app-border));
+        border-radius: var(--dt-radius-sm, 8px);
         overflow: hidden;
-        background: var(--app-code-bg);
+        background: var(--dt-code-bg, var(--app-code-bg));
+      }
+      :host-context(.dt-editor-panel) .monaco-diff-wrap {
+        border: 0;
+        border-radius: 0;
       }
       .monaco-diff-wrap.ready .monaco-diff-mount {
         width: 100%;
@@ -52,8 +56,8 @@ import { MonacoLoaderService } from './monaco-loader.service';
       }
       .monaco-diff-fallback {
         padding: 18px;
-        color: var(--app-text-muted);
-        font-size: 12.5px;
+        color: var(--dt-text-muted, var(--app-text-muted));
+        font-size: var(--dt-text-sm, 12.5px);
       }
     `,
   ],

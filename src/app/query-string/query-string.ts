@@ -7,7 +7,9 @@ import { shouldAutoLoadExample } from '../shared/app-preferences';
 import { copyToClipboard, pasteFromClipboard } from '../shared/clipboard';
 import { ContextMenuService } from '../shared/context-menu.service';
 import { JsonTreeComponent } from '../shared/json-tree';
-import { OutputActionsComponent } from '../shared/output-actions';
+import { OutputCopyVariant } from '../shared/output-actions';
+import { ToolShellComponent } from '../shared/tool-shell';
+import { EditorPanelComponent } from '../shared/editor-panel';
 import { ToolActionsService } from '../shared/tool-actions.service';
 import { buildSendToSubmenu } from '../shared/tool-context-menu';
 import { HandoffTarget, readShareState, readToolDraft, saveToolDraft, ToolHandoffService } from '../shared/tool-handoff';
@@ -25,7 +27,7 @@ type QueryMode = 'query-to-json' | 'json-to-query';
 
 @Component({
   selector: 'app-query-string',
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, JsonTreeComponent, OutputActionsComponent],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, JsonTreeComponent, ToolShellComponent, EditorPanelComponent],
   standalone: true,
   templateUrl: './query-string.html',
   styleUrl: './query-string.scss'
@@ -185,6 +187,43 @@ export class QueryStringTool implements OnInit {
 
   readonly inputLabel = computed(() => this.mode() === 'query-to-json' ? 'URL or Query String' : 'JSON Input');
   readonly outputLabel = computed(() => this.mode() === 'query-to-json' ? 'JSON Output' : 'Query String / URL');
+
+  readonly queryCopyVariants = computed<OutputCopyVariant[]>(() => {
+    if (this.entries().length === 0) return [];
+    const activeBase = this.detectedBaseUrl() || this.baseUrl();
+    return [
+      {
+        id: 'fetch',
+        label: 'Copy as fetch() Snippet',
+        icon: 'javascript',
+        action: () => void copyToClipboard(buildQueryFetchSnippet(activeBase, this.entries(), this.spaceAsPlus())),
+      },
+      {
+        id: 'curl',
+        label: 'Copy as curl Snippet',
+        icon: 'terminal',
+        action: () => void copyToClipboard(buildQueryCurlSnippet(activeBase, this.entries(), this.spaceAsPlus())),
+      },
+    ];
+  });
+
+  readonly shareStateObj = computed(() => ({
+    mode: this.mode(),
+    input: this.input(),
+    baseUrl: this.baseUrl(),
+    sortKeys: this.sortKeys(),
+    skipEmpty: this.skipEmpty(),
+    spaceAsPlus: this.spaceAsPlus(),
+  }));
+
+  onPanelPaste(text: string): void {
+    this.input.set(text);
+    this.convert();
+  }
+
+  onPanelFileLoad(payload: { filename: string; content: string }): void {
+    this.onPanelPaste(payload.content);
+  }
 
   onInput(event: Event): void {
     this.input.set((event.target as HTMLTextAreaElement).value);

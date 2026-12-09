@@ -2,7 +2,9 @@ import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { copyToClipboard } from '../../shared/clipboard';
+import { OutputActionsComponent, OutputCopyVariant } from '../../shared/output-actions';
 import { buildShareUrl, readShareState, ToolHandoffService } from '../../shared/tool-handoff';
+import { ToolShellComponent } from '../../shared/tool-shell';
 import { doCidrsOverlap, isIpInCidr, parseCidr, splitCidrSubnets, supernetCidr } from './cidr.util';
 
 const PRESETS = [
@@ -16,7 +18,7 @@ const PRESETS = [
 @Component({
   selector: 'app-cidr-tool',
   standalone: true,
-  imports: [MatCardModule, MatIconModule],
+  imports: [MatCardModule, MatIconModule, OutputActionsComponent, ToolShellComponent],
   templateUrl: './cidr.html',
   styleUrl: './cidr.scss',
 })
@@ -86,6 +88,28 @@ export class CidrTool implements OnInit {
   onInput(e: Event): void { this.input.set((e.target as HTMLInputElement).value); }
   onCheckIp(e: Event): void { this.checkIp.set((e.target as HTMLInputElement).value); }
   onCheckCidr(e: Event): void { this.checkCidr.set((e.target as HTMLInputElement).value); }
+
+  readonly cidrSummaryJson = computed(() => {
+    const p = this.parsed();
+    if (!p.info) return '';
+    return JSON.stringify({ ...p.info, cloudUsableHosts: p.cloudUsableHosts, splitSubnets: p.customSplits }, null, 2);
+  });
+
+  readonly cidrBinaryText = computed(() => {
+    const info = this.parsed().info;
+    if (!info) return '';
+    return `IPv4 Binary: ${info.binaryIp}\nNetmask Binary: ${info.binaryMask}`;
+  });
+
+  readonly cidrCopyVariants: OutputCopyVariant[] = [
+    { id: 'nginx', label: 'Copy Nginx allow rule', icon: 'security', action: () => void this.copyExport('nginx') },
+    { id: 'terraform', label: 'Copy Terraform cidr_block', icon: 'code', action: () => void this.copyExport('terraform') },
+  ];
+
+  loadExample(): void {
+    this.input.set('10.24.0.0/22');
+    this.checkIp.set('10.24.2.15');
+  }
 
   applyPreset(val: string): void {
     this.input.set(val);

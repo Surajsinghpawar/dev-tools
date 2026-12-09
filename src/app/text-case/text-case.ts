@@ -4,13 +4,15 @@ import { MatIconModule } from '@angular/material/icon';
 import { shouldAutoLoadExample } from '../shared/app-preferences';
 import { copyToClipboard } from '../shared/clipboard';
 import { OutputActionsComponent } from '../shared/output-actions';
+import { ToolShellComponent } from '../shared/tool-shell';
+import { EditorPanelComponent } from '../shared/editor-panel';
 import { HandoffTarget, readShareState, ToolHandoffService } from '../shared/tool-handoff';
 
 type CaseType = 'upper' | 'lower' | 'title' | 'sentence' | 'camel' | 'pascal' | 'snake' | 'kebab' | 'constant' | 'dot' | 'train';
 
 @Component({
   selector: 'app-text-case',
-  imports: [MatCardModule, MatIconModule, OutputActionsComponent],
+  imports: [MatCardModule, MatIconModule, OutputActionsComponent, ToolShellComponent, EditorPanelComponent],
   standalone: true,
   templateUrl: './text-case.html',
   styleUrl: './text-case.scss'
@@ -58,6 +60,9 @@ export class TextCase implements OnInit {
       this.loadExample();
     }
   }
+
+  onPanelPaste(text: string): void { this.input.set(text); }
+  onPanelFileLoad(payload: { filename: string; content: string }): void { this.input.set(payload.content); }
 
   onInput(e: Event): void { this.input.set((e.target as HTMLTextAreaElement).value); }
   toggleLineByLine(): void { this.lineByLine.update(v => !v); }

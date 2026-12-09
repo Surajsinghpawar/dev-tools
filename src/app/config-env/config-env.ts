@@ -6,6 +6,8 @@ import { shouldAutoLoadExample } from '../shared/app-preferences';
 import { copyToClipboard, insertPlainTextAtSelection } from '../shared/clipboard';
 import { downloadTextFile } from '../shared/download';
 import { OutputActionsComponent } from '../shared/output-actions';
+import { ToolShellComponent } from '../shared/tool-shell';
+import { EditorPanelComponent } from '../shared/editor-panel';
 import { HandoffTarget, readShareState, ToolHandoffService } from '../shared/tool-handoff';
 import { SyntaxHighlightInputDirective } from '../syntax-highlight/syntax-highlight-input.directive';
 import { SyntaxHighlightPipe, SyntaxLanguage } from '../syntax-highlight/syntax-highlight.pipe';
@@ -49,7 +51,7 @@ Cors__Origins__0=http://localhost:4200`;
 @Component({
   selector: 'app-config-env',
   standalone: true,
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective, OutputActionsComponent],
+  imports: [MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective, ToolShellComponent, EditorPanelComponent],
   templateUrl: './config-env.html',
   styleUrl: './config-env.scss',
 })
@@ -192,6 +194,45 @@ export class ConfigEnvTool implements OnInit, AfterViewInit {
 
   setOutputMode(o: ConfigOutputMode): void {
     this.outputMode.set(o);
+    this.convert();
+  }
+
+  readonly shareStateObj = computed(() => ({
+    inputMode: this.inputMode(),
+    outputMode: this.outputMode(),
+    input: this.shareSafeInput(),
+    prefix: this.prefix(),
+    packageName: this.packageName(),
+    quoteValues: this.quoteValues(),
+    maskSecrets: this.maskSecrets(),
+  }));
+
+  onPanelPaste(text: string): void {
+    this.rawInput.set(text);
+    if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = text;
+    this.convert();
+  }
+
+  onPanelFileLoad(payload: { filename: string; content: string }): void {
+    this.onPanelPaste(payload.content);
+  }
+
+  loadDefaultExample(): void {
+    this.loadExample(this.inputMode());
+  }
+
+  toggleQuoteValues(): void {
+    this.quoteValues.update(v => !v);
+    this.convert();
+  }
+
+  onPrefixInput(e: Event): void {
+    this.prefix.set((e.target as HTMLInputElement).value);
+    this.convert();
+  }
+
+  onPackageNameInput(e: Event): void {
+    this.packageName.set((e.target as HTMLInputElement).value);
     this.convert();
   }
 

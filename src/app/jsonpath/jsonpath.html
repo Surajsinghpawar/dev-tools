@@ -1,74 +1,100 @@
-<div class="page">
-  <mat-card class="options-card">
-    <div class="expr-row">
-      <span class="expr-label">JSONPath</span>
-      <input
-        type="text"
-        class="expr-input"
-        [value]="expression()"
-        placeholder="e.g. $.store.books[?(@.price < 40)].title"
-        (input)="onExpr($event)" />
-      <div class="btn-group">
-        <button class="copy-btn" [class.active-mini]="unwrapSingle()" (click)="toggleUnwrap()" title="Unwrap single match from array">Unwrap 1</button>
-        <button class="copy-btn" (click)="loadExample()"><mat-icon>auto_fix_high</mat-icon> Example</button>
-        @if (rawInput()) {
-          <button class="copy-btn" (click)="clear()"><mat-icon>clear</mat-icon> Clear</button>
-        }
-      </div>
-    </div>
+<app-tool-shell
+  toolPath="jsonpath"
+  [hasOptions]="true"
+  [hasExtraOptions]="true"
+  extraOptionsLabel="Presets"
+  extraOptionsTitle="Quick JSONPath filter presets"
+  [extraOptionsDefaultOpen]="true">
 
-    <div class="preset-row">
-      <span class="opt-label">Presets:</span>
-      @for (p of presets; track p.label) {
-        <button class="pill-btn" [class.active]="expression() === p.expr" (click)="applyPreset(p.expr)">
-          {{ p.label }}
-        </button>
-      }
-    </div>
-  </mat-card>
+  <ng-container toolOptions>
+    <span class="expr-label">JSONPath</span>
+    <input
+      type="text"
+      class="expr-input"
+      [value]="expression()"
+      placeholder="e.g. $.store.books[?(@.price < 40)].title"
+      aria-label="JSONPath query expression"
+      (input)="onExpr($event)" />
+    <label class="dt-toggle" title="Unwrap single match from array">
+      <input type="checkbox" [checked]="unwrapSingle()" (change)="toggleUnwrap()" />
+      <span class="dt-toggle-track"></span>
+      <span class="dt-toggle-label">Unwrap single</span>
+    </label>
+  </ng-container>
+
+  <ng-container toolExtraOptions>
+    <span class="opt-label">Presets</span>
+    @for (p of presets; track p.label) {
+      <button type="button" class="pill-btn" [class.active]="expression() === p.expr" (click)="applyPreset(p.expr)">
+        {{ p.label }}
+      </button>
+    }
+  </ng-container>
 
   <div class="io-row">
-    <mat-card class="io-card">
-      <div class="card-title">
-        JSON Input
-        @if (canFixJson()) {
-          <button class="copy-btn fix-btn" style="margin-left:auto" (click)="fixInputJson()">
-            <mat-icon>auto_fix_high</mat-icon> Fix JSON
-          </button>
-        }
-      </div>
+    <app-editor-panel
+      title="JSON Input"
+      mode="input"
+      [text]="rawInput()"
+      [hasContent]="!!rawInput()"
+      [error]="error()"
+      [valid]="!!rawInput().trim() && !error()"
+      validLabel="Valid JSON"
+      emptyHint="Edit or paste JSON"
+      accept=".json,.txt"
+      [showPaste]="true"
+      [showUpload]="true"
+      [showClear]="true"
+      [showExample]="true"
+      [showFormat]="!error()"
+      [canFormat]="!!rawInput().trim() && !error()"
+      [showFix]="canFixJson()"
+      (pasteText)="onPanelPaste($event)"
+      (fileLoad)="onPanelFileLoad($event)"
+      (clearClick)="clear()"
+      (exampleClick)="loadExample()"
+      (formatClick)="formatInputJson()"
+      (fixClick)="fixInputJson()">
       <pre
         #inputPre
         contenteditable="true"
+        spellcheck="false"
+        autocomplete="off"
+        autocorrect="off"
+        autocapitalize="off"
+        data-gramm="false"
+        data-gramm_editor="false"
+        data-enable-grammarly="false"
         class="editable"
         [appSyntaxHighlightInput]="'json'"
         [class.has-error]="error()"
         (input)="onInput($event)"
         (paste)="onPaste($event)"
-        [attr.data-placeholder]="'Paste JSON payload here...'"></pre>
-      @if (error()) { <div class="error-bar">{{ error() }}</div> }
-    </mat-card>
+        [attr.data-placeholder]="'Paste or drop JSON payload here...'"></pre>
+    </app-editor-panel>
 
-    <mat-card class="io-card">
-      <div class="card-title">
-        Matched Results
-        @if (paths().length) {
-          <span class="stat-pill">{{ paths().length }} {{ paths().length === 1 ? 'match' : 'matches' }}</span>
-        }
-        @if (output()) {
-          <div class="btn-group">
-            <button class="copy-btn" (click)="viewMode.set('code')" [class.active-mini]="viewMode() === 'code'">JSON</button>
-            <button class="copy-btn" (click)="viewMode.set('tree')" [class.active-mini]="viewMode() === 'tree'">Tree</button>
-            <button class="copy-btn" (click)="viewMode.set('paths')" [class.active-mini]="viewMode() === 'paths'">Paths</button>
-            <app-output-actions
-              [payload]="activePayload()"
-              [downloadFilename]="activeDownloadFilename()"
-              [targets]="sendTargets"
-              shareTool="jsonpath"
-              [shareState]="{ expr: expression(), unwrapSingle: unwrapSingle(), json: rawInput() }" />
-          </div>
-        }
-      </div>
+    <app-editor-panel
+      title="Matched Results"
+      mode="output"
+      [text]="output()"
+      [hasContent]="!!output()"
+      [valid]="paths().length > 0"
+      [validLabel]="paths().length ? (paths().length + (paths().length === 1 ? ' match' : ' matches')) : ''"
+      emptyHint="Query results appear here"
+      [showOutputActions]="true"
+      [outputPayload]="activePayload()"
+      [downloadFilename]="activeDownloadFilename()"
+      shareTool="jsonpath"
+      [shareState]="{ expr: expression(), unwrapSingle: unwrapSingle(), json: rawInput() }"
+      [targets]="sendTargets"
+      (exampleClick)="loadExample()">
+      @if (output()) {
+        <div panelActions class="seg-group" role="radiogroup" aria-label="Result view mode">
+          <button type="button" role="radio" [attr.aria-checked]="viewMode() === 'code'" class="seg-btn" [class.active]="viewMode() === 'code'" (click)="viewMode.set('code')">JSON</button>
+          <button type="button" role="radio" [attr.aria-checked]="viewMode() === 'tree'" class="seg-btn" [class.active]="viewMode() === 'tree'" (click)="viewMode.set('tree')">Tree</button>
+          <button type="button" role="radio" [attr.aria-checked]="viewMode() === 'paths'" class="seg-btn" [class.active]="viewMode() === 'paths'" (click)="viewMode.set('paths')">Paths</button>
+        </div>
+      }
 
       @if (output()) {
         @if (viewMode() === 'tree') {
@@ -85,18 +111,21 @@
                 <span>{{ copiedPath() === p ? 'Copied!' : 'Copy' }}</span>
               </button>
             } @empty {
-              <div class="empty-state"><mat-icon>filter_alt_off</mat-icon><span>0 matched paths</span></div>
+              <div class="dt-empty-state"><mat-icon>filter_alt_off</mat-icon><span>0 matched paths</span></div>
             }
           </div>
         } @else {
           <pre>@for (part of output() | syntaxHighlight:'json'; track $index) {<span [class]="'json-' + part.type">{{ part.text }}</span>}</pre>
         }
       } @else {
-        <div class="empty-state">
+        <div class="dt-empty-state">
           <mat-icon>filter_alt</mat-icon>
-          <span>Paste JSON and enter a JSONPath expression</span>
+          <span>Paste JSON and enter a JSONPath expression to evaluate live queries.</span>
+          <button type="button" class="dt-btn-secondary" (click)="loadExample()">
+            <mat-icon>auto_fix_high</mat-icon> Load Sample
+          </button>
         </div>
       }
-    </mat-card>
+    </app-editor-panel>
   </div>
-</div>
+</app-tool-shell>

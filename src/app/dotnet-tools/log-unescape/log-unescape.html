@@ -1,88 +1,106 @@
-<div class="page">
-  <mat-card class="options-card">
-    <div class="mode-group">
+<app-tool-shell toolPath="log-unescape" [hasOptions]="true">
+  <div shellHeaderActions class="dt-header-actions">
+    <button type="button" class="dt-btn-ghost" (click)="loadExample('spring')" title="Load sample Spring Boot JSON log">
+      <span>Spring Sample</span>
+    </button>
+    <button type="button" class="dt-btn-ghost" (click)="loadExample('serilog')" title="Load sample .NET Serilog exception">
+      <span>Serilog Sample</span>
+    </button>
+    <button type="button" class="dt-btn-secondary" [disabled]="!output()" (click)="swap()" title="Swap unescaped and escaped text">
+      <mat-icon>swap_horiz</mat-icon>
+      <span>Swap</span>
+    </button>
+  </div>
+
+  <ng-container toolOptions>
+    <div class="seg-group" role="radiogroup" aria-label="Log processing mode">
       @for (m of modes; track m.value) {
-        <button class="mode-btn" [class.active]="mode() === m.value" (click)="setMode(m.value)">
+        <button type="button" role="radio" [attr.aria-checked]="mode() === m.value" class="seg-btn" [class.active]="mode() === m.value" (click)="setMode(m.value)">
           {{ m.label }}
         </button>
       }
     </div>
 
     @if (mode() === 'unescape') {
-      <button class="pill-btn" [class.active]="collapseFramework()" (click)="toggleCollapseFramework()" title="Collapse repetitive Spring/JDK/.NET framework frames">
-        <mat-icon>unfold_less</mat-icon> Fold Framework Frames
-      </button>
-    }
-
-    <div class="mode-group right">
-      <label class="copy-btn" style="cursor:pointer" title="Load .log or .txt file">
-        <mat-icon>upload_file</mat-icon> Upload .log
-        <input type="file" accept=".log,.txt,.json" hidden (change)="onFileSelected($event)" />
+      <label class="dt-toggle" title="Collapse repeating framework stack frames">
+        <input type="checkbox" [checked]="collapseFramework()" (change)="toggleCollapseFramework()" />
+        <span class="dt-toggle-track"></span>
+        <span class="dt-toggle-label">Collapse Framework Frames</span>
       </label>
-      <button class="copy-btn" (click)="loadExample('serilog')">
-        <mat-icon>auto_fix_high</mat-icon> Serilog
-      </button>
-      <button class="copy-btn" (click)="loadExample('spring')">
-        <mat-icon>local_cafe</mat-icon> Spring Boot
-      </button>
-      <button class="copy-btn" [disabled]="!output()" (click)="swap()">
-        <mat-icon>swap_horiz</mat-icon> Swap
-      </button>
-      @if (input()) {
-        <button class="copy-btn" (click)="clear()">
-          <mat-icon>clear</mat-icon> Clear
-        </button>
-      }
-    </div>
-  </mat-card>
+    }
+  </ng-container>
 
   <div class="io-row">
-    <mat-card class="io-card">
-      <div class="card-title">{{ mode() === 'unescape' ? 'Escaped String or JSON Log Input' : 'Raw Multi-line Text Input' }}</div>
+    <app-editor-panel
+      title="Raw Log / JSON Payload"
+      mode="input"
+      [text]="input()"
+      [hasContent]="!!input()"
+      [valid]="!!input().trim()"
+      validLabel="Loaded"
+      emptyHint="Paste escaped stack trace or log line"
+      accept=".log,.txt,.json"
+      [showPaste]="true"
+      [showUpload]="true"
+      [showClear]="true"
+      [showExample]="true"
+      (pasteText)="onPanelPaste($event)"
+      (fileLoad)="onPanelFileLoad($event)"
+      (clearClick)="clear()"
+      (exampleClick)="loadExample('spring')">
       <textarea
         class="code-textarea"
         spellcheck="false"
+        autocomplete="off"
+        autocorrect="off"
+        autocapitalize="off"
+        data-gramm="false"
+        data-gramm_editor="false"
+        data-enable-grammarly="false"
         [value]="input()"
-        placeholder="Paste Spring Logback/Logstash JSON, Serilog JSON, escaped \\n stack traces, or raw text..."
+        placeholder="Paste escaped JSON log line, Serilog Exception, Spring stack trace, or multi-line string..."
         (input)="onInput($event)"></textarea>
-    </mat-card>
+    </app-editor-panel>
 
-    <mat-card class="io-card">
-      <div class="card-title">
-        {{ mode() === 'unescape' ? 'Readable Output' : 'Escaped Literal Output' }}
-        @if (frameCount() && mode() === 'unescape') {
-          <span class="stat-pill">{{ frameCount() }} stack frames</span>
-        }
-        @if (collapsedCount() && mode() === 'unescape') {
-          <span class="stat-pill">{{ collapsedCount() }} folded</span>
-        }
-        @if (output()) {
+    <app-editor-panel
+      [title]="mode() === 'unescape' ? 'Formatted Stack Trace' : 'Escaped Literal Output'"
+      mode="output"
+      [text]="output()"
+      [hasContent]="!!output()"
+      [infoLabel]="logStatsLabel()"
+      [valid]="!!output()"
+      validLabel="Formatted"
+      emptyHint="Formatted output appears here"
+      [showOutputActions]="true"
+      [outputPayload]="output()"
+      [copyVariants]="extractedCopyVariants()"
+      downloadFilename="log-output.txt"
+      shareTool="log-unescape"
+      [shareState]="{ mode: mode(), input: input(), collapseFramework: collapseFramework() }"
+      [targets]="sendTargets"
+      (exampleClick)="loadExample('spring')">
+      @if (quickCopyFields().length) {
+        <ng-container ngProjectAs="[panelActions]">
           @for (f of quickCopyFields(); track f.key) {
-            <button type="button" class="copy-btn" (click)="copyExtractedField(f.key, f.value)" [title]="'Copy extracted ' + f.key">
-              <mat-icon>{{ copiedField() === f.key ? 'check' : 'content_copy' }}</mat-icon> {{ f.key }}
+            <button type="button" class="dt-btn-ghost" (click)="copyExtractedField(f.key, f.value)" [title]="'Copy ' + f.key">
+              <mat-icon>{{ copiedField() === f.key ? 'check' : 'content_copy' }}</mat-icon>
+              <span>{{ copiedField() === f.key ? 'Copied' : f.key }}</span>
             </button>
           }
-          <app-output-actions
-            [payload]="output()"
-            downloadFilename="log-output.txt"
-            [targets]="sendTargets"
-            shareTool="log-unescape"
-            [shareState]="{ mode: mode(), input: input(), collapseFramework: collapseFramework() }" />
-        }
-      </div>
+        </ng-container>
+      }
+
       @if (output()) {
         <pre>@for (part of output() | syntaxHighlight:outputLang(); track $index) {<span [class]="(outputLang() === 'json' ? 'json-' : 'syntax-') + part.type">{{ part.text }}</span>}</pre>
       } @else {
-        <div class="empty-state">
+        <div class="dt-empty-state">
           <mat-icon>bug_report</mat-icon>
-          <span>Paste an escaped string, Spring stack trace, or JSON exception log</span>
-          <div class="empty-state-cta">
-            <button type="button" class="copy-btn" (click)="loadExample('spring')">
-              <mat-icon>auto_fix_high</mat-icon> Try Example
-            </button>
-          </div>
+          <span>Paste a raw JSON log entry or stack trace on the left, or load a sample.</span>
+          <button type="button" class="dt-btn-secondary" (click)="loadExample('spring')">
+            <mat-icon>auto_fix_high</mat-icon> Load Sample
+          </button>
         </div>
       }
-    </mat-card>
+    </app-editor-panel>
   </div>
-</div>
+</app-tool-shell>

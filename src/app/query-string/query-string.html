@@ -1,140 +1,163 @@
-<div class="page">
-  <mat-card class="options-card">
-    <div class="mode-group">
-      <button class="mode-btn" [class.active]="mode() === 'query-to-json'" (click)="setMode('query-to-json')">
-        Query / URL → JSON
-      </button>
-      <button class="mode-btn" [class.active]="mode() === 'json-to-query'" (click)="setMode('json-to-query')">
-        JSON → Query
-      </button>
+<app-tool-shell
+  toolPath="query-string"
+  [hasOptions]="true"
+  [hasExtraOptions]="mode() === 'json-to-query'"
+  extraOptionsLabel="Base URL &amp; Encoding"
+  [extraOptionsDefaultOpen]="true">
+  <div shellHeaderActions class="dt-header-actions">
+    <button type="button" class="dt-btn-ghost" [disabled]="!canUndo()" (click)="undo()" title="Undo (Ctrl+Z)" aria-label="Undo">
+      <mat-icon>undo</mat-icon>
+    </button>
+    <button type="button" class="dt-btn-ghost" [disabled]="!canRedo()" (click)="redo()" title="Redo (Ctrl+Y)" aria-label="Redo">
+      <mat-icon>redo</mat-icon>
+    </button>
+    <button type="button" class="dt-btn-secondary" [disabled]="!output()" (click)="swap()" title="Swap input and output modes">
+      <mat-icon>swap_horiz</mat-icon>
+      <span>Swap</span>
+    </button>
+  </div>
+
+  <ng-container toolOptions>
+    <div class="seg-group" role="radiogroup" aria-label="Conversion direction">
+      <button type="button" role="radio" [attr.aria-checked]="mode() === 'query-to-json'" class="seg-btn" [class.active]="mode() === 'query-to-json'" (click)="setMode('query-to-json')">Query / URL → JSON</button>
+      <button type="button" role="radio" [attr.aria-checked]="mode() === 'json-to-query'" class="seg-btn" [class.active]="mode() === 'json-to-query'" (click)="setMode('json-to-query')">JSON → Query / URL</button>
     </div>
+
+    <label class="dt-toggle">
+      <input type="checkbox" [checked]="sortKeys()" (change)="toggleSortKeys()" />
+      <span class="dt-toggle-track"></span>
+      <span class="dt-toggle-label">Sort Keys</span>
+    </label>
 
     @if (mode() === 'json-to-query') {
-      <label class="base-label">
-        Base URL
-        <input
-          type="text"
-          class="base-input"
-          [value]="baseUrl()"
-          placeholder="https://example.com/path (optional)"
-          (input)="onBaseUrlInput($event)" />
+      <label class="dt-toggle">
+        <input type="checkbox" [checked]="skipEmpty()" (change)="toggleSkipEmpty()" />
+        <span class="dt-toggle-track"></span>
+        <span class="dt-toggle-label">Skip Empty</span>
+      </label>
+      <label class="dt-toggle" title="Encode spaces as + instead of %20">
+        <input type="checkbox" [checked]="spaceAsPlus()" (change)="toggleSpaceAsPlus()" />
+        <span class="dt-toggle-track"></span>
+        <span class="dt-toggle-label">+ for Spaces</span>
       </label>
     }
+  </ng-container>
 
-    <div class="action-group">
-      <button class="action-btn" [disabled]="!canUndo()" (click)="undo()" title="Undo (Ctrl+Z)"><mat-icon>undo</mat-icon></button>
-      <button class="action-btn" [disabled]="!canRedo()" (click)="redo()" title="Redo (Ctrl+Y)"><mat-icon>redo</mat-icon></button>
-      <button class="action-btn" [class.active]="sortKeys()" (click)="toggleSortKeys()" title="Sort parameters alphabetically by key">Sort Keys</button>
-      @if (mode() === 'json-to-query') {
-        <button class="action-btn" [class.active]="skipEmpty()" (click)="toggleSkipEmpty()" title="Omit null, undefined, and empty string keys">Skip Empty</button>
-        <button class="action-btn" [class.active]="!spaceAsPlus()" (click)="toggleSpaceAsPlus()" title="Encode spaces as %20 instead of + (RFC 3986)">Spaces: {{ spaceAsPlus() ? '+' : '%20' }}</button>
-      }
-      <button class="action-btn" (click)="loadExample()">
-        <mat-icon>auto_fix_high</mat-icon> Example
-      </button>
-      <button class="action-btn" (click)="paste()">
-        <mat-icon>content_paste</mat-icon> Paste
-      </button>
-      <button class="action-btn" [disabled]="!output()" (click)="swap()">
-        <mat-icon>swap_horiz</mat-icon> Swap
-      </button>
-      @if (input()) {
-        <button class="action-btn" (click)="clear()">
-          <mat-icon>clear</mat-icon> Clear
-        </button>
-      }
-    </div>
-  </mat-card>
+  <ng-container toolExtraOptions>
+    <label class="base-label">
+      <span>Base URL (optional)</span>
+      <input
+        type="text"
+        class="base-input"
+        spellcheck="false" autocomplete="off"
+        [value]="baseUrl()"
+        placeholder="e.g. https://api.example.com/search"
+        (input)="onBaseUrlInput($event)" />
+    </label>
+  </ng-container>
 
   <div class="io-row">
-    <mat-card class="io-card">
-      <div class="card-title">{{ inputLabel() }}</div>
+    <app-editor-panel
+      [title]="inputLabel()"
+      mode="input"
+      [text]="input()"
+      [hasContent]="!!input()"
+      [error]="error()"
+      [valid]="!!input().trim() && !error()"
+      validLabel="Parsed"
+      emptyHint="Paste URL, query string, or JSON"
+      accept=".txt,.json,.url"
+      [showPaste]="true"
+      [showUpload]="true"
+      [showClear]="true"
+      [showExample]="true"
+      (pasteText)="onPanelPaste($event)"
+      (fileLoad)="onPanelFileLoad($event)"
+      (clearClick)="clear()"
+      (exampleClick)="loadExample()">
       <textarea
         class="code-textarea"
         spellcheck="false"
+        autocomplete="off"
+        autocorrect="off"
+        autocapitalize="off"
+        data-gramm="false"
+        data-gramm_editor="false"
+        data-enable-grammarly="false"
+        [class.has-error]="!!error()"
         [value]="input()"
-        [class.has-error]="error()"
-        [placeholder]="mode() === 'query-to-json' ? 'Paste URL or ?foo=bar&tag=a&tag=b...' : 'Paste JSON object here...'"
-        (input)="onInput($event)"></textarea>
-      @if (error()) {
-        <div class="error-bar">{{ error() }}</div>
-      }
-    </mat-card>
+        (input)="onInput($event)"
+        [placeholder]="mode() === 'query-to-json' ? 'Paste URL or ?a=1&b=2 query string...' : 'Paste JSON object to serialize into query params...'"></textarea>
+    </app-editor-panel>
 
-    <mat-card class="io-card">
-      <div class="card-title">
-        {{ outputLabel() }}
-        @if (output()) {
-          <div class="btn-group">
-            @if (mode() === 'query-to-json') {
-              <button class="copy-btn" (click)="viewMode.set(viewMode() === 'code' ? 'tree' : 'code')">
-                <mat-icon>{{ viewMode() === 'tree' ? 'code' : 'account_tree' }}</mat-icon>
-                {{ viewMode() === 'tree' ? 'Code' : 'Tree' }}
-              </button>
-            }
-            <app-output-actions
-              [payload]="output()"
-              [downloadFilename]="mode() === 'query-to-json' ? 'query-result.json' : 'query-result.txt'"
-              [targets]="mode() === 'query-to-json' ? jsonSendTargets : querySendTargets"
-              shareTool="query-string"
-              [shareState]="{
-                mode: mode(),
-                input: input(),
-                baseUrl: baseUrl(),
-                sortKeys: sortKeys(),
-                skipEmpty: skipEmpty(),
-                spaceAsPlus: spaceAsPlus()
-              }" />
-          </div>
-        }
-      </div>
+    <app-editor-panel
+      [title]="outputLabel()"
+      mode="output"
+      [text]="output()"
+      [hasContent]="!!output()"
+      [infoLabel]="detectedBaseUrl() ? ('Base: ' + detectedBaseUrl()) : ''"
+      [valid]="!!output()"
+      validLabel="Ready"
+      emptyHint="Output appears here"
+      [showOutputActions]="true"
+      [outputPayload]="output()"
+      [copyVariants]="queryCopyVariants()"
+      [downloadFilename]="mode() === 'query-to-json' ? 'query-params.json' : 'query-string.txt'"
+      shareTool="query-string"
+      [shareState]="shareStateObj()"
+      [targets]="mode() === 'query-to-json' ? jsonSendTargets : querySendTargets"
+      (exampleClick)="loadExample()">
+      @if (mode() === 'query-to-json' && output()) {
+        <ng-container ngProjectAs="[panelActions]">
+          <button type="button" class="dt-btn-ghost" (click)="viewMode.set(viewMode() === 'code' ? 'tree' : 'code')">
+            <mat-icon>{{ viewMode() === 'tree' ? 'code' : 'account_tree' }}</mat-icon>
+            <span>{{ viewMode() === 'tree' ? 'Code' : 'Tree' }}</span>
+          </button>
+        </ng-container>
+      }
+
       @if (output()) {
-        @if (mode() === 'query-to-json') {
-          @if (viewMode() === 'tree') {
-            <app-json-tree [json]="output()" />
-          } @else {
-            <pre class="compact-pre">@for (part of output() | syntaxHighlight:'json'; track $index) {<span [class]="'json-' + part.type">{{ part.text }}</span>}</pre>
-          }
+        @if (mode() === 'query-to-json' && viewMode() === 'tree') {
+          <app-json-tree [json]="output()" />
         } @else {
-          <pre class="compact-pre">{{ output() }}</pre>
+          <pre>@if (mode() === 'query-to-json') {@for (part of output() | syntaxHighlight:'json'; track $index) {<span [class]="'json-' + part.type">{{ part.text }}</span>}} @else {{{ output() }}}</pre>
         }
       } @else {
-        <div class="empty-state">
+        <div class="dt-empty-state">
           <mat-icon>manage_search</mat-icon>
-          <span>Paste a URL, query string, or JSON object</span>
-          <div class="empty-state-cta">
-            <button type="button" class="copy-btn" (click)="loadExample()">
-              <mat-icon>auto_fix_high</mat-icon> Try Example
-            </button>
-          </div>
+          <span>Paste a URL / query string on the left or load a sample to parse parameters.</span>
+          <button type="button" class="dt-btn-secondary" (click)="loadExample()">
+            <mat-icon>auto_fix_high</mat-icon> Load Sample
+          </button>
         </div>
       }
-    </mat-card>
+    </app-editor-panel>
   </div>
 
-  @if (entries().length || detectedHash()) {
-    <mat-card class="io-card">
-      <div class="card-title">
-        Parsed Parameters ({{ entries().length }})
-        @if (detectedBaseUrl()) {
-          <span class="base-pill">{{ detectedBaseUrl() }}</span>
-        }
+  @if (entries().length) {
+    <mat-card class="io-card params-card">
+      <div class="dt-panel-header">
+        <span class="dt-panel-title">Parsed Parameters ({{ entries().length }})</span>
         @if (detectedHash()) {
-          <span class="base-pill">{{ detectedHash() }}</span>
+          <span class="base-pill" [title]="detectedHash()">#{{ detectedHash() }}</span>
         }
       </div>
       <div class="params-table">
-        <div class="params-header">
-          <span>Key</span>
-          <span>Decoded Value</span>
-        </div>
         @for (entry of entries(); track $index) {
           <div class="params-row" (contextmenu)="openEntryContextMenu($event, entry, $index)">
-            <span class="param-key">{{ entry.key }}</span>
-            <span class="param-val">{{ entry.value }}</span>
+            <code class="p-key">{{ entry.key }}</code>
+            <code class="p-val">{{ entry.value }}</code>
+            <div class="p-actions">
+              <button type="button" class="dt-btn-ghost" title="Duplicate parameter" aria-label="Duplicate parameter" (click)="duplicateParamAt($index)">
+                <mat-icon>content_copy</mat-icon>
+              </button>
+              <button type="button" class="dt-btn-ghost" title="Delete parameter" aria-label="Delete parameter" (click)="deleteParamAt($index)">
+                <mat-icon>delete_outline</mat-icon>
+              </button>
+            </div>
           </div>
         }
       </div>
     </mat-card>
   }
-</div>
+</app-tool-shell>

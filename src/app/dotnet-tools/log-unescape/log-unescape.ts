@@ -5,7 +5,9 @@ import { SyntaxHighlightPipe, SyntaxLanguage } from '../../syntax-highlight/synt
 import { shouldAutoLoadExample } from '../../shared/app-preferences';
 import { copyToClipboard } from '../../shared/clipboard';
 import { downloadTextFile } from '../../shared/download';
-import { OutputActionsComponent } from '../../shared/output-actions';
+import { OutputCopyVariant } from '../../shared/output-actions';
+import { ToolShellComponent } from '../../shared/tool-shell';
+import { EditorPanelComponent } from '../../shared/editor-panel';
 import { HandoffTarget, readShareState, ToolHandoffService } from '../../shared/tool-handoff';
 import { LogToolMode, processLogOrString } from './log-unescape.util';
 
@@ -15,7 +17,7 @@ const SAMPLE_SPRING = `{"@timestamp":"2026-12-05T10:15:30.245Z","level":"ERROR",
 
 @Component({
   selector: 'app-log-unescape',
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, OutputActionsComponent],
+  imports: [MatIconModule, SyntaxHighlightPipe, ToolShellComponent, EditorPanelComponent],
   standalone: true,
   templateUrl: './log-unescape.html',
   styleUrl: './log-unescape.scss'
@@ -66,6 +68,31 @@ export class LogUnescapeTool implements OnInit {
     { value: 'escape-csharp', label: 'Escape as C# String' },
     { value: 'escape-java',   label: 'Escape as Java String' },
   ];
+
+  readonly extractedCopyVariants = computed<OutputCopyVariant[]>(() =>
+    this.quickCopyFields().map(f => ({
+      id: f.key.toLowerCase(),
+      label: `Copy ${f.key}`,
+      icon: f.key === 'TraceId' ? 'fingerprint' : 'error_outline',
+      action: () => void this.copyExtractedField(f.key, f.value),
+    }))
+  );
+
+  readonly logStatsLabel = computed(() => {
+    const frames = this.frameCount();
+    if (!frames) return '';
+    const collapsed = this.collapsedCount();
+    return collapsed > 0 ? `${frames} stack frames (${collapsed} collapsed)` : `${frames} stack frames`;
+  });
+
+  onPanelPaste(text: string): void {
+    this.input.set(text);
+    this.run();
+  }
+
+  onPanelFileLoad(payload: { filename: string; content: string }): void {
+    this.onPanelPaste(payload.content);
+  }
 
   onInput(e: Event): void {
     this.input.set((e.target as HTMLTextAreaElement).value);

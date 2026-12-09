@@ -5,17 +5,18 @@ import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
 import { shouldAutoLoadExample } from '../shared/app-preferences';
 import { copyToClipboard } from '../shared/clipboard';
 import { downloadTextFile } from '../shared/download';
+import { EditorPanelComponent } from '../shared/editor-panel';
 import { JsonTreeComponent } from '../shared/json-tree';
-import { OutputActionsComponent } from '../shared/output-actions';
 import { tryFixRelaxedJson } from '../shared/text-metrics.util';
 import { HandoffTarget, readShareState, ToolHandoffService } from '../shared/tool-handoff';
+import { ToolShellComponent } from '../shared/tool-shell';
 import { jsonToYaml, yamlToJson } from './yaml.util';
 
 type YamlMode = 'yaml-to-json' | 'json-to-yaml';
 
 @Component({
   selector: 'app-yaml-converter',
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, JsonTreeComponent, OutputActionsComponent],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, JsonTreeComponent, ToolShellComponent, EditorPanelComponent],
   standalone: true,
   templateUrl: './yaml-converter.html',
   styleUrl: './yaml-converter.scss'
@@ -70,6 +71,16 @@ export class YamlConverter implements OnInit {
 
   readonly inputLabel = computed(() => this.mode() === 'yaml-to-json' ? 'YAML Input' : 'JSON Input');
   readonly outputLabel = computed(() => this.mode() === 'yaml-to-json' ? 'JSON Output' : 'YAML Output');
+
+  onPanelPaste(text: string): void {
+    this.input.set(text);
+    this.convert();
+  }
+
+  onPanelFileLoad(payload: { filename: string; content: string }): void {
+    this.input.set(payload.content);
+    this.convert();
+  }
 
   onInput(event: Event): void {
     this.input.set((event.target as HTMLTextAreaElement).value);

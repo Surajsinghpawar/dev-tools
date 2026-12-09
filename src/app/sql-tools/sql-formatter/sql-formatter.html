@@ -1,209 +1,172 @@
-<div class="page">
-  <mat-card class="options-card">
-    <div class="toolbar-main">
-      <div class="opt-group" role="radiogroup" aria-label="Formatter mode">
-        <button type="button" role="radio" [attr.aria-checked]="mode() === 'beautify'" class="mode-btn" [class.active]="mode() === 'beautify'" (click)="setMode('beautify')">
-          <mat-icon>format_align_left</mat-icon> Beautify
-        </button>
-        <button type="button" role="radio" [attr.aria-checked]="mode() === 'minify'" class="mode-btn" [class.active]="mode() === 'minify'" (click)="setMode('minify')">
-          <mat-icon>compress</mat-icon> Minify
-        </button>
-      </div>
+<app-tool-shell
+  toolPath="sql-formatter"
+  [hasOptions]="true"
+  [hasExtraOptions]="mode() === 'beautify'"
+  extraOptionsLabel="Style"
+  extraOptionsTitle="Configure column indentation, comma placement, and max line width">
 
-      <div class="opt-group" role="radiogroup" aria-label="SQL dialect">
-        <span class="opt-label">Dialect</span>
-        @for (d of dialects; track d.value) {
-          <button type="button" role="radio" [attr.aria-checked]="dialect() === d.value" class="sql-opt-pill" [class.active]="dialect() === d.value" (click)="setDialect(d.value)">{{ d.label }}</button>
-        }
-      </div>
+  <ng-container toolOptions>
+    <div class="seg-group" role="radiogroup" aria-label="Formatter mode">
+      <button type="button" role="radio" [attr.aria-checked]="mode() === 'beautify'" class="seg-btn" [class.active]="mode() === 'beautify'" (click)="setMode('beautify')">Beautify</button>
+      <button type="button" role="radio" [attr.aria-checked]="mode() === 'minify'" class="seg-btn" [class.active]="mode() === 'minify'" (click)="setMode('minify')">Minify</button>
+    </div>
 
-      <div class="opt-group" role="radiogroup" aria-label="Keyword casing">
-        <span class="opt-label">Keywords</span>
-        <button type="button" role="radio" [attr.aria-checked]="keywordCase() === 'upper'" class="sql-opt-pill" [class.active]="keywordCase() === 'upper'" (click)="setKeywordCase('upper')">UPPER</button>
-        <button type="button" role="radio" [attr.aria-checked]="keywordCase() === 'lower'" class="sql-opt-pill" [class.active]="keywordCase() === 'lower'" (click)="setKeywordCase('lower')">lower</button>
-        <button type="button" role="radio" [attr.aria-checked]="keywordCase() === 'preserve'" class="sql-opt-pill" [class.active]="keywordCase() === 'preserve'" (click)="setKeywordCase('preserve')">Keep</button>
-      </div>
-
-      @if (mode() === 'beautify') {
-        <div class="opt-group" role="radiogroup" aria-label="Function casing">
-          <span class="opt-label">Functions</span>
-          <button type="button" role="radio" [attr.aria-checked]="functionCase() === 'upper'" class="sql-opt-pill" [class.active]="functionCase() === 'upper'" (click)="setFunctionCase('upper')">UPPER</button>
-          <button type="button" role="radio" [attr.aria-checked]="functionCase() === 'lower'" class="sql-opt-pill" [class.active]="functionCase() === 'lower'" (click)="setFunctionCase('lower')">lower</button>
-          <button type="button" role="radio" [attr.aria-checked]="functionCase() === 'preserve'" class="sql-opt-pill" [class.active]="functionCase() === 'preserve'" (click)="setFunctionCase('preserve')">Keep</button>
-        </div>
-
-        <div class="opt-group" role="radiogroup" aria-label="Indentation style">
-          <span class="opt-label">Indent</span>
-          <button type="button" role="radio" [attr.aria-checked]="indent() === '2'" class="sql-opt-pill" [class.active]="indent() === '2'" (click)="setIndent('2')">2 sp</button>
-          <button type="button" role="radio" [attr.aria-checked]="indent() === '4'" class="sql-opt-pill" [class.active]="indent() === '4'" (click)="setIndent('4')">4 sp</button>
-          <button type="button" role="radio" [attr.aria-checked]="indent() === 'tab'" class="sql-opt-pill" [class.active]="indent() === 'tab'" (click)="setIndent('tab')">Tab</button>
-        </div>
-
-        <button type="button" class="sql-opt-pill style-toggle" [class.active]="showStyleOptions() || hasStyleOverrides()" [attr.aria-expanded]="showStyleOptions()" (click)="showStyleOptions.set(!showStyleOptions())" title="Configure column alignment, comma placement, and max line width">
-          <mat-icon>tune</mat-icon> Style
-        </button>
+    <div class="seg-group" role="radiogroup" aria-label="SQL dialect">
+      @for (d of dialects; track d.value) {
+        <button type="button" role="radio" [attr.aria-checked]="dialect() === d.value" class="seg-btn" [class.active]="dialect() === d.value" (click)="setDialect(d.value)">{{ d.label }}</button>
       }
     </div>
 
-    @if (mode() === 'beautify' && showStyleOptions()) {
-      <div class="style-row">
-        <div class="opt-group" role="group" aria-label="Column formatting">
-          <button type="button" class="sql-opt-pill" [class.active]="firstColNewLine()" [attr.aria-pressed]="firstColNewLine()" (click)="toggleFirstColNewLine()" title="Place the first SELECT column on a new line so CTE and main query columns align equally">
-            1st column on new line
-          </button>
-          <button type="button" class="sql-opt-pill" [class.active]="commaFirst()" [attr.aria-pressed]="commaFirst()" (click)="toggleCommaFirst()" title="Place commas at the beginning of each list line">
-            Comma-first
-          </button>
-          <button type="button" class="sql-opt-pill" [class.active]="!blankLinesBetweenStatements()" [attr.aria-pressed]="!blankLinesBetweenStatements()" (click)="toggleBlankLines()" title="Omit empty lines between multiple SQL statements">
-            Compact batches
-          </button>
+    @if (mode() === 'beautify') {
+      <div class="opt-group" role="radiogroup" aria-label="Keyword casing">
+        <span class="opt-label">Keywords</span>
+        <div class="seg-group">
+          <button type="button" role="radio" [attr.aria-checked]="keywordCase() === 'upper'" class="seg-btn" [class.active]="keywordCase() === 'upper'" (click)="setKeywordCase('upper')">UPPER</button>
+          <button type="button" role="radio" [attr.aria-checked]="keywordCase() === 'lower'" class="seg-btn" [class.active]="keywordCase() === 'lower'" (click)="setKeywordCase('lower')">lower</button>
+          <button type="button" role="radio" [attr.aria-checked]="keywordCase() === 'preserve'" class="seg-btn" [class.active]="keywordCase() === 'preserve'" (click)="setKeywordCase('preserve')">Keep</button>
         </div>
+      </div>
 
-        <div class="opt-group" role="radiogroup" aria-label="Max line width">
-          <span class="opt-label">Max width</span>
-          @for (w of widths; track w) {
-            <button type="button" role="radio" [attr.aria-checked]="maxLineWidth() === w" class="sql-opt-pill" [class.active]="maxLineWidth() === w" (click)="setMaxLineWidth(w)">{{ w }}</button>
-          }
+      <div class="opt-group" role="radiogroup" aria-label="Function casing">
+        <span class="opt-label">Functions</span>
+        <div class="seg-group">
+          <button type="button" role="radio" [attr.aria-checked]="functionCase() === 'upper'" class="seg-btn" [class.active]="functionCase() === 'upper'" (click)="setFunctionCase('upper')">UPPER</button>
+          <button type="button" role="radio" [attr.aria-checked]="functionCase() === 'lower'" class="seg-btn" [class.active]="functionCase() === 'lower'" (click)="setFunctionCase('lower')">lower</button>
+          <button type="button" role="radio" [attr.aria-checked]="functionCase() === 'preserve'" class="seg-btn" [class.active]="functionCase() === 'preserve'" (click)="setFunctionCase('preserve')">Keep</button>
+        </div>
+      </div>
+
+      <div class="opt-group" role="radiogroup" aria-label="Indentation style">
+        <span class="opt-label">Indent</span>
+        <div class="seg-group">
+          <button type="button" role="radio" [attr.aria-checked]="indent() === '2'" class="seg-btn" [class.active]="indent() === '2'" (click)="setIndent('2')">2</button>
+          <button type="button" role="radio" [attr.aria-checked]="indent() === '4'" class="seg-btn" [class.active]="indent() === '4'" (click)="setIndent('4')">4</button>
+          <button type="button" role="radio" [attr.aria-checked]="indent() === 'tab'" class="seg-btn" [class.active]="indent() === 'tab'" (click)="setIndent('tab')">Tab</button>
         </div>
       </div>
     }
-  </mat-card>
+  </ng-container>
+
+  <ng-container toolExtraOptions>
+    <label class="dt-toggle" title="Place the first SELECT column on a new line so CTE and main query columns align equally">
+      <input type="checkbox" [checked]="firstColNewLine()" (change)="toggleFirstColNewLine()" />
+      <span class="dt-toggle-track"></span>
+      <span class="dt-toggle-label">1st column on new line</span>
+    </label>
+    <label class="dt-toggle" title="Place commas at the beginning of each list line">
+      <input type="checkbox" [checked]="commaFirst()" (change)="toggleCommaFirst()" />
+      <span class="dt-toggle-track"></span>
+      <span class="dt-toggle-label">Comma-first</span>
+    </label>
+    <label class="dt-toggle" title="Omit empty lines between multiple SQL statements">
+      <input type="checkbox" [checked]="!blankLinesBetweenStatements()" (change)="toggleBlankLines()" />
+      <span class="dt-toggle-track"></span>
+      <span class="dt-toggle-label">Compact batches</span>
+    </label>
+
+    <div class="opt-group" role="radiogroup" aria-label="Max line width">
+      <span class="opt-label">Max width</span>
+      <div class="seg-group">
+        @for (w of widths; track w) {
+          <button type="button" role="radio" [attr.aria-checked]="maxLineWidth() === w" class="seg-btn" [class.active]="maxLineWidth() === w" (click)="setMaxLineWidth(w)">{{ w }}</button>
+        }
+      </div>
+    </div>
+  </ng-container>
 
   <div class="io-row">
-    <mat-card class="io-card">
-      <div class="card-title">
-        <span>SQL Input</span>
-        <div class="btn-group">
-          <button type="button" class="copy-btn" (click)="loadExample()" title="Load sample SQL query for active dialect">
-            <mat-icon>auto_fix_high</mat-icon> Example
-          </button>
-          <button type="button" class="copy-btn" (click)="paste()" title="Paste SQL from clipboard">
-            <mat-icon>content_paste</mat-icon> Paste
-          </button>
-          <button type="button" class="copy-btn" [disabled]="!input()" (click)="clear()" title="Clear input and output">
-            <mat-icon>delete_outline</mat-icon> Clear
-          </button>
-        </div>
-      </div>
+    <app-editor-panel
+      title="SQL Input"
+      mode="input"
+      [text]="input()"
+      [hasContent]="!!input()"
+      [warningLabel]="wrapWarningLabel()"
+      warningTitle="Unwrap hard-wrapped @params, table.columns, keywords &amp; strings"
+      [warningClickable]="repairedWrapCount() > 0"
+      emptyHint="Edit or paste SQL"
+      accept=".sql,.txt"
+      [showPaste]="true"
+      [showUpload]="true"
+      [showClear]="true"
+      [showExample]="true"
+      exampleTitle="Load sample SQL query for active dialect"
+      (pasteText)="applySqlText($event)"
+      (fileLoad)="onSqlFileLoad($event)"
+      (clearClick)="clear()"
+      (exampleClick)="loadExample()"
+      (warningClick)="fixWrappedInput()">
       <pre
         #sqlPre
         contenteditable="true"
+        spellcheck="false"
+        autocomplete="off"
+        autocorrect="off"
+        autocapitalize="off"
+        data-gramm="false"
+        data-gramm_editor="false"
+        data-enable-grammarly="false"
         class="editable"
         [appSyntaxHighlightInput]="'sql'"
         (input)="onInput($event)"
         (paste)="onPaste($event)"
         [attr.data-placeholder]="'Paste SELECT, INSERT, UPDATE, WITH, or CREATE TABLE SQL...'"></pre>
-      <div class="editor-statusbar">
-        <span class="status-metrics">{{ inputStatsLabel() }}</span>
-        @if (repairedWrapCount(); as wrapCount) {
-          <button type="button" class="status-badge warn interactive" (click)="fixWrappedInput()" title="Unwrap hard-wrapped @params, table.columns, keywords &amp; strings in the input box">
-            <mat-icon>wrap_text</mat-icon> Fix {{ wrapCount }} wrapped {{ wrapCount === 1 ? 'token' : 'tokens' }}
-          </button>
-        } @else if (!input().trim()) {
-          <span class="status-tip">Edit or paste SQL</span>
-        }
-      </div>
-    </mat-card>
+    </app-editor-panel>
 
-    <mat-card class="io-card">
-      <div class="card-title">
-        <span>{{ mode() === 'beautify' ? 'Formatted SQL' : 'Minified SQL' }}</span>
-        @if (output()) {
-          <div class="btn-group">
-            <button type="button" class="copy-btn" [disabled]="!input()" (click)="share()" title="Copy shareable link with SQL and dialect">
-              <mat-icon>{{ shared() ? 'check' : 'share' }}</mat-icon> {{ shared() ? 'Copied' : 'Share' }}
-            </button>
-            <div class="split-copy">
-              <button type="button" class="copy-btn split-main" (click)="copy()" title="Copy formatted SQL">
-                <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
-                {{ copyLabel() }}
-              </button>
-              <button type="button" class="copy-btn split-caret" aria-label="More copy and export formats" [attr.aria-expanded]="copyMenuOpen()" (click)="toggleCopyMenu($event)">
-                <mat-icon>expand_more</mat-icon>
-              </button>
-              @if (copyMenuOpen()) {
-                <div class="copy-dropdown" role="menu">
-                  <button type="button" class="copy-drop-item" role="menuitem" (click)="copyAs('csharp-verbatim')">
-                    <mat-icon>code</mat-icon> C# &#64;"..." string
-                  </button>
-                  <button type="button" class="copy-drop-item" role="menuitem" (click)="copyAs('csharp-raw')">
-                    <mat-icon>data_object</mat-icon> C# """ raw string
-                  </button>
-                  <button type="button" class="copy-drop-item" role="menuitem" (click)="copyAs('java-textblock')">
-                    <mat-icon>coffee</mat-icon> Java """ text block
-                  </button>
-                  <button type="button" class="copy-drop-item" role="menuitem" (click)="copyAs('python-triple')">
-                    <mat-icon>terminal</mat-icon> Python """ string
-                  </button>
-                  <button type="button" class="copy-drop-item" role="menuitem" (click)="copyAs('js-template')">
-                    <mat-icon>javascript</mat-icon> JS template `...`
-                  </button>
-                  <button type="button" class="copy-drop-item" role="menuitem" (click)="copyAs('json-string')">
-                    <mat-icon>format_quote</mat-icon> JSON-escaped string
-                  </button>
-                  <div class="drop-sep" aria-hidden="true"></div>
-                  <button type="button" class="copy-drop-item" role="menuitem" (click)="download()">
-                    <mat-icon>download</mat-icon> Download .sql
-                  </button>
-                </div>
-              }
-            </div>
-            <app-send-to [payload]="output()" [targets]="sendTargets" />
-          </div>
-        }
-      </div>
-
+    <app-editor-panel
+      [title]="mode() === 'beautify' ? 'Formatted SQL' : 'Minified SQL'"
+      mode="output"
+      [text]="output()"
+      [hasContent]="!!output()"
+      [metricsOverride]="outputMetricsLabel()"
+      [valid]="!!output() && !lintWarnings().length"
+      validLabel="Ready"
+      [warningLabel]="lintBadgeLabel()"
+      warningTitle="Click to inspect lint notes and jump to line"
+      [warningClickable]="lintWarnings().length > 0"
+      emptyHint="Formatted SQL appears here"
+      [showOutputActions]="true"
+      [outputPayload]="output()"
+      [copyVariants]="sqlCopyVariants"
+      downloadFilename="formatted.sql"
+      shareTool="sql-formatter"
+      [shareState]="shareStateObj()"
+      [targets]="sendTargets"
+      (warningClick)="toggleLintMenu($event)"
+      (exampleClick)="loadExample()">
       @if (output()) {
         <pre #outputPre>@for (line of outputLines(); track line.lineNo) {<span class="sql-line" [attr.data-line]="line.lineNo" [class.line-flash]="highlightedLine() === line.lineNo">@for (part of line.tokens; track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}@if (line.lineNo < outputLines().length) {
 }</span>}</pre>
       } @else {
-        <div class="empty-state">
+        <div class="dt-empty-state">
           <mat-icon>format_align_left</mat-icon>
-          <span>Paste SQL or click Example to format</span>
-          <button type="button" class="copy-btn empty-cta" (click)="loadExample()">
-            <mat-icon>auto_fix_high</mat-icon> Try Example
+          <span>Paste SQL on the left or load a sample query to format and lint it.</span>
+          <button type="button" class="dt-btn-secondary" (click)="loadExample()">
+            <mat-icon>auto_fix_high</mat-icon> Load Sample
           </button>
         </div>
       }
 
-      <div class="editor-statusbar">
-        <span class="status-metrics">{{ statementCount() }} {{ statementCount() === 1 ? 'stmt' : 'stmts' }} · {{ lineCount() }} {{ lineCount() === 1 ? 'line' : 'lines' }}</span>
-        <div class="lint-anchor">
-          @if (lintWarnings().length) {
-            <button type="button" class="status-badge warn interactive" [attr.aria-expanded]="lintMenuOpen()" (click)="toggleLintMenu($event)" title="Click to inspect lint notes and jump to line">
-              <mat-icon>warning_amber</mat-icon>
-              {{ lintWarnings().length }} lint {{ lintWarnings().length === 1 ? 'note' : 'notes' }}
-              <mat-icon>expand_less</mat-icon>
-            </button>
-            @if (lintMenuOpen()) {
-              <div class="lint-popover" role="dialog" aria-label="SQL lint details">
-                <div class="lint-pop-head">
-                  <span>Lint Notes (click to jump)</span>
-                  @if (hasNolockWarning()) {
-                    <button type="button" class="copy-btn quick-fix-btn" (click)="removeNolock()">
-                      <mat-icon>cleaning_services</mat-icon> Remove NOLOCK
-                    </button>
-                  }
-                </div>
-                @for (w of lintWarnings(); track w.rule + w.line) {
-                  <button type="button" class="lint-pop-item" (click)="jumpToLintLine(w.line)">
-                    <mat-icon [class]="w.severity">{{ w.severity === 'warn' ? 'warning' : 'info_outline' }}</mat-icon>
-                    <span class="lint-pop-msg">{{ w.message }}</span>
-                    <span class="lint-pop-line">Ln {{ w.line }}</span>
-                  </button>
-                }
-              </div>
+      <div panelStatusExtra class="lint-anchor">
+        @if (lintMenuOpen() && lintWarnings().length) {
+          <div class="lint-popover" role="dialog" aria-label="SQL lint details">
+            <div class="lint-pop-head">
+              <span>Lint Notes (click to jump)</span>
+              @if (hasNolockWarning()) {
+                <button type="button" class="dt-btn-ghost" (click)="removeNolock()">
+                  <mat-icon>cleaning_services</mat-icon> Remove NOLOCK
+                </button>
+              }
+            </div>
+            @for (w of lintWarnings(); track w.rule + w.line) {
+              <button type="button" class="lint-pop-item" (click)="jumpToLintLine(w.line)">
+                <mat-icon [class]="w.severity">{{ w.severity === 'warn' ? 'warning' : 'info_outline' }}</mat-icon>
+                <span class="lint-pop-msg">{{ w.message }}</span>
+                <span class="lint-pop-line">Ln {{ w.line }}</span>
+              </button>
             }
-          } @else if (output()) {
-            <span class="status-badge valid">
-              <mat-icon>check_circle_outline</mat-icon>
-              Ready
-            </span>
-          } @else {
-            <span class="status-tip">Formatted SQL appears here</span>
-          }
-        </div>
+          </div>
+        }
       </div>
-    </mat-card>
+    </app-editor-panel>
   </div>
-</div>
+</app-tool-shell>

@@ -1,79 +1,29 @@
 @use '../../../_shared' as s;
 
 :host { display: block; font-family: s.$font; }
-.page { @include s.page-layout(); }
-
-.options-card, .io-card { @include s.card(); }
-.card-title { @include s.card-title(); }
-.btn-group { margin-left: auto; display: flex; gap: 6px; }
-.copy-btn { @include s.copy-btn(); }
-.empty-state { @include s.empty-state(500px); }
-
-.options-card {
-  padding: 12px 18px !important;
-  display: flex;
-  flex-direction: row !important;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-
-.mode-group {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.right { margin-left: auto; }
 
 .ns-label {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  font-size: 12px;
+  gap: 6px;
+  font-size: var(--dt-font-xs, 12px);
   font-weight: 600;
   color: s.$text-muted;
 }
 
 .ns-input {
   @include s.text-input();
-  width: 150px;
+  padding: 5px 9px;
   font-family: s.$code-font;
+  font-size: var(--dt-font-xs, 12px);
+  width: 150px;
 }
-
-.mode-btn, .pill-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 6px 12px;
-  border-radius: 6px;
-  border: 1px solid s.$border;
-  background: s.$surface;
-  color: s.$text-muted;
-  font-family: s.$font;
-  font-size: 12.5px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.15s;
-
-  mat-icon { font-size: 15px; width: 15px; height: 15px; }
-  &:hover { border-color: s.$purple; color: s.$purple; }
-  &.active { background: s.$purple; color: #fff; border-color: s.$purple; }
-}
-
-.pill-btn { padding: 5px 10px; font-size: 12px; }
 
 .io-row { @include s.two-col-grid(); }
 
 pre {
-  @include s.code-pre(500px);
+  @include s.code-pre();
+  height: 100%;
+  min-height: 100%;
   &.editable { @include s.editable-pre(); }
-}
-
-.error-bar {
-  padding: 8px 16px;
-  font-size: 12px;
-  color: var(--app-error);
-  background: var(--app-error-bg);
 }

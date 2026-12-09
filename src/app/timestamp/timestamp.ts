@@ -2,6 +2,8 @@ import { Component, computed, DestroyRef, inject, OnInit, signal } from '@angula
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { copyToClipboard } from '../shared/clipboard';
+import { ToolShellComponent } from '../shared/tool-shell';
+import { OutputActionsComponent } from '../shared/output-actions';
 import { readShareState, ToolHandoffService } from '../shared/tool-handoff';
 
 export type TimestampUnit = 'auto' | 's' | 'ms' | 'us' | 'ns';
@@ -150,7 +152,7 @@ export function computeDurationDiff(rawA: string, rawB: string): DurationDiffSum
 
 @Component({
   selector: 'app-timestamp',
-  imports: [MatCardModule, MatIconModule],
+  imports: [MatCardModule, MatIconModule, ToolShellComponent, OutputActionsComponent],
   standalone: true,
   templateUrl: './timestamp.html',
   styleUrl: './timestamp.scss'
@@ -255,6 +257,16 @@ export class TimestampTool implements OnInit {
 
   togglePause(): void {
     this.paused.set(!this.paused());
+  }
+
+  loadExample(): void {
+    this.unit.set('auto');
+    this.tsInput.set('1736937000');
+    this.dateInput.set('2026-01-15T10:30:00.000Z');
+    this.diffA.set('2026-01-15T10:00:00.000Z');
+    this.diffB.set('2026-01-16T14:45:30.000Z');
+    this.convertTimestamp();
+    this.convertDate();
   }
 
   useNow(): void {

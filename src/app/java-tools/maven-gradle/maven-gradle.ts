@@ -5,6 +5,8 @@ import { shouldAutoLoadExample } from '../../shared/app-preferences';
 import { copyToClipboard, insertPlainTextAtSelection, pasteFromClipboard } from '../../shared/clipboard';
 import { downloadTextFile } from '../../shared/download';
 import { OutputActionsComponent } from '../../shared/output-actions';
+import { ToolShellComponent } from '../../shared/tool-shell';
+import { EditorPanelComponent } from '../../shared/editor-panel';
 import { HandoffTarget, readShareState, ToolHandoffService } from '../../shared/tool-handoff';
 import { SyntaxHighlightInputDirective } from '../../syntax-highlight/syntax-highlight-input.directive';
 import { SyntaxHighlightPipe, SyntaxLanguage } from '../../syntax-highlight/syntax-highlight.pipe';
@@ -63,7 +65,7 @@ dependencies {
 @Component({
   selector: 'app-maven-gradle',
   standalone: true,
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective, OutputActionsComponent],
+  imports: [MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective, ToolShellComponent, EditorPanelComponent],
   templateUrl: './maven-gradle.html',
   styleUrl: './maven-gradle.scss',
 })
@@ -75,6 +77,23 @@ export class MavenGradleTool implements AfterViewInit {
     { path: 'diff', label: 'Diff Viewer', icon: 'difference' },
     { path: 'text-format', label: 'Text Formatter', icon: 'format_list_bulleted' },
   ];
+
+  readonly directions: { value: MavenGradleDirection; label: string }[] = [
+    { value: 'maven-to-groovy', label: 'Maven → Groovy DSL' },
+    { value: 'maven-to-kotlin', label: 'Maven → Kotlin DSL' },
+    { value: 'maven-to-toml',   label: 'Maven → Version Catalog' },
+    { value: 'gradle-to-maven', label: 'Gradle → Maven POM' },
+  ];
+
+  onPanelPaste(text: string): void {
+    this.rawInput.set(text);
+    if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = text;
+    this.convert();
+  }
+
+  onPanelFileLoad(payload: { filename: string; content: string }): void {
+    this.onPanelPaste(payload.content);
+  }
 
   readonly direction = signal<MavenGradleDirection>('maven-to-groovy');
   readonly rawInput = signal('');

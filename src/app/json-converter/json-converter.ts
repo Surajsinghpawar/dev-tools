@@ -6,10 +6,12 @@ import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
 import { SyntaxHighlightInputDirective } from '../syntax-highlight/syntax-highlight-input.directive';
 import { shouldAutoLoadExample } from '../shared/app-preferences';
 import { copyToClipboard } from '../shared/clipboard';
+import { EditorPanelComponent } from '../shared/editor-panel';
 import { JsonTreeComponent } from '../shared/json-tree';
-import { SendToMenuComponent } from '../shared/send-to';
+import { OutputCopyVariant } from '../shared/output-actions';
 import { ToolActionsService } from '../shared/tool-actions.service';
-import { buildShareUrl, clearToolDraft, HandoffTarget, readShareState, readToolDraft, saveToolDraft, ToolHandoffService } from '../shared/tool-handoff';
+import { buildShareUrl, HandoffTarget, readShareState, readToolDraft, saveToolDraft, clearToolDraft, ToolHandoffService } from '../shared/tool-handoff';
+import { ToolShellComponent } from '../shared/tool-shell';
 import {
   AcronymMode,
   CaseMode,
@@ -41,7 +43,7 @@ const SAMPLE_CONVERTER_JSON = `[
 
 @Component({
   selector: 'app-json-converter',
-  imports: [MatCardModule, MatButtonModule, MatIconModule, SyntaxHighlightInputDirective, JsonTreeComponent, SendToMenuComponent],
+  imports: [MatCardModule, MatButtonModule, MatIconModule, SyntaxHighlightInputDirective, JsonTreeComponent, ToolShellComponent, EditorPanelComponent],
   standalone: true,
   templateUrl: './json-converter.html',
   styleUrl: './json-converter.scss'
@@ -86,6 +88,32 @@ export class JsonConverter implements AfterViewInit {
   readonly indent = signal<2 | 4>(2);
   readonly copyMenuOriginalOpen = signal(false);
   readonly copyMenuConvertedOpen = signal(false);
+
+  readonly renamedSummaryLabel = computed(() => {
+    const c = this.renamedCount();
+    const ign = this.ignoredCount();
+    const base = `${c} ${c === 1 ? 'key' : 'keys'} renamed`;
+    return ign ? `${base} · ${ign} ignored` : base;
+  });
+
+  readonly collisionWarningLabel = computed(() => {
+    const col = this.collisions().length;
+    if (!col) return '';
+    return `${this.renamedCount()} renamed · ${col} ${col === 1 ? 'collision' : 'collisions'}`;
+  });
+
+  readonly shareStateObj = computed(() => ({
+    caseMode: this.caseMode(),
+    deep: this.deep(),
+    acronymMode: this.acronymMode(),
+    ignoreKeys: this.ignoreKeysInput(),
+    json: this.originalJson(),
+  }));
+
+  readonly convertedCopyVariants: OutputCopyVariant[] = [
+    { id: 'minified', label: 'Copy Minified JSON', icon: 'compress', action: () => void this.copyMinified('converted') },
+    { id: 'original', label: 'Copy Original JSON', icon: 'content_copy', action: () => void this.copy('original') },
+  ];
 
   readonly caseModes: { value: CaseMode; label: string }[] = [
     { value: 'pascal',      label: 'PascalCase' },
@@ -250,15 +278,17 @@ export class JsonConverter implements AfterViewInit {
     }
   }
 
+  onPanelPaste(text: string): void {
+    this.applyJsonString(text);
+  }
+
+  onPanelFileLoad(payload: { filename: string; content: string }): void {
+    this.applyJsonString(payload.content);
+  }
+
   async share(): Promise<void> {
     if (!this.originalJson()) return;
-    const url = buildShareUrl('converter', {
-      caseMode: this.caseMode(),
-      deep: this.deep(),
-      acronymMode: this.acronymMode(),
-      ignoreKeys: this.ignoreKeysInput(),
-      json: this.originalJson(),
-    });
+    const url = buildShareUrl('converter', this.shareStateObj());
     if (await copyToClipboard(url)) {
       this.shared.set(true);
       setTimeout(() => this.shared.set(false), 2000);

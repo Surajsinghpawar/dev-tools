@@ -1,108 +1,134 @@
-<div class="page">
-  <mat-card class="options-card">
-    <div class="opt-group">
-      <button class="mode-btn" [class.active]="direction() === 'cs-to-ts'" (click)="setDirection('cs-to-ts')">
-        C# → TypeScript
-      </button>
-      <button class="mode-btn" [class.active]="direction() === 'ts-to-cs'" (click)="setDirection('ts-to-cs')">
-        TypeScript → C#
-      </button>
+<app-tool-shell
+  toolPath="csharp-ts"
+  [hasOptions]="true"
+  [hasExtraOptions]="true"
+  [extraOptionsLabel]="direction() === 'cs-to-ts' ? 'TypeScript Options' : 'C# Options'"
+  [extraOptionsDefaultOpen]="true">
+  <div shellHeaderActions class="dt-header-actions">
+    <button type="button" class="dt-btn-secondary" [disabled]="!output()" (click)="swap()" title="Swap C# and TypeScript">
+      <mat-icon>swap_horiz</mat-icon>
+      <span>Swap</span>
+    </button>
+  </div>
+
+  <ng-container toolOptions>
+    <div class="seg-group" role="radiogroup" aria-label="Conversion direction">
+      <button type="button" role="radio" [attr.aria-checked]="direction() === 'cs-to-ts'" class="seg-btn" [class.active]="direction() === 'cs-to-ts'" (click)="setDirection('cs-to-ts')">C# → TypeScript</button>
+      <button type="button" role="radio" [attr.aria-checked]="direction() === 'ts-to-cs'" class="seg-btn" [class.active]="direction() === 'ts-to-cs'" (click)="setDirection('ts-to-cs')">TypeScript → C#</button>
     </div>
 
     @if (direction() === 'cs-to-ts') {
-      <div class="opt-group">
-        <button class="pill-btn" [class.active]="camelCase()" (click)="toggleCamelCase()">camelCase</button>
-        <button class="pill-btn" [class.active]="nullableStyle() === 'optional'" (click)="setNullableStyle('optional')">prop?: T</button>
-        <button class="pill-btn" [class.active]="nullableStyle() === 'union-null'" (click)="setNullableStyle('union-null')">prop: T | null</button>
-        <button class="pill-btn" [class.active]="nullableStyle() === 'both'" (click)="setNullableStyle('both')">prop?: T | null</button>
-        <button class="pill-btn" [class.active]="tsKind() === 'type'" (click)="setTsKind(tsKind() === 'interface' ? 'type' : 'interface')">{{ tsKind() === 'type' ? 'export type' : 'interface' }}</button>
-        <button class="pill-btn" [class.active]="dateAsDate()" (click)="toggleDateAsDate()" title="Map C# DateTime to JS Date instead of string">Date</button>
-      </div>
+      <label class="dt-toggle">
+        <input type="checkbox" [checked]="camelCase()" (change)="toggleCamelCase()" />
+        <span class="dt-toggle-track"></span>
+        <span class="dt-toggle-label">camelCase Props</span>
+      </label>
     } @else {
-      <div class="opt-group">
-        <button class="pill-btn" [class.active]="useRecords()" (click)="toggleRecords()">C# Records</button>
-        <button class="pill-btn" [class.active]="includeJsonPropertyName()" (click)="toggleJsonPropertyName()">[JsonPropertyName]</button>
-        <button class="pill-btn" [class.active]="numberType() === 'decimal'" (click)="setNumberType('decimal')">decimal</button>
-        <button class="pill-btn" [class.active]="numberType() === 'int'" (click)="setNumberType('int')">int</button>
-        <button class="pill-btn" [class.active]="numberType() === 'double'" (click)="setNumberType('double')">double</button>
-        <label class="ns-label">
-          Namespace
-          <input type="text" class="ns-input" [value]="namespace()" (input)="onNsInput($event)" />
-        </label>
-      </div>
+      <label class="dt-toggle">
+        <input type="checkbox" [checked]="useRecords()" (change)="toggleRecords()" />
+        <span class="dt-toggle-track"></span>
+        <span class="dt-toggle-label">Generate Records</span>
+      </label>
     }
+  </ng-container>
 
-    <div class="opt-group right">
-      <button class="copy-btn" (click)="loadExample()">
-        <mat-icon>auto_fix_high</mat-icon> Example
-      </button>
-      <button class="copy-btn" (click)="paste()">
-        <mat-icon>content_paste</mat-icon> Paste
-      </button>
-      <button class="copy-btn" [disabled]="!output()" (click)="swap()">
-        <mat-icon>swap_horiz</mat-icon> Swap
-      </button>
-      @if (rawInput()) {
-        <button class="copy-btn" (click)="clear()">
-          <mat-icon>clear</mat-icon> Clear
-        </button>
-      }
-    </div>
-  </mat-card>
+  <ng-container toolExtraOptions>
+    @if (direction() === 'cs-to-ts') {
+      <div class="seg-group" role="radiogroup" aria-label="TypeScript declaration kind">
+        <button type="button" role="radio" [attr.aria-checked]="tsKind() === 'interface'" class="seg-btn" [class.active]="tsKind() === 'interface'" (click)="setTsKind('interface')">interface</button>
+        <button type="button" role="radio" [attr.aria-checked]="tsKind() === 'type'" class="seg-btn" [class.active]="tsKind() === 'type'" (click)="setTsKind('type')">type</button>
+      </div>
+      <div class="seg-group" role="radiogroup" aria-label="Nullable property style">
+        <button type="button" role="radio" [attr.aria-checked]="nullableStyle() === 'optional'" class="seg-btn" [class.active]="nullableStyle() === 'optional'" (click)="setNullableStyle('optional')">prop?: T</button>
+        <button type="button" role="radio" [attr.aria-checked]="nullableStyle() === 'union-null'" class="seg-btn" [class.active]="nullableStyle() === 'union-null'" (click)="setNullableStyle('union-null')">T | null</button>
+        <button type="button" role="radio" [attr.aria-checked]="nullableStyle() === 'both'" class="seg-btn" [class.active]="nullableStyle() === 'both'" (click)="setNullableStyle('both')">?: T | null</button>
+      </div>
+      <label class="dt-toggle">
+        <input type="checkbox" [checked]="dateAsDate()" (change)="toggleDateAsDate()" />
+        <span class="dt-toggle-track"></span>
+        <span class="dt-toggle-label">DateTime as Date</span>
+      </label>
+    } @else {
+      <div class="seg-group" role="radiogroup" aria-label="Number type mapping">
+        <button type="button" role="radio" [attr.aria-checked]="numberType() === 'decimal'" class="seg-btn" [class.active]="numberType() === 'decimal'" (click)="setNumberType('decimal')">decimal</button>
+        <button type="button" role="radio" [attr.aria-checked]="numberType() === 'int'" class="seg-btn" [class.active]="numberType() === 'int'" (click)="setNumberType('int')">int</button>
+        <button type="button" role="radio" [attr.aria-checked]="numberType() === 'double'" class="seg-btn" [class.active]="numberType() === 'double'" (click)="setNumberType('double')">double</button>
+      </div>
+      <label class="ns-label">
+        <span>Namespace</span>
+        <input type="text" class="ns-input" spellcheck="false" autocomplete="off" [value]="namespace()" (input)="onNsInput($event)" />
+      </label>
+      <label class="dt-toggle">
+        <input type="checkbox" [checked]="includeJsonPropertyName()" (change)="toggleJsonPropertyName()" />
+        <span class="dt-toggle-track"></span>
+        <span class="dt-toggle-label">[JsonPropertyName]</span>
+      </label>
+    }
+  </ng-container>
 
   <div class="io-row">
-    <mat-card class="io-card">
-      <div class="card-title">{{ direction() === 'cs-to-ts' ? 'C# DTO / Record Input' : 'TypeScript Interface Input' }}</div>
+    <app-editor-panel
+      [title]="direction() === 'cs-to-ts' ? 'C# Classes / Records' : 'TypeScript Interfaces / Types'"
+      mode="input"
+      [text]="rawInput()"
+      [hasContent]="!!rawInput()"
+      [error]="error()"
+      [valid]="!!rawInput().trim() && !error()"
+      validLabel="Parsed"
+      emptyHint="Paste C# DTOs or TypeScript interfaces"
+      accept=".cs,.ts,.txt"
+      [showPaste]="true"
+      [showUpload]="true"
+      [showClear]="true"
+      [showExample]="true"
+      (pasteText)="onPanelPaste($event)"
+      (fileLoad)="onPanelFileLoad($event)"
+      (clearClick)="clear()"
+      (exampleClick)="loadExample()">
       <pre
         #inputPre
         contenteditable="true"
+        spellcheck="false"
+        autocomplete="off"
+        autocorrect="off"
+        autocapitalize="off"
+        data-gramm="false"
+        data-gramm_editor="false"
+        data-enable-grammarly="false"
         class="editable"
         [appSyntaxHighlightInput]="inputLang()"
-        [class.has-error]="error()"
+        [class.has-error]="!!error()"
         (input)="onInput($event)"
         (paste)="onPaste($event)"
-        [attr.data-placeholder]="direction() === 'cs-to-ts' ? 'Paste C# classes or records...' : 'Paste TypeScript interfaces...'"></pre>
-      @if (error()) {
-        <div class="error-bar">{{ error() }}</div>
-      }
-    </mat-card>
+        [attr.data-placeholder]="direction() === 'cs-to-ts' ? 'Paste C# classes or records here...' : 'Paste TypeScript interfaces or types here...'"></pre>
+    </app-editor-panel>
 
-    <mat-card class="io-card">
-      <div class="card-title">
-        {{ direction() === 'cs-to-ts' ? 'Angular TypeScript Output' : 'C# Model Output' }}
-        @if (output()) {
-          <app-output-actions
-            [payload]="output()"
-            [downloadFilename]="direction() === 'cs-to-ts' ? 'models.ts' : 'Models.cs'"
-            [targets]="sendTargets"
-            shareTool="csharp-ts"
-            [shareState]="{
-              direction: direction(),
-              input: rawInput(),
-              camelCase: camelCase(),
-              nullableStyle: nullableStyle(),
-              tsKind: tsKind(),
-              dateAsDate: dateAsDate(),
-              useRecords: useRecords(),
-              namespace: namespace(),
-              numberType: numberType(),
-              includeJsonPropertyName: includeJsonPropertyName()
-            }" />
-        }
-      </div>
+    <app-editor-panel
+      [title]="direction() === 'cs-to-ts' ? 'TypeScript Output' : 'C# Output'"
+      mode="output"
+      [text]="output()"
+      [hasContent]="!!output()"
+      [valid]="!!output()"
+      validLabel="Generated"
+      emptyHint="Converted models appear here"
+      [showOutputActions]="true"
+      [outputPayload]="output()"
+      [downloadFilename]="direction() === 'cs-to-ts' ? 'models.ts' : 'Models.cs'"
+      shareTool="csharp-ts"
+      [shareState]="shareStateObj()"
+      [targets]="sendTargets"
+      (exampleClick)="loadExample()">
       @if (output()) {
         <pre>@for (part of output() | syntaxHighlight:outputLang(); track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
       } @else {
-        <div class="empty-state">
-          <mat-icon>sync_alt</mat-icon>
-          <span>Paste {{ direction() === 'cs-to-ts' ? 'C# DTOs' : 'TypeScript interfaces' }} to convert</span>
-          <div class="empty-state-cta">
-            <button type="button" class="copy-btn" (click)="loadExample()">
-              <mat-icon>auto_fix_high</mat-icon> Try Example
-            </button>
-          </div>
+        <div class="dt-empty-state">
+          <mat-icon>swap_horiz</mat-icon>
+          <span>Paste C# or TypeScript models on the left or load a sample.</span>
+          <button type="button" class="dt-btn-secondary" (click)="loadExample()">
+            <mat-icon>auto_fix_high</mat-icon> Load Sample
+          </button>
         </div>
       }
-    </mat-card>
+    </app-editor-panel>
   </div>
-</div>
+</app-tool-shell>

@@ -1,0 +1,263 @@
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
+import { MatIconModule } from '@angular/material/icon';
+import { getSafeStorage } from './clipboard';
+import { normalizeToolPath } from './favorites';
+import { ToolActionsService } from './tool-actions.service';
+import { TOOL_CATALOG } from './tool-catalog';
+import type { ToolGuideInfo } from '../tool-guide/tool-guides.data';
+
+const GUIDE_STORAGE_KEY = 'dev-tools-guide-open';
+
+function readStoredGuideOpen(): boolean {
+  try {
+    return getSafeStorage()?.getItem(GUIDE_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+@Component({
+  selector: 'app-tool-shell',
+  standalone: true,
+  imports: [MatIconModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <div class="dt-tool-shell">
+      <header class="dt-shell-header">
+        <div class="dt-shell-bar">
+          <div class="dt-shell-title-wrap">
+            <span class="dt-shell-icon" aria-hidden="true">
+              <mat-icon>{{ resolvedIcon() }}</mat-icon>
+            </span>
+            <div class="dt-shell-title-text">
+              @if (resolvedCategory()) {
+                <span class="dt-shell-cat">{{ resolvedCategory() }}</span>
+              }
+              <h1 class="dt-shell-h1">{{ resolvedTitle() }}</h1>
+              @if (resolvedDescription()) {
+                <span class="dt-shell-desc" [title]="resolvedDescription()">{{ resolvedDescription() }}</span>
+              }
+            </div>
+          </div>
+
+          <div class="dt-shell-actions">
+            <ng-content select="[shellHeaderActions]" />
+            @if (guide()) {
+              <button
+                type="button"
+                class="dt-btn-secondary guide-toggle"
+                [class.active]="guideOpen()"
+                [attr.aria-expanded]="guideOpen()"
+                (click)="toggleGuide()"
+                title="Show or hide usage guide and supported formats">
+                <mat-icon>{{ guideOpen() ? 'expand_less' : 'help_outline' }}</mat-icon>
+                <span>{{ guideOpen() ? 'Hide Guide' : 'Guide' }}</span>
+              </button>
+            }
+          </div>
+        </div>
+
+        @if (guideOpen() && guide(); as g) {
+          <div class="dt-guide-drawer" role="region" aria-label="Tool guide">
+            <div class="dt-guide-col">
+              <div class="dt-guide-sub">How to use</div>
+              <ol class="dt-guide-steps">
+                @for (step of g.howToUse; track $index) {
+                  <li>{{ step }}</li>
+                }
+              </ol>
+            </div>
+            <div class="dt-guide-col">
+              <div class="dt-guide-sub">Supported Formats &amp; Features</div>
+              <div class="dt-guide-chips">
+                @for (item of g.formats; track item) {
+                  <span class="dt-guide-chip">{{ item }}</span>
+                }
+              </div>
+              @if (g.tip) {
+                <div class="dt-guide-tip">
+                  <mat-icon aria-hidden="true">tips_and_updates</mat-icon>
+                  <span>{{ g.tip }}</span>
+                </div>
+              }
+            </div>
+          </div>
+        }
+      </header>
+
+      @if (hasOptions()) {
+        <section class="dt-toolbar-card" aria-label="Tool options">
+          <div class="dt-toolbar-row">
+            <ng-content select="[toolOptions]" />
+            @if (hasExtraOptions()) {
+              <button
+                type="button"
+                class="dt-btn-secondary dt-toolbar-more"
+                [class.active]="extraOptionsOpen()"
+                [attr.aria-expanded]="extraOptionsOpen()"
+                (click)="toggleExtraOptions()"
+                [title]="extraOptionsTitle()">
+                <mat-icon>tune</mat-icon>
+                <span>{{ extraOptionsLabel() }}</span>
+              </button>
+            }
+          </div>
+          @if (hasExtraOptions() && extraOptionsOpen()) {
+            <div class="dt-toolbar-drawer">
+              <ng-content select="[toolExtraOptions]" />
+            </div>
+          }
+        </section>
+      }
+
+      <ng-content />
+    </div>
+  `,
+  styles: [`
+    :host { display: block; font-family: var(--dt-font); }
+    .dt-guide-drawer {
+      display: grid;
+      grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+      gap: 16px;
+      padding: 12px 16px 14px;
+      border-top: 1px solid var(--dt-border);
+      background: var(--dt-surface-2);
+    }
+    @media (max-width: 820px) {
+      .dt-guide-drawer { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+    }
+    .dt-guide-sub {
+      font-size: var(--dt-font-xs);
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      color: var(--dt-text-muted);
+      margin-bottom: 6px;
+    }
+    .dt-guide-steps {
+      margin: 0;
+      padding-left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      li { font-size: var(--dt-font-sm); line-height: 1.45; color: var(--dt-text); }
+    }
+    .dt-guide-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .dt-guide-chip {
+      padding: 2px 9px;
+      border-radius: var(--dt-radius-pill);
+      border: 1px solid var(--dt-border);
+      background: var(--dt-surface);
+      color: var(--dt-text);
+      font-size: var(--dt-font-xs);
+      font-weight: 500;
+    }
+    .dt-guide-tip {
+      margin-top: 8px;
+      display: flex;
+      align-items: flex-start;
+      gap: 6px;
+      padding: 8px 10px;
+      border-radius: var(--dt-radius-sm);
+      background: var(--dt-accent-soft);
+      color: var(--dt-text);
+      font-size: var(--dt-font-xs);
+      line-height: 1.45;
+      mat-icon { font-size: 16px; width: 16px; height: 16px; color: var(--dt-accent-text); flex-shrink: 0; margin-top: 1px; }
+    }
+    .dt-toolbar-more { margin-left: auto; }
+  `],
+})
+export class ToolShellComponent {
+  private readonly toolActions = inject(ToolActionsService);
+
+  readonly toolPath = input<string>('');
+  readonly title = input<string>('');
+  readonly description = input<string>('');
+  readonly icon = input<string>('');
+  readonly category = input<string>('');
+  readonly hasOptions = input<boolean>(true);
+  readonly hasExtraOptions = input<boolean>(false);
+  readonly extraOptionsLabel = input<string>('Options');
+  readonly extraOptionsTitle = input<string>('Configure additional options');
+  readonly extraOptionsDefaultOpen = input<boolean>(false);
+
+  readonly guideOpen = signal<boolean>(readStoredGuideOpen());
+  readonly extraOptionsOpen = signal<boolean>(false);
+  private readonly guidesMap = signal<Record<string, ToolGuideInfo> | null>(null);
+  private loadStarted = false;
+  private lastGuideTick = this.toolActions.guideOpenTick();
+  private extraInitialized = false;
+
+  readonly canonicalPath = computed(() => normalizeToolPath(this.toolPath().trim()));
+
+  readonly catalogEntry = computed(() => {
+    const p = this.canonicalPath();
+    return p ? TOOL_CATALOG.find(t => t.path === p) ?? null : null;
+  });
+
+  readonly guide = computed<ToolGuideInfo | null>(() => {
+    const p = this.toolPath().trim();
+    const map = this.guidesMap();
+    if (!map) return null;
+    return map[p] ?? map[this.canonicalPath()] ?? null;
+  });
+
+  readonly resolvedTitle = computed(() =>
+    this.title() || this.catalogEntry()?.label || this.guide()?.title || 'Developer Tool'
+  );
+
+  readonly resolvedDescription = computed(() =>
+    this.description() || this.catalogEntry()?.summary || this.guide()?.summary || ''
+  );
+
+  readonly resolvedIcon = computed(() =>
+    this.icon() || this.catalogEntry()?.icon || this.guide()?.icon || 'build'
+  );
+
+  readonly resolvedCategory = computed(() =>
+    this.category() || this.catalogEntry()?.category || this.guide()?.category || ''
+  );
+
+  constructor() {
+    effect(() => {
+      const p = this.toolPath().trim();
+      if (p && !this.loadStarted) {
+        this.loadStarted = true;
+        import('../tool-guide/tool-guides.data')
+          .then(m => this.guidesMap.set(m.TOOL_GUIDES))
+          .catch(() => {});
+      }
+    });
+
+    effect(() => {
+      const tick = this.toolActions.guideOpenTick();
+      if (tick !== this.lastGuideTick) {
+        this.lastGuideTick = tick;
+        this.guideOpen.set(true);
+      }
+    });
+
+    effect(() => {
+      const def = this.extraOptionsDefaultOpen();
+      if (!this.extraInitialized && def) {
+        this.extraInitialized = true;
+        this.extraOptionsOpen.set(true);
+      }
+    });
+  }
+
+  toggleGuide(): void {
+    const next = !this.guideOpen();
+    this.guideOpen.set(next);
+    try {
+      getSafeStorage()?.setItem(GUIDE_STORAGE_KEY, String(next));
+    } catch {
+      // Ignore storage errors.
+    }
+  }
+
+  toggleExtraOptions(): void {
+    this.extraOptionsOpen.update(v => !v);
+  }
+}

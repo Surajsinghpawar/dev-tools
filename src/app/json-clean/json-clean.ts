@@ -1,4 +1,4 @@
-import { AfterViewInit, Component, ElementRef, inject, signal, ViewChild } from '@angular/core';
+import { AfterViewInit, Component, computed, ElementRef, inject, signal, ViewChild } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
@@ -6,10 +6,12 @@ import { SyntaxHighlightInputDirective } from '../syntax-highlight/syntax-highli
 import { shouldAutoLoadExample } from '../shared/app-preferences';
 import { copyToClipboard, insertPlainTextAtSelection } from '../shared/clipboard';
 import { downloadTextFile } from '../shared/download';
+import { EditorPanelComponent } from '../shared/editor-panel';
 import { JsonTreeComponent } from '../shared/json-tree';
-import { SendToMenuComponent } from '../shared/send-to';
+import { OutputCopyVariant } from '../shared/output-actions';
 import { formatJsonError, parseJsonWithLocation, sortKeysDeep, tryFixRelaxedJson } from '../shared/text-metrics.util';
 import { buildShareUrl, clearToolDraft, HandoffTarget, readShareState, readToolDraft, saveToolDraft, ToolHandoffService } from '../shared/tool-handoff';
+import { ToolShellComponent } from '../shared/tool-shell';
 
 const SAMPLE_CLEAN_JSON = `{
   "zName": "Ada",
@@ -25,7 +27,7 @@ const SAMPLE_CLEAN_JSON = `{
 
 @Component({
   selector: 'app-json-clean',
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective, JsonTreeComponent, SendToMenuComponent],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective, JsonTreeComponent, ToolShellComponent, EditorPanelComponent],
   standalone: true,
   templateUrl: './json-clean.html',
   styleUrl: './json-clean.scss'
@@ -55,6 +57,19 @@ export class JsonClean implements AfterViewInit {
   readonly sortKeys = signal(false);
   readonly minify = signal(false);
   readonly indent = signal<2 | 4>(2);
+  readonly shareStateObj = computed(() => ({
+    json: this.rawInput(),
+    removeNulls: this.removeNulls(),
+    removeEmptyStrings: this.removeEmptyStrings(),
+    removeEmptyArrays: this.removeEmptyArrays(),
+    removeEmptyObjects: this.removeEmptyObjects(),
+    sortKeys: this.sortKeys(),
+    minify: this.minify(),
+    indent: this.indent(),
+  }));
+  readonly cleanCopyVariants: OutputCopyVariant[] = [
+    { id: 'minified', label: 'Copy Minified JSON', icon: 'compress', action: () => void this.copyMinifiedOutput() },
+  ];
 
   private jsonContent: any = null;
   private hasParsed = false;
@@ -103,6 +118,30 @@ export class JsonClean implements AfterViewInit {
       this.shared.set(true);
       setTimeout(() => this.shared.set(false), 1800);
     }
+  }
+
+  onPanelPaste(text: string): void {
+    if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = text;
+    this.process(text);
+  }
+
+  onPanelFileLoad(payload: { filename: string; content: string }): void {
+    if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = payload.content;
+    this.process(payload.content);
+  }
+
+  formatInputJson(): void {
+    if (!this.hasParsed || !this.inputPre?.nativeElement) return;
+    const formatted = JSON.stringify(this.jsonContent, null, this.indent());
+    this.inputPre.nativeElement.innerText = formatted;
+    this.process(formatted);
+  }
+
+  async copyMinifiedOutput(): Promise<void> {
+    if (!this.hasParsed) return;
+    let cleaned = this.clean(this.jsonContent);
+    if (this.sortKeys()) cleaned = sortKeysDeep(cleaned);
+    await copyToClipboard(JSON.stringify(cleaned));
   }
 
   setIndent(size: 2 | 4): void {

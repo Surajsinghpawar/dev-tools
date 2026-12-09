@@ -3,15 +3,16 @@ import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { shouldAutoLoadExample } from '../shared/app-preferences';
 import { copyToClipboard } from '../shared/clipboard';
-import { OutputActionsComponent } from '../shared/output-actions';
+import { EditorPanelComponent } from '../shared/editor-panel';
 import { HandoffTarget, readShareState } from '../shared/tool-handoff';
+import { ToolShellComponent } from '../shared/tool-shell';
 
 type LoremFormat = 'plain' | 'html' | 'markdown' | 'json';
 
 @Component({
   selector: 'app-lorem-ipsum',
   standalone: true,
-  imports: [MatCardModule, MatIconModule, OutputActionsComponent],
+  imports: [MatCardModule, MatIconModule, ToolShellComponent, EditorPanelComponent],
   templateUrl: './lorem.html',
   styleUrl: './lorem.scss'
 })

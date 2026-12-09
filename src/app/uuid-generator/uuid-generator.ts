@@ -4,15 +4,16 @@ import { MatIconModule } from '@angular/material/icon';
 import { DesignerHistory } from '../schema-designer/history.util';
 import { copyToClipboard } from '../shared/clipboard';
 import { ContextMenuItem, ContextMenuService } from '../shared/context-menu.service';
-import { OutputActionsComponent } from '../shared/output-actions';
+import { EditorPanelComponent } from '../shared/editor-panel';
+import { formatBulkTokens } from './uuid-generator.util';
 import { decodeUlidTimestampMs, decodeUuidV7TimestampMs, formatEpochReadable } from '../shared/smart-hover.util';
 import { ToolActionsService } from '../shared/tool-actions.service';
 import { buildSendToSubmenu } from '../shared/tool-context-menu';
 import { HandoffTarget, readShareState, readToolDraft, saveToolDraft, ToolHandoffService } from '../shared/tool-handoff';
+import { ToolShellComponent } from '../shared/tool-shell';
 import {
   BulkTokenFormat,
   formatBracedToken,
-  formatBulkTokens,
   formatCsharpGuidParse,
   formatTokenAsHexBytes,
   generateAlnumToken,
@@ -46,7 +47,7 @@ export interface GeneratedTokenItem {
 
 @Component({
   selector: 'app-uuid-generator',
-  imports: [MatCardModule, MatIconModule, OutputActionsComponent],
+  imports: [MatCardModule, MatIconModule, ToolShellComponent, EditorPanelComponent],
   standalone: true,
   templateUrl: './uuid-generator.html',
   styleUrl: './uuid-generator.scss'

@@ -1,67 +1,93 @@
-<div class="page">
-  <mat-card class="options-card">
-    <div class="opt-group">
-      <button class="mode-btn" [class.active]="outputMode() === 'ts'" (click)="outputMode.set('ts')">TypeScript FormGroup</button>
-      <button class="mode-btn" [class.active]="outputMode() === 'html'" (click)="outputMode.set('html')">HTML Template</button>
-      <button class="mode-btn" [class.active]="outputMode() === 'both'" (click)="outputMode.set('both')">TS + HTML</button>
+<app-tool-shell toolPath="ng-form" [hasOptions]="true">
+  <ng-container toolOptions>
+    <div class="seg-group" role="radiogroup" aria-label="Generated output tab">
+      <button type="button" role="radio" [attr.aria-checked]="outputMode() === 'ts'" class="seg-btn" [class.active]="outputMode() === 'ts'" (click)="setOutputMode('ts')">Component TS</button>
+      <button type="button" role="radio" [attr.aria-checked]="outputMode() === 'html'" class="seg-btn" [class.active]="outputMode() === 'html'" (click)="setOutputMode('html')">Template HTML</button>
+      <button type="button" role="radio" [attr.aria-checked]="outputMode() === 'both'" class="seg-btn" [class.active]="outputMode() === 'both'" (click)="setOutputMode('both')">TS + HTML</button>
     </div>
 
-    <button class="pill-btn" [class.active]="useMaterial()" (click)="toggleMaterial()">Angular Material</button>
-
-    <label class="field-label">Form Name
-      <input type="text" class="text-input" [value]="formName()" (input)="onFormName($event)" />
+    <label class="field-label">
+      <span>Form Field Name</span>
+      <input type="text" class="text-input" spellcheck="false" autocomplete="off" [value]="formName()" (input)="onFormName($event)" />
     </label>
 
-    <div class="opt-group right">
-      <button class="copy-btn" (click)="loadExample('cs')"><mat-icon>auto_fix_high</mat-icon> C# DTO</button>
-      <button class="copy-btn" (click)="loadExample('json')">JSON</button>
-      @if (rawInput()) {
-        <button class="copy-btn" (click)="clear()"><mat-icon>clear</mat-icon> Clear</button>
-      }
-    </div>
-  </mat-card>
+    <label class="dt-toggle" title="Wrap inputs with mat-form-field and mat-error components">
+      <input type="checkbox" [checked]="useMaterial()" (change)="toggleMaterial()" />
+      <span class="dt-toggle-track"></span>
+      <span class="dt-toggle-label">Angular Material</span>
+    </label>
+  </ng-container>
 
   <div class="io-row">
-    <mat-card class="io-card">
-      <div class="card-title">C# DTO / JSON Input</div>
+    <app-editor-panel
+      title="DTO / Interface / JSON Input"
+      mode="input"
+      [text]="rawInput()"
+      [hasContent]="!!rawInput()"
+      [error]="error()"
+      [valid]="!!rawInput().trim() && !error()"
+      validLabel="Parsed"
+      emptyHint="Paste C# DTO, TS interface, or JSON object"
+      accept=".cs,.ts,.json,.txt"
+      [showPaste]="true"
+      [showUpload]="true"
+      [showClear]="true"
+      [showExample]="true"
+      (pasteText)="onPanelPaste($event)"
+      (fileLoad)="onPanelFileLoad($event)"
+      (clearClick)="clear()"
+      (exampleClick)="loadDefaultExample()">
+      <ng-container ngProjectAs="[panelActions]">
+        <button type="button" class="dt-btn-ghost" (click)="loadExample('cs')" title="Load sample C# DTO with validation attributes">C# DTO</button>
+        <button type="button" class="dt-btn-ghost" (click)="loadExample('json')" title="Load sample JSON payload">JSON</button>
+      </ng-container>
+
       <pre
         #inputPre
         contenteditable="true"
+        spellcheck="false"
+        autocomplete="off"
+        autocorrect="off"
+        autocapitalize="off"
+        data-gramm="false"
+        data-gramm_editor="false"
+        data-enable-grammarly="false"
         class="editable"
         [appSyntaxHighlightInput]="inputLang()"
-        [class.has-error]="error()"
+        [class.has-error]="!!error()"
         (input)="onInput($event)"
         (paste)="onPaste($event)"
-        [attr.data-placeholder]="'Paste a C# class (with [Required], [EmailAddress], [Range]...) or JSON object...'"></pre>
-      @if (error()) { <div class="error-bar">{{ error() }}</div> }
-    </mat-card>
+        [attr.data-placeholder]="'Paste C# DTO with [Required]/[Range], TS interface, or sample JSON...'"></pre>
+    </app-editor-panel>
 
-    <mat-card class="io-card">
-      <div class="card-title">
-        {{ outputMode() === 'ts' ? 'Reactive Form TypeScript' : outputMode() === 'html' ? 'Form Validation Template' : 'TypeScript + HTML Output' }}
-        @if (fieldCount()) { <span class="stat-pill">{{ fieldCount() }} controls</span> }
-        @if (activeOutput()) {
-          <app-output-actions
-            [payload]="activeOutput()"
-            [downloadFilename]="outputMode() === 'html' ? 'user-form.html' : 'user-form.ts'"
-            [targets]="sendTargets"
-            shareTool="ng-form"
-            [shareState]="{ outputMode: outputMode(), useMaterial: useMaterial(), formName: formName(), input: rawInput() }" />
-        }
-      </div>
+    <app-editor-panel
+      [title]="'Generated Reactive Form (' + outputMode().toUpperCase() + ')'"
+      mode="output"
+      [text]="activeOutput()"
+      [hasContent]="!!activeOutput()"
+      [infoLabel]="fieldCount() ? (fieldCount() + ' controls') : ''"
+      [valid]="!!activeOutput()"
+      validLabel="Generated"
+      emptyHint="Form code appears here"
+      [showOutputActions]="true"
+      [outputPayload]="activeOutput()"
+      [copyVariants]="ngFormCopyVariants"
+      [downloadFilename]="outputFilename()"
+      shareTool="ng-form"
+      [shareState]="{ outputMode: outputMode(), useMaterial: useMaterial(), formName: formName(), input: rawInput() }"
+      [targets]="sendTargets"
+      (exampleClick)="loadDefaultExample()">
       @if (activeOutput()) {
         <pre>@for (part of activeOutput() | syntaxHighlight:(outputMode() === 'html' ? 'xml' : 'typescript'); track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
       } @else {
-        <div class="empty-state">
+        <div class="dt-empty-state">
           <mat-icon>dynamic_form</mat-icon>
-          <span>Paste a C# DTO or JSON object to generate an Angular Reactive Form</span>
-          <div class="empty-state-cta">
-            <button type="button" class="copy-btn" (click)="loadExample('cs')">
-              <mat-icon>auto_fix_high</mat-icon> Try Example
-            </button>
-          </div>
+          <span>Paste a C# DTO, TypeScript interface, or JSON sample on the left.</span>
+          <button type="button" class="dt-btn-secondary" (click)="loadDefaultExample()">
+            <mat-icon>auto_fix_high</mat-icon> Load Sample
+          </button>
         </div>
       }
-    </mat-card>
+    </app-editor-panel>
   </div>
-</div>
+</app-tool-shell>

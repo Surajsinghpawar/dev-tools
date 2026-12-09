@@ -1,16 +1,28 @@
-@use '../../shared' as s;
+@use '../../_shared' as s;
+
 :host { display: block; font-family: s.$font; }
-.page { @include s.page-layout(); }
-.options-card, .text-card { @include s.card(); }
-.options-card { padding: 12px 16px !important; }
-.options-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; }
-.mode-group { display: flex; flex-wrap: wrap; gap: 8px; }
-.mode-btn { @include s.teams-btn(); background: s.$surface-2; color: s.$text-muted; &.active { background: var(--app-btn-bg, s.$purple); color: #fff; } }
-.count-label { display: flex; align-items: center; gap: 8px; margin-left: auto; font-size: 12px; color: s.$text-muted; }
-.count-input { @include s.text-input(); width: 72px; padding: 7px; font-size: 13px; }
-.generate-btn { @include s.teams-btn(); }
-.card-title { @include s.card-title(); }
-.btn-group { margin-left: auto; display: flex; gap: 6px; }
-.copy-btn { @include s.copy-btn(); }
-.output-pre { @include s.code-pre(480px); white-space: pre-wrap; word-break: break-word; }
-.empty-state { @include s.empty-state(480px); }
+
+.count-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--dt-font-xs, 12px);
+  font-weight: 600;
+  color: s.$text-muted;
+}
+
+.count-input {
+  @include s.text-input();
+  width: 72px;
+  padding: 5px 8px;
+  font-size: var(--dt-font-sm, 13px);
+}
+
+.output-pre {
+  @include s.code-pre();
+  height: 100%;
+  min-height: 100%;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: normal;
+}

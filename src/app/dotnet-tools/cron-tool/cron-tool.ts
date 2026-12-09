@@ -5,6 +5,7 @@ import { copyToClipboard } from '../../shared/clipboard';
 import { downloadTextFile } from '../../shared/download';
 import { OutputActionsComponent } from '../../shared/output-actions';
 import { buildShareUrl, HandoffTarget, readShareState, ToolHandoffService } from '../../shared/tool-handoff';
+import { ToolShellComponent } from '../../shared/tool-shell';
 import { SyntaxHighlightPipe, SyntaxLanguage } from '../../syntax-highlight/syntax-highlight.pipe';
 import { parseCronExpression } from './cron.util';
 
@@ -21,7 +22,7 @@ const PRESETS = [
 
 @Component({
   selector: 'app-cron-tool',
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, OutputActionsComponent],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, OutputActionsComponent, ToolShellComponent],
   standalone: true,
   templateUrl: './cron-tool.html',
   styleUrl: './cron-tool.scss'
@@ -122,6 +123,12 @@ export class CronTool implements OnInit {
     }
   });
 
+  readonly runsPayload = computed(() => {
+    const runs = this.parsedState().result?.nextRuns;
+    if (!runs?.length) return '';
+    return runs.map((r, i) => `${i + 1}. ${r.utc}  (${this.formatRunInZone(r.utc, r.local)})`).join('\n');
+  });
+
   readonly snippetFilename = computed(() => {
     switch (this.snippetTab()) {
       case 'spring': return 'ScheduledTasks.java';
@@ -205,6 +212,10 @@ export class CronTool implements OnInit {
 
   applyPreset(expr: string): void {
     this.expression.set(expr);
+  }
+
+  loadExample(): void {
+    this.expression.set('0 */15 * * 1-5');
   }
 
   clear(): void {

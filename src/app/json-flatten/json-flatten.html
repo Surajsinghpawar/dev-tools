@@ -1,75 +1,97 @@
-<div class="page">
+<app-tool-shell toolPath="flatten" [hasOptions]="true">
+  <div shellHeaderActions class="dt-header-actions">
+    <button type="button" class="dt-btn-secondary" [disabled]="!output()" (click)="swap()" title="Swap flattened and nested JSON">
+      <mat-icon>swap_horiz</mat-icon>
+      <span>Swap</span>
+    </button>
+  </div>
 
-  <mat-card class="options-card">
-    <div class="options-row">
-      <div class="mode-group">
-        <button class="mode-btn" [class.active]="mode() === 'flatten'" (click)="setMode('flatten')">
-          <mat-icon>compress</mat-icon> Flatten
-        </button>
-        <button class="mode-btn" [class.active]="mode() === 'unflatten'" (click)="setMode('unflatten')">
-          <mat-icon>unfold_more</mat-icon> Unflatten
-        </button>
-      </div>
-      <label class="sep-label">
-        Separator:
-        <input class="sep-input" [value]="separator()" (input)="onSepInput($event)" maxlength="3" />
-      </label>
-      @if (mode() === 'flatten') {
-        <button type="button" class="copy-btn" [class.active-mini]="flattenArrays()" (click)="toggleFlattenArrays()" title="Also flatten array indices like tags.0, tags.1">
-          <mat-icon>data_array</mat-icon> Flatten arrays
-        </button>
-      }
-      <div class="btn-group">
-        <button class="copy-btn" (click)="loadExample()"><mat-icon>auto_fix_high</mat-icon> Example</button>
-        <button class="copy-btn" [disabled]="!output()" (click)="swap()"><mat-icon>swap_horiz</mat-icon> Swap</button>
-        @if (rawInput()) {
-          <button class="copy-btn" (click)="clear()"><mat-icon>clear</mat-icon> Clear</button>
-        }
-      </div>
+  <ng-container toolOptions>
+    <div class="seg-group" role="radiogroup" aria-label="Flatten mode">
+      <button type="button" role="radio" [attr.aria-checked]="mode() === 'flatten'" class="seg-btn" [class.active]="mode() === 'flatten'" (click)="setMode('flatten')">Flatten</button>
+      <button type="button" role="radio" [attr.aria-checked]="mode() === 'unflatten'" class="seg-btn" [class.active]="mode() === 'unflatten'" (click)="setMode('unflatten')">Unflatten</button>
     </div>
-  </mat-card>
+
+    <label class="sep-label">
+      <span>Separator</span>
+      <input class="sep-input" [value]="separator()" (input)="onSepInput($event)" maxlength="3" aria-label="Path separator" />
+    </label>
+
+    @if (mode() === 'flatten') {
+      <label class="dt-toggle" title="Flatten array indices like tags.0, tags.1">
+        <input type="checkbox" [checked]="flattenArrays()" (change)="toggleFlattenArrays()" />
+        <span class="dt-toggle-track"></span>
+        <span class="dt-toggle-label">Flatten arrays</span>
+      </label>
+    }
+  </ng-container>
 
   <div class="json-container">
-
-    <mat-card class="json-card">
-      <div class="json-title">
-        Input JSON
-        @if (canFixJson()) {
-          <button class="copy-btn fix-btn" style="margin-left:auto" (click)="fixInputJson()">
-            <mat-icon>auto_fix_high</mat-icon> Fix JSON
-          </button>
-        }
-      </div>
+    <app-editor-panel
+      title="Input JSON"
+      mode="input"
+      [text]="rawInput()"
+      [hasContent]="!!rawInput()"
+      [error]="parseError()"
+      [valid]="!!rawInput().trim() && !parseError()"
+      validLabel="Valid JSON"
+      emptyHint="Edit or paste JSON"
+      accept=".json,.txt"
+      [showPaste]="true"
+      [showUpload]="true"
+      [showClear]="true"
+      [showExample]="true"
+      [showFormat]="!parseError()"
+      [canFormat]="!!rawInput().trim() && !parseError()"
+      [showFix]="canFixJson()"
+      (pasteText)="onPanelPaste($event)"
+      (fileLoad)="onPanelFileLoad($event)"
+      (clearClick)="clear()"
+      (exampleClick)="loadExample()"
+      (formatClick)="formatInputJson()"
+      (fixClick)="fixInputJson()">
       <pre
         #inputPre
         contenteditable="true"
+        spellcheck="false"
+        autocomplete="off"
+        autocorrect="off"
+        autocapitalize="off"
+        data-gramm="false"
+        data-gramm_editor="false"
+        data-enable-grammarly="false"
         class="editable"
         appSyntaxHighlightInput="json"
         [class.has-error]="parseError()"
         (input)="onInput($event)"
         (paste)="onPaste($event)"
-        [attr.data-placeholder]="'Paste JSON here...'"></pre>
-      @if (parseError()) { <div class="error-bar">{{ parseError() }}</div> }
-    </mat-card>
+        [attr.data-placeholder]="'Paste or drop JSON here...'"></pre>
+    </app-editor-panel>
 
-    <mat-card class="json-card">
-      <div class="json-title">
-        {{ mode() === 'flatten' ? 'Flattened' : 'Unflattened' }} JSON
-        @if (output()) {
-          <div class="btn-group">
-            <button class="copy-btn" (click)="viewMode.set(viewMode() === 'code' ? 'tree' : 'code')">
-              <mat-icon>{{ viewMode() === 'tree' ? 'code' : 'account_tree' }}</mat-icon>
-              {{ viewMode() === 'tree' ? 'Code' : 'Tree' }}
-            </button>
-            <app-output-actions
-              [payload]="output()"
-              [downloadFilename]="mode() + 'ed.json'"
-              [targets]="sendTargets"
-              shareTool="flatten"
-              [shareState]="{ mode: mode(), sep: separator(), flattenArrays: flattenArrays(), json: rawInput() }" />
-          </div>
-        }
-      </div>
+    <app-editor-panel
+      [title]="mode() === 'flatten' ? 'Flattened JSON' : 'Unflattened JSON'"
+      mode="output"
+      [text]="output()"
+      [hasContent]="!!output()"
+      [busy]="busy()"
+      busyLabel="Processing in Web Worker…"
+      [valid]="!!output()"
+      validLabel="Ready"
+      emptyHint="Output appears here"
+      [showOutputActions]="true"
+      [outputPayload]="output()"
+      [downloadFilename]="mode() + 'ed.json'"
+      shareTool="flatten"
+      [shareState]="shareStateObj()"
+      [targets]="sendTargets"
+      (exampleClick)="loadExample()">
+      @if (output()) {
+        <button panelActions type="button" class="dt-btn-ghost" (click)="viewMode.set(viewMode() === 'code' ? 'tree' : 'code')">
+          <mat-icon>{{ viewMode() === 'tree' ? 'code' : 'account_tree' }}</mat-icon>
+          <span>{{ viewMode() === 'tree' ? 'Code' : 'Tree' }}</span>
+        </button>
+      }
+
       @if (output()) {
         @if (viewMode() === 'tree') {
           <app-json-tree [json]="output()" />
@@ -77,17 +99,14 @@
           <pre>@for (part of output() | syntaxHighlight:'json'; track $index) {<span [class]="'json-' + part.type">{{ part.text }}</span>}</pre>
         }
       } @else {
-        <div class="empty-state">
-          <mat-icon>arrow_back</mat-icon>
-          <span>Paste JSON to {{ mode() }} it</span>
-          <div class="empty-state-cta">
-            <button type="button" class="copy-btn" (click)="loadExample()">
-              <mat-icon>auto_fix_high</mat-icon> Try Example
-            </button>
-          </div>
+        <div class="dt-empty-state">
+          <mat-icon>unfold_more</mat-icon>
+          <span>Paste JSON on the left or load a sample to {{ mode() }} nested keys.</span>
+          <button type="button" class="dt-btn-secondary" (click)="loadExample()">
+            <mat-icon>auto_fix_high</mat-icon> Load Sample
+          </button>
         </div>
       }
-    </mat-card>
-
+    </app-editor-panel>
   </div>
-</div>
+</app-tool-shell>

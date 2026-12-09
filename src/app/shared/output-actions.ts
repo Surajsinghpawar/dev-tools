@@ -1,9 +1,17 @@
-import { Component, computed, input, signal } from '@angular/core';
+import { Component, computed, ElementRef, HostListener, inject, input, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { copyToClipboard } from './clipboard';
 import { downloadTextFile } from './download';
 import { SendToMenuComponent } from './send-to';
 import { buildShareUrl, HandoffTarget } from './tool-handoff';
+
+export interface OutputCopyVariant {
+  id: string;
+  label: string;
+  icon?: string;
+  getValue?: () => string;
+  action?: () => void;
+}
 
 @Component({
   selector: 'app-output-actions',
@@ -12,21 +20,73 @@ import { buildShareUrl, HandoffTarget } from './tool-handoff';
   template: `
     <div class="btn-group">
       @if (showCopy()) {
-        <button type="button" class="copy-btn" [disabled]="!hasPayload()" (click)="copy()" [title]="copyTitle()">
-          <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
-          {{ copied() ? 'Copied' : copyLabel() }}
-        </button>
+        @if (copyVariants().length > 0) {
+          <div class="split-copy">
+            <button
+              type="button"
+              class="copy-btn split-main"
+              [disabled]="!hasPayload()"
+              (click)="copy()"
+              [title]="copyTitle()"
+              [attr.aria-label]="copyTitle()">
+              <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+              <span>{{ copied() ? copiedVariantLabel() : copyLabel() }}</span>
+            </button>
+            <button
+              type="button"
+              class="copy-btn split-caret"
+              [disabled]="!hasPayload()"
+              aria-label="More copy and export options"
+              [attr.aria-expanded]="menuOpen()"
+              (click)="toggleMenu($event)">
+              <mat-icon>expand_more</mat-icon>
+            </button>
+            @if (menuOpen() && hasPayload()) {
+              <div class="copy-dropdown" role="menu">
+                @for (v of copyVariants(); track v.id) {
+                  <button type="button" class="copy-drop-item" role="menuitem" (click)="runVariant(v)">
+                    <mat-icon>{{ v.icon || 'content_copy' }}</mat-icon>
+                    <span>{{ v.label }}</span>
+                  </button>
+                }
+              </div>
+            }
+          </div>
+        } @else {
+          <button
+            type="button"
+            class="copy-btn"
+            [disabled]="!hasPayload()"
+            (click)="copy()"
+            [title]="copyTitle()"
+            [attr.aria-label]="copyTitle()">
+            <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+            <span>{{ copied() ? 'Copied' : copyLabel() }}</span>
+          </button>
+        }
       }
-      @if (downloadFilename()) {
-        <button type="button" class="copy-btn" [disabled]="!hasPayload()" (click)="download()" [title]="'Download ' + downloadFilename()">
+      @if (showDownload() && downloadFilename()) {
+        <button
+          type="button"
+          class="copy-btn"
+          [disabled]="!hasPayload()"
+          (click)="download()"
+          [title]="'Download ' + downloadFilename()"
+          [attr.aria-label]="'Download ' + downloadFilename()">
           <mat-icon>download</mat-icon>
-          Download
+          <span>Download</span>
         </button>
       }
-      @if (shareTool()) {
-        <button type="button" class="copy-btn" [disabled]="!hasSharePayload()" (click)="share()" title="Copy shareable link with current input & options">
+      @if (showShare() && shareTool()) {
+        <button
+          type="button"
+          class="copy-btn"
+          [disabled]="!hasSharePayload()"
+          (click)="share()"
+          title="Copy shareable link with current input & options"
+          aria-label="Copy shareable link">
           <mat-icon>{{ shared() ? 'check' : 'share' }}</mat-icon>
-          {{ shared() ? 'Link Copied' : 'Share' }}
+          <span>{{ shared() ? 'Link Copied' : 'Share' }}</span>
         </button>
       }
       @if (targets().length > 0) {
@@ -35,31 +95,13 @@ import { buildShareUrl, HandoffTarget } from './tool-handoff';
     </div>
   `,
   styles: [`
-    :host { display: inline-flex; align-items: center; margin-left: auto; }
+    :host { display: inline-flex; align-items: center; }
     .btn-group { display: inline-flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
-    .copy-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      padding: 3px 10px;
-      border-radius: 999px;
-      border: 1px solid var(--app-border);
-      background: transparent;
-      font-family: var(--app-font, inherit);
-      font-size: 12px;
-      font-weight: 600;
-      color: var(--app-text-muted);
-      cursor: pointer;
-      white-space: nowrap;
-      text-transform: none;
-      letter-spacing: 0;
-    }
-    .copy-btn mat-icon { font-size: 14px; width: 14px; height: 14px; }
-    .copy-btn:hover:not(:disabled) { color: var(--app-purple); border-color: var(--app-purple); background: var(--app-purple-light); }
-    .copy-btn:disabled { opacity: 0.45; cursor: not-allowed; }
   `],
 })
 export class OutputActionsComponent {
+  private readonly el = inject(ElementRef<HTMLElement>);
+
   readonly payload = input<string>('');
   readonly downloadFilename = input<string>('');
   readonly targets = input<HandoffTarget[]>([]);
@@ -68,9 +110,14 @@ export class OutputActionsComponent {
   readonly copyLabel = input<string>('Copy');
   readonly copyTitle = input<string>('Copy output to clipboard');
   readonly showCopy = input<boolean>(true);
+  readonly showDownload = input<boolean>(true);
+  readonly showShare = input<boolean>(true);
+  readonly copyVariants = input<OutputCopyVariant[]>([]);
 
   readonly copied = signal(false);
+  readonly copiedVariantLabel = signal('Copied');
   readonly shared = signal(false);
+  readonly menuOpen = signal(false);
 
   readonly hasPayload = computed(() => Boolean(this.payload()));
   readonly hasSharePayload = computed(() => {
@@ -85,9 +132,44 @@ export class OutputActionsComponent {
     return this.hasPayload();
   });
 
+  @HostListener('document:click', ['$event'])
+  onDocClick(event: Event): void {
+    if (!this.menuOpen()) return;
+    if (!this.el.nativeElement.contains(event.target as Node)) {
+      this.menuOpen.set(false);
+    }
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscape(): void {
+    this.menuOpen.set(false);
+  }
+
+  toggleMenu(event: Event): void {
+    event.stopPropagation();
+    this.menuOpen.update(v => !v);
+  }
+
   async copy(): Promise<void> {
+    this.menuOpen.set(false);
     if (!this.payload()) return;
     if (await copyToClipboard(this.payload())) {
+      this.copiedVariantLabel.set('Copied');
+      this.copied.set(true);
+      setTimeout(() => this.copied.set(false), 1800);
+    }
+  }
+
+  async runVariant(variant: OutputCopyVariant): Promise<void> {
+    this.menuOpen.set(false);
+    if (variant.action) {
+      variant.action();
+      return;
+    }
+    const val = variant.getValue?.();
+    if (!val) return;
+    if (await copyToClipboard(val)) {
+      this.copiedVariantLabel.set('Copied');
       this.copied.set(true);
       setTimeout(() => this.copied.set(false), 1800);
     }

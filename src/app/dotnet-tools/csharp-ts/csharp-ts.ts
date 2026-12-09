@@ -7,6 +7,8 @@ import { shouldAutoLoadExample } from '../../shared/app-preferences';
 import { copyToClipboard, insertPlainTextAtSelection, pasteFromClipboard } from '../../shared/clipboard';
 import { downloadTextFile } from '../../shared/download';
 import { OutputActionsComponent } from '../../shared/output-actions';
+import { ToolShellComponent } from '../../shared/tool-shell';
+import { EditorPanelComponent } from '../../shared/editor-panel';
 import { HandoffTarget, readShareState, ToolHandoffService } from '../../shared/tool-handoff';
 import { csharpToTypeScript, typeScriptToCSharp } from './csharp-ts.util';
 
@@ -32,7 +34,7 @@ const SAMPLE_TS = `export interface OrderSummary {
 
 @Component({
   selector: 'app-csharp-ts',
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective, OutputActionsComponent],
+  imports: [MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective, ToolShellComponent, EditorPanelComponent],
   standalone: true,
   templateUrl: './csharp-ts.html',
   styleUrl: './csharp-ts.scss'
@@ -102,6 +104,29 @@ export class CsharpTsTool implements AfterViewInit {
 
   readonly inputLang = computed(() => this.direction() === 'cs-to-ts' ? 'csharp' : 'typescript');
   readonly outputLang = computed(() => this.direction() === 'cs-to-ts' ? 'typescript' : 'csharp');
+
+  readonly shareStateObj = computed(() => ({
+    direction: this.direction(),
+    input: this.rawInput(),
+    camelCase: this.camelCase(),
+    nullableStyle: this.nullableStyle(),
+    tsKind: this.tsKind(),
+    dateAsDate: this.dateAsDate(),
+    useRecords: this.useRecords(),
+    namespace: this.namespace(),
+    numberType: this.numberType(),
+    includeJsonPropertyName: this.includeJsonPropertyName(),
+  }));
+
+  onPanelPaste(text: string): void {
+    this.rawInput.set(text);
+    if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = text;
+    this.convert();
+  }
+
+  onPanelFileLoad(payload: { filename: string; content: string }): void {
+    this.onPanelPaste(payload.content);
+  }
 
   onInput(e: Event): void {
     const el = e.target as HTMLElement;

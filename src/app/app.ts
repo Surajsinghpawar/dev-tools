@@ -23,9 +23,17 @@ import { FavoritesService, normalizeToolPath } from './shared/favorites';
 import { EditorAssistDirective } from './shared/editor-assist.directive';
 import { ToolActionsService } from './shared/tool-actions.service';
 import { openToolNavContextMenu } from './shared/tool-context-menu';
-import { scoreFuzzyToolMatch, TOOL_CATALOG, TOOL_CATEGORY_GROUPS, ToolCatalogEntry, ToolGroupId, toolSupportsEditorPrefs } from './shared/tool-catalog';
+import {
+  getFuzzyHighlightSegments,
+  HighlightSegment,
+  scoreFuzzyToolMatch,
+  TOOL_CATALOG,
+  TOOL_CATEGORY_GROUPS,
+  ToolCatalogEntry,
+  ToolGroupId,
+  toolSupportsEditorPrefs,
+} from './shared/tool-catalog';
 import { onDraftSaved, isDraftMemoryEnabled, setDraftMemoryEnabled } from './shared/tool-handoff';
-import { ToolGuideComponent } from './tool-guide/tool-guide';
 
 @Component({
   selector: 'app-root',
@@ -38,7 +46,6 @@ import { ToolGuideComponent } from './tool-guide/tool-guide';
     MatButtonModule,
     LineNumberManagerDirective,
     EditorAssistDirective,
-    ToolGuideComponent
   ],
   templateUrl: './app.html',
   styleUrl: './app.scss'
@@ -60,11 +67,12 @@ export class App implements OnInit {
   readonly toolQuery = signal('');
   readonly expandedGroups = signal<Record<ToolGroupId, boolean>>({
     json: true,
+    text: true,
     sql: true,
     security: true,
     devops: true,
-    text: true,
     frameworks: true,
+    utilities: true,
   });
 
   @ViewChild('paletteInput') paletteInput?: ElementRef<HTMLInputElement>;
@@ -126,39 +134,164 @@ export class App implements OnInit {
   });
 
   readonly paletteResults = computed(() => {
-    const q = this.paletteQuery().trim().toLowerCase();
+    const rawQ = this.paletteQuery();
+    const q = rawQ.trim().toLowerCase();
     const tabs = this.allTabs;
     const actions = this.toolActions.getActiveActions();
+
+    const hl = (label: string): HighlightSegment[] => getFuzzyHighlightSegments(label, rawQ);
+
     const matchedActions = actions
       .filter(a => !q || a.label.toLowerCase().includes(q) || (a.category ?? '').toLowerCase().includes(q))
       .map(a => ({
         kind: 'action' as const,
+        section: 'Current Tool',
         key: `act:${a.id}`,
         path: '',
         icon: a.icon,
         label: a.label,
+        segments: hl(a.label),
         badge: a.category ?? 'Current Tool',
         shortcut: a.shortcut,
         disabled: a.disabled,
         run: a.run,
       }));
 
+    const quickActionDefs: Array<{
+      id: string;
+      icon: string;
+      label: string;
+      keywords: string;
+      shortcut?: string;
+      run: () => void;
+    }> = [
+      {
+        id: 'qa-theme',
+        icon: this.isDark() ? 'light_mode' : 'dark_mode',
+        label: this.isDark() ? 'Switch to Light Theme' : 'Switch to Dark Theme',
+        keywords: 'theme light dark mode appearance toggle',
+        run: () => this.toggleTheme(),
+      },
+      {
+        id: 'qa-autosave',
+        icon: this.rememberDrafts() ? 'save' : 'save_as',
+        label: this.rememberDrafts() ? 'Disable Auto-Save Drafts' : 'Enable Auto-Save Drafts',
+        keywords: 'auto save drafts persist storage toggle',
+        shortcut: 'Alt+S',
+        run: () => this.toggleRememberDrafts(),
+      },
+      {
+        id: 'qa-clear-drafts',
+        icon: 'delete_sweep',
+        label: 'Clear Saved Drafts',
+        keywords: 'clear reset drafts cache storage delete',
+        run: () => this.clearAllDrafts(),
+      },
+    ];
+    if (this.canToggleLineNumbers()) {
+      quickActionDefs.push(
+        {
+          id: 'qa-lines',
+          icon: 'format_list_numbered',
+          label: this.lineNumbersEnabled() ? 'Hide Line Numbers' : 'Show Line Numbers',
+          keywords: 'line numbers gutter editor toggle',
+          shortcut: 'Alt+L',
+          run: () => this.toggleLineNumbers(),
+        },
+        {
+          id: 'qa-wrap',
+          icon: 'wrap_text',
+          label: this.wrapEnabled() ? 'Disable Word Wrap' : 'Enable Word Wrap',
+          keywords: 'word wrap scroll editor toggle',
+          shortcut: 'Alt+W',
+          run: () => this.toggleWrap(),
+        }
+      );
+    }
+
+    const matchedQuickActions = quickActionDefs
+      .filter(qa => !q || qa.label.toLowerCase().includes(q) || qa.keywords.includes(q))
+      .map(qa => ({
+        kind: 'action' as const,
+        section: 'Quick Actions',
+        key: qa.id,
+        path: '',
+        icon: qa.icon,
+        label: qa.label,
+        segments: hl(qa.label),
+        badge: 'Quick Action',
+        shortcut: qa.shortcut,
+        disabled: false,
+        run: qa.run,
+      }));
+
+    let rawList;
     if (!q) {
       const favSet = new Set(this.favoritePaths());
       const recentSet = new Set(this.recentPaths());
-      const toolItems = [
-        ...this.favoriteTabs().map(t => ({ kind: 'tool' as const, key: t.path, ...t, badge: 'Favorite', shortcut: undefined, disabled: false, run: undefined })),
-        ...this.recentTabs().filter(t => !favSet.has(t.path)).map(t => ({ kind: 'tool' as const, key: t.path, ...t, badge: 'Recent', shortcut: undefined, disabled: false, run: undefined })),
-        ...tabs.filter(t => !favSet.has(t.path) && !recentSet.has(t.path)).map(t => ({ kind: 'tool' as const, key: t.path, ...t, badge: t.category, shortcut: undefined, disabled: false, run: undefined })),
-      ];
-      return [...matchedActions, ...toolItems];
+      const favItems = this.favoriteTabs().map(t => ({
+        kind: 'tool' as const,
+        section: 'Favorites',
+        key: t.path,
+        ...t,
+        segments: hl(t.label),
+        badge: 'Favorite',
+        shortcut: undefined,
+        disabled: false,
+        run: undefined,
+      }));
+      const recentItems = this.recentTabs()
+        .filter(t => !favSet.has(t.path))
+        .map(t => ({
+          kind: 'tool' as const,
+          section: 'Recent',
+          key: t.path,
+          ...t,
+          segments: hl(t.label),
+          badge: 'Recent',
+          shortcut: undefined,
+          disabled: false,
+          run: undefined,
+        }));
+      const otherItems = tabs
+        .filter(t => !favSet.has(t.path) && !recentSet.has(t.path))
+        .map(t => ({
+          kind: 'tool' as const,
+          section: 'All Tools',
+          key: t.path,
+          ...t,
+          segments: hl(t.label),
+          badge: t.category,
+          shortcut: undefined,
+          disabled: false,
+          run: undefined,
+        }));
+      rawList = [...matchedActions, ...favItems, ...recentItems, ...matchedQuickActions, ...otherItems];
+    } else {
+      const matchedTools = tabs
+        .map(t => ({ tool: t, score: scoreFuzzyToolMatch(t, q) }))
+        .filter(x => x.score > 0)
+        .sort((a, b) => b.score - a.score)
+        .map(x => ({
+          kind: 'tool' as const,
+          section: 'All Tools',
+          key: x.tool.path,
+          ...x.tool,
+          segments: hl(x.tool.label),
+          badge: x.tool.category,
+          shortcut: undefined,
+          disabled: false,
+          run: undefined,
+        }));
+      rawList = [...matchedActions, ...matchedTools, ...matchedQuickActions];
     }
-    const matchedTools = tabs
-      .map(t => ({ tool: t, score: scoreFuzzyToolMatch(t, q) }))
-      .filter(x => x.score > 0)
-      .sort((a, b) => b.score - a.score)
-      .map(x => ({ kind: 'tool' as const, key: x.tool.path, ...x.tool, badge: x.tool.category, shortcut: undefined, disabled: false, run: undefined }));
-    return [...matchedActions, ...matchedTools];
+
+    let lastSection = '';
+    return rawList.map(item => {
+      const sectionHeader = item.section !== lastSection ? item.section : '';
+      lastSection = item.section;
+      return { ...item, sectionHeader };
+    });
   });
 
   readonly filteredGroups = computed(() => {
@@ -222,6 +355,8 @@ export class App implements OnInit {
     this.router.events.pipe(filter((event): event is NavigationEnd => event instanceof NavigationEnd))
       .subscribe(event => {
         this.ctxMenu.close();
+        this.closeCommandPalette();
+        this.closeSidebar();
         const path = this.pathFromUrl(event.urlAfterRedirects);
         this.currentPath.set(path);
         const canonical = normalizeToolPath(path);
@@ -335,11 +470,12 @@ export class App implements OnInit {
     const next = !this.allGroupsExpanded();
     this.expandedGroups.set({
       json: next,
+      text: next,
       sql: next,
       security: next,
       devops: next,
-      text: next,
       frameworks: next,
+      utilities: next,
     });
     this.saveSectionState();
   }
@@ -549,11 +685,12 @@ export class App implements OnInit {
           const s = JSON.parse(rawSec) as Partial<Record<ToolGroupId, boolean>>;
           this.expandedGroups.update(prev => ({
             json: typeof s.json === 'boolean' ? s.json : prev.json,
+            text: typeof s.text === 'boolean' ? s.text : prev.text,
             sql: typeof s.sql === 'boolean' ? s.sql : prev.sql,
             security: typeof s.security === 'boolean' ? s.security : prev.security,
             devops: typeof s.devops === 'boolean' ? s.devops : prev.devops,
-            text: typeof s.text === 'boolean' ? s.text : prev.text,
             frameworks: typeof s.frameworks === 'boolean' ? s.frameworks : prev.frameworks,
+            utilities: typeof s.utilities === 'boolean' ? s.utilities : prev.utilities,
           }));
         }
       } catch {
@@ -582,6 +719,11 @@ export class App implements OnInit {
           }
           if (this.prefsOpen()) {
             this.prefsOpen.set(false);
+            return;
+          }
+          if (this.sidebarOpen()) {
+            this.closeSidebar();
+            return;
           }
         }
         const target = event.target as HTMLElement | null;

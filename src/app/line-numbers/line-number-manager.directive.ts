@@ -114,7 +114,7 @@ export class LineNumberManagerDirective implements AfterViewInit, OnDestroy {
     if (!enabled) return;
 
     const editors = this.root.querySelectorAll<HTMLElement>(
-      'textarea.text-area:not(.token-input), pre:not(.token-preview):not(.faint-preview):not(.css-pre):not(.signature-pre)'
+      'textarea.text-area:not(.token-input):not(.secret-input), textarea.code-textarea, pre:not(.token-preview):not(.faint-preview):not(.css-pre):not(.signature-pre):not(.syntax-input-overlay)'
     );
     for (const editor of editors) {
       if (this.records.has(editor)) {

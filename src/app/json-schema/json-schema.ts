@@ -1,12 +1,14 @@
-import { AfterViewInit, Component, ElementRef, inject, signal, ViewChild } from '@angular/core';
+import { AfterViewInit, Component, computed, ElementRef, inject, signal, ViewChild } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { shouldAutoLoadExample } from '../shared/app-preferences';
 import { copyToClipboard, insertPlainTextAtSelection } from '../shared/clipboard';
 import { downloadTextFile } from '../shared/download';
+import { EditorPanelComponent } from '../shared/editor-panel';
 import { SendToMenuComponent } from '../shared/send-to';
 import { formatJsonError, parseJsonWithLocation, tryFixRelaxedJson } from '../shared/text-metrics.util';
 import { buildShareUrl, HandoffTarget, readShareState, ToolHandoffService } from '../shared/tool-handoff';
+import { ToolShellComponent } from '../shared/tool-shell';
 import { SyntaxHighlightInputDirective } from '../syntax-highlight/syntax-highlight-input.directive';
 import { inferJsonSchema, SchemaValidationResult, validateAgainstSchema } from './json-schema.util';
 
@@ -38,7 +40,7 @@ const SAMPLE_SCHEMA = JSON.stringify({
 @Component({
   selector: 'app-json-schema',
   standalone: true,
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightInputDirective, SendToMenuComponent],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightInputDirective, SendToMenuComponent, ToolShellComponent, EditorPanelComponent],
   templateUrl: './json-schema.html',
   styleUrl: './json-schema.scss'
 })
@@ -110,6 +112,14 @@ export class JsonSchema implements AfterViewInit {
   clearAll(): void {
     this.setEditorText('json', '');
     this.setEditorText('schema', '');
+  }
+
+  onPanelPaste(which: 'json' | 'schema', text: string): void {
+    this.setEditorText(which, text);
+  }
+
+  onPanelFileLoad(which: 'json' | 'schema', payload: { filename: string; content: string }): void {
+    this.setEditorText(which, payload.content);
   }
 
   private setEditorText(which: 'json' | 'schema', text: string): void {

@@ -1,50 +1,66 @@
-<div class="page">
-  <mat-card class="options-card">
-    <div class="options-row">
-      <div class="mode-group">
-        <button class="mode-btn" [class.active]="type() === 'chars'" (click)="setType('chars')">Characters</button>
-        <button class="mode-btn" [class.active]="type() === 'words'" (click)="setType('words')">Words</button>
-        <button class="mode-btn" [class.active]="type() === 'sentences'" (click)="setType('sentences')">Sentences</button>
-        <button class="mode-btn" [class.active]="type() === 'paragraphs'" (click)="setType('paragraphs')">Paragraphs</button>
-      </div>
-      <div class="mode-group">
-        <button class="pill-btn" [class.active]="format() === 'plain'" (click)="setFormat('plain')">Plain</button>
-        <button class="pill-btn" [class.active]="format() === 'html'" (click)="setFormat('html')">HTML &lt;p&gt;</button>
-        <button class="pill-btn" [class.active]="format() === 'markdown'" (click)="setFormat('markdown')">Markdown</button>
-        <button class="pill-btn" [class.active]="format() === 'json'" (click)="setFormat('json')">JSON</button>
-      </div>
-      <button type="button" class="pill-btn" [class.active]="startClassic()" (click)="toggleClassic()" title='Begin with "Lorem ipsum dolor sit amet"'>Start classic</button>
-      <label class="count-label">Count <input class="count-input" type="number" min="1" max="1000" [value]="count()" (input)="setCount($event)" /></label>
-      <button class="generate-btn" (click)="generate()"><mat-icon>auto_awesome</mat-icon>Generate</button>
+<app-tool-shell toolPath="lorem" [hasOptions]="true">
+  <div shellHeaderActions class="dt-header-actions">
+    <button type="button" class="dt-btn-ghost" [disabled]="!output()" (click)="clear()">
+      <mat-icon>clear</mat-icon> Clear
+    </button>
+    <button type="button" class="dt-btn-primary" (click)="generate()">
+      <mat-icon>auto_awesome</mat-icon> Generate
+    </button>
+  </div>
+
+  <ng-container toolOptions>
+    <div class="seg-group" role="radiogroup" aria-label="Generation unit">
+      <button type="button" role="radio" [attr.aria-checked]="type() === 'chars'" class="seg-btn" [class.active]="type() === 'chars'" (click)="setType('chars')">Chars</button>
+      <button type="button" role="radio" [attr.aria-checked]="type() === 'words'" class="seg-btn" [class.active]="type() === 'words'" (click)="setType('words')">Words</button>
+      <button type="button" role="radio" [attr.aria-checked]="type() === 'sentences'" class="seg-btn" [class.active]="type() === 'sentences'" (click)="setType('sentences')">Sentences</button>
+      <button type="button" role="radio" [attr.aria-checked]="type() === 'paragraphs'" class="seg-btn" [class.active]="type() === 'paragraphs'" (click)="setType('paragraphs')">Paragraphs</button>
     </div>
-  </mat-card>
-  <mat-card class="text-card">
-    <div class="card-title">
-      Generated Text
-      @if (statsLabel()) { <span class="stat-pill">{{ statsLabel() }}</span> }
-      @if (output()) {
-        <div class="btn-group">
-          <button class="copy-btn" (click)="clear()"><mat-icon>clear</mat-icon>Clear</button>
-          <app-output-actions
-            [payload]="output()"
-            [downloadFilename]="downloadFilename()"
-            [targets]="sendTargets"
-            shareTool="lorem"
-            [shareState]="{ count: count(), type: type(), format: format(), startClassic: startClassic() }" />
-        </div>
-      }
+
+    <div class="seg-group" role="radiogroup" aria-label="Output format">
+      <button type="button" role="radio" [attr.aria-checked]="format() === 'plain'" class="seg-btn" [class.active]="format() === 'plain'" (click)="setFormat('plain')">Plain</button>
+      <button type="button" role="radio" [attr.aria-checked]="format() === 'html'" class="seg-btn" [class.active]="format() === 'html'" (click)="setFormat('html')">HTML &lt;p&gt;</button>
+      <button type="button" role="radio" [attr.aria-checked]="format() === 'markdown'" class="seg-btn" [class.active]="format() === 'markdown'" (click)="setFormat('markdown')">Markdown</button>
+      <button type="button" role="radio" [attr.aria-checked]="format() === 'json'" class="seg-btn" [class.active]="format() === 'json'" (click)="setFormat('json')">JSON</button>
     </div>
-    @if (output()) { <pre class="output-pre">{{ output() }}</pre> }
-    @else {
-      <div class="empty-state">
+
+    <label class="dt-toggle" title='Begin with "Lorem ipsum dolor sit amet"'>
+      <input type="checkbox" [checked]="startClassic()" (change)="toggleClassic()" />
+      <span class="dt-toggle-track"></span>
+      <span class="dt-toggle-label">Classic start</span>
+    </label>
+
+    <label class="count-label">
+      <span>Count</span>
+      <input class="count-input" type="number" min="1" max="1000" [value]="count()" (input)="setCount($event)" />
+    </label>
+  </ng-container>
+
+  <app-editor-panel
+    title="Generated Text"
+    mode="output"
+    [text]="output()"
+    [hasContent]="!!output()"
+    [valid]="!!output()"
+    [validLabel]="statsLabel() || 'Ready'"
+    emptyHint="Generated placeholder copy appears here"
+    [showOutputActions]="!!output()"
+    [outputPayload]="output()"
+    [downloadFilename]="downloadFilename()"
+    shareTool="lorem"
+    [shareState]="{ count: count(), type: type(), format: format(), startClassic: startClassic() }"
+    [targets]="sendTargets"
+    exampleLabel="Generate Sample"
+    (exampleClick)="generate()">
+    @if (output()) {
+      <pre class="output-pre">{{ output() }}</pre>
+    } @else {
+      <div class="dt-empty-state">
         <mat-icon>article</mat-icon>
-        <span>Choose a type and generate placeholder text</span>
-        <div class="empty-state-cta">
-          <button type="button" class="copy-btn" (click)="generate()">
-            <mat-icon>auto_awesome</mat-icon> Generate Sample
-          </button>
-        </div>
+        <span>Choose unit, format, and count above, then click Generate.</span>
+        <button type="button" class="dt-btn-secondary" (click)="generate()">
+          <mat-icon>auto_awesome</mat-icon> Load Sample
+        </button>
       </div>
     }
-  </mat-card>
-</div>
+  </app-editor-panel>
+</app-tool-shell>

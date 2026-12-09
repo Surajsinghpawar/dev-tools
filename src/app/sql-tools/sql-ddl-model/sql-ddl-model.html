@@ -1,86 +1,109 @@
-<div class="page">
-  <mat-card class="options-card">
-    <div class="mode-group">
+<app-tool-shell
+  toolPath="sql-ddl-model"
+  [hasOptions]="true"
+  [hasExtraOptions]="target() !== 'typescript' && target() !== 'json'"
+  extraOptionsLabel="Model Options"
+  extraOptionsTitle="Configure namespace/package and annotations">
+  <div shellHeaderActions class="dt-header-actions">
+    <button type="button" class="dt-btn-secondary" (click)="loadExample('tsql')">Sample T-SQL</button>
+    <button type="button" class="dt-btn-secondary" (click)="loadExample('postgres')">PostgreSQL</button>
+    <button type="button" class="dt-btn-secondary" (click)="loadExample('mysql')">MySQL</button>
+  </div>
+
+  <ng-container toolOptions>
+    <div class="seg-group" role="radiogroup" aria-label="Target code language">
       @for (t of targets; track t.value) {
-        <button class="mode-btn" [class.active]="target() === t.value" (click)="setTarget(t.value)">
+        <button type="button" role="radio" [attr.aria-checked]="target() === t.value" class="seg-btn" [class.active]="target() === t.value" (click)="setTarget(t.value)">
           {{ t.label }}
         </button>
       }
     </div>
+  </ng-container>
 
+  <ng-container toolExtraOptions>
     @if (target() === 'csharp' || target() === 'csharp-record' || target().startsWith('java')) {
       <label class="ns-label">
-        {{ target().startsWith('csharp') ? 'Namespace' : 'Package' }}
+        <span>{{ target().startsWith('csharp') ? 'Namespace' : 'Package' }}</span>
         <input type="text" class="ns-input" [value]="namespace()" (input)="onNsInput($event)" />
       </label>
     }
 
     @if (target() === 'csharp' || target() === 'csharp-record') {
-      <button type="button" class="pill-btn" [class.active]="efAnnotations()" (click)="toggleEfAnnotations()" title="Add EF Core [Table], [Key], and [Column] data annotations">
-        EF Annotations
-      </button>
+      <label class="dt-toggle" title="Add EF Core [Table], [Key], and [Column] data annotations">
+        <input type="checkbox" [checked]="efAnnotations()" (change)="toggleEfAnnotations()" />
+        <span class="dt-toggle-track"></span>
+        <span class="dt-toggle-label">EF Annotations</span>
+      </label>
     }
 
     @if (target().startsWith('java')) {
-      <button type="button" class="pill-btn" [class.active]="includeJackson()" (click)="toggleJackson()" title="Add Jackson @JsonProperty annotations">
-        &#64;JsonProperty
-      </button>
-      <button type="button" class="pill-btn" [class.active]="includeValidation()" (click)="toggleValidation()" title="Add Jakarta @NotNull constraints">
-        &#64;NotNull
-      </button>
+      <label class="dt-toggle" title="Add Jackson @JsonProperty annotations">
+        <input type="checkbox" [checked]="includeJackson()" (change)="toggleJackson()" />
+        <span class="dt-toggle-track"></span>
+        <span class="dt-toggle-label">&#64;JsonProperty</span>
+      </label>
+      <label class="dt-toggle" title="Add Jakarta @NotNull constraints">
+        <input type="checkbox" [checked]="includeValidation()" (change)="toggleValidation()" />
+        <span class="dt-toggle-track"></span>
+        <span class="dt-toggle-label">&#64;NotNull</span>
+      </label>
     }
-
-    <div class="mode-group right">
-      <button type="button" class="pill-btn" (click)="loadExample('tsql')">
-        <mat-icon>auto_fix_high</mat-icon> T-SQL
-      </button>
-      <button type="button" class="pill-btn" (click)="loadExample('postgres')">PostgreSQL</button>
-      <button type="button" class="pill-btn" (click)="loadExample('mysql')">MySQL</button>
-      <button type="button" class="pill-btn" (click)="paste()">
-        <mat-icon>content_paste</mat-icon> Paste
-      </button>
-      <button type="button" class="pill-btn" (click)="clear()">
-        <mat-icon>delete_outline</mat-icon> Clear
-      </button>
-    </div>
-  </mat-card>
+  </ng-container>
 
   <div class="io-row">
-    <mat-card class="io-card">
-      <div class="card-title">CREATE TABLE DDL Input</div>
+    <app-editor-panel
+      title="CREATE TABLE DDL Input"
+      mode="input"
+      [text]="rawDdl()"
+      [hasContent]="!!rawDdl()"
+      [error]="error()"
+      [valid]="!!output() && !error()"
+      validLabel="Parsed DDL"
+      emptyHint="Paste CREATE TABLE DDL"
+      accept=".sql,.ddl,.txt"
+      [showPaste]="true"
+      [showUpload]="true"
+      [showClear]="true"
+      [showExample]="true"
+      (pasteText)="onPanelPaste($event)"
+      (fileLoad)="onPanelFileLoad($event)"
+      (clearClick)="clear()"
+      (exampleClick)="loadExample('tsql')">
       <pre
         #ddlPre
         contenteditable="true"
+        spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"
+        data-gramm="false" data-gramm_editor="false" data-enable-grammarly="false"
         class="editable"
         [appSyntaxHighlightInput]="'sql'"
         [class.has-error]="error()"
         (input)="onInput($event)"
         (paste)="onPaste($event)"
         [attr.data-placeholder]="'Paste CREATE TABLE [dbo].[MyTable] (...) here...'"></pre>
-      @if (error()) {
-        <div class="error-bar">{{ error() }}</div>
-      }
-    </mat-card>
+    </app-editor-panel>
 
-    <mat-card class="io-card">
-      <div class="card-title">
-        Generated {{ outputTitle() }} Output
-        @if (output()) {
-          <app-output-actions
-            [payload]="output()"
-            [downloadFilename]="downloadFilename()"
-            [targets]="sendTargets"
-            shareTool="sql-ddl-model"
-            [shareState]="{
-              ddl: rawDdl(),
-              target: target(),
-              namespace: namespace(),
-              efAnnotations: efAnnotations(),
-              includeJackson: includeJackson(),
-              includeValidation: includeValidation()
-            }" />
-        }
-      </div>
+    <app-editor-panel
+      [title]="'Generated ' + outputTitle() + ' Output'"
+      mode="output"
+      [text]="output()"
+      [hasContent]="!!output()"
+      [valid]="!!output()"
+      validLabel="Generated"
+      emptyHint="Generated model code appears here"
+      [showOutputActions]="!!output()"
+      [outputPayload]="output()"
+      [downloadFilename]="downloadFilename()"
+      shareTool="sql-ddl-model"
+      [shareState]="{
+        ddl: rawDdl(),
+        target: target(),
+        namespace: namespace(),
+        efAnnotations: efAnnotations(),
+        includeJackson: includeJackson(),
+        includeValidation: includeValidation()
+      }"
+      [targets]="sendTargets"
+      (exampleClick)="loadExample('tsql')">
       @if (output()) {
         @if (target() === 'json') {
           <pre>@for (part of output() | syntaxHighlight:'json'; track $index) {<span [class]="'json-' + part.type">{{ part.text }}</span>}</pre>
@@ -88,14 +111,14 @@
           <pre>@for (part of output() | syntaxHighlight:outputSyntax(); track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
         }
       } @else {
-        <div class="empty-state">
-          <mat-icon>schema</mat-icon>
-          <span>Paste a CREATE TABLE statement to generate models</span>
-          <button type="button" class="copy-btn" (click)="loadExample('tsql')">
-            <mat-icon>auto_fix_high</mat-icon> Try Example
+        <div class="dt-empty-state">
+          <mat-icon>table_view</mat-icon>
+          <span>Paste a CREATE TABLE statement on the left to generate entities or sample JSON.</span>
+          <button type="button" class="dt-btn-secondary" (click)="loadExample('tsql')">
+            <mat-icon>auto_fix_high</mat-icon> Load Sample
           </button>
         </div>
       }
-    </mat-card>
+    </app-editor-panel>
   </div>
-</div>
+</app-tool-shell>

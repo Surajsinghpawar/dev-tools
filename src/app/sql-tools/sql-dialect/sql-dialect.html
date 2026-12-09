@@ -1,60 +1,83 @@
-<div class="page">
-  <mat-card class="options-card">
-    <div class="opt-row">
-      <div class="opt-group">
-        <span class="opt-label">From:</span>
+<app-tool-shell toolPath="sql-dialect" [hasOptions]="true">
+  <div shellHeaderActions class="dt-header-actions">
+    <button type="button" class="dt-btn-secondary" [disabled]="!output()" (click)="swap()" title="Swap translated output back into source editor">
+      <mat-icon>swap_horiz</mat-icon> Swap
+    </button>
+  </div>
+
+  <ng-container toolOptions>
+    <div class="opt-group" role="radiogroup" aria-label="Source SQL dialect">
+      <span class="opt-label">From</span>
+      <div class="seg-group">
         @for (d of dialects; track d.value) {
-          <button class="pill-btn" [class.active]="fromDialect() === d.value" (click)="setFrom(d.value)">{{ d.label }}</button>
+          <button type="button" role="radio" [attr.aria-checked]="fromDialect() === d.value" class="seg-btn" [class.active]="fromDialect() === d.value" (click)="setFrom(d.value)">{{ d.label }}</button>
         }
-      </div>
-
-      <span class="arrow-sep">→</span>
-
-      <div class="opt-group">
-        <span class="opt-label">To:</span>
-        @for (d of dialects; track d.value) {
-          <button class="pill-btn" [class.active]="toDialect() === d.value" (click)="setTo(d.value)">{{ d.label }}</button>
-        }
-      </div>
-
-      <div class="opt-group right">
-        <button class="pill-btn" [class.active]="formatOutput()" (click)="toggleFormat()">Format</button>
-        <button class="pill-btn" (click)="loadExample()"><mat-icon>auto_fix_high</mat-icon> Example</button>
-        <button class="pill-btn" (click)="paste()"><mat-icon>content_paste</mat-icon> Paste</button>
-        <button class="pill-btn" [disabled]="!output()" (click)="swap()"><mat-icon>swap_horiz</mat-icon> Swap</button>
-        <button class="pill-btn" (click)="clear()"><mat-icon>delete_outline</mat-icon> Clear</button>
       </div>
     </div>
-  </mat-card>
+
+    <span class="arrow-sep" aria-hidden="true">→</span>
+
+    <div class="opt-group" role="radiogroup" aria-label="Target SQL dialect">
+      <span class="opt-label">To</span>
+      <div class="seg-group">
+        @for (d of dialects; track d.value) {
+          <button type="button" role="radio" [attr.aria-checked]="toDialect() === d.value" class="seg-btn" [class.active]="toDialect() === d.value" (click)="setTo(d.value)">{{ d.label }}</button>
+        }
+      </div>
+    </div>
+
+    <label class="dt-toggle">
+      <input type="checkbox" [checked]="formatOutput()" (change)="toggleFormat()" />
+      <span class="dt-toggle-track"></span>
+      <span class="dt-toggle-label">Format output</span>
+    </label>
+  </ng-container>
 
   <div class="io-row">
-    <mat-card class="io-card">
-      <div class="card-title">Source SQL ({{ fromDialect().toUpperCase() }})</div>
+    <app-editor-panel
+      [title]="'Source SQL (' + fromDialect().toUpperCase() + ')'"
+      mode="input"
+      [text]="input()"
+      [hasContent]="!!input()"
+      [valid]="!!input().trim()"
+      validLabel="Ready"
+      emptyHint="Paste SELECT or CREATE TABLE SQL"
+      accept=".sql,.ddl,.txt"
+      [showPaste]="true"
+      [showUpload]="true"
+      [showClear]="true"
+      [showExample]="true"
+      (pasteText)="onPanelPaste($event)"
+      (fileLoad)="onPanelFileLoad($event)"
+      (clearClick)="clear()"
+      (exampleClick)="loadExample()">
       <pre
         #sqlPre
         contenteditable="true"
+        spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"
+        data-gramm="false" data-gramm_editor="false" data-enable-grammarly="false"
         class="editable"
         [appSyntaxHighlightInput]="'sql'"
         (input)="onInput($event)"
         (paste)="onPaste($event)"
         [attr.data-placeholder]="'Paste SELECT or CREATE TABLE SQL to translate...'"></pre>
-    </mat-card>
+    </app-editor-panel>
 
-    <mat-card class="io-card">
-      <div class="card-title">
-        Translated SQL ({{ toDialect().toUpperCase() }})
-        @if (notes().length) {
-          <span class="stat-pill">{{ notes().length }} rules applied</span>
-        }
-        @if (output()) {
-          <app-output-actions
-            [payload]="output()"
-            [downloadFilename]="'converted-' + toDialect() + '.sql'"
-            [targets]="sendTargets"
-            shareTool="sql-dialect"
-            [shareState]="{ sql: input(), from: fromDialect(), to: toDialect(), format: formatOutput() }" />
-        }
-      </div>
+    <app-editor-panel
+      [title]="'Translated SQL (' + toDialect().toUpperCase() + ')'"
+      mode="output"
+      [text]="output()"
+      [hasContent]="!!output()"
+      [valid]="!!output()"
+      [validLabel]="notes().length ? notes().length + ' rules applied' : 'Translated'"
+      emptyHint="Translated SQL appears here"
+      [showOutputActions]="!!output()"
+      [outputPayload]="output()"
+      [downloadFilename]="'converted-' + toDialect() + '.sql'"
+      shareTool="sql-dialect"
+      [shareState]="{ sql: input(), from: fromDialect(), to: toDialect(), format: formatOutput() }"
+      [targets]="sendTargets"
+      (exampleClick)="loadExample()">
       @if (notes().length) {
         <div class="notes-bar">
           @for (n of notes(); track n) { <span class="note-chip">{{ n }}</span> }
@@ -63,14 +86,14 @@
       @if (output()) {
         <pre>@for (part of output() | syntaxHighlight:'sql'; track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
       } @else {
-        <div class="empty-state">
+        <div class="dt-empty-state">
           <mat-icon>translate</mat-icon>
-          <span>Paste SQL on the left to convert across dialects</span>
-          <button type="button" class="copy-btn" (click)="loadExample()">
-            <mat-icon>auto_fix_high</mat-icon> Try Example
+          <span>Paste SQL on the left or load a sample to convert across SQL dialects.</span>
+          <button type="button" class="dt-btn-secondary" (click)="loadExample()">
+            <mat-icon>auto_fix_high</mat-icon> Load Sample
           </button>
         </div>
       }
-    </mat-card>
+    </app-editor-panel>
   </div>
-</div>
+</app-tool-shell>

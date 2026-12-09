@@ -1,10 +1,11 @@
 export type ToolCategory =
   | 'JSON & Data'
-  | 'Text Tools'
-  | 'SQL Tools'
-  | 'Auth & Crypto'
+  | 'Text'
+  | 'SQL & Databases'
+  | 'Security & Encoding'
   | 'API & DevOps'
-  | 'Frameworks';
+  | 'Frameworks'
+  | 'Utilities';
 
 export interface ToolGuideInfo {
   path: string;
@@ -73,7 +74,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   'schema-designer': {
     path: 'schema-designer',
-    category: 'SQL Tools',
+    category: 'SQL & Databases',
     title: 'DB Schema Designer & Visual ERD',
     icon: 'account_tree',
     summary: 'Design relational tables, composite PK/FK relationships, and indexes on an interactive ER diagram with live validation, schema diffing, snapshots, and DDL/DBML/Prisma/EF Core export.',
@@ -204,7 +205,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
 
   'text-diff': {
     path: 'text-diff',
-    category: 'Text Tools',
+    category: 'Text',
     title: 'Text Diff',
     icon: 'difference',
     summary: 'Compare two multi-line text blocks with line numbers and added/removed/unchanged line statistics.',
@@ -217,7 +218,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   'text-case': {
     path: 'text-case',
-    category: 'Text Tools',
+    category: 'Text',
     title: 'Text Case Converter',
     icon: 'text_fields',
     summary: 'Convert any text into UPPER, lower, Title, Sentence, camelCase, PascalCase, snake_case, kebab-case, and CONSTANT_CASE at once.',
@@ -230,7 +231,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   'text-format': {
     path: 'text-format',
-    category: 'Text Tools',
+    category: 'Text',
     title: 'Text & Line Formatter',
     icon: 'format_list_bulleted',
     summary: 'Clean, deduplicate, sort, reverse, wrap lines with prefix/suffix, join with custom separators, or transform word casing.',
@@ -243,7 +244,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   encode: {
     path: 'encode',
-    category: 'Auth & Crypto',
+    category: 'Security & Encoding',
     title: 'Encode / Decode Hub',
     icon: 'lock_open',
     summary: 'Encode or decode Base64 (including URL-safe), URL percent-encoding, and HTML entities from one unified tool.',
@@ -256,7 +257,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   base64: {
     path: 'base64',
-    category: 'Text Tools',
+    category: 'Text',
     title: 'Base64 Encoder / Decoder',
     icon: 'lock_open',
     summary: 'UTF-8 safe Base64 encoding and decoding with optional URL-safe (- / _ without padding) mode.',
@@ -269,7 +270,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   'url-encode': {
     path: 'url-encode',
-    category: 'Text Tools',
+    category: 'Text',
     title: 'URL Encode / Decode',
     icon: 'link',
     summary: 'Percent-encode or decode text and URI components safely using encodeURIComponent / decodeURIComponent.',
@@ -282,7 +283,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   jwt: {
     path: 'jwt',
-    category: 'Auth & Crypto',
+    category: 'Security & Encoding',
     title: 'JWT Decoder & Verifier',
     icon: 'token',
     summary: 'Decode JWTs, verify HS256/RS256/ES256 signatures via secret, PEM SPKI public key, or JWK/JWKS, inspect claim timestamps, or sign test tokens.',
@@ -295,7 +296,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   regex: {
     path: 'regex',
-    category: 'Text Tools',
+    category: 'Text',
     title: 'Regex Tester',
     icon: 'search',
     summary: 'Test JavaScript regular expressions with selectable flags (g, i, m, s) and inspect every match and capture group.',
@@ -308,7 +309,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   hash: {
     path: 'hash',
-    category: 'Auth & Crypto',
+    category: 'Security & Encoding',
     title: 'Hash & Key Derivation',
     icon: 'tag',
     summary: 'Compute cryptographic SHA-256, SHA-384, and SHA-512 hex digests locally via the browser Web Crypto API.',
@@ -321,7 +322,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   lorem: {
     path: 'lorem',
-    category: 'Text Tools',
+    category: 'Text',
     title: 'Lorem Ipsum Generator',
     icon: 'article',
     summary: 'Generate placeholder text by exact characters, words, sentences, or paragraphs.',
@@ -334,7 +335,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   'line-transformer': {
     path: 'line-transformer',
-    category: 'Text Tools',
+    category: 'Text',
     title: 'Line Transformer',
     icon: 'transform',
     summary: 'Add prefixes/suffixes, sort, deduplicate, join, or number every word or every line of text.',
@@ -347,7 +348,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   timestamp: {
     path: 'timestamp',
-    category: 'Auth & Crypto',
+    category: 'Utilities',
     title: 'Unix Timestamp Converter',
     icon: 'schedule',
     summary: 'Live Unix epoch clock and two-way converter between seconds/ms/µs/ns timestamps and ISO / local dates.',
@@ -360,7 +361,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   uuid: {
     path: 'uuid',
-    category: 'Auth & Crypto',
+    category: 'Utilities',
     title: 'UUID v4/v7/v5 & Token Generator',
     icon: 'key',
     summary: 'Batch-generate cryptographically random UUID v4, sortable ULIDs, Hex tokens, Base64URL secrets, and alphanumeric IDs.',
@@ -373,7 +374,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   'html-entities': {
     path: 'html-entities',
-    category: 'Text Tools',
+    category: 'Text',
     title: 'HTML Entity Encoder / Decoder',
     icon: 'code_blocks',
     summary: 'Escape HTML reserved characters (<, >, &, quotes) or decode named, decimal (&#123;), and hex (&#x1F600;) entities safely.',
@@ -387,7 +388,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
 
   'sql-formatter': {
     path: 'sql-formatter',
-    category: 'SQL Tools',
+    category: 'SQL & Databases',
     title: 'SQL Formatter & Minifier',
     icon: 'format_align_left',
     summary: 'Beautify or minify SQL (SQL Server default, PostgreSQL, MySQL, SQLite) with syntax highlighting and comment safety.',
@@ -400,7 +401,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   'sql-in': {
     path: 'sql-in',
-    category: 'SQL Tools',
+    category: 'SQL & Databases',
     title: 'SQL IN Clause Builder',
     icon: 'playlist_add_check',
     summary: 'Turn pasted Excel columns, CSV lists, logs, or JSON arrays into formatted SQL IN (...), NOT IN (...), or VALUES lists.',
@@ -413,7 +414,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   'sql-insert': {
     path: 'sql-insert',
-    category: 'SQL Tools',
+    category: 'SQL & Databases',
     title: 'JSON → SQL / DDL',
     icon: 'table_chart',
     summary: 'Generate SQL Server, PostgreSQL, MySQL, or SQLite CREATE TABLE DDL, INSERTs, or UPDATEs from JSON data.',
@@ -426,7 +427,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   'sql-ddl-model': {
     path: 'sql-ddl-model',
-    category: 'SQL Tools',
+    category: 'SQL & Databases',
     title: 'DDL → C# / TS / Java Entity',
     icon: 'code',
     summary: 'Parse SQL CREATE TABLE DDL into C# entity classes, TypeScript interfaces, Java JPA @Entity / records / Lombok POJOs, or sample JSON.',
@@ -439,7 +440,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   'sql-params': {
     path: 'sql-params',
-    category: 'SQL Tools',
+    category: 'SQL & Databases',
     title: 'SQL Parameter Binder',
     icon: 'tune',
     summary: 'Substitute @param, :param, $1, and ? placeholders from ORM/API logs into runnable, formatted SQL.',
@@ -452,7 +453,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   'sql-conn': {
     path: 'sql-conn',
-    category: 'SQL Tools',
+    category: 'SQL & Databases',
     title: 'Connection String Generator',
     icon: 'settings_ethernet',
     summary: 'Build or reverse-parse database connection strings for SQL Server, PostgreSQL, MySQL, SQLite, Oracle, MongoDB, and Redis.',
@@ -505,9 +506,9 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   cron: {
     path: 'cron',
-    category: 'API & DevOps',
+    category: 'Utilities',
     title: 'CRON Expression Builder & Preview',
-    icon: 'schedule',
+    icon: 'timer',
     summary: 'Validate 5-field standard and 6-field .NET NCrontab / Hangfire / Azure TimerTrigger schedules with next-run timestamps.',
     howToUse: [
       'Type any 5-field or 6-field CRON string or click one of the preset schedules.',
@@ -570,7 +571,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   'sql-dialect': {
     path: 'sql-dialect',
-    category: 'SQL Tools',
+    category: 'SQL & Databases',
     title: 'SQL Dialect Converter',
     icon: 'translate',
     summary: 'Translate queries and CREATE TABLE DDL between SQL Server (T-SQL), PostgreSQL, MySQL, and SQLite.',
@@ -583,7 +584,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   'sql-sp-dapper': {
     path: 'sql-sp-dapper',
-    category: 'SQL Tools',
+    category: 'SQL & Databases',
     title: 'Stored Proc → C# Dapper & EXEC',
     icon: 'integration_instructions',
     summary: 'Convert SQL Server CREATE PROCEDURE definitions into typed C# Dapper repository methods and ready-to-run EXEC scripts.',
@@ -622,7 +623,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   'color-contrast': {
     path: 'color-contrast',
-    category: 'Text Tools',
+    category: 'Utilities',
     title: 'Color & WCAG Contrast Checker',
     icon: 'palette',
     summary: 'Convert HEX, RGB, and HSL colors, preview text legibility live, and check WCAG 2.1 AA/AAA contrast compliance.',
@@ -635,7 +636,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   'cert-decoder': {
     path: 'cert-decoder',
-    category: 'Auth & Crypto',
+    category: 'Security & Encoding',
     title: 'X.509 PEM Certificate & JWK Inspector',
     icon: 'verified_user',
     summary: 'Parse PEM or Base64 X.509 certificates and JWK JSON keys locally to inspect Subject, Issuer, SANs, expiry, and SHA-256/SHA-1 thumbprints.',
@@ -648,7 +649,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   cidr: {
     path: 'cidr',
-    category: 'API & DevOps',
+    category: 'Utilities',
     title: 'IPv4 CIDR & Subnet Calculator',
     icon: 'lan',
     summary: 'Calculate IPv4 network ranges, broadcast addresses, usable hosts, subnet/wildcard masks, binary bits, and subnet splits.',
@@ -742,12 +743,12 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
     category: 'JSON & Data',
     title: 'All Tools Directory',
     icon: 'apps',
-    summary: 'Browse, search, and star every developer utility grouped across JSON & Data, SQL & Databases, Auth/Crypto, API/DevOps, Text/Color, and Frameworks.',
+    summary: 'Browse, search, and star every developer utility grouped across JSON & Data, Text, SQL & Databases, Security & Encoding, API/DevOps, Frameworks, and Utilities.',
     howToUse: [
       'Filter by keyword or click any category pill to narrow down tools.',
       'Click the star icon on any card to pin it to your Favorites filter in the sidebar.'
     ],
-    formats: ['6 Workflow Categories', 'Live Keyword Search', 'Favorite Pinning'],
+    formats: ['7 Workflow Categories', 'Live Keyword Search', 'Favorite Pinning'],
     tip: 'Press Ctrl+K anywhere in the app to open the Quick Jump command palette.'
   }
 };

@@ -5,8 +5,9 @@ import { SyntaxHighlightInputDirective } from '../../syntax-highlight/syntax-hig
 import { SyntaxHighlightPipe, SyntaxLanguage } from '../../syntax-highlight/syntax-highlight.pipe';
 import { shouldAutoLoadExample } from '../../shared/app-preferences';
 import { insertPlainTextAtSelection, pasteFromClipboard } from '../../shared/clipboard';
-import { OutputActionsComponent } from '../../shared/output-actions';
+import { EditorPanelComponent } from '../../shared/editor-panel';
 import { HandoffTarget, readShareState, ToolHandoffService } from '../../shared/tool-handoff';
+import { ToolShellComponent } from '../../shared/tool-shell';
 import { ddlToModel, DdlTargetMode } from './sql-ddl-model.util';
 
 type DdlSampleDialect = 'tsql' | 'postgres' | 'mysql';
@@ -43,7 +44,7 @@ const DDL_SAMPLES: Record<DdlSampleDialect, string> = {
 
 @Component({
   selector: 'app-sql-ddl-model',
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective, OutputActionsComponent],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective, ToolShellComponent, EditorPanelComponent],
   standalone: true,
   templateUrl: './sql-ddl-model.html',
   styleUrl: './sql-ddl-model.scss'
@@ -131,6 +132,16 @@ export class SqlDdlModelTool implements AfterViewInit {
     if (t === 'json') return 'JSON';
     return 'C#';
   });
+
+  onPanelPaste(text: string): void {
+    this.rawDdl.set(text);
+    if (this.ddlPre?.nativeElement) this.ddlPre.nativeElement.innerText = text;
+    this.convert();
+  }
+
+  onPanelFileLoad(payload: { filename: string; content: string }): void {
+    this.onPanelPaste(payload.content);
+  }
 
   onInput(e: Event): void {
     const el = e.target as HTMLElement;

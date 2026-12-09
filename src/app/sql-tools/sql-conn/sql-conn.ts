@@ -3,8 +3,9 @@ import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { SyntaxHighlightPipe } from '../../syntax-highlight/syntax-highlight.pipe';
 import { copyToClipboard } from '../../shared/clipboard';
-import { SendToMenuComponent } from '../../shared/send-to';
+import { OutputActionsComponent } from '../../shared/output-actions';
 import { buildShareUrl, HandoffTarget, readShareState, ToolHandoffService } from '../../shared/tool-handoff';
+import { ToolShellComponent } from '../../shared/tool-shell';
 import {
   ConnConfig,
   ConnProvider,
@@ -18,7 +19,7 @@ import {
 
 @Component({
   selector: 'app-sql-conn',
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SendToMenuComponent],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, OutputActionsComponent, ToolShellComponent],
   standalone: true,
   templateUrl: './sql-conn.html',
   styleUrl: './sql-conn.scss'

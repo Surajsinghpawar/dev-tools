@@ -1,82 +1,103 @@
-<div class="page">
-  <mat-card class="options-card">
-    <div class="mode-group">
+<app-tool-shell
+  toolPath="enum-converter"
+  [hasOptions]="true"
+  [hasExtraOptions]="mode() === 'ts-to-cs'"
+  extraOptionsLabel="C# Enum Settings"
+  [extraOptionsDefaultOpen]="true">
+  <div shellHeaderActions class="dt-header-actions">
+    <button type="button" class="dt-btn-secondary" [disabled]="!output()" (click)="swap()" title="Swap C# and TypeScript enums">
+      <mat-icon>swap_horiz</mat-icon>
+      <span>Swap</span>
+    </button>
+  </div>
+
+  <ng-container toolOptions>
+    <div class="seg-group" role="radiogroup" aria-label="Enum conversion mode">
       @for (m of modes; track m.value) {
-        <button class="mode-btn" [class.active]="mode() === m.value" (click)="setMode(m.value)">
+        <button type="button" role="radio" [attr.aria-checked]="mode() === m.value" class="seg-btn" [class.active]="mode() === m.value" (click)="setMode(m.value)">
           {{ m.label }}
         </button>
       }
     </div>
+  </ng-container>
 
+  <ng-container toolExtraOptions>
     @if (mode() === 'ts-to-cs') {
-      <div class="mode-group">
-        <button type="button" class="mode-btn" [class.active]="jsonStringEnum()" (click)="toggleJsonStringEnum()" title="Add [JsonConverter(typeof(JsonStringEnumConverter))]">
-          JsonStringEnumConverter
-        </button>
-        <input type="text" style="padding:5px 9px;border-radius:6px;border:1px solid var(--app-border);background:var(--app-surface);color:var(--app-text);font-size:12px;width:140px" [value]="csNamespace()" placeholder="Namespace" (input)="onNamespaceInput($event)" />
-      </div>
+      <label class="ns-label">
+        <span>Namespace</span>
+        <input type="text" class="ns-input" spellcheck="false" autocomplete="off" [value]="csNamespace()" (input)="onNamespaceInput($event)" />
+      </label>
+      <label class="dt-toggle">
+        <input type="checkbox" [checked]="jsonStringEnum()" (change)="toggleJsonStringEnum()" />
+        <span class="dt-toggle-track"></span>
+        <span class="dt-toggle-label">[JsonConverter(JsonStringEnumConverter)]</span>
+      </label>
     }
-
-    <div class="mode-group right">
-      <button class="copy-btn" (click)="loadExample()">
-        <mat-icon>auto_fix_high</mat-icon> Example
-      </button>
-      <button class="copy-btn" (click)="paste()">
-        <mat-icon>content_paste</mat-icon> Paste
-      </button>
-      <button class="copy-btn" [disabled]="!output() || mode() === 'java-enum'" (click)="swap()">
-        <mat-icon>swap_horiz</mat-icon> Swap
-      </button>
-      @if (rawInput()) {
-        <button class="copy-btn" (click)="clear()">
-          <mat-icon>clear</mat-icon> Clear
-        </button>
-      }
-    </div>
-  </mat-card>
+  </ng-container>
 
   <div class="io-row">
-    <mat-card class="io-card">
-      <div class="card-title">{{ mode() === 'ts-to-cs' ? 'TypeScript Enum Input' : 'C# Enum Input' }}</div>
+    <app-editor-panel
+      [title]="mode() === 'ts-to-cs' ? 'TypeScript Enum / Union Input' : 'C# Enum Input'"
+      mode="input"
+      [text]="rawInput()"
+      [hasContent]="!!rawInput()"
+      [error]="error()"
+      [valid]="!!rawInput().trim() && !error()"
+      validLabel="Parsed"
+      emptyHint="Paste enum definition"
+      accept=".cs,.ts,.java,.txt"
+      [showPaste]="true"
+      [showUpload]="true"
+      [showClear]="true"
+      [showExample]="true"
+      (pasteText)="onPanelPaste($event)"
+      (fileLoad)="onPanelFileLoad($event)"
+      (clearClick)="clear()"
+      (exampleClick)="loadExample()">
       <pre
         #inputPre
         contenteditable="true"
+        spellcheck="false"
+        autocomplete="off"
+        autocorrect="off"
+        autocapitalize="off"
+        data-gramm="false"
+        data-gramm_editor="false"
+        data-enable-grammarly="false"
         class="editable"
         [appSyntaxHighlightInput]="inputLang()"
-        [class.has-error]="error()"
+        [class.has-error]="!!error()"
         (input)="onInput($event)"
         (paste)="onPaste($event)"
-        [attr.data-placeholder]="mode() === 'ts-to-cs' ? 'Paste TypeScript enum...' : 'Paste C# enum (with optional [Description] / [Display])...'"></pre>
-      @if (error()) {
-        <div class="error-bar">{{ error() }}</div>
-      }
-    </mat-card>
+        [attr.data-placeholder]="mode() === 'ts-to-cs' ? 'Paste TypeScript enum or string union...' : 'Paste C# enum with [Description] / [Display] attributes...'"></pre>
+    </app-editor-panel>
 
-    <mat-card class="io-card">
-      <div class="card-title">
-        {{ mode() === 'ts-to-cs' ? 'C# Enum Output' : mode() === 'java-enum' ? 'Java Enum Output' : 'Angular TypeScript Output' }}
-        @if (output()) {
-          <app-output-actions
-            [payload]="output()"
-            [downloadFilename]="mode() === 'ts-to-cs' ? 'Enums.cs' : mode() === 'java-enum' ? 'Enums.java' : 'enums.ts'"
-            [targets]="sendTargets"
-            shareTool="enum-converter"
-            [shareState]="{ mode: mode(), input: rawInput(), csNamespace: csNamespace(), jsonStringEnum: jsonStringEnum() }" />
-        }
-      </div>
+    <app-editor-panel
+      [title]="'Generated ' + outputFilename()"
+      mode="output"
+      [text]="output()"
+      [hasContent]="!!output()"
+      [valid]="!!output()"
+      validLabel="Generated"
+      emptyHint="Converted code appears here"
+      [showOutputActions]="true"
+      [outputPayload]="output()"
+      [downloadFilename]="outputFilename()"
+      shareTool="enum-converter"
+      [shareState]="shareStateObj()"
+      [targets]="sendTargets"
+      (exampleClick)="loadExample()">
       @if (output()) {
         <pre>@for (part of output() | syntaxHighlight:outputLang(); track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
       } @else {
-        <div class="empty-state">
+        <div class="dt-empty-state">
           <mat-icon>list_alt</mat-icon>
-          <span>Paste an enum definition to convert</span>
-          <div class="empty-state-cta">
-            <button type="button" class="copy-btn" (click)="loadExample()">
-              <mat-icon>auto_fix_high</mat-icon> Try Example
-            </button>
-          </div>
+          <span>Paste a C# or TypeScript enum on the left or load a sample.</span>
+          <button type="button" class="dt-btn-secondary" (click)="loadExample()">
+            <mat-icon>auto_fix_high</mat-icon> Load Sample
+          </button>
         </div>
       }
-    </mat-card>
+    </app-editor-panel>
   </div>
-</div>
+</app-tool-shell>

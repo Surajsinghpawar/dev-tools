@@ -1,141 +1,137 @@
-<div class="page">
+<app-tool-shell toolPath="schema" [hasOptions]="true">
+  <div shellHeaderActions class="dt-header-actions">
+    <button type="button" class="dt-btn-secondary" (click)="loadExample()" title="Load sample JSON data and Draft 2020-12 schema">
+      <mat-icon>auto_fix_high</mat-icon>
+      <span>Load Sample</span>
+    </button>
+    <button type="button" class="dt-btn-ghost" [disabled]="!jsonRaw() && !schemaRaw()" (click)="clearAll()" title="Clear both editors">
+      <mat-icon>clear</mat-icon>
+      <span>Clear All</span>
+    </button>
+    <button type="button" class="dt-btn-ghost" [disabled]="!jsonRaw() && !schemaRaw()" (click)="share()" title="Copy shareable link">
+      <mat-icon>{{ shared() ? 'check' : 'share' }}</mat-icon>
+      <span>{{ shared() ? 'Link Copied' : 'Share' }}</span>
+    </button>
+  </div>
+
+  <ng-container toolOptions>
+    <button type="button" class="dt-btn-secondary" [disabled]="!jsonRaw().trim() || !!jsonError()" (click)="inferSchemaFromData()" title="Generate a starter JSON Schema from the JSON payload">
+      <mat-icon>schema</mat-icon>
+      <span>Infer Schema from JSON</span>
+    </button>
+
+    <button type="button" class="dt-btn-primary" [disabled]="!canValidate()" (click)="validate()">
+      <mat-icon>rule</mat-icon>
+      <span>Validate</span>
+    </button>
+  </ng-container>
 
   <div class="input-row">
+    <app-editor-panel
+      title="JSON Data"
+      mode="input"
+      [text]="jsonRaw()"
+      [hasContent]="!!jsonRaw()"
+      [error]="jsonError()"
+      [valid]="!!jsonRaw().trim() && !jsonError()"
+      validLabel="Valid JSON"
+      emptyHint="Edit or paste JSON data"
+      accept=".json,.txt"
+      [showPaste]="true"
+      [showUpload]="true"
+      [showClear]="true"
+      [showExample]="false"
+      [showFormat]="!jsonError()"
+      [canFormat]="!!jsonRaw().trim() && !jsonError()"
+      [showFix]="jsonFixable()"
+      (pasteText)="onPanelPaste('json', $event)"
+      (fileLoad)="onPanelFileLoad('json', $event)"
+      (clearClick)="clear('json')"
+      (formatClick)="formatSide('json')"
+      (fixClick)="fixJson('json')">
+      @if (jsonRaw() && !jsonError()) {
+        <ng-container ngProjectAs="[panelActions]">
+          <button type="button" class="dt-btn-ghost" (click)="copySide('json')">
+            <mat-icon>{{ copiedData() ? 'check' : 'content_copy' }}</mat-icon>
+            <span>{{ copiedData() ? 'Copied' : 'Copy' }}</span>
+          </button>
+          <button type="button" class="dt-btn-ghost" (click)="downloadSide('json')" title="Download data.json" aria-label="Download data.json">
+            <mat-icon>download</mat-icon>
+          </button>
+          <app-send-to [payload]="jsonRaw()" [targets]="sendTargets" />
+        </ng-container>
+      }
 
-    <mat-card class="json-card">
-      <div class="json-title">
-        <span>JSON Data</span>
-        <div class="pane-status">
-          @if (jsonRaw() && !jsonError()) {
-            <span class="badge valid"><mat-icon>check</mat-icon>Valid JSON</span>
-          }
-          @if (jsonError()) {
-            <span class="badge invalid"><mat-icon>error_outline</mat-icon>Invalid JSON</span>
-          }
-        </div>
-        <div class="btn-group">
-          @if (jsonFixable()) {
-            <button class="copy-btn fix-btn" (click)="fixJson('json')" title="Auto-fix comments, trailing commas, single quotes">
-              <mat-icon>auto_fix_high</mat-icon> Fix JSON
-            </button>
-          }
-          @if (jsonRaw() && !jsonError()) {
-            <button class="copy-btn" (click)="formatSide('json')" title="Pretty-print JSON">
-              <mat-icon>format_align_left</mat-icon> Format
-            </button>
-            <button class="copy-btn" (click)="copySide('json')">
-              <mat-icon>{{ copiedData() ? 'check' : 'content_copy' }}</mat-icon>
-              {{ copiedData() ? 'Copied' : 'Copy' }}
-            </button>
-            <button class="copy-btn" (click)="downloadSide('json')" title="Download data.json">
-              <mat-icon>download</mat-icon>
-            </button>
-            <app-send-to [payload]="jsonRaw()" [targets]="sendTargets" />
-          }
-          @if (jsonRaw()) {
-            <button class="copy-btn" (click)="clear('json')">
-              <mat-icon>close</mat-icon> Clear
-            </button>
-          }
-        </div>
-      </div>
       <pre
         #dataPre
         contenteditable="true"
+        spellcheck="false"
+        autocomplete="off"
+        autocorrect="off"
+        autocapitalize="off"
+        data-gramm="false"
+        data-gramm_editor="false"
+        data-enable-grammarly="false"
         class="editable"
         appSyntaxHighlightInput="json"
         [class.has-error]="!!jsonError()"
-        [class.has-success]="jsonRaw() && !jsonError()"
         (input)="onInput('json', $event)"
         (paste)="onPaste('json', $event)"
-        [attr.data-placeholder]="'Paste JSON data here...'"></pre>
-      @if (jsonError()) {
-        <div class="error-bar">
-          <mat-icon>error_outline</mat-icon>
-          {{ jsonError() }}
-        </div>
-      }
-    </mat-card>
+        [attr.data-placeholder]="'Paste or drop JSON data here...'"></pre>
+    </app-editor-panel>
 
-    <mat-card class="json-card">
-      <div class="json-title">
-        <span>JSON Schema</span>
-        <div class="pane-status">
-          @if (schemaRaw() && !schemaError()) {
-            <span class="badge valid"><mat-icon>check</mat-icon>Valid JSON</span>
-          }
-          @if (schemaError()) {
-            <span class="badge invalid"><mat-icon>error_outline</mat-icon>Invalid JSON</span>
-          }
-        </div>
-        <div class="btn-group">
-          @if (schemaFixable()) {
-            <button class="copy-btn fix-btn" (click)="fixJson('schema')" title="Auto-fix comments, trailing commas, single quotes">
-              <mat-icon>auto_fix_high</mat-icon> Fix JSON
-            </button>
-          }
-          @if (schemaRaw() && !schemaError()) {
-            <button class="copy-btn" (click)="formatSide('schema')" title="Pretty-print Schema">
-              <mat-icon>format_align_left</mat-icon> Format
-            </button>
-            <button class="copy-btn" (click)="copySide('schema')">
-              <mat-icon>{{ copiedSchema() ? 'check' : 'content_copy' }}</mat-icon>
-              {{ copiedSchema() ? 'Copied' : 'Copy' }}
-            </button>
-            <button class="copy-btn" (click)="downloadSide('schema')" title="Download schema.json">
-              <mat-icon>download</mat-icon>
-            </button>
-            <app-send-to [payload]="schemaRaw()" [targets]="sendTargets" />
-          }
-          @if (schemaRaw()) {
-            <button class="copy-btn" (click)="clear('schema')">
-              <mat-icon>close</mat-icon> Clear
-            </button>
-          }
-        </div>
-      </div>
+    <app-editor-panel
+      title="JSON Schema"
+      mode="input"
+      [text]="schemaRaw()"
+      [hasContent]="!!schemaRaw()"
+      [error]="schemaError()"
+      [valid]="!!schemaRaw().trim() && !schemaError()"
+      validLabel="Valid JSON"
+      emptyHint="Paste JSON Schema or click Infer Schema"
+      accept=".json,.schema.json"
+      [showPaste]="true"
+      [showUpload]="true"
+      [showClear]="true"
+      [showExample]="false"
+      [showFormat]="!schemaError()"
+      [canFormat]="!!schemaRaw().trim() && !schemaError()"
+      [showFix]="schemaFixable()"
+      (pasteText)="onPanelPaste('schema', $event)"
+      (fileLoad)="onPanelFileLoad('schema', $event)"
+      (clearClick)="clear('schema')"
+      (formatClick)="formatSide('schema')"
+      (fixClick)="fixJson('schema')">
+      @if (schemaRaw() && !schemaError()) {
+        <ng-container ngProjectAs="[panelActions]">
+          <button type="button" class="dt-btn-ghost" (click)="copySide('schema')">
+            <mat-icon>{{ copiedSchema() ? 'check' : 'content_copy' }}</mat-icon>
+            <span>{{ copiedSchema() ? 'Copied' : 'Copy' }}</span>
+          </button>
+          <button type="button" class="dt-btn-ghost" (click)="downloadSide('schema')" title="Download schema.json" aria-label="Download schema.json">
+            <mat-icon>download</mat-icon>
+          </button>
+          <app-send-to [payload]="schemaRaw()" [targets]="sendTargets" />
+        </ng-container>
+      }
+
       <pre
         #schemaPre
         contenteditable="true"
+        spellcheck="false"
+        autocomplete="off"
+        autocorrect="off"
+        autocapitalize="off"
+        data-gramm="false"
+        data-gramm_editor="false"
+        data-enable-grammarly="false"
         class="editable"
         appSyntaxHighlightInput="json"
         [class.has-error]="!!schemaError()"
-        [class.has-success]="schemaRaw() && !schemaError()"
         (input)="onInput('schema', $event)"
         (paste)="onPaste('schema', $event)"
         [attr.data-placeholder]="'Paste JSON Schema here or click Infer Schema...'"></pre>
-      @if (schemaError()) {
-        <div class="error-bar">
-          <mat-icon>error_outline</mat-icon>
-          {{ schemaError() }}
-        </div>
-      }
-    </mat-card>
-
-  </div>
-
-  <div class="actions">
-    <button class="ghost-btn" (click)="loadExample()">
-      <mat-icon>lightbulb</mat-icon>
-      Load Example
-    </button>
-    <button class="ghost-btn" [disabled]="!jsonRaw().trim() || !!jsonError()" (click)="inferSchemaFromData()">
-      <mat-icon>schema</mat-icon>
-      Infer Schema from JSON
-    </button>
-    <button class="ghost-btn" [disabled]="!jsonRaw() && !schemaRaw()" (click)="share()" title="Copy shareable link">
-      <mat-icon>{{ shared() ? 'check' : 'share' }}</mat-icon>
-      {{ shared() ? 'Link Copied' : 'Share' }}
-    </button>
-    @if (jsonRaw() || schemaRaw()) {
-      <button class="ghost-btn" (click)="clearAll()">
-        <mat-icon>clear</mat-icon> Clear All
-      </button>
-    }
-    <button class="teams-btn" [disabled]="!canValidate()" (click)="validate()">
-      <mat-icon>rule</mat-icon>
-      Validate
-    </button>
+    </app-editor-panel>
   </div>
 
   @if (result()) {
@@ -144,9 +140,9 @@
         <mat-icon>{{ result()!.valid ? 'check_circle' : 'cancel' }}</mat-icon>
         <span>{{ result()!.valid ? 'Valid — JSON matches the schema' : result()!.errors.length + ' error(s) found' }}</span>
         @if (!result()!.valid) {
-          <button class="copy-btn" style="margin-left:auto" (click)="copyErrors()">
+          <button type="button" class="dt-btn-secondary" style="margin-left:auto" (click)="copyErrors()">
             <mat-icon>{{ copiedErrors() ? 'check' : 'content_copy' }}</mat-icon>
-            {{ copiedErrors() ? 'Copied' : 'Copy Errors' }}
+            <span>{{ copiedErrors() ? 'Copied' : 'Copy Errors' }}</span>
           </button>
         }
       </div>
@@ -155,12 +151,21 @@
           @for (err of result()!.errors; track err) {
             <li>
               <mat-icon>chevron_right</mat-icon>
-              {{ err }}
+              <span>{{ err }}</span>
             </li>
           }
         </ul>
       }
     </mat-card>
+  } @else {
+    <mat-card class="result-card">
+      <div class="dt-empty-state">
+        <mat-icon>rule</mat-icon>
+        <span>Enter JSON data and a JSON Schema above, then click Validate (or Infer Schema from JSON).</span>
+        <button type="button" class="dt-btn-secondary" (click)="loadExample()">
+          <mat-icon>auto_fix_high</mat-icon> Load Sample
+        </button>
+      </div>
+    </mat-card>
   }
-
-</div>
+</app-tool-shell>

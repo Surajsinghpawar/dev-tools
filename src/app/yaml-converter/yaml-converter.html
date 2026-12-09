@@ -1,77 +1,90 @@
-<div class="page">
-  <mat-card class="options-card">
-    <div class="mode-group">
-      <button class="mode-btn" [class.active]="mode() === 'yaml-to-json'" (click)="setMode('yaml-to-json')">
-        YAML → JSON
-      </button>
-      <button class="mode-btn" [class.active]="mode() === 'json-to-yaml'" (click)="setMode('json-to-yaml')">
-        JSON → YAML
-      </button>
+<app-tool-shell toolPath="yaml" [hasOptions]="true">
+  <div shellHeaderActions class="dt-header-actions">
+    <button type="button" class="dt-btn-secondary" [disabled]="!output()" (click)="swap()" title="Swap converted output back into the input editor">
+      <mat-icon>swap_horiz</mat-icon>
+      <span>Swap</span>
+    </button>
+  </div>
+
+  <ng-container toolOptions>
+    <div class="seg-group" role="radiogroup" aria-label="YAML conversion direction">
+      <button type="button" role="radio" [attr.aria-checked]="mode() === 'yaml-to-json'" class="seg-btn" [class.active]="mode() === 'yaml-to-json'" (click)="setMode('yaml-to-json')">YAML → JSON</button>
+      <button type="button" role="radio" [attr.aria-checked]="mode() === 'json-to-yaml'" class="seg-btn" [class.active]="mode() === 'json-to-yaml'" (click)="setMode('json-to-yaml')">JSON → YAML</button>
     </div>
 
-    <div class="btn-group" style="margin-left:0">
-      <button class="copy-btn" [class.active-mini]="indentSize() === 2" (click)="setIndent(2)">2 sp</button>
-      <button class="copy-btn" [class.active-mini]="indentSize() === 4" (click)="setIndent(4)">4 sp</button>
-      <button class="copy-btn" [class.active-mini]="sortKeys()" (click)="toggleSortKeys()" title="Sort object keys alphabetically">Sort A–Z</button>
+    <div class="opt-group" role="radiogroup" aria-label="Indentation size">
+      <span class="opt-label">Indent</span>
+      <div class="seg-group">
+        <button type="button" role="radio" [attr.aria-checked]="indentSize() === 2" class="seg-btn" [class.active]="indentSize() === 2" (click)="setIndent(2)">2 sp</button>
+        <button type="button" role="radio" [attr.aria-checked]="indentSize() === 4" class="seg-btn" [class.active]="indentSize() === 4" (click)="setIndent(4)">4 sp</button>
+      </div>
     </div>
 
-    <div class="btn-group">
-      <button class="copy-btn" (click)="loadExample()">
-        <mat-icon>auto_fix_high</mat-icon> Example
-      </button>
-      <button class="copy-btn" [disabled]="!output()" (click)="swap()">
-        <mat-icon>swap_horiz</mat-icon> Swap
-      </button>
-      @if (input()) {
-        <button class="copy-btn" (click)="clear()">
-          <mat-icon>clear</mat-icon> Clear
-        </button>
-      }
-    </div>
-  </mat-card>
+    <label class="dt-toggle" title="Sort object keys alphabetically">
+      <input type="checkbox" [checked]="sortKeys()" (change)="toggleSortKeys()" />
+      <span class="dt-toggle-track"></span>
+      <span class="dt-toggle-label">Sort A–Z</span>
+    </label>
+  </ng-container>
 
   <div class="io-row">
-    <mat-card class="io-card">
-      <div class="card-title">
-        {{ inputLabel() }}
-        @if (canFixJson()) {
-          <button type="button" class="copy-btn fix-btn" style="margin-left:auto" (click)="fixInputJson()">
-            <mat-icon>auto_fix_high</mat-icon> Fix JSON
-          </button>
-        }
-      </div>
+    <app-editor-panel
+      [title]="inputLabel()"
+      mode="input"
+      [text]="input()"
+      [hasContent]="!!input()"
+      [error]="error()"
+      [valid]="!!input().trim() && !error()"
+      [validLabel]="mode() === 'yaml-to-json' ? 'Valid YAML' : 'Valid JSON'"
+      [emptyHint]="mode() === 'yaml-to-json' ? 'Edit or paste YAML' : 'Edit or paste JSON'"
+      accept=".yaml,.yml,.json,.txt"
+      [showPaste]="true"
+      [showUpload]="true"
+      [showClear]="true"
+      [showExample]="true"
+      [showFix]="canFixJson()"
+      (pasteText)="onPanelPaste($event)"
+      (fileLoad)="onPanelFileLoad($event)"
+      (clearClick)="clear()"
+      (exampleClick)="loadExample()"
+      (fixClick)="fixInputJson()">
       <textarea
         class="code-textarea"
         spellcheck="false"
+        autocomplete="off"
+        autocorrect="off"
+        autocapitalize="off"
+        data-gramm="false"
+        data-gramm_editor="false"
+        data-enable-grammarly="false"
         [value]="input()"
         [class.has-error]="error()"
         [placeholder]="mode() === 'yaml-to-json' ? 'Paste YAML here...' : 'Paste JSON here...'"
         (input)="onInput($event)"></textarea>
-      @if (error()) {
-        <div class="error-bar">{{ error() }}</div>
-      }
-    </mat-card>
+    </app-editor-panel>
 
-    <mat-card class="io-card">
-      <div class="card-title">
-        {{ outputLabel() }}
-        @if (output()) {
-          <div class="btn-group">
-            @if (mode() === 'yaml-to-json') {
-              <button class="copy-btn" (click)="viewMode.set(viewMode() === 'code' ? 'tree' : 'code')">
-                <mat-icon>{{ viewMode() === 'tree' ? 'code' : 'account_tree' }}</mat-icon>
-                {{ viewMode() === 'tree' ? 'Code' : 'Tree' }}
-              </button>
-            }
-            <app-output-actions
-              [payload]="output()"
-              [downloadFilename]="outputFilename()"
-              [targets]="activeSendTargets()"
-              shareTool="yaml"
-              [shareState]="{ mode: mode(), input: input() }" />
-          </div>
-        }
-      </div>
+    <app-editor-panel
+      [title]="outputLabel()"
+      mode="output"
+      [text]="output()"
+      [hasContent]="!!output()"
+      [valid]="!!output() && !error()"
+      validLabel="Converted"
+      emptyHint="Converted output appears here"
+      [showOutputActions]="true"
+      [outputPayload]="output()"
+      [downloadFilename]="outputFilename()"
+      shareTool="yaml"
+      [shareState]="{ mode: mode(), input: input() }"
+      [targets]="activeSendTargets()"
+      (exampleClick)="loadExample()">
+      @if (output() && mode() === 'yaml-to-json') {
+        <button panelActions type="button" class="dt-btn-ghost" (click)="viewMode.set(viewMode() === 'code' ? 'tree' : 'code')">
+          <mat-icon>{{ viewMode() === 'tree' ? 'code' : 'account_tree' }}</mat-icon>
+          <span>{{ viewMode() === 'tree' ? 'Code' : 'Tree' }}</span>
+        </button>
+      }
+
       @if (output()) {
         @if (mode() === 'yaml-to-json') {
           @if (viewMode() === 'tree') {
@@ -83,16 +96,14 @@
           <pre>@for (part of output() | syntaxHighlight:'yaml'; track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
         }
       } @else {
-        <div class="empty-state">
+        <div class="dt-empty-state">
           <mat-icon>swap_vert</mat-icon>
-          <span>Paste {{ mode() === 'yaml-to-json' ? 'YAML' : 'JSON' }} to convert</span>
-          <div class="empty-state-cta">
-            <button type="button" class="copy-btn" (click)="loadExample()">
-              <mat-icon>auto_fix_high</mat-icon> Try Example
-            </button>
-          </div>
+          <span>Paste {{ mode() === 'yaml-to-json' ? 'YAML' : 'JSON' }} on the left or load a sample to convert.</span>
+          <button type="button" class="dt-btn-secondary" (click)="loadExample()">
+            <mat-icon>auto_fix_high</mat-icon> Load Sample
+          </button>
         </div>
       }
-    </mat-card>
+    </app-editor-panel>
   </div>
-</div>
+</app-tool-shell>

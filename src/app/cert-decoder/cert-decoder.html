@@ -1,44 +1,64 @@
-<div class="page">
-  <mat-card class="options-card">
-    <span class="opt-label">X.509 PEM / DER Certificate &amp; JWK Inspector (100% Client-Side)</span>
-    <div class="opt-group right">
-      <input #certFile type="file" accept=".pem,.crt,.cer,.key,.json,.txt" hidden (change)="onFileSelected($event)" />
-      <button type="button" class="copy-btn" (click)="certFile.click()"><mat-icon>upload_file</mat-icon> Upload PEM / JWK</button>
-      <button type="button" class="copy-btn" (click)="loadSamplePem()"><mat-icon>auto_fix_high</mat-icon> Sample PEM Cert</button>
-      <button type="button" class="copy-btn" (click)="loadSampleJwk()">Sample JWK</button>
-      @if (input()) {
-        <button type="button" class="copy-btn" (click)="clear()"><mat-icon>clear</mat-icon> Clear</button>
-      }
-    </div>
-  </mat-card>
+<app-tool-shell toolPath="cert-decoder" [hasOptions]="true">
+  <ng-container toolOptions>
+    <button type="button" class="dt-btn-secondary" (click)="loadSamplePem()">
+      <mat-icon>auto_fix_high</mat-icon> Sample PEM Cert
+    </button>
+    <button type="button" class="dt-btn-secondary" (click)="loadSampleJwk()">
+      <mat-icon>key</mat-icon> Sample JWK
+    </button>
+  </ng-container>
 
   <div class="io-row">
-    <mat-card class="io-card">
-      <div class="card-title">PEM Certificate, Base64 DER, or JWK JSON</div>
+    <app-editor-panel
+      title="PEM Certificate, Base64 DER, or JWK JSON"
+      mode="input"
+      [text]="input()"
+      [hasContent]="!!input()"
+      [error]="error()"
+      [valid]="!!parsed() && !error()"
+      [validLabel]="parsed()?.validityText || 'Parsed'"
+      emptyHint="Paste or drop a PEM/DER certificate or JWK"
+      accept=".pem,.crt,.cer,.key,.json,.txt"
+      [showPaste]="true"
+      [showUpload]="true"
+      [showClear]="true"
+      [showExample]="true"
+      exampleLabel="Load Sample"
+      (pasteText)="onPanelPaste($event)"
+      (fileLoad)="onPanelFileLoad($event)"
+      (clearClick)="clear()"
+      (exampleClick)="loadSamplePem()">
       <textarea
         class="code-textarea"
-        spellcheck="false"
+        spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"
+        data-gramm="false" data-gramm_editor="false" data-enable-grammarly="false"
         [value]="input()"
         [class.has-error]="error()"
         placeholder="Paste -----BEGIN CERTIFICATE----- ... or JWK JSON..."
         (input)="onInput($event)"></textarea>
-      @if (error()) { <div class="error-bar">{{ error() }}</div> }
-    </mat-card>
+    </app-editor-panel>
 
-    <mat-card class="io-card">
-      <div class="card-title">
-        Decoded Details
-        @if (parsed(); as c) {
-          <span class="status-pill" [class]="c.validityStatus">{{ c.validityText }}</span>
-          <app-output-actions
-            [payload]="c.rawSummaryJson"
-            downloadFilename="cert-summary.json"
-            [targets]="sendTargets"
-            copyLabel="Copy JSON"
-            shareTool="cert-decoder"
-            [shareState]="{ input: input() }" />
-        }
-      </div>
+    <app-editor-panel
+      title="Decoded Details"
+      mode="output"
+      [text]="parsed()?.rawSummaryJson || ''"
+      [hasContent]="!!parsed()"
+      [valid]="!!parsed() && parsed()?.validityStatus === 'valid'"
+      [validLabel]="parsed()?.validityText || 'Parsed'"
+      [warningLabel]="parsed()?.validityStatus === 'expired' || parsed()?.validityStatus === 'not-yet-valid' ? (parsed()?.validityText || '') : ''"
+      emptyHint="Certificate fields appear here"
+      [showOutputActions]="!!parsed()"
+      [outputPayload]="parsed()?.rawSummaryJson || ''"
+      copyLabel="Copy JSON"
+      [copyVariants]="certCopyVariants()"
+      downloadFilename="cert-summary.json"
+      shareTool="cert-decoder"
+      [shareState]="{ input: input() }"
+      [targets]="sendTargets"
+      (exampleClick)="loadSamplePem()">
+      @if (parsed(); as c) {
+        <span panelMeta class="status-pill" [class]="c.validityStatus">{{ c.validityText }}</span>
+      }
 
       @if (parsed(); as c) {
         <div class="details-scroll">
@@ -58,8 +78,8 @@
               <div class="kv-item"><span>Valid Until</span><code>{{ c.notAfter }}</code></div>
             }
             @if (thumbprints(); as tp) {
-              <div class="kv-item full"><span>SHA-256 Thumbprint</span><code style="cursor:pointer" title="Click to copy" (click)="copyField(tp.sha256)">{{ tp.sha256 }}</code></div>
-              <div class="kv-item full"><span>SHA-1 Thumbprint</span><code style="cursor:pointer" title="Click to copy" (click)="copyField(tp.sha1)">{{ tp.sha1 }}</code></div>
+              <div class="kv-item full"><span>SHA-256 Thumbprint</span><code class="copyable-code" title="Click to copy" (click)="copyField(tp.sha256)">{{ tp.sha256 }}</code></div>
+              <div class="kv-item full"><span>SHA-1 Thumbprint</span><code class="copyable-code" title="Click to copy" (click)="copyField(tp.sha1)">{{ tp.sha1 }}</code></div>
             }
           </div>
 
@@ -75,16 +95,14 @@
           <pre class="summary-pre">@for (part of c.rawSummaryJson | syntaxHighlight:'json'; track $index) {<span [class]="'json-' + part.type">{{ part.text }}</span>}</pre>
         </div>
       } @else {
-        <div class="empty-state">
+        <div class="dt-empty-state">
           <mat-icon>verified_user</mat-icon>
-          <span>Paste a PEM X.509 certificate, SPKI public key, or JWK / JWKS to inspect</span>
-          <div class="empty-state-cta">
-            <button type="button" class="copy-btn" (click)="loadSamplePem()">
-              <mat-icon>auto_fix_high</mat-icon> Try Sample Cert
-            </button>
-          </div>
+          <span>Paste a PEM X.509 certificate, SPKI public key, or JWK / JWKS to inspect.</span>
+          <button type="button" class="dt-btn-secondary" (click)="loadSamplePem()">
+            <mat-icon>auto_fix_high</mat-icon> Load Sample
+          </button>
         </div>
       }
-    </mat-card>
+    </app-editor-panel>
   </div>
-</div>
+</app-tool-shell>

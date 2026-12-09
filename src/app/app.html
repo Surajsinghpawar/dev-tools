@@ -18,7 +18,7 @@
         <span class="top-active-tool">{{ activeTool }}</span>
       }
     </span>
-    <a class="cmd-trigger" routerLink="/tools" routerLinkActive="active" title="Browse all tools by category">
+    <a class="cmd-trigger top-hub-link" routerLink="/tools" routerLinkActive="active" title="Browse all tools by category">
       <mat-icon>apps</mat-icon>
       <span>All Tools</span>
     </a>
@@ -116,6 +116,24 @@
             <span class="prefs-pill-state" [class.on]="rememberDrafts()">{{ rememberDrafts() ? 'ON' : 'OFF' }}</span>
           </button>
 
+          @if (canToggleLineNumbers()) {
+            <button type="button" class="prefs-toggle-row" [attr.aria-pressed]="lineNumbersEnabled()" (click)="toggleLineNumbers()">
+              <div class="prefs-toggle-copy">
+                <strong>Line numbers</strong>
+                <span>Show editor line numbers (Alt+L)</span>
+              </div>
+              <span class="prefs-pill-state" [class.on]="lineNumbersEnabled()">{{ lineNumbersEnabled() ? 'ON' : 'OFF' }}</span>
+            </button>
+
+            <button type="button" class="prefs-toggle-row" [attr.aria-pressed]="wrapEnabled()" (click)="toggleWrap()">
+              <div class="prefs-toggle-copy">
+                <strong>Word wrap</strong>
+                <span>Wrap lines at word boundaries (Alt+W)</span>
+              </div>
+              <span class="prefs-pill-state" [class.on]="wrapEnabled()">{{ wrapEnabled() ? 'ON' : 'OFF' }}</span>
+            </button>
+          }
+
           <div class="prefs-section">
             <span class="prefs-label">Global Default Formatting</span>
             <div class="prefs-seg">
@@ -165,17 +183,19 @@
         </div>
       }
     </div>
-    <button mat-icon-button class="theme-toggle"
+    <button mat-icon-button class="help-toggle"
       aria-label="Keyboard shortcuts &amp; context actions cheat sheet (?)"
       title="Keyboard shortcuts &amp; context actions (?)"
       (click)="toolActions.toggleShortcutSheet()">
       <mat-icon>help_outline</mat-icon>
     </button>
-    <button mat-icon-button class="theme-toggle"
+    <button type="button" class="top-toggle-btn theme-toggle"
       [attr.aria-label]="isDark() ? 'Switch to light theme' : 'Switch to dark theme'"
-      [attr.title]="isDark() ? 'Switch to light theme' : 'Switch to dark theme'"
+      [attr.aria-pressed]="!isDark()"
+      [attr.title]="isDark() ? 'Dark theme active — switch to Light theme' : 'Light theme active — switch to Dark theme'"
       (click)="toggleTheme()">
       <mat-icon>{{ isDark() ? 'light_mode' : 'dark_mode' }}</mat-icon>
+      <span class="toggle-text">{{ isDark() ? 'Light' : 'Dark' }}</span>
     </button>
   </header>
 
@@ -184,18 +204,29 @@
       <div class="cmd-palette" role="dialog" aria-modal="true" aria-label="Quick tool switcher" (click)="$event.stopPropagation()">
         <div class="cmd-input-row">
           <mat-icon>search</mat-icon>
-          <input #paletteInput type="search" class="cmd-input" placeholder="Jump to any tool (e.g. sql, jwt, yaml, spring)..."
+          <input #paletteInput type="search" class="cmd-input" placeholder="Search tools, shortcuts, or quick actions (e.g. sql, jwt, theme, drafts)..."
             [value]="paletteQuery()" (input)="onPaletteQuery($event)" (keydown)="onPaletteKeydown($event)" />
           <kbd class="cmd-esc">ESC</kbd>
         </div>
         <div class="cmd-list" role="listbox">
           @for (item of paletteResults(); track item.key; let i = $index) {
+            @if (item.sectionHeader) {
+              <div class="cmd-group-heading">{{ item.sectionHeader }}</div>
+            }
             <button type="button" class="cmd-item" [class.selected]="paletteIndex() === i"
               [class.is-action]="item.kind === 'action'"
               [disabled]="item.disabled"
               (mouseenter)="paletteIndex.set(i)" (click)="selectPaletteEntry(item)">
               <mat-icon>{{ item.icon }}</mat-icon>
-              <span class="cmd-label">{{ item.label }}</span>
+              <span class="cmd-label">
+                @for (seg of item.segments; track $index) {
+                  @if (seg.match) {
+                    <mark class="cmd-hl">{{ seg.text }}</mark>
+                  } @else {
+                    {{ seg.text }}
+                  }
+                }
+              </span>
               @if (item.shortcut) {
                 <kbd class="app-ctx-kbd">{{ item.shortcut }}</kbd>
               }
@@ -204,6 +235,11 @@
           } @empty {
             <div class="cmd-empty">No matching tools or actions</div>
           }
+        </div>
+        <div class="cmd-footer">
+          <span><kbd>↑</kbd><kbd>↓</kbd> Navigate</span>
+          <span><kbd>↵</kbd> Open / Run</span>
+          <span><kbd>Esc</kbd> Close</span>
         </div>
       </div>
     </div>
@@ -310,60 +346,63 @@
       <button type="button" class="sidebar-backdrop" aria-label="Close tool navigation" (click)="closeSidebar()"></button>
     }
     <aside id="tool-sidebar" class="sidebar" [class.mobile-open]="sidebarOpen()" [class.collapsed]="sidebarCollapsed()" [class.compact]="sidebarCompact()" aria-label="Tool navigation">
-      <div class="sidebar-header">
-        <span class="sidebar-heading">TOOLS ({{ totalToolsCount() }})</span>
-        <div class="sidebar-header-actions">
-          <button mat-icon-button class="sidebar-density-btn"
-            [attr.aria-label]="allGroupsExpanded() ? 'Collapse all tool groups' : 'Expand all tool groups'"
-            [attr.title]="allGroupsExpanded() ? 'Collapse all groups' : 'Expand all groups'"
-            (click)="toggleAllGroups()">
-            <mat-icon>{{ allGroupsExpanded() ? 'unfold_less' : 'unfold_more' }}</mat-icon>
-          </button>
-          <button mat-icon-button class="sidebar-density-btn"
-            [class.active]="sidebarCompact()"
-            [attr.aria-pressed]="sidebarCompact()"
-            [attr.aria-label]="sidebarCompact() ? 'Switch to comfortable sidebar density' : 'Switch to compact sidebar density'"
-            [attr.title]="sidebarCompact() ? 'Comfortable row height (36px)' : 'Compact row height (28px)'"
-            (click)="toggleSidebarCompact()">
-            <mat-icon>format_line_spacing</mat-icon>
-          </button>
-          <button mat-icon-button class="sidebar-collapse-button"
-            [attr.aria-label]="sidebarCollapsed() ? 'Expand side menu' : 'Collapse side menu'"
-            [attr.title]="sidebarCollapsed() ? 'Expand side menu' : 'Collapse side menu'"
-            [attr.aria-expanded]="!sidebarCollapsed()"
-            (click)="toggleSidebarCollapse()">
-            <mat-icon>{{ sidebarCollapsed() ? 'chevron_right' : 'chevron_left' }}</mat-icon>
-          </button>
+      <div class="sidebar-top-sticky">
+        <div class="sidebar-header">
+          <span class="sidebar-heading">TOOLS ({{ totalToolsCount() }})</span>
+          <div class="sidebar-header-actions">
+            <button mat-icon-button class="sidebar-density-btn"
+              [attr.aria-label]="allGroupsExpanded() ? 'Collapse all tool groups' : 'Expand all tool groups'"
+              [attr.title]="allGroupsExpanded() ? 'Collapse all groups' : 'Expand all groups'"
+              (click)="toggleAllGroups()">
+              <mat-icon>{{ allGroupsExpanded() ? 'unfold_less' : 'unfold_more' }}</mat-icon>
+            </button>
+            <button mat-icon-button class="sidebar-density-btn"
+              [class.active]="sidebarCompact()"
+              [attr.aria-pressed]="sidebarCompact()"
+              [attr.aria-label]="sidebarCompact() ? 'Switch to comfortable sidebar density' : 'Switch to compact sidebar density'"
+              [attr.title]="sidebarCompact() ? 'Comfortable row height (36px)' : 'Compact row height (28px)'"
+              (click)="toggleSidebarCompact()">
+              <mat-icon>format_line_spacing</mat-icon>
+            </button>
+            <button mat-icon-button class="sidebar-collapse-button"
+              [attr.aria-label]="sidebarCollapsed() ? 'Expand side menu' : 'Collapse side menu'"
+              [attr.title]="sidebarCollapsed() ? 'Expand side menu' : 'Collapse side menu'"
+              [attr.aria-expanded]="!sidebarCollapsed()"
+              (click)="toggleSidebarCollapse()">
+              <mat-icon>{{ sidebarCollapsed() ? 'chevron_right' : 'chevron_left' }}</mat-icon>
+            </button>
+          </div>
         </div>
-      </div>
-      <div class="sidebar-search">
-        <mat-icon aria-hidden="true">search</mat-icon>
-        <input type="search" class="sidebar-search-input" placeholder="Find tool…"
-          aria-label="Filter tools" [value]="toolQuery()"
-          (input)="onToolQueryInput($event)" (keydown.escape)="clearToolQuery()">
-        @if (toolQuery()) {
-          <button type="button" class="sidebar-search-clear" aria-label="Clear tool search" (click)="clearToolQuery()">
-            <mat-icon>close</mat-icon>
-          </button>
+        <div class="sidebar-search">
+          <mat-icon aria-hidden="true">search</mat-icon>
+          <input type="search" class="sidebar-search-input" placeholder="Find tool…"
+            aria-label="Filter tools" [value]="toolQuery()"
+            (input)="onToolQueryInput($event)" (keydown.escape)="clearToolQuery()">
+          @if (toolQuery()) {
+            <button type="button" class="sidebar-search-clear" aria-label="Clear tool search" (click)="clearToolQuery()">
+              <mat-icon>close</mat-icon>
+            </button>
+          }
+        </div>
+        @if (favoritePaths().length > 0) {
+          <div class="sidebar-filter-row">
+            <button type="button" class="fav-filter-btn" [class.active]="favoritesOnly()"
+              [attr.aria-pressed]="favoritesOnly()"
+              (click)="toggleFavoritesOnly()"
+              title="Show only starred tools without duplicating rows">
+              <mat-icon>star</mat-icon>
+              <span>Favorites only ({{ favoritePaths().length }})</span>
+            </button>
+          </div>
         }
       </div>
-      @if (favoritePaths().length > 0) {
-        <div class="sidebar-filter-row">
-          <button type="button" class="fav-filter-btn" [class.active]="favoritesOnly()"
-            [attr.aria-pressed]="favoritesOnly()"
-            (click)="toggleFavoritesOnly()"
-            title="Show only starred tools without duplicating rows">
-            <mat-icon>star</mat-icon>
-            <span>Favorites only ({{ favoritePaths().length }})</span>
-          </button>
-        </div>
-      }
       <nav class="sidebar-nav">
         <ng-template #toolLinkRow let-tab>
           <div class="nav-item-row">
             <a class="nav-item" [routerLink]="tab.path" routerLinkActive="active"
               [routerLinkActiveOptions]="{ exact: true }" ariaCurrentWhenActive="page"
               [attr.aria-label]="tab.label" [attr.title]="tab.label"
+              [attr.data-tooltip]="sidebarCollapsed() ? tab.label : null"
               (click)="closeSidebar()"
               (contextmenu)="openSidebarToolContextMenu($event, tab)">
               <mat-icon>{{ tab.icon }}</mat-icon>
@@ -388,6 +427,7 @@
               [class.active-group]="activeGroup() === sec.id"
               [attr.aria-label]="sec.label"
               [title]="sec.label"
+              [attr.data-tooltip]="sidebarCollapsed() ? sec.label : null"
               [attr.aria-expanded]="isGroupExpanded(sec.id)"
               [attr.aria-controls]="'group-links-' + sec.id"
               (click)="toggleGroupExpanded(sec.id)">
@@ -434,7 +474,6 @@
     </aside>
 
     <main class="outlet" appLineNumberManager [appEditorAssist]="currentPath()" [class.editor-wrap-on]="wrapEnabled()">
-      <app-tool-guide [toolPath]="canonicalPath() === 'tools' ? '' : canonicalPath()" />
       <router-outlet />
     </main>
   </div>

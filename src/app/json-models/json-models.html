@@ -1,113 +1,140 @@
-<div class="page">
-  <mat-card class="options-card">
-    <div class="opt-group">
-      <button class="mode-btn" [class.active]="lang() === 'typescript'" (click)="setLang('typescript')">TypeScript</button>
-      <button class="mode-btn" [class.active]="lang() === 'csharp'" (click)="setLang('csharp')">C#</button>
-      <button class="mode-btn" [class.active]="lang() === 'java'" (click)="setLang('java')">Java 21 / JPA</button>
+<app-tool-shell
+  toolPath="json-models"
+  [hasOptions]="true"
+  [hasExtraOptions]="true"
+  extraOptionsLabel="Target Options"
+  extraOptionsTitle="Configure attributes, package/namespace, record vs class, and validation">
+
+  <ng-container toolOptions>
+    <div class="seg-group" role="radiogroup" aria-label="Target language">
+      <button type="button" role="radio" [attr.aria-checked]="lang() === 'typescript'" class="seg-btn" [class.active]="lang() === 'typescript'" (click)="setLang('typescript')">TypeScript</button>
+      <button type="button" role="radio" [attr.aria-checked]="lang() === 'csharp'" class="seg-btn" [class.active]="lang() === 'csharp'" (click)="setLang('csharp')">C#</button>
+      <button type="button" role="radio" [attr.aria-checked]="lang() === 'java'" class="seg-btn" [class.active]="lang() === 'java'" (click)="setLang('java')">Java 21 / JPA</button>
     </div>
 
     <label class="field-label">
-      Root
+      <span>Root</span>
       <input class="name-input" [value]="rootName()" (input)="onNameInput($event)" placeholder="Root" />
     </label>
 
     @if (lang() === 'typescript') {
-      <button class="pill-btn" [class.active]="useTypeAlias()" (click)="toggleTypeAlias()">
-        {{ useTypeAlias() ? 'type = { ... }' : 'interface { ... }' }}
-      </button>
+      <div class="seg-group" role="radiogroup" aria-label="TypeScript construct">
+        <button type="button" role="radio" [attr.aria-checked]="!useTypeAlias()" class="seg-btn" [class.active]="!useTypeAlias()" (click)="useTypeAlias() && toggleTypeAlias()">interface</button>
+        <button type="button" role="radio" [attr.aria-checked]="useTypeAlias()" class="seg-btn" [class.active]="useTypeAlias()" (click)="!useTypeAlias() && toggleTypeAlias()">type</button>
+      </div>
+    } @else if (lang() === 'csharp') {
+      <div class="seg-group" role="radiogroup" aria-label="C# declaration style">
+        <button type="button" role="radio" [attr.aria-checked]="!useRecord()" class="seg-btn" [class.active]="!useRecord()" (click)="useRecord() && toggleRecord()">class</button>
+        <button type="button" role="radio" [attr.aria-checked]="useRecord()" class="seg-btn" [class.active]="useRecord()" (click)="!useRecord() && toggleRecord()">record</button>
+      </div>
+    } @else {
+      <div class="seg-group" role="radiogroup" aria-label="Java model style">
+        <button type="button" role="radio" [attr.aria-checked]="javaStyle() === 'record'" class="seg-btn" [class.active]="javaStyle() === 'record'" (click)="setJavaStyle('record')">Java 21 record</button>
+        <button type="button" role="radio" [attr.aria-checked]="javaStyle() === 'lombok'" class="seg-btn" [class.active]="javaStyle() === 'lombok'" (click)="setJavaStyle('lombok')">Lombok &#64;Data</button>
+        <button type="button" role="radio" [attr.aria-checked]="javaStyle() === 'jpa'" class="seg-btn" [class.active]="javaStyle() === 'jpa'" (click)="setJavaStyle('jpa')">JPA &#64;Entity</button>
+      </div>
+    }
+  </ng-container>
+
+  <ng-container toolExtraOptions>
+    @if (lang() === 'typescript') {
+      <span class="opt-hint">TypeScript interfaces support nested arrays, optional nullable fields, and union types automatically.</span>
     } @else if (lang() === 'csharp') {
       <label class="field-label">
-        Namespace
+        <span>Namespace</span>
         <input class="name-input wide" [value]="namespace()" (input)="onNsInput($event)" placeholder="Namespace" />
       </label>
-      <button class="pill-btn" [class.active]="useRecord()" (click)="toggleRecord()">
-        {{ useRecord() ? 'record' : 'class' }}
-      </button>
-      <div class="opt-group">
-        <button class="pill-btn" [class.active]="jsonAttr() === 'none'" (click)="setJsonAttr('none')">No Attr</button>
-        <button class="pill-btn" [class.active]="jsonAttr() === 'stj'" (click)="setJsonAttr('stj')">[JsonPropertyName]</button>
-        <button class="pill-btn" [class.active]="jsonAttr() === 'newtonsoft'" (click)="setJsonAttr('newtonsoft')">[JsonProperty]</button>
+      <div class="seg-group" role="radiogroup" aria-label="JSON serializer attribute">
+        <button type="button" role="radio" [attr.aria-checked]="jsonAttr() === 'none'" class="seg-btn" [class.active]="jsonAttr() === 'none'" (click)="setJsonAttr('none')">No Attribute</button>
+        <button type="button" role="radio" [attr.aria-checked]="jsonAttr() === 'stj'" class="seg-btn" [class.active]="jsonAttr() === 'stj'" (click)="setJsonAttr('stj')">[JsonPropertyName]</button>
+        <button type="button" role="radio" [attr.aria-checked]="jsonAttr() === 'newtonsoft'" class="seg-btn" [class.active]="jsonAttr() === 'newtonsoft'" (click)="setJsonAttr('newtonsoft')">[JsonProperty]</button>
       </div>
     } @else {
       <label class="field-label">
-        Package
+        <span>Package</span>
         <input class="name-input wide" [value]="javaPackage()" (input)="onJavaPkgInput($event)" placeholder="com.example.model" />
       </label>
-      <div class="opt-group">
-        <button class="pill-btn" [class.active]="javaStyle() === 'record'" (click)="setJavaStyle('record')">Java 21 record</button>
-        <button class="pill-btn" [class.active]="javaStyle() === 'lombok'" (click)="setJavaStyle('lombok')">Lombok &#64;Data</button>
-        <button class="pill-btn" [class.active]="javaStyle() === 'jpa'" (click)="setJavaStyle('jpa')">JPA &#64;Entity</button>
-      </div>
-      <button class="pill-btn" [class.active]="javaJackson()" (click)="toggleJavaJackson()">&#64;JsonProperty</button>
-      <button class="pill-btn" [class.active]="javaValidation()" (click)="toggleJavaValidation()">Jakarta Validation</button>
+      <label class="dt-toggle">
+        <input type="checkbox" [checked]="javaJackson()" (change)="toggleJavaJackson()" />
+        <span class="dt-toggle-track"></span>
+        <span class="dt-toggle-label">&#64;JsonProperty</span>
+      </label>
+      <label class="dt-toggle">
+        <input type="checkbox" [checked]="javaValidation()" (change)="toggleJavaValidation()" />
+        <span class="dt-toggle-track"></span>
+        <span class="dt-toggle-label">Jakarta Validation</span>
+      </label>
     }
-
-    <div class="opt-group right">
-      <button class="pill-btn" (click)="loadExample()"><mat-icon>auto_fix_high</mat-icon> Example</button>
-      @if (rawInput()) {
-        <button class="pill-btn" (click)="clear()"><mat-icon>clear</mat-icon> Clear</button>
-      }
-    </div>
-  </mat-card>
+  </ng-container>
 
   <div class="json-container">
-    <mat-card class="json-card">
-      <div class="json-title">
-        JSON Input
-        @if (canFixJson()) {
-          <button class="copy-btn fix-btn" style="margin-left:auto" (click)="fixInputJson()">
-            <mat-icon>auto_fix_high</mat-icon> Fix JSON
-          </button>
-        }
-      </div>
+    <app-editor-panel
+      title="JSON Input"
+      mode="input"
+      [text]="rawInput()"
+      [hasContent]="!!rawInput()"
+      [error]="parseError()"
+      [valid]="!!rawInput().trim() && !parseError()"
+      validLabel="Valid JSON"
+      emptyHint="Edit or paste JSON"
+      accept=".json,.txt"
+      [showPaste]="true"
+      [showUpload]="true"
+      [showClear]="true"
+      [showExample]="true"
+      [showFormat]="!parseError()"
+      [canFormat]="!!rawInput().trim() && !parseError()"
+      [showFix]="canFixJson()"
+      (pasteText)="onPanelPaste($event)"
+      (fileLoad)="onPanelFileLoad($event)"
+      (clearClick)="clear()"
+      (exampleClick)="loadExample()"
+      (formatClick)="formatInputJson()"
+      (fixClick)="fixInputJson()">
       <pre
         #inputPre
         contenteditable="true"
+        spellcheck="false"
+        autocomplete="off"
+        autocorrect="off"
+        autocapitalize="off"
+        data-gramm="false"
+        data-gramm_editor="false"
+        data-enable-grammarly="false"
         class="editable"
         appSyntaxHighlightInput="json"
         [class.has-error]="parseError()"
         (input)="onInput($event)"
         (paste)="onPaste($event)"
-        [attr.data-placeholder]="'Paste JSON here...'"></pre>
-      @if (parseError()) {
-        <div class="error-bar">{{ parseError() }}</div>
-      }
-    </mat-card>
+        [attr.data-placeholder]="'Paste or drop JSON here...'"></pre>
+    </app-editor-panel>
 
-    <mat-card class="json-card">
-      <div class="json-title">
-        {{ lang() === 'typescript' ? 'TypeScript Output' : lang() === 'java' ? 'Java Output' : 'C# Output' }}
-        @if (output()) {
-          <div class="btn-group">
-            <button class="copy-btn" (click)="copy()">
-              <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
-              {{ copied() ? 'Copied' : 'Copy' }}
-            </button>
-            <button class="copy-btn" (click)="download()">
-              <mat-icon>download</mat-icon>
-              Download
-            </button>
-            <button class="copy-btn" (click)="share()" title="Copy shareable link">
-              <mat-icon>{{ shared() ? 'check' : 'share' }}</mat-icon>
-              {{ shared() ? 'Link Copied' : 'Share' }}
-            </button>
-            <app-send-to [payload]="output()" [targets]="sendTargets" />
-          </div>
-        }
-      </div>
+    <app-editor-panel
+      [title]="lang() === 'typescript' ? 'TypeScript Output' : lang() === 'java' ? 'Java Output' : 'C# Output'"
+      mode="output"
+      [text]="output()"
+      [hasContent]="!!output()"
+      [valid]="!!output()"
+      validLabel="Generated"
+      emptyHint="Generated model code appears here"
+      [showOutputActions]="true"
+      [outputPayload]="output()"
+      [downloadFilename]="modelFilename()"
+      shareTool="json-models"
+      [shareState]="shareStateObj()"
+      [targets]="sendTargets"
+      (exampleClick)="loadExample()">
       @if (output()) {
         <pre>@for (part of output() | syntaxHighlight:syntaxLang(); track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
       } @else {
-        <div class="empty-state">
-          <mat-icon>arrow_back</mat-icon>
-          <span>Paste valid JSON to generate {{ lang() === 'typescript' ? 'TypeScript interfaces' : lang() === 'java' ? 'Java models' : 'C# classes' }}</span>
-          <div class="empty-state-cta">
-            <button type="button" class="copy-btn" (click)="loadExample()">
-              <mat-icon>auto_fix_high</mat-icon> Try Example
-            </button>
-          </div>
+        <div class="dt-empty-state">
+          <mat-icon>code_blocks</mat-icon>
+          <span>Paste JSON on the left or load a sample payload to generate {{ lang() === 'typescript' ? 'TypeScript' : lang() === 'java' ? 'Java' : 'C#' }} models.</span>
+          <button type="button" class="dt-btn-secondary" (click)="loadExample()">
+            <mat-icon>auto_fix_high</mat-icon> Load Sample
+          </button>
         </div>
       }
-    </mat-card>
+    </app-editor-panel>
   </div>
-</div>
+</app-tool-shell>

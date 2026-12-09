@@ -2,8 +2,9 @@ import { Component, computed, OnInit, signal } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { copyToClipboard } from '../shared/clipboard';
-import { downloadTextFile } from '../shared/download';
-import { buildShareUrl, readShareState } from '../shared/tool-handoff';
+import { ToolShellComponent } from '../shared/tool-shell';
+import { OutputActionsComponent } from '../shared/output-actions';
+import { readShareState } from '../shared/tool-handoff';
 import { evaluateContrast, suggestContrastForeground } from './color-contrast.util';
 
 const PRESETS = [
@@ -17,7 +18,7 @@ const PRESETS = [
 @Component({
   selector: 'app-color-contrast',
   standalone: true,
-  imports: [MatCardModule, MatIconModule],
+  imports: [MatCardModule, MatIconModule, ToolShellComponent, OutputActionsComponent],
   templateUrl: './color-contrast.html',
   styleUrl: './color-contrast.scss',
 })
@@ -34,21 +35,14 @@ export class ColorContrastTool implements OnInit {
     if (s?.bg) this.bgInput.set(s.bg);
   }
 
+  loadExample(): void {
+    this.fgInput.set('#f8fafc');
+    this.bgInput.set('#4f46e5');
+  }
+
   fixContrast(targetRatio: number): void {
     const fixed = suggestContrastForeground(this.fgInput(), this.bgInput(), targetRatio);
     if (fixed) this.fgInput.set(fixed);
-  }
-
-  async share(): Promise<void> {
-    const url = buildShareUrl('color-contrast', { fg: this.fgInput(), bg: this.bgInput() });
-    if (await copyToClipboard(url)) {
-      this.shared.set(true);
-      setTimeout(() => this.shared.set(false), 1800);
-    }
-  }
-
-  downloadCss(css: string): void {
-    downloadTextFile('theme-colors.css', css, 'text/css;charset=utf-8');
   }
 
   readonly state = computed(() => {

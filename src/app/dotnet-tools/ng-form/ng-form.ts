@@ -1,10 +1,12 @@
-import { AfterViewInit, Component, ElementRef, inject, signal, ViewChild } from '@angular/core';
+import { AfterViewInit, Component, computed, ElementRef, inject, signal, ViewChild } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { shouldAutoLoadExample } from '../../shared/app-preferences';
 import { copyToClipboard, insertPlainTextAtSelection } from '../../shared/clipboard';
 import { downloadTextFile } from '../../shared/download';
-import { OutputActionsComponent } from '../../shared/output-actions';
+import { OutputCopyVariant } from '../../shared/output-actions';
+import { ToolShellComponent } from '../../shared/tool-shell';
+import { EditorPanelComponent } from '../../shared/editor-panel';
 import { HandoffTarget, readShareState, ToolHandoffService } from '../../shared/tool-handoff';
 import { SyntaxHighlightInputDirective } from '../../syntax-highlight/syntax-highlight-input.directive';
 import { SyntaxHighlightPipe } from '../../syntax-highlight/syntax-highlight.pipe';
@@ -39,7 +41,7 @@ const SAMPLE_JSON = JSON.stringify({
 @Component({
   selector: 'app-ng-form',
   standalone: true,
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective, OutputActionsComponent],
+  imports: [MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective, ToolShellComponent, EditorPanelComponent],
   templateUrl: './ng-form.html',
   styleUrl: './ng-form.scss',
 })
@@ -83,6 +85,30 @@ export class NgFormTool implements AfterViewInit {
     if (t.startsWith('{') || t.startsWith('[')) return 'json';
     if (/\binterface\b|^\s*[A-Za-z_]\w*\??\s*:/m.test(t)) return 'typescript';
     return 'csharp';
+  }
+
+  readonly outputFilename = computed(() => this.outputMode() === 'html' ? 'user-form.html' : 'user-form.ts');
+  readonly ngFormCopyVariants: OutputCopyVariant[] = [
+    { id: 'ts', label: 'Copy Component TS', icon: 'code', action: () => void copyToClipboard(this.tsOutput()) },
+    { id: 'html', label: 'Copy Template HTML', icon: 'html', action: () => void copyToClipboard(this.htmlOutput()) },
+  ];
+
+  setOutputMode(mode: NgFormOutputMode): void {
+    this.outputMode.set(mode);
+  }
+
+  loadDefaultExample(): void {
+    this.loadExample('cs');
+  }
+
+  onPanelPaste(text: string): void {
+    this.rawInput.set(text);
+    if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = text;
+    this.run();
+  }
+
+  onPanelFileLoad(payload: { filename: string; content: string }): void {
+    this.onPanelPaste(payload.content);
   }
 
   activeOutput(): string {

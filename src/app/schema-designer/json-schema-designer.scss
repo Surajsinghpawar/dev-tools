@@ -44,14 +44,14 @@
 .edge-pill {
   position: absolute; transform: translate(-50%, -50%); padding: 1px 7px; border-radius: 999px;
   background: #0f172a; border: 1px solid rgba(148, 163, 184, 0.35); color: #cbd5e1;
-  font-size: 10px; font-weight: 600; pointer-events: none;
+  font-size: 12px; font-weight: 600; pointer-events: none;
 }
 
 .graph-card {
   position: absolute; border-radius: 10px; background: rgba(15, 23, 42, 0.94);
   border: 1px solid rgba(148, 163, 184, 0.25); box-shadow: 0 10px 24px rgba(0, 0, 0, 0.38);
   color: #e2e8f0; overflow: hidden; z-index: 2;
-  &.selected { border-color: #60a5fa; box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.3); }
+  &.selected { border-color: var(--dt-accent); box-shadow: 0 0 0 2px var(--dt-focus-ring); }
 }
 .graph-card-head {
   height: 38px; padding: 2px 8px 0 11px; display: flex; align-items: center; gap: 6px; cursor: move;
@@ -60,7 +60,7 @@
 }
 .node-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
 .node-title { font-size: 12px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.node-sub { font-size: 10px; color: #94a3b8; margin-left: auto; white-space: nowrap; }
+.node-sub { font-size: 12px; color: #94a3b8; margin-left: auto; white-space: nowrap; }
 .node-add-btn {
   width: 24px; height: 24px; padding: 0; border-radius: 6px; cursor: pointer; flex-shrink: 0;
   border: 1px solid rgba(148, 163, 184, 0.24);
@@ -77,15 +77,15 @@
 }
 .graph-field-row {
   height: 27px; padding: 0 10px; display: flex; align-items: center; gap: 6px;
-  font-size: 11.5px; cursor: pointer; border-bottom: 1px solid rgba(148, 163, 184, 0.08);
+  font-size: 12px; cursor: pointer; border-bottom: 1px solid rgba(148, 163, 184, 0.08);
   &:hover { background: rgba(255, 255, 255, 0.05); }
-  &.selected { background: rgba(59, 130, 246, 0.22); }
+  &.selected { background: var(--dt-accent-soft); }
 }
 .gf-name { flex: 1; font-family: s.$code-font; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .req-star { color: #f87171; font-style: normal; margin-left: 2px; font-weight: 700; }
-.gf-fmt { font-size: 9.5px; padding: 1px 5px; border-radius: 4px; background: rgba(56, 189, 248, 0.18); color: #7dd3fc; font-weight: 700; }
-.gf-type { font-size: 10.5px; color: #94a3b8; font-family: s.$code-font; }
-.graph-empty-fields { padding: 12px; font-size: 11.5px; color: #94a3b8; text-align: center; }
+.gf-fmt { font-size: 12px; padding: 0 5px; border-radius: 4px; background: rgba(56, 189, 248, 0.18); color: #7dd3fc; font-weight: 700; }
+.gf-type { font-size: 12px; color: #94a3b8; font-family: s.$code-font; }
+.graph-empty-fields { padding: 12px; font-size: 12px; color: #94a3b8; text-align: center; }
 
 .tree-list {
   height: clamp(560px, calc(100dvh - 245px), 840px);
@@ -113,7 +113,7 @@
   &.selected { background: rgba(59, 130, 246, 0.2); }
 }
 .tree-type-badge {
-  font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 4px; font-family: s.$code-font;
+  font-size: 12px; font-weight: 700; padding: 1px 6px; border-radius: 4px; font-family: s.$code-font;
   background: rgba(148, 163, 184, 0.18); color: #cbd5e1;
   &[data-type='object'] { background: rgba(139, 92, 246, 0.25); color: #ddd6fe; }
   &[data-type='array'] { background: rgba(56, 189, 248, 0.22); color: #bae6fd; }
@@ -125,7 +125,7 @@
 .doc-meta-box { padding-bottom: 8px; border-bottom: 1px solid s.$border; }
 
 .sample-badge {
-  display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700;
+  display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700;
   padding: 2px 8px; border-radius: 999px; background: var(--app-success-bg); color: var(--app-success);
   text-transform: none; letter-spacing: 0;
   mat-icon { font-size: 14px; width: 14px; height: 14px; }

@@ -14,7 +14,8 @@ import {
 } from './codecs.util';
 import { shouldAutoLoadExample } from '../shared/app-preferences';
 import { pasteFromClipboard } from '../shared/clipboard';
-import { OutputActionsComponent } from '../shared/output-actions';
+import { ToolShellComponent } from '../shared/tool-shell';
+import { EditorPanelComponent } from '../shared/editor-panel';
 import { HandoffTarget, readShareState, ToolHandoffService } from '../shared/tool-handoff';
 
 export type EncodeCodec = 'base64' | 'url' | 'html' | 'hex' | 'unicode';
@@ -29,7 +30,7 @@ const SAMPLES: Record<EncodeCodec, string> = {
 
 @Component({
   selector: 'app-encode-hub',
-  imports: [MatCardModule, MatIconModule, OutputActionsComponent],
+  imports: [MatIconModule, ToolShellComponent, EditorPanelComponent],
   standalone: true,
   templateUrl: './encode-hub.html',
   styleUrl: './encode-hub.scss'
@@ -140,6 +141,29 @@ export class EncodeHubTool implements OnInit {
     this.unicodeEscapeAll.update(v => !v);
     this.process();
   }
+
+  onPanelPaste(text: string): void {
+    this.input.set(text);
+    this.process();
+  }
+
+  onPanelFileLoad(payload: { filename: string; content: string }): void {
+    this.input.set(payload.content);
+    this.process();
+  }
+
+  readonly shareStateObj = () => ({
+    codec: this.codec(),
+    mode: this.mode(),
+    input: this.input(),
+    urlSafe: this.urlSafe(),
+    encodeNonAscii: this.encodeNonAscii(),
+    urlFullUri: this.urlFullUri(),
+    urlPlusSpace: this.urlPlusSpace(),
+    hexUppercase: this.hexUppercase(),
+    hexSpaced: this.hexSpaced(),
+    unicodeEscapeAll: this.unicodeEscapeAll(),
+  });
 
   onFileSelected(e: Event): void {
     const input = e.target as HTMLInputElement;

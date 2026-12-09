@@ -1,75 +1,87 @@
-<div class="page">
-  <mat-card class="options-card">
-    <div class="opt-group">
-      <button class="mode-btn" [class.active]="mode() === 'csharp'" (click)="mode.set('csharp')">C# Dapper Repository</button>
-      <button class="mode-btn" [class.active]="mode() === 'exec'" (click)="mode.set('exec')">Test EXEC Script</button>
+<app-tool-shell toolPath="sql-sp-dapper" [hasOptions]="true">
+  <ng-container toolOptions>
+    <div class="seg-group" role="radiogroup" aria-label="Output mode">
+      <button type="button" role="radio" [attr.aria-checked]="mode() === 'csharp'" class="seg-btn" [class.active]="mode() === 'csharp'" (click)="mode.set('csharp')">C# Dapper Repo</button>
+      <button type="button" role="radio" [attr.aria-checked]="mode() === 'exec'" class="seg-btn" [class.active]="mode() === 'exec'" (click)="mode.set('exec')">Test EXEC Script</button>
     </div>
 
-    <label class="field-label">DTO Name
+    <label class="field-label">
+      <span>DTO</span>
       <input type="text" class="text-input" [value]="dtoName()" (input)="onDtoInput($event)" />
     </label>
 
     @if (mode() === 'csharp') {
-      <div class="opt-group">
-        <span class="opt-label">Call:</span>
-        @for (k of callKinds; track k.value) {
-          <button type="button" class="pill-btn" [class.active]="callKind() === k.value" (click)="setCallKind(k.value)">
-            {{ k.label }}
-          </button>
-        }
+      <div class="opt-group" role="radiogroup" aria-label="Dapper query method">
+        <span class="opt-label">Call</span>
+        <div class="seg-group">
+          @for (k of callKinds; track k.value) {
+            <button type="button" role="radio" [attr.aria-checked]="callKind() === k.value" class="seg-btn" [class.active]="callKind() === k.value" (click)="setCallKind(k.value)">
+              {{ k.label }}
+            </button>
+          }
+        </div>
       </div>
     }
-
-    <div class="opt-group right">
-      <button class="copy-btn" (click)="loadExample()"><mat-icon>auto_fix_high</mat-icon> Example</button>
-      <button class="copy-btn" (click)="paste()"><mat-icon>content_paste</mat-icon> Paste</button>
-      @if (input()) {
-        <button class="copy-btn" (click)="clear()"><mat-icon>clear</mat-icon> Clear</button>
-      }
-    </div>
-  </mat-card>
+  </ng-container>
 
   <div class="io-row">
-    <mat-card class="io-card">
-      <div class="card-title">Stored Procedure (CREATE PROCEDURE)</div>
+    <app-editor-panel
+      title="Stored Procedure (CREATE PROCEDURE)"
+      mode="input"
+      [text]="input()"
+      [hasContent]="!!input()"
+      [error]="error()"
+      [valid]="!!activeOutput() && !error()"
+      [validLabel]="paramCount() + ' params'"
+      emptyHint="Paste CREATE PROCEDURE SQL"
+      accept=".sql,.txt"
+      [showPaste]="true"
+      [showUpload]="true"
+      [showClear]="true"
+      [showExample]="true"
+      (pasteText)="onPanelPaste($event)"
+      (fileLoad)="onPanelFileLoad($event)"
+      (clearClick)="clear()"
+      (exampleClick)="loadExample()">
       <pre
         #sqlPre
         contenteditable="true"
+        spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"
+        data-gramm="false" data-gramm_editor="false" data-enable-grammarly="false"
         class="editable"
         [appSyntaxHighlightInput]="'sql'"
         [class.has-error]="error()"
         (input)="onInput($event)"
         (paste)="onPaste($event)"
         [attr.data-placeholder]="'Paste CREATE OR ALTER PROCEDURE [dbo].[Name] @Param INT ... AS ...'"></pre>
-      @if (error()) { <div class="error-bar">{{ error() }}</div> }
-    </mat-card>
+    </app-editor-panel>
 
-    <mat-card class="io-card">
-      <div class="card-title">
-        {{ mode() === 'csharp' ? 'C# Dapper Method' : 'T-SQL EXEC Script' }}
-        @if (paramCount()) { <span class="stat-pill">{{ paramCount() }} params</span> }
-        @if (activeOutput()) {
-          <app-output-actions
-            [payload]="activeOutput()"
-            [downloadFilename]="mode() === 'csharp' ? repoClassName() + '.cs' : 'exec-proc.sql'"
-            [targets]="sendTargets"
-            shareTool="sql-sp-dapper"
-            [shareState]="{ sql: input(), mode: mode(), callKind: callKind(), dtoName: dtoName() }" />
-        }
-      </div>
+    <app-editor-panel
+      [title]="mode() === 'csharp' ? 'C# Dapper Method' : 'T-SQL EXEC Script'"
+      mode="output"
+      [text]="activeOutput()"
+      [hasContent]="!!activeOutput()"
+      [valid]="!!activeOutput()"
+      [validLabel]="paramCount() ? paramCount() + ' params' : 'Ready'"
+      emptyHint="Generated code appears here"
+      [showOutputActions]="!!activeOutput()"
+      [outputPayload]="activeOutput()"
+      [downloadFilename]="mode() === 'csharp' ? repoClassName() + '.cs' : 'exec-proc.sql'"
+      shareTool="sql-sp-dapper"
+      [shareState]="{ sql: input(), mode: mode(), callKind: callKind(), dtoName: dtoName() }"
+      [targets]="sendTargets"
+      (exampleClick)="loadExample()">
       @if (activeOutput()) {
         <pre>@for (part of activeOutput() | syntaxHighlight:(mode() === 'csharp' ? 'csharp' : 'sql'); track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
       } @else {
-        <div class="empty-state">
-          <mat-icon>integration_instructions</mat-icon>
-          <span>Paste a SQL stored procedure to generate C# Dapper &amp; EXEC scripts</span>
-          <div class="empty-state-cta">
-            <button type="button" class="copy-btn" (click)="loadExample()">
-              <mat-icon>auto_fix_high</mat-icon> Try Example
-            </button>
-          </div>
+        <div class="dt-empty-state">
+          <mat-icon>bolt</mat-icon>
+          <span>Paste a SQL stored procedure on the left to generate a C# Dapper repository and EXEC test script.</span>
+          <button type="button" class="dt-btn-secondary" (click)="loadExample()">
+            <mat-icon>auto_fix_high</mat-icon> Load Sample
+          </button>
         </div>
       }
-    </mat-card>
+    </app-editor-panel>
   </div>
-</div>
+</app-tool-shell>

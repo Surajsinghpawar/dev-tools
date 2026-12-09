@@ -3,8 +3,10 @@ import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { shouldAutoLoadExample } from '../shared/app-preferences';
 import { copyToClipboard } from '../shared/clipboard';
-import { OutputActionsComponent } from '../shared/output-actions';
+import { EditorPanelComponent } from '../shared/editor-panel';
+import { OutputCopyVariant } from '../shared/output-actions';
 import { HandoffTarget, readShareState, ToolHandoffService } from '../shared/tool-handoff';
+import { ToolShellComponent } from '../shared/tool-shell';
 import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
 import { buildSamplePemCertificate, computeDerThumbprints, parseCertificateOrJwk, ParsedCertificate } from './cert-decoder.util';
 
@@ -20,7 +22,7 @@ const SAMPLE_JWK = JSON.stringify({
 @Component({
   selector: 'app-cert-decoder',
   standalone: true,
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, OutputActionsComponent],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, ToolShellComponent, EditorPanelComponent],
   templateUrl: './cert-decoder.html',
   styleUrl: './cert-decoder.scss',
 })
@@ -44,6 +46,29 @@ export class CertDecoderTool implements OnInit {
   readonly issuerText = computed(() =>
     this.parsed()?.issuer.map(s => `${s.key}=${s.value}`).join(', ') || '—'
   );
+
+  readonly certCopyVariants = computed<OutputCopyVariant[]>(() => {
+    const variants: OutputCopyVariant[] = [];
+    const tp = this.thumbprints();
+    if (tp?.sha256) {
+      variants.push({ id: 'sha256', label: 'Copy SHA-256 Thumbprint', icon: 'fingerprint', action: () => void copyToClipboard(tp.sha256) });
+    }
+    const sans = this.parsed()?.sans ?? [];
+    if (sans.length) {
+      variants.push({ id: 'sans', label: 'Copy SAN Domains', icon: 'dns', action: () => void copyToClipboard(sans.join('\n')) });
+    }
+    return variants;
+  });
+
+  onPanelPaste(text: string): void {
+    this.input.set(text);
+    void this.run();
+  }
+
+  onPanelFileLoad(payload: { filename: string; content: string }): void {
+    this.input.set(payload.content);
+    void this.run();
+  }
 
   ngOnInit(): void {
     const incoming = this.handoff.consume('cert-decoder');

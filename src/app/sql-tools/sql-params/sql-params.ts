@@ -6,8 +6,9 @@ import { SyntaxHighlightPipe, SyntaxLanguage } from '../../syntax-highlight/synt
 import { shouldAutoLoadExample } from '../../shared/app-preferences';
 import { copyToClipboard, insertPlainTextAtSelection, pasteFromClipboard } from '../../shared/clipboard';
 import { downloadTextFile } from '../../shared/download';
-import { OutputActionsComponent } from '../../shared/output-actions';
+import { EditorPanelComponent } from '../../shared/editor-panel';
 import { HandoffTarget, readShareState, ToolHandoffService } from '../../shared/tool-handoff';
+import { ToolShellComponent } from '../../shared/tool-shell';
 import { formatSql } from '../sql-formatter.util';
 import {
   bindSqlParameters,
@@ -36,7 +37,7 @@ const SAMPLE_PARAMS_EXEC = JSON.stringify({ userId: 1042, status: 'active', incl
 
 @Component({
   selector: 'app-sql-params',
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective, OutputActionsComponent],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective, ToolShellComponent, EditorPanelComponent],
   standalone: true,
   templateUrl: './sql-params.html',
   styleUrl: './sql-params.scss'
@@ -123,6 +124,34 @@ export class SqlParamsTool implements AfterViewInit {
     { value: 'mysql',    label: 'MySQL' },
     { value: 'sqlite',   label: 'SQLite' },
   ];
+
+  onPanelSqlPaste(text: string): void {
+    if (this.sqlPre?.nativeElement) this.sqlPre.nativeElement.innerText = text;
+    this.applySqlChange(text);
+  }
+
+  onPanelSqlFile(payload: { filename: string; content: string }): void {
+    this.onPanelSqlPaste(payload.content);
+  }
+
+  clearSqlOnly(): void {
+    if (this.sqlPre?.nativeElement) this.sqlPre.nativeElement.innerText = '';
+    this.applySqlChange('');
+  }
+
+  onPanelParamsPaste(text: string): void {
+    this.paramsEdited = true;
+    this.paramsInput.set(text);
+    if (this.paramsPre?.nativeElement) this.paramsPre.nativeElement.innerText = text;
+    this.run();
+  }
+
+  clearParamsOnly(): void {
+    this.paramsEdited = false;
+    this.paramsInput.set('');
+    if (this.paramsPre?.nativeElement) this.paramsPre.nativeElement.innerText = '';
+    this.run();
+  }
 
   onSqlInput(e: Event): void {
     const el = e.target as HTMLElement;

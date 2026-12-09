@@ -1,14 +1,16 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { shouldAutoLoadExample } from '../shared/app-preferences';
 import { copyToClipboard } from '../shared/clipboard';
 import { downloadTextFile } from '../shared/download';
+import { EditorPanelComponent } from '../shared/editor-panel';
 import { JsonTreeComponent } from '../shared/json-tree';
-import { OutputActionsComponent } from '../shared/output-actions';
 import { HandoffTarget, readShareState, ToolHandoffService } from '../shared/tool-handoff';
+import { ToolShellComponent } from '../shared/tool-shell';
 import { SyntaxHighlightPipe, SyntaxLanguage } from '../syntax-highlight/syntax-highlight.pipe';
 import { generateMockDataset, MockOutputFormat } from './mock-data.util';
+import { createMockDataWorkerClient, MOCK_WORKER_COUNT_THRESHOLD } from './mock-data.worker';
 
 const PRESETS: Record<'json' | 'csharp' | 'ddl', string> = {
   json: JSON.stringify({
@@ -43,12 +45,14 @@ const PRESETS: Record<'json' | 'csharp' | 'ddl', string> = {
 @Component({
   selector: 'app-mock-data',
   standalone: true,
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, JsonTreeComponent, OutputActionsComponent],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, JsonTreeComponent, ToolShellComponent, EditorPanelComponent],
   templateUrl: './mock-data.html',
   styleUrl: './mock-data.scss',
 })
 export class MockDataTool implements OnInit {
   private readonly handoff = inject(ToolHandoffService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly workerClient = createMockDataWorkerClient();
   readonly viewMode = signal<'code' | 'tree'>('code');
   readonly format = signal<MockOutputFormat>('json');
   readonly count = signal(5);
@@ -58,7 +62,12 @@ export class MockDataTool implements OnInit {
   readonly output = signal('');
   readonly sourceKind = signal('');
   readonly error = signal('');
+  readonly busy = signal(false);
   readonly copied = signal(false);
+
+  constructor() {
+    this.destroyRef.onDestroy(() => this.workerClient.destroy());
+  }
 
   readonly formats: { value: MockOutputFormat; label: string }[] = [
     { value: 'json', label: 'JSON Array' },
@@ -125,6 +134,16 @@ export class MockDataTool implements OnInit {
     }
   }
 
+  onPanelPaste(text: string): void {
+    this.rawInput.set(text);
+    this.generate();
+  }
+
+  onPanelFileLoad(payload: { filename: string; content: string }): void {
+    this.rawInput.set(payload.content);
+    this.generate();
+  }
+
   onInput(e: Event): void {
     this.rawInput.set((e.target as HTMLTextAreaElement).value);
     this.generate();
@@ -188,10 +207,31 @@ export class MockDataTool implements OnInit {
   private generate(): void {
     const raw = this.rawInput();
     if (!raw.trim()) {
+      this.busy.set(false);
       this.output.set('');
       this.error.set('');
       return;
     }
+
+    if (this.count() >= MOCK_WORKER_COUNT_THRESHOLD && typeof Worker !== 'undefined') {
+      this.busy.set(true);
+      void this.workerClient
+        .run(raw, this.count(), this.format(), this.tableName(), this.tableName(), this.seed())
+        .then(res => {
+          if (res.cancelled) return;
+          this.busy.set(false);
+          if (res.ok) {
+            this.output.set(res.output);
+            this.sourceKind.set(res.sourceKind);
+            this.error.set('');
+          } else {
+            this.error.set(res.error);
+            this.output.set('');
+          }
+        });
+      return;
+    }
+
     try {
       const res = generateMockDataset(raw, this.count(), this.format(), this.tableName(), this.tableName(), this.seed());
       this.output.set(res.output);

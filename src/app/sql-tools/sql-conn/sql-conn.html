@@ -1,44 +1,60 @@
-<div class="page">
-  <mat-card class="options-card">
-    <div class="provider-row">
+<app-tool-shell
+  toolPath="sql-conn"
+  [hasOptions]="true"
+  [hasExtraOptions]="true"
+  extraOptionsLabel="Parse String"
+  extraOptionsTitle="Paste an existing connection string or URI to auto-fill settings"
+  [extraOptionsDefaultOpen]="true">
+  <div shellHeaderActions class="dt-header-actions">
+    <button type="button" class="dt-btn-secondary" (click)="loadExample()">
+      <mat-icon>auto_fix_high</mat-icon> Load Sample
+    </button>
+    <button type="button" class="dt-btn-ghost" (click)="shareConfig()" title="Copy shareable link with connection configuration">
+      <mat-icon>{{ shared() ? 'check' : 'share' }}</mat-icon>
+      {{ shared() ? 'Link Copied' : 'Share' }}
+    </button>
+    <button type="button" class="dt-btn-ghost" (click)="reset()">
+      <mat-icon>restart_alt</mat-icon> Reset
+    </button>
+  </div>
+
+  <ng-container toolOptions>
+    <div class="seg-group" role="radiogroup" aria-label="Database engine">
       @for (p of providers; track p.value) {
-        <button class="mode-btn" [class.active]="config().provider === p.value" (click)="setProvider(p.value)">
+        <button type="button" role="radio" [attr.aria-checked]="config().provider === p.value" class="seg-btn" [class.active]="config().provider === p.value" (click)="setProvider(p.value)">
           {{ p.label }}
         </button>
       }
     </div>
 
-    <div class="parse-row">
-      <input
-        type="text"
-        class="parse-input"
-        [value]="parseInput()"
-        placeholder="Paste an existing connection string or URI to auto-fill fields..."
-        (input)="onParseInput($event)" />
-      <button class="pill-btn" [disabled]="!parseInput().trim()" (click)="applyParse()">
-        <mat-icon>download</mat-icon> Parse Into Fields
-      </button>
-      <button class="pill-btn" (click)="loadExample()">
-        <mat-icon>auto_fix_high</mat-icon> Example
-      </button>
-      <button class="pill-btn" (click)="reset()">
-        <mat-icon>restart_alt</mat-icon> Reset
-      </button>
-      <button type="button" class="pill-btn" [class.active]="maskOutputs()" (click)="toggleMaskOutputs()" title="Mask password inside generated connection strings and share links">
-        <mat-icon>{{ maskOutputs() ? 'visibility_off' : 'shield' }}</mat-icon> {{ maskOutputs() ? 'Masked' : 'Mask Secret' }}
-      </button>
-      <button type="button" class="pill-btn" (click)="shareConfig()" title="Copy shareable link with connection configuration">
-        <mat-icon>{{ shared() ? 'check' : 'share' }}</mat-icon> {{ shared() ? 'Shared' : 'Share' }}
-      </button>
-      @if (parseStatus()) {
-        <span class="status-pill">{{ parseStatus() }}</span>
-      }
-    </div>
-  </mat-card>
+    <label class="dt-toggle" title="Mask password inside generated connection strings and share links">
+      <input type="checkbox" [checked]="maskOutputs()" (change)="toggleMaskOutputs()" />
+      <span class="dt-toggle-track"></span>
+      <span class="dt-toggle-label">{{ maskOutputs() ? 'Masked secret' : 'Mask secret' }}</span>
+    </label>
+  </ng-container>
+
+  <ng-container toolExtraOptions>
+    <input
+      type="text"
+      class="parse-input"
+      [value]="parseInput()"
+      placeholder="Paste an existing connection string or URI to auto-fill fields..."
+      aria-label="Connection string to parse"
+      (input)="onParseInput($event)" />
+    <button type="button" class="dt-btn-primary" [disabled]="!parseInput().trim()" (click)="applyParse()">
+      <mat-icon>download</mat-icon> Parse Into Fields
+    </button>
+    @if (parseStatus()) {
+      <span class="status-pill">{{ parseStatus() }}</span>
+    }
+  </ng-container>
 
   <div class="layout-grid">
     <mat-card class="form-card">
-      <div class="card-title">Connection Settings</div>
+      <div class="dt-panel-header">
+        <span class="dt-panel-title">Connection Settings</span>
+      </div>
       <div class="form-body">
         <div class="field-grid">
           <label class="field">
@@ -63,9 +79,9 @@
           @if (config().provider === 'sqlserver') {
             <div class="field full">
               <span>Authentication</span>
-              <div class="btn-group">
+              <div class="seg-group" role="radiogroup" aria-label="SQL Server authentication mode">
                 @for (a of authModes; track a.value) {
-                  <button type="button" class="pill-btn" [class.active]="config().authMode === a.value" (click)="patch({ authMode: a.value })">
+                  <button type="button" role="radio" [attr.aria-checked]="config().authMode === a.value" class="seg-btn" [class.active]="config().authMode === a.value" (click)="patch({ authMode: a.value })">
                     {{ a.label }}
                   </button>
                 }
@@ -87,7 +103,7 @@
                   class="text-input"
                   [value]="config().password"
                   (input)="onTextField('password', $event)" />
-                <button type="button" class="eye-btn" (click)="toggleShowPassword()" [title]="showPassword() ? 'Hide password' : 'Show password'">
+                <button type="button" class="eye-btn" (click)="toggleShowPassword()" [attr.aria-label]="showPassword() ? 'Hide password' : 'Show password'" [title]="showPassword() ? 'Hide password' : 'Show password'">
                   <mat-icon>{{ showPassword() ? 'visibility_off' : 'visibility' }}</mat-icon>
                 </button>
               </div>
@@ -135,24 +151,32 @@
 
         <div class="toggle-row">
           @if (config().provider === 'sqlserver' || config().provider === 'mysql') {
-            <button type="button" class="pill-btn" [class.active]="config().trustCert" (click)="toggleBool('trustCert')">
-              Trust Server Certificate
-            </button>
+            <label class="dt-toggle">
+              <input type="checkbox" [checked]="config().trustCert" (change)="toggleBool('trustCert')" />
+              <span class="dt-toggle-track"></span>
+              <span class="dt-toggle-label">Trust Server Certificate</span>
+            </label>
           }
           @if (config().provider === 'sqlserver') {
-            <button type="button" class="pill-btn" [class.active]="config().mars" (click)="toggleBool('mars')">
-              MultipleActiveResultSets (MARS)
-            </button>
+            <label class="dt-toggle">
+              <input type="checkbox" [checked]="config().mars" (change)="toggleBool('mars')" />
+              <span class="dt-toggle-track"></span>
+              <span class="dt-toggle-label">MultipleActiveResultSets (MARS)</span>
+            </label>
           }
           @if (config().provider === 'mongodb') {
-            <button type="button" class="pill-btn" [class.active]="config().srv" (click)="toggleBool('srv')">
-              SRV Record (mongodb+srv://)
-            </button>
+            <label class="dt-toggle">
+              <input type="checkbox" [checked]="config().srv" (change)="toggleBool('srv')" />
+              <span class="dt-toggle-track"></span>
+              <span class="dt-toggle-label">SRV Record (mongodb+srv://)</span>
+            </label>
           }
           @if (config().provider !== 'mongodb' && config().provider !== 'redis') {
-            <button type="button" class="pill-btn" [class.active]="config().pooling" (click)="toggleBool('pooling')">
-              Connection Pooling
-            </button>
+            <label class="dt-toggle">
+              <input type="checkbox" [checked]="config().pooling" (change)="toggleBool('pooling')" />
+              <span class="dt-toggle-track"></span>
+              <span class="dt-toggle-label">Connection Pooling</span>
+            </label>
           }
         </div>
       </div>
@@ -161,14 +185,14 @@
     <div class="outputs-col">
       @for (fmt of formats(); track fmt.id) {
         <mat-card class="out-card">
-          <div class="card-title">
-            <span>{{ fmt.label }}</span>
-            <div class="btn-group">
-              <button class="copy-btn" (click)="copyFormat(fmt.id, fmt.value)">
-                <mat-icon>{{ copiedId() === fmt.id ? 'check' : 'content_copy' }}</mat-icon>
-                {{ copiedId() === fmt.id ? 'Copied' : 'Copy' }}
-              </button>
-              <app-send-to [payload]="fmt.value" [targets]="sendTargets" />
+          <div class="dt-panel-header">
+            <span class="dt-panel-title">{{ fmt.label }}</span>
+            <div class="dt-panel-actions">
+              <app-output-actions
+                [payload]="fmt.value"
+                [showDownload]="false"
+                [showShare]="false"
+                [targets]="sendTargets" />
             </div>
           </div>
           <pre class="conn-pre">@for (part of fmt.value | syntaxHighlight:fmt.syntax; track $index) {<span [class]="(fmt.syntax === 'json' ? 'json-' : 'syntax-') + part.type">{{ part.text }}</span>}</pre>
@@ -176,4 +200,4 @@
       }
     </div>
   </div>
-</div>
+</app-tool-shell>

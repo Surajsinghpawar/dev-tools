@@ -7,6 +7,8 @@ import { shouldAutoLoadExample } from '../../shared/app-preferences';
 import { copyToClipboard, insertPlainTextAtSelection, pasteFromClipboard } from '../../shared/clipboard';
 import { downloadTextFile } from '../../shared/download';
 import { OutputActionsComponent } from '../../shared/output-actions';
+import { ToolShellComponent } from '../../shared/tool-shell';
+import { EditorPanelComponent } from '../../shared/editor-panel';
 import { HandoffTarget, readShareState, ToolHandoffService } from '../../shared/tool-handoff';
 import { convertEnumCode, EnumTargetMode } from './enum-converter.util';
 
@@ -30,7 +32,7 @@ const SAMPLE_TS_ENUM = `export enum PaymentMethod {
 
 @Component({
   selector: 'app-enum-converter',
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective, OutputActionsComponent],
+  imports: [MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective, ToolShellComponent, EditorPanelComponent],
   standalone: true,
   templateUrl: './enum-converter.html',
   styleUrl: './enum-converter.scss'
@@ -89,6 +91,30 @@ export class EnumConverterTool implements AfterViewInit {
     if (m === 'java-enum') return 'java';
     return 'typescript';
   });
+
+  readonly outputFilename = computed(() => {
+    const m = this.mode();
+    if (m === 'ts-to-cs') return 'Enums.cs';
+    if (m === 'java-enum') return 'Enums.java';
+    return 'enum-options.ts';
+  });
+
+  readonly shareStateObj = computed(() => ({
+    mode: this.mode(),
+    input: this.rawInput(),
+    csNamespace: this.csNamespace(),
+    jsonStringEnum: this.jsonStringEnum(),
+  }));
+
+  onPanelPaste(text: string): void {
+    this.rawInput.set(text);
+    if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = text;
+    this.convert();
+  }
+
+  onPanelFileLoad(payload: { filename: string; content: string }): void {
+    this.onPanelPaste(payload.content);
+  }
 
   onInput(e: Event): void {
     const el = e.target as HTMLElement;

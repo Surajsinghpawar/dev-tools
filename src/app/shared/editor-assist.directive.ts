@@ -183,6 +183,7 @@ export class EditorAssistDirective implements OnChanges, AfterViewInit, OnDestro
     const cards = this.el.nativeElement.querySelectorAll('.io-card, .json-card, .text-card');
     for (const card of Array.from(cards)) {
       if (!(card instanceof HTMLElement)) continue;
+      if (card.classList.contains('dt-editor-panel') || card.closest('app-editor-panel')) continue;
       const pane = card.querySelector(RESIZABLE_PANE_SELECTOR);
       if (!(pane instanceof HTMLElement)) continue;
 
@@ -431,10 +432,30 @@ export class EditorAssistDirective implements OnChanges, AfterViewInit, OnDestro
     if (!btn) return;
     const label = (btn.textContent ?? '').trim().toLowerCase();
     if (this.clickMetricsTimer) clearTimeout(this.clickMetricsTimer);
-    if (label.includes('example')) {
+    if (label.includes('example') || label.includes('sample')) {
       this.clickMetricsTimer = setTimeout(() => {
         const nodes = this.el.nativeElement.querySelectorAll('pre, textarea');
         for (const n of Array.from(nodes)) {
+          if (n instanceof HTMLElement) {
+            n.scrollTop = 0;
+            n.scrollLeft = 0;
+          }
+        }
+        this.syncAutoChromeAndMetrics();
+      }, 30);
+    } else if (
+      label.includes('format') ||
+      label.includes('minify') ||
+      label.includes('convert') ||
+      label.includes('generate') ||
+      label.includes('compare') ||
+      label.includes('run')
+    ) {
+      this.clickMetricsTimer = setTimeout(() => {
+        const outs = this.el.nativeElement.querySelectorAll(
+          'pre:not(.syntax-input-overlay), textarea[readonly]'
+        );
+        for (const n of Array.from(outs)) {
           if (n instanceof HTMLElement) {
             n.scrollTop = 0;
             n.scrollLeft = 0;

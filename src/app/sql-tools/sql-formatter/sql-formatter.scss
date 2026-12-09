@@ -1,73 +1,40 @@
 @use '../../../_shared' as s;
 
-:host { display: block; font-family: s.$font; }
-.page { @include s.page-layout(); gap: 12px; }
-
-.options-card {
-  @include s.card();
-  padding: 9px 14px !important;
-  display: flex;
-  flex-direction: column !important;
-  gap: 8px;
-  overflow: visible !important;
+:host {
+  display: block;
+  font-family: s.$font;
 }
 
-.toolbar-main, .style-row, .opt-group {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
+.io-row {
+  @include s.two-col-grid(16px);
 }
 
-.toolbar-main, .style-row { gap: 8px 14px; }
-.style-row { padding-top: 8px; border-top: 1px solid s.$border; }
-.opt-group { gap: 5px; }
-.opt-label { font-size: 12px; font-weight: 600; color: s.$text-muted; }
-
-.mode-btn {
+.opt-group {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 5px 12px;
-  border-radius: 999px;
-  border: 1px solid s.$border;
-  background: s.$surface;
-  color: s.$text-muted;
-  font-family: s.$font;
-  font-size: 12.5px;
-  font-weight: 600;
-  cursor: pointer;
   white-space: nowrap;
-  mat-icon { font-size: 15px; width: 15px; height: 15px; }
-  &:hover { border-color: s.$purple; color: s.$purple; }
-  &.active { background: var(--app-btn-gradient, s.$purple); color: #fff; border-color: s.$purple; }
+
+  @media (max-width: 960px) {
+    flex-wrap: wrap;
+    white-space: normal;
+    max-width: 100%;
+  }
 }
 
-.io-row { @include s.two-col-grid(); gap: 16px; }
-.io-card { @include s.card(); overflow: visible !important; }
-
-.card-title {
-  @include s.card-title();
-  height: 44px;
-  min-height: 44px;
-  padding: 0 14px;
-  flex-wrap: nowrap;
-  border-radius: var(--app-card-radius, 12px) var(--app-card-radius, 12px) 0 0;
-  > span { white-space: nowrap; }
+.opt-label {
+  font-size: var(--dt-font-xs, 12px);
+  font-weight: 600;
+  color: s.$text-muted;
 }
-
-.card-title .btn-group,
-.btn-group {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  flex-wrap: nowrap;
-}
-
-.copy-btn { @include s.copy-btn(); white-space: nowrap; &:disabled { opacity: 0.45; cursor: not-allowed; } }
-.empty-state { @include s.empty-state(520px); }
 
 pre {
-  @include s.code-pre(520px);
+  @include s.code-pre();
+  height: 100%;
+  min-height: 100%;
   &.editable { @include s.editable-pre(); }
+}
+
+.lint-anchor {
+  position: relative;
 }

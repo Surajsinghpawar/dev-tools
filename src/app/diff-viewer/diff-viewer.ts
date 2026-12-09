@@ -1,4 +1,4 @@
-import { AfterViewInit, Component, computed, DestroyRef, ElementRef, HostListener, inject, OnDestroy, OnInit, signal, ViewChild } from '@angular/core';
+import { AfterViewInit, Component, computed, DestroyRef, effect, ElementRef, HostListener, inject, OnDestroy, OnInit, signal, ViewChild } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
@@ -8,12 +8,14 @@ import { copyToClipboard, insertPlainTextAtSelection, pasteFromClipboard } from 
 import { CodeEditorComponent } from '../shared/code-editor';
 import { ContextMenuItem, ContextMenuService } from '../shared/context-menu.service';
 import { downloadTextFile } from '../shared/download';
+import { EditorPanelComponent } from '../shared/editor-panel';
 import { MonacoDiffEditorComponent } from '../shared/monaco-diff-editor';
 import { CodeEditorMarker } from '../shared/monaco-loader.service';
-import { SendToMenuComponent } from '../shared/send-to';
+import { OutputActionsComponent, OutputCopyVariant } from '../shared/output-actions';
 import { ToolActionsService } from '../shared/tool-actions.service';
 import { buildSendToSubmenu } from '../shared/tool-context-menu';
 import { buildShareUrl, HandoffTarget, readShareState, readToolDraft, saveToolDraft, ToolHandoffService } from '../shared/tool-handoff';
+import { ToolShellComponent } from '../shared/tool-shell';
 import { SyntaxHighlightInputDirective } from '../syntax-highlight/syntax-highlight-input.directive';
 import { DiffLine } from './line-diff.util';
 import {
@@ -29,6 +31,7 @@ import {
   buildUnifiedPatch,
   collapseUnchangedRuns,
   computeTextDiffWithOptions,
+  detectDiffSyntaxLanguage,
   diffAstObjects,
   diffRowToJsonPatchOp,
   enrichDiffLines,
@@ -38,6 +41,7 @@ import {
   prepareAstPair,
   TableDiffRow,
 } from './diff-viewer.util';
+import { createDiffWorkerClient, DIFF_WORKER_CHAR_THRESHOLD } from './diff-viewer.worker';
 
 const SAMPLE_JSON_A = `{
   "service": "orders-api",
@@ -69,7 +73,16 @@ log_level=warn`;
 
 @Component({
   selector: 'app-diff-viewer',
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightInputDirective, CodeEditorComponent, MonacoDiffEditorComponent, SendToMenuComponent],
+  imports: [
+    MatCardModule,
+    MatIconModule,
+    SyntaxHighlightInputDirective,
+    CodeEditorComponent,
+    MonacoDiffEditorComponent,
+    OutputActionsComponent,
+    ToolShellComponent,
+    EditorPanelComponent,
+  ],
   standalone: true,
   templateUrl: './diff-viewer.html',
   styleUrl: './diff-viewer.scss'
@@ -124,8 +137,12 @@ export class DiffViewerTool implements OnInit, AfterViewInit, OnDestroy {
 
   readonly isDraggingLeft = signal(false);
   readonly isDraggingRight = signal(false);
-  readonly editorHeight = signal(235);
+  readonly editorHeight = signal<number | null>(235);
   readonly pasteNextSide = signal<'left' | 'right'>('left');
+
+  readonly diffBusy = signal(false);
+  private readonly asyncDiffLines = signal<DiffLine[] | null>(null);
+  private readonly diffWorkerClient = createDiffWorkerClient();
 
   readonly expandedHunks = signal<ReadonlySet<string>>(new Set());
   readonly activeChangeIdx = signal(-1);
@@ -133,6 +150,69 @@ export class DiffViewerTool implements OnInit, AfterViewInit, OnDestroy {
   readonly copied = signal(false);
   readonly shared = signal(false);
   readonly copyLabel = signal('Copy Diff');
+
+  readonly diffCopyVariants: OutputCopyVariant[] = [
+    { id: 'changes', label: 'Copy changes only', icon: 'filter_list', action: () => void this.copyChangesOnly() },
+    { id: 'patch', label: 'Copy as patch', icon: 'difference', action: () => void this.copyPatch() },
+    { id: 'download', label: 'Download .diff', icon: 'download', action: () => this.downloadDiff() },
+  ];
+
+  readonly leftErrorText = computed(() => {
+    const err = this.leftParseError();
+    return err ? `Ln ${err.line}, Col ${err.column}: ${err.message}` : '';
+  });
+  readonly rightErrorText = computed(() => {
+    const err = this.rightParseError();
+    return err ? `Ln ${err.line}, Col ${err.column}: ${err.message}` : '';
+  });
+
+  readonly diffSyntaxLang = computed(() =>
+    detectDiffSyntaxLanguage(`${this.leftRaw()}\n${this.rightRaw()}`, this.mode())
+  );
+
+  constructor() {
+    this.destroyRef.onDestroy(() => this.diffWorkerClient.destroy());
+
+    effect(() => {
+      const m = this.mode();
+      const l = this.leftRaw();
+      const r = this.rightRaw();
+      const ic = this.ignoreCase();
+      const iw = this.ignoreWhitespace();
+      const ib = this.ignoreBlankLines();
+      const pair = this.parsedPair();
+
+      let srcA = '';
+      let srcB = '';
+      let opts = { ignoreCase: ic, ignoreWhitespace: iw, ignoreBlankLines: ib };
+      if (m === 'text') {
+        srcA = l;
+        srcB = r;
+      } else {
+        if (!pair) {
+          this.diffBusy.set(false);
+          this.asyncDiffLines.set(null);
+          return;
+        }
+        srcA = formatLosslessNode(pair.left);
+        srcB = formatLosslessNode(pair.right);
+        opts = { ignoreCase: false, ignoreWhitespace: false, ignoreBlankLines: false };
+      }
+
+      if (srcA.length + srcB.length < DIFF_WORKER_CHAR_THRESHOLD || typeof Worker === 'undefined') {
+        this.diffBusy.set(false);
+        this.asyncDiffLines.set(null);
+        return;
+      }
+
+      this.diffBusy.set(true);
+      void this.diffWorkerClient.run(srcA, srcB, opts).then(res => {
+        if (res.cancelled) return;
+        this.diffBusy.set(false);
+        this.asyncDiffLines.set(res.lines);
+      });
+    });
+  }
 
   readonly sendTargets: HandoffTarget[] = [
     { path: 'text-format', label: 'Text Formatter', icon: 'format_list_bulleted' },
@@ -177,7 +257,7 @@ export class DiffViewerTool implements OnInit, AfterViewInit, OnDestroy {
     }
   });
 
-  readonly lineDiff = computed<DiffLine[]>(() => {
+  readonly syncLineDiff = computed<DiffLine[]>(() => {
     if (this.mode() === 'text') {
       return computeTextDiffWithOptions(this.leftRaw(), this.rightRaw(), {
         ignoreCase: this.ignoreCase(),
@@ -194,7 +274,9 @@ export class DiffViewerTool implements OnInit, AfterViewInit, OnDestroy {
     );
   });
 
-  readonly enriched = computed(() => enrichDiffLines(this.lineDiff(), this.mode()));
+  readonly lineDiff = computed<DiffLine[]>(() => this.asyncDiffLines() ?? this.syncLineDiff());
+
+  readonly enriched = computed(() => enrichDiffLines(this.lineDiff(), this.diffSyntaxLang()));
 
   readonly visibleUnifiedRows = computed(() =>
     collapseUnchangedRuns(
@@ -253,24 +335,35 @@ export class DiffViewerTool implements OnInit, AfterViewInit, OnDestroy {
     return this.changeAnchorIndices().indexOf(idx);
   });
 
+  readonly effectiveAnchorPos = computed(() => {
+    const anchors = this.changeAnchorIndices();
+    if (!anchors.length) return -1;
+    const pos = this.activeAnchorPos();
+    return pos === -1 ? 0 : pos;
+  });
+
+  readonly effectiveActiveIdx = computed(() => {
+    const anchors = this.changeAnchorIndices();
+    const pos = this.effectiveAnchorPos();
+    return pos >= 0 && pos < anchors.length ? anchors[pos] : -1;
+  });
+
   readonly canPrev = computed(() => {
     const anchors = this.changeAnchorIndices();
     if (!anchors.length) return false;
-    return this.activeAnchorPos() > 0;
+    return this.effectiveAnchorPos() > 0;
   });
 
   readonly canNext = computed(() => {
     const anchors = this.changeAnchorIndices();
     if (!anchors.length) return false;
-    const pos = this.activeAnchorPos();
-    return pos === -1 || pos < anchors.length - 1;
+    return this.effectiveAnchorPos() < anchors.length - 1;
   });
 
   readonly navCounterLabel = computed(() => {
     const total = this.changeAnchorIndices().length;
     if (!total) return '';
-    const pos = this.activeAnchorPos();
-    return pos === -1 ? `0 of ${total}` : `${pos + 1} of ${total}`;
+    return `${this.effectiveAnchorPos() + 1} of ${total}`;
   });
 
   readonly stats = computed(() => {
@@ -588,7 +681,7 @@ export class DiffViewerTool implements OnInit, AfterViewInit, OnDestroy {
     event.preventDefault();
     this.isResizing = true;
     this.resizeStartY = event.clientY;
-    this.resizeStartH = this.editorHeight();
+    this.resizeStartH = this.editorHeight() ?? 235;
   }
 
   onEditorScroll(sourceSide: 'left' | 'right', event: Event): void {
@@ -773,13 +866,21 @@ export class DiffViewerTool implements OnInit, AfterViewInit, OnDestroy {
     }
   }
 
+  onSidePasteText(side: 'left' | 'right', text: string): void {
+    this.setSingleSide(side, text);
+    this.resetEditorScrolls();
+  }
+
+  onSideFileLoad(side: 'left' | 'right', payload: { filename: string; content: string }): void {
+    this.setSingleSide(side, payload.content);
+    this.resetEditorScrolls();
+  }
+
   stepChange(delta: 1 | -1): void {
     const anchors = this.changeAnchorIndices();
     if (!anchors.length) return;
-    const curPos = this.activeAnchorPos();
-    const nextPos = curPos === -1
-      ? (delta > 0 ? 0 : anchors.length - 1)
-      : Math.max(0, Math.min(anchors.length - 1, curPos + delta));
+    const curPos = this.effectiveAnchorPos();
+    const nextPos = Math.max(0, Math.min(anchors.length - 1, curPos + delta));
 
     const targetIdx = anchors[nextPos];
     this.activeChangeIdx.set(targetIdx);

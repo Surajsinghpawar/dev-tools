@@ -1,83 +1,90 @@
-<div class="page">
-  <mat-card class="options-card">
-    <div class="opt-group">
-      <span class="opt-label">Dialect:</span>
-      @for (d of dialects; track d.value) {
-        <button class="pill-btn" [class.active]="dialect() === d.value" (click)="setDialect(d.value)">
-          {{ d.label }}
-        </button>
-      }
+<app-tool-shell toolPath="sql-params" [hasOptions]="true">
+  <div shellHeaderActions class="dt-header-actions">
+    <button type="button" class="dt-btn-secondary" (click)="loadExample('tsql')">Sample (&#64;p)</button>
+    <button type="button" class="dt-btn-secondary" (click)="loadExample('pg')">Sample ($1)</button>
+    <button type="button" class="dt-btn-secondary" (click)="loadExample('exec')">Sample (EXEC)</button>
+    <button type="button" class="dt-btn-ghost" [disabled]="!sqlInput() && !paramsInput()" (click)="clear()">
+      <mat-icon>clear</mat-icon> Clear All
+    </button>
+  </div>
+
+  <ng-container toolOptions>
+    <div class="opt-group" role="radiogroup" aria-label="SQL dialect">
+      <span class="opt-label">Dialect</span>
+      <div class="seg-group">
+        @for (d of dialects; track d.value) {
+          <button type="button" role="radio" [attr.aria-checked]="dialect() === d.value" class="seg-btn" [class.active]="dialect() === d.value" (click)="setDialect(d.value)">
+            {{ d.label }}
+          </button>
+        }
+      </div>
     </div>
 
-    <div class="opt-group">
-      <button class="pill-btn" [class.active]="outputMode() === 'sql'" (click)="setOutputMode('sql')">
-        Executable SQL
-      </button>
-      <button class="pill-btn" [class.active]="outputMode() === 'dapper'" (click)="setOutputMode('dapper')">
-        C# Dapper
-      </button>
-      <button class="pill-btn" [class.active]="outputMode() === 'csharp-cmd'" (click)="setOutputMode('csharp-cmd')">
-        C# SqlCommand
-      </button>
-      <button class="pill-btn" [class.active]="outputMode() === 'jdbc'" (click)="setOutputMode('jdbc')">
-        Java JDBC
-      </button>
-      <button class="pill-btn" [class.active]="outputMode() === 'spring-jdbc'" (click)="setOutputMode('spring-jdbc')">
-        Spring NamedJdbc
-      </button>
-      <button class="pill-btn" [class.active]="autoFormat()" (click)="toggleFormat()">
-        Format Output
-      </button>
+    <div class="seg-group" role="radiogroup" aria-label="Output format">
+      <button type="button" role="radio" [attr.aria-checked]="outputMode() === 'sql'" class="seg-btn" [class.active]="outputMode() === 'sql'" (click)="setOutputMode('sql')">Executable SQL</button>
+      <button type="button" role="radio" [attr.aria-checked]="outputMode() === 'dapper'" class="seg-btn" [class.active]="outputMode() === 'dapper'" (click)="setOutputMode('dapper')">C# Dapper</button>
+      <button type="button" role="radio" [attr.aria-checked]="outputMode() === 'csharp-cmd'" class="seg-btn" [class.active]="outputMode() === 'csharp-cmd'" (click)="setOutputMode('csharp-cmd')">C# SqlCommand</button>
+      <button type="button" role="radio" [attr.aria-checked]="outputMode() === 'jdbc'" class="seg-btn" [class.active]="outputMode() === 'jdbc'" (click)="setOutputMode('jdbc')">Java JDBC</button>
+      <button type="button" role="radio" [attr.aria-checked]="outputMode() === 'spring-jdbc'" class="seg-btn" [class.active]="outputMode() === 'spring-jdbc'" (click)="setOutputMode('spring-jdbc')">Spring NamedJdbc</button>
     </div>
 
-    <div class="opt-group right">
-      @if (detectedParams().length) {
-        <button class="copy-btn" (click)="scaffoldParams()">
-          <mat-icon>data_object</mat-icon> Scaffold Params ({{ detectedParams().length }})
-        </button>
-      }
-      <button class="copy-btn" (click)="loadExample('tsql')">
-        <mat-icon>auto_fix_high</mat-icon> Example (@p)
-      </button>
-      <button class="copy-btn" (click)="loadExample('pg')">
-        Example ($1)
-      </button>
-      <button class="copy-btn" (click)="loadExample('exec')">
-        Example (EXEC)
-      </button>
-      <button class="copy-btn" (click)="pasteSql()">
-        <mat-icon>content_paste</mat-icon> Paste SQL
-      </button>
-      @if (sqlInput() || paramsInput()) {
-        <button class="copy-btn" (click)="clear()">
-          <mat-icon>clear</mat-icon> Clear
-        </button>
-      }
-    </div>
-  </mat-card>
+    <label class="dt-toggle">
+      <input type="checkbox" [checked]="autoFormat()" (change)="toggleFormat()" />
+      <span class="dt-toggle-track"></span>
+      <span class="dt-toggle-label">Format SQL</span>
+    </label>
+  </ng-container>
 
   <div class="io-row">
-    <mat-card class="io-card">
-      <div class="card-title">Parameterized SQL (@p, :p, $1, ?)</div>
+    <app-editor-panel
+      title="Parameterized SQL (@p, :p, $1, ?)"
+      mode="input"
+      [text]="sqlInput()"
+      [hasContent]="!!sqlInput()"
+      [valid]="!!detectedParams().length"
+      [validLabel]="detectedParams().length ? detectedParams().length + ' params found' : ''"
+      emptyHint="Paste SQL with @param, :param, $1, or ? placeholders"
+      accept=".sql,.txt"
+      [showPaste]="true"
+      [showUpload]="true"
+      [showClear]="true"
+      [showExample]="true"
+      (pasteText)="onPanelSqlPaste($event)"
+      (fileLoad)="onPanelSqlFile($event)"
+      (clearClick)="clearSqlOnly()"
+      (exampleClick)="loadExample('tsql')">
       <pre
         #sqlPre
         contenteditable="true"
+        spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"
+        data-gramm="false" data-gramm_editor="false" data-enable-grammarly="false"
         class="editable small-pre"
         [appSyntaxHighlightInput]="'sql'"
         (input)="onSqlInput($event)"
         (paste)="onSqlPaste($event)"
         [attr.data-placeholder]="'Paste SQL with @param, :param, $1, or ? placeholders...'"></pre>
-    </mat-card>
+    </app-editor-panel>
 
-    <mat-card class="io-card">
-      <div class="card-title">
-        <span>Parameters (JSON Object, Array, or key = value)</span>
-        @if (detectedParams().length) {
-          <button type="button" class="copy-btn card-action-btn" (click)="scaffoldParams()">
-            <mat-icon>data_object</mat-icon> Scaffold
-          </button>
-        }
-      </div>
+    <app-editor-panel
+      title="Parameters (JSON Object, Array, or key = value)"
+      mode="input"
+      [text]="paramsInput()"
+      [hasContent]="!!paramsInput()"
+      [error]="error()"
+      [valid]="!!paramsInput().trim() && !error()"
+      validLabel="Parsed"
+      emptyHint="Enter parameter values"
+      [showPaste]="true"
+      [showUpload]="false"
+      [showClear]="true"
+      [showExample]="false"
+      (pasteText)="onPanelParamsPaste($event)"
+      (clearClick)="clearParamsOnly()">
+      @if (detectedParams().length) {
+        <button panelActions type="button" class="dt-btn-ghost" (click)="scaffoldParams()">
+          <mat-icon>data_object</mat-icon> Scaffold ({{ detectedParams().length }})
+        </button>
+      }
       @if (detectedParams().length) {
         <div class="param-builder-grid">
           @for (p of detectedParams(); track p) {
@@ -96,6 +103,8 @@
       <pre
         #paramsPre
         contenteditable="true"
+        spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"
+        data-gramm="false" data-gramm_editor="false" data-enable-grammarly="false"
         class="editable small-pre"
         [class.with-builder]="detectedParams().length > 0"
         [appSyntaxHighlightInput]="paramsLang()"
@@ -103,58 +112,41 @@
         (input)="onParamsInput($event)"
         (paste)="onParamsPaste($event)"
         [attr.data-placeholder]="'Paste JSON, @param = value, or raw values...'"></pre>
-      @if (error()) {
-        <div class="error-bar">{{ error() }}</div>
-      }
-    </mat-card>
+    </app-editor-panel>
   </div>
 
-  <mat-card class="io-card">
-    <div class="card-title">
-      {{
-        outputMode() === 'dapper'
-          ? 'C# Dapper Snippet Output'
-          : outputMode() === 'csharp-cmd'
-            ? 'C# SqlCommand Snippet'
-            : outputMode() === 'jdbc'
-              ? 'Java PreparedStatement Snippet'
-              : outputMode() === 'spring-jdbc'
-                ? 'Spring NamedParameterJdbcTemplate Snippet'
-                : 'Executable SQL Output'
-      }}
-      @if (boundCount()) {
-        <span class="stat-pill">{{ boundCount() }} bound</span>
-      }
-      @if (missingParams().length) {
-        <span class="warn-pill">Unbound: {{ missingParams().join(', ') }}</span>
-      }
-      @if (output()) {
-        <app-output-actions
-          [payload]="output()"
-          [downloadFilename]="downloadFilename()"
-          [targets]="sendTargets"
-          shareTool="sql-params"
-          [shareState]="{
-            sql: sqlInput(),
-            params: paramsInput(),
-            dialect: dialect(),
-            autoFormat: autoFormat(),
-            outputMode: outputMode()
-          }" />
-      }
-    </div>
+  <app-editor-panel
+    [title]="outputMode() === 'dapper' ? 'C# Dapper Snippet Output' : outputMode() === 'csharp-cmd' ? 'C# SqlCommand Snippet' : outputMode() === 'jdbc' ? 'Java PreparedStatement Snippet' : outputMode() === 'spring-jdbc' ? 'Spring NamedParameterJdbcTemplate Snippet' : 'Executable SQL Output'"
+    mode="output"
+    [text]="output()"
+    [hasContent]="!!output()"
+    [valid]="!!output() && !missingParams().length"
+    [validLabel]="boundCount() ? boundCount() + ' bound' : 'Ready'"
+    [warningLabel]="missingParams().length ? ('Unbound: ' + missingParams().join(', ')) : ''"
+    emptyHint="Bound output appears here"
+    [showOutputActions]="!!output()"
+    [outputPayload]="output()"
+    [downloadFilename]="downloadFilename()"
+    shareTool="sql-params"
+    [shareState]="{
+      sql: sqlInput(),
+      params: paramsInput(),
+      dialect: dialect(),
+      autoFormat: autoFormat(),
+      outputMode: outputMode()
+    }"
+    [targets]="sendTargets"
+    (exampleClick)="loadExample('tsql')">
     @if (output()) {
       <pre>@for (part of output() | syntaxHighlight:outputSyntax(); track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
     } @else {
-      <div class="empty-state">
+      <div class="dt-empty-state">
         <mat-icon>tune</mat-icon>
-        <span>Paste a parameterized SQL query and parameter values above</span>
-        <div class="empty-state-cta">
-          <button type="button" class="copy-btn" (click)="loadExample()">
-            <mat-icon>auto_fix_high</mat-icon> Try Example
-          </button>
-        </div>
+        <span>Paste a parameterized SQL query and parameter values above, or load a sample.</span>
+        <button type="button" class="dt-btn-secondary" (click)="loadExample('tsql')">
+          <mat-icon>auto_fix_high</mat-icon> Load Sample
+        </button>
       </div>
     }
-  </mat-card>
-</div>
+  </app-editor-panel>
+</app-tool-shell>

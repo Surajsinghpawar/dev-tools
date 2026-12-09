@@ -1,49 +1,69 @@
-<div class="page">
-  <div class="layout">
+<app-tool-shell toolPath="text-case" [hasOptions]="true">
+  <div shellHeaderActions class="dt-header-actions">
+    <app-output-actions
+      [payload]="allCasesText()"
+      copyLabel="Copy All Cases"
+      downloadFilename="case-conversions.txt"
+      shareTool="text-case"
+      [shareState]="{ input: input(), lineByLine: lineByLine() }"
+      [targets]="sendTargets" />
+  </div>
 
-    <mat-card class="input-card">
-      <div class="card-title">
-        Input Text
-        <div class="btn-group">
-          <button type="button" class="copy-btn" [class.active-mini]="lineByLine()" (click)="toggleLineByLine()" title="Convert each line separately">
-            Line-by-line
-          </button>
-          <button class="copy-btn" (click)="loadExample()"><mat-icon>auto_fix_high</mat-icon> Example</button>
-          @if (input()) {
-            <button class="copy-btn" (click)="clear()"><mat-icon>clear</mat-icon> Clear</button>
-            <app-output-actions
-              [payload]="allCasesText()"
-              downloadFilename="text-cases.txt"
-              [targets]="sendTargets"
-              copyLabel="Copy All"
-              shareTool="text-case"
-              [shareState]="{ lineByLine: lineByLine(), input: input() }" />
-          }
-        </div>
-      </div>
+  <ng-container toolOptions>
+    <label class="dt-toggle" title="Convert each non-empty line independently">
+      <input type="checkbox" [checked]="lineByLine()" (change)="toggleLineByLine()" />
+      <span class="dt-toggle-track"></span>
+      <span class="dt-toggle-label">Convert Line-by-Line</span>
+    </label>
+  </ng-container>
+
+  <div class="layout">
+    <app-editor-panel
+      title="Input Text"
+      mode="input"
+      [text]="input()"
+      [hasContent]="!!input()"
+      [valid]="!!input().trim()"
+      validLabel="Converted"
+      emptyHint="Type or paste text to convert cases"
+      accept=".txt,.json,.ts,.cs,.md"
+      [showPaste]="true"
+      [showUpload]="true"
+      [showClear]="true"
+      [showExample]="true"
+      (pasteText)="onPanelPaste($event)"
+      (fileLoad)="onPanelFileLoad($event)"
+      (clearClick)="clear()"
+      (exampleClick)="loadExample()">
       <textarea
         class="text-area"
+        spellcheck="false"
+        autocomplete="off"
+        autocorrect="off"
+        autocapitalize="off"
+        data-gramm="false"
+        data-gramm_editor="false"
+        data-enable-grammarly="false"
         [value]="input()"
-        placeholder="Type or paste text here..."
+        placeholder="Type identifiers or sentences to convert..."
         (input)="onInput($event)"></textarea>
-    </mat-card>
+    </app-editor-panel>
 
     <div class="cases-grid">
       @for (c of cases; track c.type) {
         <mat-card class="case-card">
-          <div class="case-header">
-            <span class="case-label">{{ c.label }}</span>
-            <button class="copy-btn" [disabled]="!input()" (click)="copy(c.type)">
-              <mat-icon>{{ copied() === c.type ? 'check' : 'content_copy' }}</mat-icon>
-              {{ copied() === c.type ? 'Copied' : 'Copy' }}
-            </button>
+          <div class="dt-panel-header">
+            <span class="dt-panel-title">{{ c.label }}</span>
+            <div class="dt-panel-actions">
+              <button type="button" class="dt-btn-ghost" [disabled]="!input()" (click)="copy(c.type)" [title]="'Copy ' + c.label">
+                <mat-icon>{{ copied() === c.type ? 'check' : 'content_copy' }}</mat-icon>
+                <span>{{ copied() === c.type ? 'Copied' : 'Copy' }}</span>
+              </button>
+            </div>
           </div>
-          <div class="case-output" [class.empty]="!input()">
-            {{ input() ? convert(c.type) : c.example }}
-          </div>
+          <div class="case-output" [class.empty]="!input()">{{ input() ? convert(c.type) : c.example }}</div>
         </mat-card>
       }
     </div>
-
   </div>
-</div>
+</app-tool-shell>

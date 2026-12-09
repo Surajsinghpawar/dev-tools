@@ -3,8 +3,10 @@ import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { shouldAutoLoadExample } from '../shared/app-preferences';
 import { copyToClipboard } from '../shared/clipboard';
-import { OutputActionsComponent } from '../shared/output-actions';
+import { EditorPanelComponent } from '../shared/editor-panel';
+import { OutputCopyVariant } from '../shared/output-actions';
 import { buildShareUrl, HandoffTarget, readShareState, ToolHandoffService } from '../shared/tool-handoff';
+import { ToolShellComponent } from '../shared/tool-shell';
 import { SyntaxHighlightPipe, SyntaxLanguage } from '../syntax-highlight/syntax-highlight.pipe';
 
 interface RegexMatch {
@@ -25,7 +27,7 @@ const REGEX_PRESETS: { label: string; pattern: string; sample: string }[] = [
 @Component({
   selector: 'app-regex-tester',
   standalone: true,
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, OutputActionsComponent],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, ToolShellComponent, EditorPanelComponent],
   templateUrl: './regex.html',
   styleUrl: './regex.scss'
 })
@@ -50,6 +52,32 @@ export class RegexTester implements OnInit {
     { path: 'text-format', label: 'Text Formatter', icon: 'format_list_bulleted' },
     { path: 'diff', label: 'Diff Viewer', icon: 'difference' },
   ];
+
+  readonly matchesSummary = computed(() =>
+    this.mode() === 'match' && this.matches().length
+      ? `${this.matches().length} ${this.matches().length === 1 ? 'match' : 'matches'}`
+      : ''
+  );
+
+  readonly regexCopyVariants: OutputCopyVariant[] = [
+    { id: 'matches-json', label: 'Copy Matches as JSON', icon: 'data_object', action: () => void copyToClipboard(JSON.stringify(this.matches(), null, 2)) },
+    { id: 'pattern-flags', label: 'Copy Pattern /Flags', icon: 'code', action: () => void copyToClipboard(`/${this.pattern()}/${Object.entries(this.flags()).filter(([, v]) => v).map(([k]) => k).join('')}`) },
+  ];
+
+  onPanelPaste(text: string): void {
+    this.text.set(text);
+    this.test();
+  }
+
+  onPanelFileLoad(payload: { filename: string; content: string }): void {
+    this.text.set(payload.content);
+    this.test();
+  }
+
+  clearTestString(): void {
+    this.text.set('');
+    this.test();
+  }
 
   readonly highlightedSegments = computed(() => {
     const raw = this.text();

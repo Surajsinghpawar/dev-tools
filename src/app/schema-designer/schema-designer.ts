@@ -4,6 +4,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { downloadTextFile } from '../shared/download';
 import { readShareStateAsync, readToolDraft, saveToolDraft, ToolHandoffService } from '../shared/tool-handoff';
 import { DbErdDesignerComponent } from './db-erd-designer';
+import { ToolShellComponent } from '../shared/tool-shell';
 import { createSampleDbSchema, DbSchemaModel, DbSqlDialect, DbTable, parseSqlDdlToSchema } from './db-schema.util';
 import { JsonSchemaDesignerComponent } from './json-schema-designer';
 import {
@@ -22,7 +23,7 @@ export type SchemaDesignerMode = 'sql' | 'json';
 @Component({
   selector: 'app-schema-designer',
   standalone: true,
-  imports: [MatIconModule, DbErdDesignerComponent, JsonSchemaDesignerComponent],
+  imports: [MatIconModule, DbErdDesignerComponent, JsonSchemaDesignerComponent, ToolShellComponent],
   templateUrl: './schema-designer.html',
   styleUrl: './schema-designer.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

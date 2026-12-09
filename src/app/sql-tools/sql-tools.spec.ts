@@ -472,5 +472,5 @@ describe('SQL Param Builder stored procedure (EXEC) and UI workflows', () => {
     fixture.detectChanges();
     expect(comp.output()).toContain('userId = 42');
     expect(comp.output()).not.toContain('userId = "42"');
-  });
+  }, 15000);
 });

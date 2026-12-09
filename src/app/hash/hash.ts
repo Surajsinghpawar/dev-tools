@@ -3,7 +3,8 @@ import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { shouldAutoLoadExample } from '../shared/app-preferences';
 import { copyToClipboard } from '../shared/clipboard';
-import { OutputActionsComponent } from '../shared/output-actions';
+import { ToolShellComponent } from '../shared/tool-shell';
+import { EditorPanelComponent } from '../shared/editor-panel';
 import { formatBytes } from '../shared/text-metrics.util';
 import { HandoffTarget, readShareState, ToolHandoffService } from '../shared/tool-handoff';
 
@@ -31,7 +32,7 @@ function encodeDigest(buf: ArrayBuffer, encoding: HashEncoding, hexUpper = false
 @Component({
   selector: 'app-hash-generator',
   standalone: true,
-  imports: [MatCardModule, MatIconModule, OutputActionsComponent],
+  imports: [MatCardModule, MatIconModule, ToolShellComponent, EditorPanelComponent],
   templateUrl: './hash.html',
   styleUrl: './hash.scss'
 })
@@ -160,6 +161,12 @@ export class HashGenerator implements OnInit {
 
   onExpectedHash(event: Event): void {
     this.expectedHash.set((event.target as HTMLInputElement).value);
+  }
+
+  onPanelPaste(text: string): void {
+    this.fileMeta.set(null);
+    this.input.set(text);
+    void this.generate();
   }
 
   onInput(event: Event): void {

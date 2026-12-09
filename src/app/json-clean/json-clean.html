@@ -1,100 +1,128 @@
-<div class="page">
+<app-tool-shell
+  toolPath="clean"
+  [hasOptions]="true"
+  [hasExtraOptions]="true"
+  extraOptionsLabel="Cleanup Rules"
+  extraOptionsTitle="Configure which null and empty values to strip">
+  <div shellHeaderActions class="dt-header-actions">
+    <button type="button" class="dt-btn-secondary" [disabled]="!output()" (click)="swapToInput()" title="Move cleaned output back into input">
+      <mat-icon>swap_horiz</mat-icon>
+      <span>Output → Input</span>
+    </button>
+  </div>
 
-  <mat-card class="options-card">
-    <div class="options-head">
-      <div class="options-title" style="margin:0">Cleanup &amp; Format Options</div>
-      <div class="btn-group">
-        <button class="copy-btn" (click)="loadExample()"><mat-icon>auto_fix_high</mat-icon> Example</button>
-        <button class="copy-btn" [disabled]="!output()" (click)="swapToInput()" title="Move cleaned output back into input">
-          <mat-icon>swap_horiz</mat-icon> Output → Input
-        </button>
-        @if (rawInput()) {
-          <button class="copy-btn" (click)="clear()"><mat-icon>clear</mat-icon> Clear</button>
-        }
-      </div>
-    </div>
-    <div class="options-row">
-      <label class="toggle">
-        <input type="checkbox" [checked]="removeNulls()" (change)="toggleOption('removeNulls')" />
-        Remove nulls
-      </label>
-      <label class="toggle">
-        <input type="checkbox" [checked]="removeEmptyStrings()" (change)="toggleOption('removeEmptyStrings')" />
-        Remove empty strings
-      </label>
-      <label class="toggle">
-        <input type="checkbox" [checked]="removeEmptyArrays()" (change)="toggleOption('removeEmptyArrays')" />
-        Remove empty arrays
-      </label>
-      <label class="toggle">
-        <input type="checkbox" [checked]="removeEmptyObjects()" (change)="toggleOption('removeEmptyObjects')" />
-        Remove empty objects
-      </label>
-      <label class="toggle">
-        <input type="checkbox" [checked]="sortKeys()" (change)="toggleOption('sortKeys')" />
-        Sort keys A–Z
-      </label>
-      <label class="toggle">
-        <input type="checkbox" [checked]="minify()" (change)="toggleOption('minify')" />
-        Minify output
-      </label>
-      @if (!minify()) {
-        <div class="btn-group" style="margin-left:auto">
-          <button type="button" class="copy-btn" [class.active-mini]="indent() === 2" (click)="setIndent(2)">2 sp</button>
-          <button type="button" class="copy-btn" [class.active-mini]="indent() === 4" (click)="setIndent(4)">4 sp</button>
+  <ng-container toolOptions>
+    <label class="dt-toggle">
+      <input type="checkbox" [checked]="sortKeys()" (change)="toggleOption('sortKeys')" />
+      <span class="dt-toggle-track"></span>
+      <span class="dt-toggle-label">Sort keys A–Z</span>
+    </label>
+
+    <label class="dt-toggle">
+      <input type="checkbox" [checked]="minify()" (change)="toggleOption('minify')" />
+      <span class="dt-toggle-track"></span>
+      <span class="dt-toggle-label">Minify output</span>
+    </label>
+
+    @if (!minify()) {
+      <div class="opt-group" role="radiogroup" aria-label="Indentation size">
+        <span class="opt-label">Indent</span>
+        <div class="seg-group">
+          <button type="button" role="radio" [attr.aria-checked]="indent() === 2" class="seg-btn" [class.active]="indent() === 2" (click)="setIndent(2)">2 sp</button>
+          <button type="button" role="radio" [attr.aria-checked]="indent() === 4" class="seg-btn" [class.active]="indent() === 4" (click)="setIndent(4)">4 sp</button>
         </div>
-      }
-    </div>
-  </mat-card>
+      </div>
+    }
+  </ng-container>
+
+  <ng-container toolExtraOptions>
+    <label class="dt-toggle">
+      <input type="checkbox" [checked]="removeNulls()" (change)="toggleOption('removeNulls')" />
+      <span class="dt-toggle-track"></span>
+      <span class="dt-toggle-label">Remove nulls</span>
+    </label>
+    <label class="dt-toggle">
+      <input type="checkbox" [checked]="removeEmptyStrings()" (change)="toggleOption('removeEmptyStrings')" />
+      <span class="dt-toggle-track"></span>
+      <span class="dt-toggle-label">Remove empty strings</span>
+    </label>
+    <label class="dt-toggle">
+      <input type="checkbox" [checked]="removeEmptyArrays()" (change)="toggleOption('removeEmptyArrays')" />
+      <span class="dt-toggle-track"></span>
+      <span class="dt-toggle-label">Remove empty arrays</span>
+    </label>
+    <label class="dt-toggle">
+      <input type="checkbox" [checked]="removeEmptyObjects()" (change)="toggleOption('removeEmptyObjects')" />
+      <span class="dt-toggle-track"></span>
+      <span class="dt-toggle-label">Remove empty objects</span>
+    </label>
+  </ng-container>
 
   <div class="json-container">
-
-    <mat-card class="json-card">
-      <div class="json-title">
-        Input JSON
-        @if (canFixJson()) {
-          <button class="copy-btn fix-btn" style="margin-left:auto" (click)="fixInputJson()">
-            <mat-icon>auto_fix_high</mat-icon> Fix JSON
-          </button>
-        }
-      </div>
+    <app-editor-panel
+      title="Input JSON"
+      mode="input"
+      [text]="rawInput()"
+      [hasContent]="!!rawInput()"
+      [error]="parseError()"
+      [valid]="!!rawInput().trim() && !parseError()"
+      validLabel="Valid JSON"
+      emptyHint="Edit or paste JSON to clean"
+      accept=".json,.txt"
+      [showPaste]="true"
+      [showUpload]="true"
+      [showClear]="true"
+      [showExample]="true"
+      [showFormat]="!parseError()"
+      [canFormat]="!!rawInput().trim() && !parseError()"
+      [showFix]="canFixJson()"
+      (pasteText)="onPanelPaste($event)"
+      (fileLoad)="onPanelFileLoad($event)"
+      (clearClick)="clear()"
+      (exampleClick)="loadExample()"
+      (formatClick)="formatInputJson()"
+      (fixClick)="fixInputJson()">
       <pre
         #inputPre
         contenteditable="true"
+        spellcheck="false"
+        autocomplete="off"
+        autocorrect="off"
+        autocapitalize="off"
+        data-gramm="false"
+        data-gramm_editor="false"
+        data-enable-grammarly="false"
         class="editable"
         appSyntaxHighlightInput="json"
         [class.has-error]="parseError()"
         (input)="onInput($event)"
         (paste)="onPaste($event)"
-        [attr.data-placeholder]="'Paste JSON here...'"></pre>
-      @if (parseError()) { <div class="error-bar">{{ parseError() }}</div> }
-    </mat-card>
+        [attr.data-placeholder]="'Paste or drop JSON here...'"></pre>
+    </app-editor-panel>
 
-    <mat-card class="json-card">
-      <div class="json-title">
-        Cleaned JSON
-        @if (output()) {
-          <div class="btn-group">
-            <button class="copy-btn" (click)="viewMode.set(viewMode() === 'code' ? 'tree' : 'code')">
-              <mat-icon>{{ viewMode() === 'tree' ? 'code' : 'account_tree' }}</mat-icon>
-              {{ viewMode() === 'tree' ? 'Code' : 'Tree' }}
-            </button>
-            <button class="copy-btn" (click)="copy()">
-              <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
-              {{ copied() ? 'Copied' : 'Copy' }}
-            </button>
-            <button class="copy-btn" (click)="download()">
-              <mat-icon>download</mat-icon>
-              Download
-            </button>
-            <button class="copy-btn" (click)="share()" title="Copy shareable link">
-              <mat-icon>{{ shared() ? 'check' : 'share' }}</mat-icon>
-              {{ shared() ? 'Link Copied' : 'Share' }}
-            </button>
-            <app-send-to [payload]="output()" [targets]="sendTargets" />
-          </div>
-        }
-      </div>
+    <app-editor-panel
+      title="Cleaned JSON"
+      mode="output"
+      [text]="output()"
+      [hasContent]="!!output()"
+      [valid]="!!output()"
+      validLabel="Cleaned"
+      emptyHint="Cleaned JSON appears here"
+      [showOutputActions]="true"
+      [outputPayload]="output()"
+      [copyVariants]="cleanCopyVariants"
+      downloadFilename="cleaned.json"
+      shareTool="clean"
+      [shareState]="shareStateObj()"
+      [targets]="sendTargets"
+      (exampleClick)="loadExample()">
+      @if (output()) {
+        <button panelActions type="button" class="dt-btn-ghost" (click)="viewMode.set(viewMode() === 'code' ? 'tree' : 'code')">
+          <mat-icon>{{ viewMode() === 'tree' ? 'code' : 'account_tree' }}</mat-icon>
+          <span>{{ viewMode() === 'tree' ? 'Code' : 'Tree' }}</span>
+        </button>
+      }
+
       @if (output()) {
         @if (viewMode() === 'tree') {
           <app-json-tree [json]="output()" [editable]="true" (jsonChange)="onTreeEdited($event)" />
@@ -102,17 +130,14 @@
           <pre>@for (part of output() | syntaxHighlight:'json'; track $index) {<span [class]="'json-' + part.type">{{ part.text }}</span>}</pre>
         }
       } @else {
-        <div class="empty-state">
-          <mat-icon>arrow_back</mat-icon>
-          <span>Paste JSON to clean it</span>
-          <div class="empty-state-cta">
-            <button type="button" class="copy-btn" (click)="loadExample()">
-              <mat-icon>auto_fix_high</mat-icon> Try Example
-            </button>
-          </div>
+        <div class="dt-empty-state">
+          <mat-icon>cleaning_services</mat-icon>
+          <span>Paste JSON on the left or load a sample payload to remove empty fields and format it.</span>
+          <button type="button" class="dt-btn-secondary" (click)="loadExample()">
+            <mat-icon>auto_fix_high</mat-icon> Load Sample
+          </button>
         </div>
       }
-    </mat-card>
-
+    </app-editor-panel>
   </div>
-</div>
+</app-tool-shell>

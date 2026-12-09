@@ -1,88 +1,15 @@
 @use '../../../_shared' as s;
 
 :host { display: block; font-family: s.$font; }
-.page { @include s.page-layout(); }
-
-.options-card, .io-card { @include s.card(); }
-.card-title { @include s.card-title(); }
-.btn-group { margin-left: auto; display: flex; gap: 6px; }
-.copy-btn { @include s.copy-btn(); }
-.card-title .stat-pill + .btn-group { margin-left: 8px; }
-.empty-state { @include s.empty-state(500px); }
-
-.options-card {
-  padding: 12px 18px !important;
-  display: flex;
-  flex-direction: row !important;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.mode-group {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.right { margin-left: auto; }
-
-.mode-btn, .pill-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 6px 12px;
-  border-radius: 6px;
-  border: 1px solid s.$border;
-  background: s.$surface;
-  color: s.$text-muted;
-  font-family: s.$font;
-  font-size: 12.5px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.15s;
-
-  mat-icon { font-size: 15px; width: 15px; height: 15px; }
-  &:hover { border-color: s.$purple; color: s.$purple; }
-  &.active { background: s.$purple; color: #fff; border-color: s.$purple; }
-}
-
-.pill-btn { padding: 5px 10px; font-size: 12px; }
-
-.stat-pill {
-  margin-left: auto;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: s.$surface-2;
-  color: s.$purple;
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: none;
-  letter-spacing: 0;
-}
-
-
 
 .io-row { @include s.two-col-grid(); }
 
 .code-textarea {
-  width: 100%;
-  height: clamp(260px, 50dvh, 500px);
-  margin: 0;
-  padding: 18px;
-  border: none;
-  outline: none;
-  resize: vertical;
-  box-sizing: border-box;
-  background: s.$code-bg;
-  color: s.$code-fg;
-  font-family: s.$code-font;
-  font-size: 12.5px;
-  line-height: 1.65;
-
-  &::placeholder { color: var(--app-placeholder, #555); }
-  &:focus { box-shadow: inset 0 0 0 2px s.$purple; }
+  @include s.code-textarea();
+  height: 100%;
 }
 
-pre { @include s.code-pre(500px); }
+pre {
+  @include s.code-pre();
+  height: 100%;
+}

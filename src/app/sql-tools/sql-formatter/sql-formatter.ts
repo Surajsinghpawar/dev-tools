@@ -6,8 +6,10 @@ import { SyntaxHighlightPipe } from '../../syntax-highlight/syntax-highlight.pip
 import { shouldAutoLoadExample } from '../../shared/app-preferences';
 import { copyToClipboard, insertPlainTextAtSelection, pasteFromClipboard } from '../../shared/clipboard';
 import { downloadTextFile } from '../../shared/download';
-import { SendToMenuComponent } from '../../shared/send-to';
+import { EditorPanelComponent } from '../../shared/editor-panel';
+import { OutputCopyVariant } from '../../shared/output-actions';
 import { buildShareUrl, HandoffTarget, readShareState, ToolHandoffService } from '../../shared/tool-handoff';
+import { ToolShellComponent } from '../../shared/tool-shell';
 import {
   formatSql,
   formatSqlExportString,
@@ -33,7 +35,7 @@ const SAMPLE_SQL_BY_DIALECT: Record<SqlDialect, string> = {
 
 @Component({
   selector: 'app-sql-formatter',
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightInputDirective, SendToMenuComponent],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightInputDirective, ToolShellComponent, EditorPanelComponent],
   standalone: true,
   templateUrl: './sql-formatter.html',
   styleUrl: './sql-formatter.scss'
@@ -70,9 +72,37 @@ export class SqlFormatterTool implements AfterViewInit {
   readonly repairedWrapCount = computed(() =>
     this.input().trim() ? repairWrappedSql(this.input()).repairedCount : 0
   );
-  readonly hasStyleOverrides = computed(() =>
-    this.firstColNewLine() || this.commaFirst() || this.maxLineWidth() !== 80 || !this.blankLinesBetweenStatements()
+  readonly wrapWarningLabel = computed(() => {
+    const c = this.repairedWrapCount();
+    return c > 0 ? `Fix ${c} wrapped ${c === 1 ? 'token' : 'tokens'}` : '';
+  });
+  readonly lintBadgeLabel = computed(() => {
+    const c = this.lintWarnings().length;
+    return c > 0 ? `${c} lint ${c === 1 ? 'note' : 'notes'}` : '';
+  });
+  readonly outputMetricsLabel = computed(() =>
+    `${this.statementCount()} ${this.statementCount() === 1 ? 'stmt' : 'stmts'} · ${this.lineCount()} ${this.lineCount() === 1 ? 'line' : 'lines'}`
   );
+  readonly shareStateObj = computed(() => ({
+    sql: this.input(),
+    dialect: this.dialect(),
+    mode: this.mode(),
+    keywordCase: this.keywordCase(),
+    functionCase: this.functionCase(),
+    indent: this.indent(),
+    firstColNewLine: this.firstColNewLine(),
+    commaFirst: this.commaFirst(),
+    maxLineWidth: this.maxLineWidth(),
+    blankLinesBetweenStatements: this.blankLinesBetweenStatements(),
+  }));
+  readonly sqlCopyVariants: OutputCopyVariant[] = [
+    { id: 'csharp-verbatim', label: 'C# @"..." string', icon: 'code', action: () => void this.copyAs('csharp-verbatim') },
+    { id: 'csharp-raw', label: 'C# """ raw string', icon: 'data_object', action: () => void this.copyAs('csharp-raw') },
+    { id: 'java-textblock', label: 'Java """ text block', icon: 'coffee', action: () => void this.copyAs('java-textblock') },
+    { id: 'python-triple', label: 'Python """ string', icon: 'terminal', action: () => void this.copyAs('python-triple') },
+    { id: 'js-template', label: 'JS template literal', icon: 'javascript', action: () => void this.copyAs('js-template') },
+    { id: 'json-string', label: 'JSON-escaped string', icon: 'format_quote', action: () => void this.copyAs('json-string') },
+  ];
 
   readonly inputStatsLabel = computed(() => {
     const m = computeEditorMetrics(this.input());
@@ -111,7 +141,7 @@ export class SqlFormatterTool implements AfterViewInit {
     if (!target?.closest('.split-copy')) {
       this.copyMenuOpen.set(false);
     }
-    if (!target?.closest('.lint-anchor')) {
+    if (!target?.closest('.lint-anchor') && !target?.closest('.dt-status-badge.clickable')) {
       this.lintMenuOpen.set(false);
     }
   }
@@ -151,20 +181,22 @@ export class SqlFormatterTool implements AfterViewInit {
     }
   }
 
+  applySqlText(text: string): void {
+    this.input.set(text);
+    if (this.sqlPre?.nativeElement) {
+      this.sqlPre.nativeElement.innerText = text;
+      this.sqlPre.nativeElement.scrollTop = 0;
+    }
+    this.run();
+  }
+
+  onSqlFileLoad(payload: { filename: string; content: string }): void {
+    this.applySqlText(payload.content);
+  }
+
   async share(): Promise<void> {
     if (!this.input().trim()) return;
-    const url = buildShareUrl('sql-formatter', {
-      sql: this.input(),
-      dialect: this.dialect(),
-      mode: this.mode(),
-      keywordCase: this.keywordCase(),
-      functionCase: this.functionCase(),
-      indent: this.indent(),
-      firstColNewLine: this.firstColNewLine(),
-      commaFirst: this.commaFirst(),
-      maxLineWidth: this.maxLineWidth(),
-      blankLinesBetweenStatements: this.blankLinesBetweenStatements(),
-    });
+    const url = buildShareUrl('sql-formatter', this.shareStateObj());
     if (await copyToClipboard(url)) {
       this.shared.set(true);
       setTimeout(() => this.shared.set(false), 1800);

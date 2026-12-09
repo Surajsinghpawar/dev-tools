@@ -1,24 +1,24 @@
 @use 'sass:meta';
 
-$purple: var(--app-purple, #6264a7);
-$purple-hover: var(--app-purple-hover, #5558a0);
-$purple-light: var(--app-purple-light, #f0f0fa);
-$bg: var(--app-bg, #e8ebf0);
-$surface: var(--app-surface, #ffffff);
-$surface-2: var(--app-surface-2, #f7f8fa);
-$border: var(--app-border, #dde1e7);
-$text: var(--app-text, #11100f);
-$text-muted: var(--app-text-muted, #8b8fa8);
-$font: var(--app-font, 'Segoe UI', system-ui, -apple-system, sans-serif);
-$code-bg: var(--app-code-bg, #16161e);
-$code-fg: var(--app-code-fg, #c9d1d9);
-$code-font: var(--app-code-font, 'Cascadia Code', 'Consolas', monospace);
+$purple: var(--dt-accent);
+$purple-hover: var(--dt-accent-hover);
+$purple-light: var(--dt-accent-soft);
+$bg: var(--dt-bg);
+$surface: var(--dt-surface);
+$surface-2: var(--dt-surface-2);
+$border: var(--dt-border);
+$text: var(--dt-text);
+$text-muted: var(--dt-text-muted);
+$font: var(--dt-font);
+$code-bg: var(--dt-code-bg);
+$code-fg: var(--dt-code-fg);
+$code-font: var(--dt-code-font);
 
 @mixin card {
-  border-radius: var(--app-card-radius, 12px) !important;
-  border: var(--app-card-border, none) !important;
-  box-shadow: var(--app-card-shadow, 0 2px 8px rgba(0,0,0,0.08), 0 0 0 1px rgba(0,0,0,0.04)) !important;
-  background: var(--app-card-bg, $surface) !important;
+  border-radius: var(--dt-radius-card) !important;
+  border: 1px solid var(--dt-border) !important;
+  box-shadow: var(--dt-shadow-card) !important;
+  background: var(--dt-surface) !important;
   overflow: hidden;
 }
 
@@ -26,140 +26,160 @@ $code-font: var(--app-code-font, 'Cascadia Code', 'Consolas', monospace);
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--dt-space-2);
   min-height: 44px;
   box-sizing: border-box;
-  font-size: 12px;
+  font-size: var(--dt-font-xs);
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.6px;
-  color: $text-muted;
-  padding: 8px 16px;
-  background: var(--app-card-title-bg, $surface);
-  border-bottom: 1px solid $border;
+  letter-spacing: 0.5px;
+  color: var(--dt-text-muted);
+  padding: var(--dt-space-2) var(--dt-space-4);
+  background: var(--dt-surface-header);
+  border-bottom: 1px solid var(--dt-border);
 
   &::before {
     content: '';
     display: inline-block;
     width: 3px;
     height: 14px;
-    background: $purple;
-    border-radius: 2px;
+    background: var(--dt-accent);
+    border-radius: var(--dt-radius-pill);
+    flex-shrink: 0;
   }
 }
 
-@mixin code-pre($height: 500px) {
+@mixin code-pre($height: 460px) {
   margin: 0;
-  padding: 18px 20px;
+  padding: var(--dt-space-4) var(--dt-space-5);
   box-sizing: border-box;
-  background: $code-bg;
-  color: $code-fg;
-  font-size: 12.5px;
+  background: var(--dt-code-bg);
+  color: var(--dt-code-fg);
+  font-size: var(--dt-font-sm);
   line-height: 1.65;
   @if meta.type-of($height) == 'number' and $height >= 300px {
-    height: clamp(260px, 50dvh, #{$height});
+    height: clamp(240px, 48dvh, #{$height});
   } @else {
     height: $height;
   }
   overflow: auto;
-  font-family: $code-font;
+  font-family: var(--dt-code-font);
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: normal;
 }
 
 @mixin teams-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  padding: 7px 20px;
-  background: var(--app-btn-bg, $purple);
-  color: #fff;
-  border: none;
-  border-radius: 6px;
-  font-family: $font;
-  font-size: 13px;
+  min-height: var(--dt-ctrl-h-md);
+  padding: 0 14px;
+  background: var(--dt-primary-bg);
+  color: var(--dt-primary-fg);
+  border: 1px solid transparent;
+  border-radius: var(--dt-radius-pill);
+  font-family: var(--dt-font);
+  font-size: var(--dt-font-sm);
   font-weight: 600;
   cursor: pointer;
-  transition: background 0.15s, box-shadow 0.15s;
+  white-space: nowrap;
+  transition: background 0.15s, border-color 0.15s;
 
-  mat-icon { font-size: 17px; height: 17px; width: 17px; }
+  mat-icon { font-size: 16px; height: 16px; width: 16px; }
 
-  &:hover:not(:disabled) { background: var(--app-btn-hover, $purple-hover); box-shadow: 0 2px 8px rgba(98,100,167,0.35); }
-  &:disabled { background: var(--app-disabled, #c7c9d4); cursor: not-allowed; }
-  &:focus-visible { outline: 2px solid $purple; outline-offset: 2px; }
+  &:hover:not(:disabled) { background: var(--dt-primary-hover); }
+  &:disabled { opacity: 0.45; cursor: not-allowed; }
+  &:focus-visible { outline: 2px solid var(--dt-focus-color); outline-offset: 2px; }
 }
 
 @mixin copy-btn {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 3px 10px;
-  background: none;
-  border: 1px solid $border;
-  border-radius: 999px;
-  font-family: $font;
-  font-size: 12px;
+  justify-content: center;
+  gap: 5px;
+  min-height: var(--dt-ctrl-h-sm);
+  padding: 0 10px;
+  background: transparent;
+  border: 1px solid var(--dt-border);
+  border-radius: var(--dt-radius-pill);
+  font-family: var(--dt-font);
+  font-size: var(--dt-font-xs);
   font-weight: 600;
-  color: $text-muted;
+  color: var(--dt-text-muted);
   cursor: pointer;
+  white-space: nowrap;
+  text-transform: none;
+  letter-spacing: 0;
   transition: color 0.15s, border-color 0.15s, background 0.15s;
 
-  mat-icon { font-size: 14px; height: 14px; width: 14px; }
-  &:hover { color: $purple; border-color: $purple; background: $purple-light; }
+  mat-icon { font-size: 15px; height: 15px; width: 15px; }
+  &:hover:not(:disabled) { color: var(--dt-accent-text); border-color: var(--dt-accent-border); background: var(--dt-accent-soft); }
+  &:disabled { opacity: 0.45; cursor: not-allowed; }
 }
 
 @mixin page-layout {
-  max-width: 1200px;
+  max-width: 1280px;
   width: 100%;
   box-sizing: border-box;
   margin: 0 auto;
-  padding: 14px 24px 22px;
+  padding: var(--dt-space-3) var(--dt-space-5) var(--dt-space-5);
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--dt-space-3);
 
   @media (max-width: 760px) {
-    padding: 12px;
-    gap: 10px;
+    padding: var(--dt-space-3);
+    gap: var(--dt-space-2);
   }
 }
 
-@mixin two-col-grid($gap: 20px) {
+@mixin two-col-grid($gap: 16px) {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: $gap;
 
   @media (max-width: 860px) {
     grid-template-columns: minmax(0, 1fr);
-    gap: 14px;
+    gap: var(--dt-space-3);
   }
 }
 
 @mixin text-input {
   box-sizing: border-box;
-  padding: 7px 12px;
-  border: 1px solid $border;
-  border-radius: 6px;
-  background: $surface-2;
-  color: $text;
-  font-family: $font;
+  min-height: var(--dt-ctrl-h-md);
+  padding: 5px 10px;
+  border: 1px solid var(--dt-border);
+  border-radius: var(--dt-radius-sm);
+  background: var(--dt-input-bg);
+  color: var(--dt-text);
+  font-family: var(--dt-font);
+  font-size: var(--dt-font-sm);
   outline: none;
 
-  &::placeholder { color: var(--app-placeholder, #555); }
-  &:focus { border-color: $purple; }
+  &::placeholder { color: var(--dt-placeholder-input); }
+  &:focus { border-color: var(--dt-accent-border); }
 }
 
-@mixin empty-state($height: 500px) {
+@mixin empty-state($height: 460px) {
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--dt-space-2);
   @if meta.type-of($height) == 'number' and $height >= 300px {
-    height: clamp(260px, 50dvh, #{$height});
+    height: clamp(240px, 48dvh, #{$height});
   } @else {
     height: $height;
   }
-  color: $text-muted;
-  font-size: 13px;
-  mat-icon { font-size: 18px; height: 18px; width: 18px; }
+  color: var(--dt-text-muted);
+  font-size: var(--dt-font-md);
+  text-align: center;
+  padding: var(--dt-space-4);
+  box-sizing: border-box;
+
+  mat-icon { font-size: 26px; height: 26px; width: 26px; color: var(--dt-accent-text); opacity: 0.78; }
 }
 
 @mixin editable-pre {
@@ -168,7 +188,29 @@ $code-font: var(--app-code-font, 'Cascadia Code', 'Consolas', monospace);
   white-space: pre-wrap;
   overflow-wrap: break-word;
   word-break: normal;
-  &:empty::before { content: attr(data-placeholder); color: var(--app-placeholder, #94a2c4); pointer-events: none; }
-  &:focus { box-shadow: inset 0 0 0 1px rgba(132, 182, 255, 0.45); }
-  &.has-error { box-shadow: inset 0 0 0 1.5px var(--app-error, #c4314b); }
+  &:empty::before { content: attr(data-placeholder); color: var(--dt-placeholder-code); pointer-events: none; }
+  &:focus { box-shadow: inset 0 0 0 1px var(--dt-accent-border); }
+  &.has-error { box-shadow: inset 0 0 0 1.5px var(--dt-error); }
+}
+
+@mixin code-textarea {
+  width: 100%;
+  margin: 0;
+  padding: var(--dt-space-4) var(--dt-space-5);
+  border: none;
+  outline: none;
+  resize: none;
+  box-sizing: border-box;
+  background: var(--dt-code-bg);
+  color: var(--dt-code-fg);
+  font-family: var(--dt-code-font);
+  font-size: var(--dt-font-sm);
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-break: normal;
+
+  &::placeholder { color: var(--dt-placeholder-code); }
+  &:focus { box-shadow: inset 0 0 0 1px var(--dt-accent-border); }
+  &.has-error { box-shadow: inset 0 0 0 1.5px var(--dt-error); }
 }

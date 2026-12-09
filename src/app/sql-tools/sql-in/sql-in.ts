@@ -5,13 +5,14 @@ import { SyntaxHighlightPipe } from '../../syntax-highlight/syntax-highlight.pip
 import { shouldAutoLoadExample } from '../../shared/app-preferences';
 import { copyToClipboard, pasteFromClipboard } from '../../shared/clipboard';
 import { downloadTextFile } from '../../shared/download';
-import { OutputActionsComponent } from '../../shared/output-actions';
+import { EditorPanelComponent } from '../../shared/editor-panel';
 import { HandoffTarget, readShareState, ToolHandoffService } from '../../shared/tool-handoff';
+import { ToolShellComponent } from '../../shared/tool-shell';
 import { buildSqlInClause, InOutputMode, InValueMode } from '../sql-tools.util';
 
 @Component({
   selector: 'app-sql-in',
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, OutputActionsComponent],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, ToolShellComponent, EditorPanelComponent],
   standalone: true,
   templateUrl: './sql-in.html',
   styleUrl: './sql-in.scss'
@@ -68,6 +69,16 @@ export class SqlInBuilder implements OnInit {
   readonly stats = signal({ totalParsed: 0, uniqueCount: 0, duplicatesRemoved: 0, chunkCount: 0 });
   readonly error = signal('');
   readonly copied = signal(false);
+
+  onPanelPaste(text: string): void {
+    this.input.set(text);
+    this.build();
+  }
+
+  onPanelFileLoad(payload: { filename: string; content: string }): void {
+    this.input.set(payload.content);
+    this.build();
+  }
 
   onInput(e: Event): void {
     this.input.set((e.target as HTMLTextAreaElement).value);

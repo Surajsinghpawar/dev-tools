@@ -1,78 +1,101 @@
-<div class="page">
-  <mat-card class="options-card">
-    <div class="mode-group">
+<app-tool-shell
+  toolPath="uuid"
+  [hasOptions]="true"
+  [hasExtraOptions]="true"
+  extraOptionsLabel="Inspector &amp; Format"
+  extraOptionsTitle="Inspect any UUID/ULID, toggle casing/hyphens, or set v5 namespace"
+  [extraOptionsDefaultOpen]="true">
+  <div shellHeaderActions class="dt-header-actions">
+    <button type="button" class="dt-btn-ghost" [disabled]="!canUndo()" (click)="undo()" title="Undo (Ctrl+Z)" aria-label="Undo">
+      <mat-icon>undo</mat-icon>
+    </button>
+    <button type="button" class="dt-btn-ghost" [disabled]="!canRedo()" (click)="redo()" title="Redo (Ctrl+Y)" aria-label="Redo">
+      <mat-icon>redo</mat-icon>
+    </button>
+    <button type="button" class="dt-btn-primary" (click)="generate()">
+      <mat-icon>refresh</mat-icon> Regenerate
+    </button>
+  </div>
+
+  <ng-container toolOptions>
+    <div class="seg-group" role="radiogroup" aria-label="Token format">
       @for (f of formats; track f.value) {
-        <button class="mode-btn" [class.active]="format() === f.value" (click)="setFormat(f.value)">
+        <button type="button" role="radio" [attr.aria-checked]="format() === f.value" class="seg-btn" [class.active]="format() === f.value" (click)="setFormat(f.value)">
           {{ f.label }}
         </button>
       }
     </div>
 
-    <div class="controls-row">
-      <div class="len-group">
-        <label class="ctrl-label">
-          Count
-          <input type="number" class="num-input" min="1" max="50" [value]="count()" (input)="setCount($event)" />
-        </label>
+    <div class="len-group">
+      <label class="ctrl-label">
+        <span>Count</span>
+        <input type="number" class="num-input" min="1" max="50" [value]="count()" (input)="setCount($event)" />
+      </label>
+      <div class="seg-group" role="radiogroup" aria-label="Batch size preset">
         @for (p of countPresets; track p) {
-          <button type="button" class="len-btn" [class.active]="count() === p" (click)="setCountPreset(p)">{{ p }}</button>
+          <button type="button" role="radio" [attr.aria-checked]="count() === p" class="seg-btn" [class.active]="count() === p" (click)="setCountPreset(p)">{{ p }}</button>
         }
       </div>
-
-      @if (format() === 'uuid' || format() === 'uuidv7' || format() === 'uuidv5') {
-        <button class="toggle-btn" [class.active]="hyphens()" (click)="toggleHyphens()">Hyphens</button>
-      }
-
-      @if (format() === 'uuid' || format() === 'uuidv7' || format() === 'uuidv5' || format() === 'ulid' || format() === 'hex') {
-        <button class="toggle-btn" [class.active]="uppercase()" (click)="toggleUppercase()">Uppercase</button>
-      }
-
-      @if (format() === 'uuidv5') {
-        <div class="len-group">
-          <span class="ctrl-label">NS:</span>
-          @for (p of namespacePresets; track p.label) {
-            <button class="len-btn" [class.active]="v5Namespace() === p.uuid" (click)="setV5Preset(p.uuid)">{{ p.label }}</button>
-          }
-        </div>
-        <input type="text" class="secret-input" style="min-width:180px" [value]="v5Name()" placeholder="Name (e.g. api.example.com)" (input)="onV5Name($event)" />
-        <input type="text" class="secret-input" style="min-width:250px;font-size:11.5px" [value]="v5Namespace()" placeholder="Namespace UUID..." (input)="onV5Namespace($event)" />
-      }
-
-      @if (format() === 'hex' || format() === 'base64url' || format() === 'alnum') {
-        <div class="len-group">
-          <span class="ctrl-label">{{ format() === 'alnum' ? 'Chars' : 'Bytes' }}:</span>
-          @for (len of byteOptions; track len) {
-            <button class="len-btn" [class.active]="byteLength() === len" (click)="setByteLength(len)">{{ len }}</button>
-          }
-        </div>
-      }
-
-      <button type="button" class="toggle-btn icon-btn-tool" [disabled]="!canUndo()" (click)="undo()" title="Undo (Ctrl+Z)"><mat-icon>undo</mat-icon></button>
-      <button type="button" class="toggle-btn icon-btn-tool" [disabled]="!canRedo()" (click)="redo()" title="Redo (Ctrl+Y)"><mat-icon>redo</mat-icon></button>
-      <button type="button" class="gen-btn" (click)="generate()">
-        <mat-icon>refresh</mat-icon> Regenerate
-      </button>
     </div>
-  </mat-card>
 
-  <mat-card class="options-card">
-    <div class="controls-row">
-      <span class="ctrl-label">Inspect UUID / ULID:</span>
+    @if (format() === 'uuid' || format() === 'uuidv7' || format() === 'uuidv5') {
+      <label class="dt-toggle">
+        <input type="checkbox" [checked]="hyphens()" (change)="toggleHyphens()" />
+        <span class="dt-toggle-track"></span>
+        <span class="dt-toggle-label">Hyphens</span>
+      </label>
+    }
+
+    @if (format() === 'uuid' || format() === 'uuidv7' || format() === 'uuidv5' || format() === 'ulid' || format() === 'hex') {
+      <label class="dt-toggle">
+        <input type="checkbox" [checked]="uppercase()" (change)="toggleUppercase()" />
+        <span class="dt-toggle-track"></span>
+        <span class="dt-toggle-label">Uppercase</span>
+      </label>
+    }
+
+    @if (format() === 'hex' || format() === 'base64url' || format() === 'alnum') {
+      <div class="len-group" role="radiogroup" aria-label="Token length">
+        <span class="ctrl-label">{{ format() === 'alnum' ? 'Chars' : 'Bytes' }}</span>
+        <div class="seg-group">
+          @for (len of byteOptions; track len) {
+            <button type="button" role="radio" [attr.aria-checked]="byteLength() === len" class="seg-btn" [class.active]="byteLength() === len" (click)="setByteLength(len)">{{ len }}</button>
+          }
+        </div>
+      </div>
+    }
+  </ng-container>
+
+  <ng-container toolExtraOptions>
+    @if (format() === 'uuidv5') {
+      <div class="len-group">
+        <span class="ctrl-label">Namespace</span>
+        <div class="seg-group" role="radiogroup" aria-label="UUID v5 preset namespace">
+          @for (p of namespacePresets; track p.label) {
+            <button type="button" role="radio" [attr.aria-checked]="v5Namespace() === p.uuid" class="seg-btn" [class.active]="v5Namespace() === p.uuid" (click)="setV5Preset(p.uuid)">{{ p.label }}</button>
+          }
+        </div>
+        <input type="text" class="secret-input" style="min-width:170px" [value]="v5Name()" placeholder="Name (e.g. api.example.com)" (input)="onV5Name($event)" />
+        <input type="text" class="secret-input" style="min-width:240px" [value]="v5Namespace()" placeholder="Namespace UUID..." (input)="onV5Namespace($event)" />
+      </div>
+    }
+
+    <div class="inspect-bar">
+      <span class="ctrl-label">Inspect UUID / ULID</span>
       <input
         type="text"
-        class="secret-input"
-        style="flex:1 1 280px;font-family:var(--app-code-font);font-size:12px"
+        class="secret-input inspect-input"
         [value]="inspectInput()"
-        placeholder="Paste any UUID (v1-v7 / GUID) or ULID to inspect version, variant, URN, Base64 & timestamp..."
+        placeholder="Paste any UUID (v1-v7 / GUID) or ULID to inspect version, variant, URN, Base64 &amp; timestamp..."
         (input)="onInspectInput($event)" />
       @if (inspectInput()) {
-        <button type="button" class="mini-copy" (click)="inspectInput.set('')">Clear</button>
+        <button type="button" class="dt-btn-ghost" (click)="inspectInput.set('')">Clear</button>
       }
     </div>
     @if (inspected(); as info) {
-      <div class="controls-row" style="font-size:12px;gap:12px;justify-content:flex-start;flex-wrap:wrap">
+      <div class="inspect-results">
         <span class="claim-pill info">{{ info.kind }} {{ info.version ?? '' }}</span>
-        @if (info.variant) { <span style="color:var(--app-text-muted)">{{ info.variant }}</span> }
+        @if (info.variant) { <span class="inspect-meta">{{ info.variant }}</span> }
         @if (info.readable; as rd) {
           <span class="claim-pill info" [title]="rd.utc">Time: {{ rd.local }} ({{ rd.relative }})</span>
         }
@@ -90,60 +113,75 @@
         }
       </div>
     } @else if (inspectInput().trim()) {
-      <div style="font-size:12px;color:var(--app-error)">Not a recognized 128-bit UUID or 26-char Crockford ULID.</div>
+      <div class="inspect-error">Not a recognized 128-bit UUID or 26-char Crockford ULID.</div>
     }
-  </mat-card>
+  </ng-container>
 
-  <mat-card class="list-card">
-    <div class="card-title">
-      <span>Generated Output ({{ items().length }})</span>
-      @if (items().length) {
-        <div class="btn-group">
-          <div class="len-group">
-            @for (bf of bulkFormats; track bf.value) {
-              <button type="button" class="len-btn" [class.active]="bulkFormat() === bf.value" (click)="setBulkFormat(bf.value)">{{ bf.label }}</button>
+  <app-editor-panel
+    [title]="'Generated Output (' + items().length + ')'"
+    mode="output"
+    [text]="bulkPayload()"
+    [hasContent]="!!items().length"
+    [valid]="items().length > 0"
+    [validLabel]="items().length + ' tokens'"
+    [showStatusBar]="true"
+    [resizable]="false"
+    [showOutputActions]="!!items().length"
+    [outputPayload]="bulkPayload()"
+    [downloadFilename]="bulkFilename()"
+    copyLabel="Copy All"
+    [targets]="sendTargets"
+    shareTool="uuid"
+    [shareState]="{
+      format: format(),
+      bulkFormat: bulkFormat(),
+      count: count(),
+      byteLength: byteLength(),
+      uppercase: uppercase(),
+      hyphens: hyphens(),
+      v5Namespace: v5Namespace(),
+      v5Name: v5Name(),
+      inspectInput: inspectInput()
+    }"
+    exampleLabel="Regenerate Batch"
+    (exampleClick)="generate()">
+    @if (items().length) {
+      <div panelActions class="seg-group" role="radiogroup" aria-label="Bulk copy format">
+        @for (bf of bulkFormats; track bf.value) {
+          <button type="button" role="radio" [attr.aria-checked]="bulkFormat() === bf.value" class="seg-btn" [class.active]="bulkFormat() === bf.value" (click)="setBulkFormat(bf.value)">{{ bf.label }}</button>
+        }
+      </div>
+    }
+
+    @if (items().length) {
+      <div class="items-list">
+        @for (item of itemDetails(); track $index) {
+          <div class="item-row" (contextmenu)="openItemContextMenu($event, $index, item)">
+            <span class="item-idx">{{ $index + 1 }}</span>
+            <code class="item-val" [attr.data-smart-hover]="item.value">{{ item.value }}</code>
+            @if (item.timeHint) {
+              <span class="claim-pill info item-time">{{ item.timeHint }}</span>
             }
-          </div>
-          <app-output-actions
-            [payload]="bulkPayload()"
-            [downloadFilename]="bulkFilename()"
-            copyLabel="Copy All"
-            [targets]="sendTargets"
-            shareTool="uuid"
-            [shareState]="{
-              format: format(),
-              bulkFormat: bulkFormat(),
-              count: count(),
-              byteLength: byteLength(),
-              uppercase: uppercase(),
-              hyphens: hyphens(),
-              v5Namespace: v5Namespace(),
-              v5Name: v5Name(),
-              inspectInput: inspectInput()
-            }" />
-        </div>
-      }
-    </div>
-
-    <div class="items-list">
-      @for (item of itemDetails(); track $index) {
-        <div class="item-row" (contextmenu)="openItemContextMenu($event, $index, item)">
-          <span class="item-idx">{{ $index + 1 }}</span>
-          <code class="item-val" [attr.data-smart-hover]="item.value">{{ item.value }}</code>
-          @if (item.timeHint) {
-            <span class="claim-pill info" style="margin-left:auto;margin-right:8px">{{ item.timeHint }}</span>
-          }
-          @if (format() === 'uuid' || format() === 'uuidv7' || format() === 'uuidv5' || format() === 'ulid') {
-            <button type="button" class="mini-copy" (click)="inspectToken(item.value)" title="Inspect this ID">
-              <mat-icon>search</mat-icon>
+            @if (format() === 'uuid' || format() === 'uuidv7' || format() === 'uuidv5' || format() === 'ulid') {
+              <button type="button" class="mini-copy" (click)="inspectToken(item.value)" title="Inspect this ID" aria-label="Inspect this ID">
+                <mat-icon>search</mat-icon>
+              </button>
+            }
+            <button type="button" class="mini-copy" (click)="copyOne($index)">
+              <mat-icon>{{ copiedIndex() === $index ? 'check' : 'content_copy' }}</mat-icon>
+              <span>{{ copiedIndex() === $index ? 'Copied' : 'Copy' }}</span>
             </button>
-          }
-          <button class="mini-copy" (click)="copyOne($index)">
-            <mat-icon>{{ copiedIndex() === $index ? 'check' : 'content_copy' }}</mat-icon>
-            {{ copiedIndex() === $index ? 'Copied' : 'Copy' }}
-          </button>
-        </div>
-      }
-    </div>
-  </mat-card>
-</div>
+          </div>
+        }
+      </div>
+    } @else {
+      <div class="dt-empty-state">
+        <mat-icon>key</mat-icon>
+        <span>Click Regenerate to produce a batch of cryptographically random UUIDs, ULIDs, or secrets.</span>
+        <button type="button" class="dt-btn-primary" (click)="generate()">
+          <mat-icon>refresh</mat-icon> Generate
+        </button>
+      </div>
+    }
+  </app-editor-panel>
+</app-tool-shell>

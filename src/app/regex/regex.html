@@ -1,124 +1,158 @@
-<div class="page">
-  <mat-card class="options-card">
-    <div class="pattern-row">
-      <div class="mode-group">
-        <button class="mode-btn" [class.active]="mode() === 'match'" (click)="setMode('match')">Match</button>
-        <button class="mode-btn" [class.active]="mode() === 'replace'" (click)="setMode('replace')">Replace</button>
-        <button class="mode-btn" [class.active]="mode() === 'code'" (click)="setMode('code')">Export Code</button>
-      </div>
-      <span class="slash">/</span>
-      <input class="pattern-input" [value]="pattern()" placeholder="Regular expression" (input)="onPattern($event)" />
-      <span class="slash">/</span>
-      <label><input type="checkbox" [checked]="flags().g" (change)="toggleFlag('g')" /> g</label>
-      <label><input type="checkbox" [checked]="flags().i" (change)="toggleFlag('i')" /> i</label>
-      <label><input type="checkbox" [checked]="flags().m" (change)="toggleFlag('m')" /> m</label>
-      <label><input type="checkbox" [checked]="flags().s" (change)="toggleFlag('s')" /> s</label>
-      <label><input type="checkbox" [checked]="flags().u" (change)="toggleFlag('u')" /> u</label>
+<app-tool-shell
+  toolPath="regex"
+  [hasOptions]="true"
+  [hasExtraOptions]="true"
+  extraOptionsLabel="Presets"
+  extraOptionsTitle="Quick regex presets &amp; replacement options"
+  [extraOptionsDefaultOpen]="true">
 
-      <div class="btn-group">
-        <button class="copy-btn" (click)="loadExample()"><mat-icon>auto_fix_high</mat-icon> Example</button>
-        @if (pattern() || text()) {
-          <button class="copy-btn" (click)="clear()"><mat-icon>clear</mat-icon> Clear</button>
-        }
-      </div>
+  <ng-container toolOptions>
+    <div class="seg-group" role="radiogroup" aria-label="Regex mode">
+      <button type="button" role="radio" [attr.aria-checked]="mode() === 'match'" class="seg-btn" [class.active]="mode() === 'match'" (click)="setMode('match')">Match</button>
+      <button type="button" role="radio" [attr.aria-checked]="mode() === 'replace'" class="seg-btn" [class.active]="mode() === 'replace'" (click)="setMode('replace')">Replace</button>
+      <button type="button" role="radio" [attr.aria-checked]="mode() === 'code'" class="seg-btn" [class.active]="mode() === 'code'" (click)="setMode('code')">Export Code</button>
     </div>
 
-    <div class="preset-row">
-      <span class="preset-label">Presets:</span>
-      @for (p of presets; track p.label) {
-        <button class="pill-btn" (click)="applyPreset(p)">{{ p.label }}</button>
-      }
-      @if (mode() === 'code') {
-        <div class="mode-group" style="margin-left:auto">
-          <button class="pill-btn" [class.active]="codeTarget() === 'ts'" (click)="codeTarget.set('ts')">TypeScript / JS</button>
-          <button class="pill-btn" [class.active]="codeTarget() === 'java'" (click)="codeTarget.set('java')">Java (Pattern)</button>
-          <button class="pill-btn" [class.active]="codeTarget() === 'csharp'" (click)="codeTarget.set('csharp')">C# (.NET)</button>
-        </div>
-      } @else if (mode() === 'replace') {
-        <input class="replace-input" [value]="replacement()" placeholder="Replacement text (supports $1, $<name>...)" (input)="onReplacement($event)" />
-      }
+    <div class="pattern-box">
+      <span class="slash">/</span>
+      <input class="pattern-input" [value]="pattern()" placeholder="Regular expression" aria-label="Regular expression pattern" (input)="onPattern($event)" />
+      <span class="slash">/</span>
     </div>
-  </mat-card>
-  @if (error()) { <div class="error-bar">{{ error() }}</div> }
+
+    <div class="flag-toggles" role="group" aria-label="Regex flags">
+      <label class="dt-toggle" title="Global match (g)"><input type="checkbox" [checked]="flags().g" (change)="toggleFlag('g')" /><span class="dt-toggle-track"></span><span class="dt-toggle-label">g</span></label>
+      <label class="dt-toggle" title="Case-insensitive (i)"><input type="checkbox" [checked]="flags().i" (change)="toggleFlag('i')" /><span class="dt-toggle-track"></span><span class="dt-toggle-label">i</span></label>
+      <label class="dt-toggle" title="Multiline (m)"><input type="checkbox" [checked]="flags().m" (change)="toggleFlag('m')" /><span class="dt-toggle-track"></span><span class="dt-toggle-label">m</span></label>
+      <label class="dt-toggle" title="DotAll (s)"><input type="checkbox" [checked]="flags().s" (change)="toggleFlag('s')" /><span class="dt-toggle-track"></span><span class="dt-toggle-label">s</span></label>
+      <label class="dt-toggle" title="Unicode (u)"><input type="checkbox" [checked]="flags().u" (change)="toggleFlag('u')" /><span class="dt-toggle-track"></span><span class="dt-toggle-label">u</span></label>
+    </div>
+  </ng-container>
+
+  <ng-container toolExtraOptions>
+    <span class="preset-label">Presets</span>
+    @for (p of presets; track p.label) {
+      <button type="button" class="pill-btn" [class.active]="pattern() === p.pattern" (click)="applyPreset(p)">{{ p.label }}</button>
+    }
+    @if (mode() === 'code') {
+      <div class="seg-group" style="margin-left:auto" role="radiogroup" aria-label="Code target language">
+        <button type="button" role="radio" [attr.aria-checked]="codeTarget() === 'ts'" class="seg-btn" [class.active]="codeTarget() === 'ts'" (click)="codeTarget.set('ts')">TypeScript / JS</button>
+        <button type="button" role="radio" [attr.aria-checked]="codeTarget() === 'java'" class="seg-btn" [class.active]="codeTarget() === 'java'" (click)="codeTarget.set('java')">Java (Pattern)</button>
+        <button type="button" role="radio" [attr.aria-checked]="codeTarget() === 'csharp'" class="seg-btn" [class.active]="codeTarget() === 'csharp'" (click)="codeTarget.set('csharp')">C# (.NET)</button>
+      </div>
+    } @else if (mode() === 'replace') {
+      <input class="replace-input" [value]="replacement()" placeholder="Replacement text (supports $1, $<name>...)" aria-label="Replacement pattern" (input)="onReplacement($event)" />
+    }
+  </ng-container>
+
   <div class="io-row">
-    <mat-card class="text-card">
-      <div class="card-title">Test String</div>
-      <textarea class="text-area" [value]="text()" placeholder="Enter text to test..." (input)="onText($event)"></textarea>
-    </mat-card>
-    <mat-card class="text-card">
-      <div class="card-title">
-        {{ mode() === 'code' ? (codeTarget() === 'ts' ? 'TypeScript / JS Code' : codeTarget() === 'java' ? 'Java Pattern Code' : 'C# Regex Code') : mode() === 'replace' ? 'Replaced Output' : 'Matches (' + matches().length + ')' }}
-        @if (activePayload() || mode() === 'match') {
-          <div class="btn-group">
-            @if (mode() === 'match' && matches().length) {
-              <button class="copy-btn" (click)="matchView.set(matchView() === 'list' ? 'highlight' : 'list')">
-                <mat-icon>{{ matchView() === 'highlight' ? 'format_list_numbered' : 'highlight' }}</mat-icon>
-                {{ matchView() === 'highlight' ? 'Match List' : 'Highlight' }}
-              </button>
-            }
-            @if (activePayload()) {
-              <app-output-actions
-                [payload]="activePayload()"
-                [downloadFilename]="downloadFilename()"
-                [targets]="sendTargets"
-                shareTool="regex"
-                [shareState]="{ mode: mode(), codeTarget: codeTarget(), pattern: pattern(), text: text(), replacement: replacement(), flags: flags() }" />
-            }
-          </div>
-        }
-      </div>
+    <app-editor-panel
+      title="Test String"
+      mode="input"
+      [text]="text()"
+      [hasContent]="!!text()"
+      [error]="error()"
+      [valid]="!!pattern() && !!text() && !error()"
+      validLabel="Valid Regex"
+      emptyHint="Edit or paste test string"
+      [showPaste]="true"
+      [showUpload]="true"
+      [showClear]="true"
+      [showExample]="true"
+      (pasteText)="onPanelPaste($event)"
+      (fileLoad)="onPanelFileLoad($event)"
+      (clearClick)="clearTestString()"
+      (exampleClick)="loadExample()">
+      <textarea class="text-area"
+        spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"
+        data-gramm="false" data-gramm_editor="false" data-enable-grammarly="false"
+        [value]="text()" placeholder="Enter text to test..." (input)="onText($event)"></textarea>
+    </app-editor-panel>
+
+    <app-editor-panel
+      [title]="mode() === 'code' ? (codeTarget() === 'ts' ? 'TypeScript / JS Code' : codeTarget() === 'java' ? 'Java Pattern Code' : 'C# Regex Code') : mode() === 'replace' ? 'Replaced Output' : 'Matches (' + matches().length + ')'"
+      mode="output"
+      [text]="activePayload()"
+      [hasContent]="!!activePayload()"
+      [valid]="!!activePayload() || (mode() === 'match' && matches().length > 0)"
+      [validLabel]="matchesSummary() || 'Ready'"
+      emptyHint="Results appear here"
+      [showOutputActions]="!!activePayload()"
+      [outputPayload]="activePayload()"
+      [copyVariants]="regexCopyVariants"
+      [downloadFilename]="downloadFilename()"
+      shareTool="regex"
+      [shareState]="{ mode: mode(), codeTarget: codeTarget(), pattern: pattern(), text: text(), replacement: replacement(), flags: flags() }"
+      [targets]="sendTargets"
+      (exampleClick)="loadExample()">
+      @if (mode() === 'match' && matches().length) {
+        <button panelActions type="button" class="dt-btn-ghost" (click)="matchView.set(matchView() === 'list' ? 'highlight' : 'list')">
+          <mat-icon>{{ matchView() === 'highlight' ? 'format_list_numbered' : 'highlight' }}</mat-icon>
+          <span>{{ matchView() === 'highlight' ? 'Match List' : 'Highlight' }}</span>
+        </button>
+      }
+
       @if (mode() === 'code') {
         @if (exportedCode()) {
           <pre class="output-pre">@for (part of exportedCode() | syntaxHighlight:codeSyntax(); track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
         } @else {
-          <div class="empty-state"><mat-icon>code</mat-icon><span>Enter a pattern to generate TS / Java / C# code</span></div>
+          <div class="dt-empty-state">
+            <mat-icon>code</mat-icon>
+            <span>Enter a pattern above to generate TypeScript, Java, or C# code.</span>
+            <button type="button" class="dt-btn-secondary" (click)="loadExample()">
+              <mat-icon>auto_fix_high</mat-icon> Load Sample
+            </button>
+          </div>
         }
       } @else if (mode() === 'replace') {
         @if (replacedText()) {
           <pre class="output-pre">{{ replacedText() }}</pre>
         } @else {
-          <div class="empty-state"><mat-icon>find_replace</mat-icon><span>Enter pattern &amp; test text</span></div>
+          <div class="dt-empty-state">
+            <mat-icon>find_replace</mat-icon>
+            <span>Enter a pattern, replacement text, and test string to preview replacements.</span>
+            <button type="button" class="dt-btn-secondary" (click)="loadExample()">
+              <mat-icon>auto_fix_high</mat-icon> Load Sample
+            </button>
+          </div>
         }
       } @else {
         @if (matches().length) {
           @if (matchView() === 'highlight') {
             <pre class="output-pre">@for (seg of highlightedSegments(); track $index) {@if (seg.hit) {<mark class="regex-hit">{{ seg.text }}</mark>} @else {{{ seg.text }}}}</pre>
           } @else {
-          <div class="match-list">
-            @for (match of matches(); track $index) {
-              <div class="match" style="flex-direction:column;align-items:flex-start;gap:4px">
-                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;width:100%">
-                  <span class="match-index">#{{ $index + 1 }} · idx {{ match.index }}–{{ match.index + match.value.length }}</span>
-                  <code>{{ match.value }}</code>
-                </div>
-                @if (match.namedGroups.length || match.groups.length) {
-                  <div style="display:flex;flex-wrap:wrap;gap:5px;padding-left:2px">
-                    @for (ng of match.namedGroups; track ng.key) {
-                      <span class="claim-pill info">{{ ng.key }} = "{{ ng.value }}"</span>
-                    }
-                    @if (!match.namedGroups.length) {
-                      @for (g of match.groups; track $index) {
-                        <span class="claim-pill info">${{ $index + 1 }} = "{{ g }}"</span>
-                      }
-                    }
+            <div class="match-list">
+              @for (match of matches(); track $index) {
+                <div class="match">
+                  <div class="match-head">
+                    <span class="match-index">#{{ $index + 1 }} · idx {{ match.index }}–{{ match.index + match.value.length }}</span>
+                    <code>{{ match.value }}</code>
                   </div>
-                }
-              </div>
-            }
-          </div>
+                  @if (match.namedGroups.length || match.groups.length) {
+                    <div class="match-groups">
+                      @for (ng of match.namedGroups; track ng.key) {
+                        <span class="claim-pill info">{{ ng.key }} = "{{ ng.value }}"</span>
+                      }
+                      @if (!match.namedGroups.length) {
+                        @for (g of match.groups; track $index) {
+                          <span class="claim-pill info">${{ $index + 1 }} = "{{ g }}"</span>
+                        }
+                      }
+                    </div>
+                  }
+                </div>
+              }
+            </div>
           }
         } @else {
-          <div class="empty-state">
+          <div class="dt-empty-state">
             <mat-icon>search</mat-icon>
-            <span>No matches</span>
-            @if (!pattern() && !text()) {
-              <div class="empty-state-cta">
-                <button type="button" class="copy-btn" (click)="loadExample()"><mat-icon>auto_fix_high</mat-icon> Try Example</button>
-              </div>
-            }
+            <span>No matches found. Edit your pattern or load a sample.</span>
+            <button type="button" class="dt-btn-secondary" (click)="loadExample()">
+              <mat-icon>auto_fix_high</mat-icon> Load Sample
+            </button>
           </div>
         }
       }
-    </mat-card>
+    </app-editor-panel>
   </div>
-</div>
+</app-tool-shell>

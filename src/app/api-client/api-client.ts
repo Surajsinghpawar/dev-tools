@@ -5,7 +5,9 @@ import { MatIconModule } from '@angular/material/icon';
 import { shouldAutoLoadExample } from '../shared/app-preferences';
 import { copyToClipboard } from '../shared/clipboard';
 import { downloadTextFile } from '../shared/download';
-import { OutputActionsComponent } from '../shared/output-actions';
+import { OutputCopyVariant } from '../shared/output-actions';
+import { ToolShellComponent } from '../shared/tool-shell';
+import { EditorPanelComponent } from '../shared/editor-panel';
 import { HandoffTarget, readShareState, ToolHandoffService } from '../shared/tool-handoff';
 import { SyntaxHighlightPipe, SyntaxLanguage } from '../syntax-highlight/syntax-highlight.pipe';
 import { ApiInputMode, ApiTarget, detectApiInputKind, generateApiCode } from './api-client.util';
@@ -101,7 +103,7 @@ const SAMPLE_OPENAPI_JSON = JSON.stringify({
 @Component({
   selector: 'app-api-client',
   standalone: true,
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, OutputActionsComponent],
+  imports: [MatIconModule, SyntaxHighlightPipe, ToolShellComponent, EditorPanelComponent],
   templateUrl: './api-client.html',
   styleUrl: './api-client.scss',
 })
@@ -228,6 +230,46 @@ export class ApiClientTool implements OnInit {
       this.inputMode.set(detected);
     }
     this.run();
+  }
+
+  readonly shareStateObj = computed(() => ({
+    inputMode: this.inputMode(),
+    target: this.target(),
+    angularView: this.angularView(),
+    serviceName: this.serviceName(),
+    javaPackage: this.javaPackage(),
+    controllerBasePath: this.controllerBasePath(),
+    input: this.input(),
+  }));
+
+  readonly apiCopyVariants = computed<OutputCopyVariant[]>(() => {
+    if (this.inputMode() !== 'openapi' || this.target() !== 'angular') return [];
+    const variants: OutputCopyVariant[] = [];
+    if (this.serviceOnly()) {
+      variants.push({ id: 'service', label: 'Copy Service Only', icon: 'code', action: () => void copyToClipboard(this.serviceOnly()) });
+    }
+    if (this.modelsOnly()) {
+      variants.push({ id: 'models', label: 'Copy Models Only', icon: 'data_object', action: () => void copyToClipboard(this.modelsOnly()) });
+    }
+    return variants;
+  });
+
+  onPanelPaste(text: string): void {
+    this.input.set(text);
+    const detected = detectApiInputKind(text);
+    if (detected && detected !== this.inputMode()) this.inputMode.set(detected);
+    this.run();
+  }
+
+  onPanelFileLoad(payload: { filename: string; content: string }): void {
+    this.input.set(payload.content);
+    const detected = detectApiInputKind(payload.content);
+    this.inputMode.set(detected ?? 'openapi');
+    this.run();
+  }
+
+  loadDefaultExample(): void {
+    this.loadExample(this.inputMode() === 'openapi' ? 'openapi-yaml' : 'curl');
   }
 
   onServiceName(e: Event): void {

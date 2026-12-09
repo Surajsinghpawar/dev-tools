@@ -1,70 +1,88 @@
-<div class="page">
-  <mat-card class="options-card">
-    <div class="opt-row">
-      <div class="opt-group">
-        @for (f of formats; track f.value) {
-          <button class="mode-btn" [class.active]="format() === f.value" (click)="setFormat(f.value)">{{ f.label }}</button>
-        }
-      </div>
+<app-tool-shell toolPath="mock-data" [hasOptions]="true">
+  <div shellHeaderActions class="dt-header-actions">
+    <button type="button" class="dt-btn-secondary" (click)="loadPreset('json')">Sample JSON</button>
+    <button type="button" class="dt-btn-secondary" (click)="loadPreset('csharp')">Sample C# DTO</button>
+    <button type="button" class="dt-btn-secondary" (click)="loadPreset('ddl')">Sample SQL DDL</button>
+    <button type="button" class="dt-btn-primary" (click)="regenerate()">
+      <mat-icon>casino</mat-icon> Regenerate
+    </button>
+  </div>
 
-      <label class="field-label">Rows
-        <input type="number" min="1" max="200" class="num-input" [value]="count()" (input)="onCountInput($event)" />
-      </label>
-
-      @if (format() === 'sql' || format() === 'csharp' || format() === 'typescript') {
-        <label class="field-label">{{ format() === 'sql' ? 'Table' : format() === 'typescript' ? 'Variable' : 'Class' }}
-          <input type="text" class="txt-input" [value]="tableName()" (input)="onTableInput($event)" />
-        </label>
+  <ng-container toolOptions>
+    <div class="seg-group" role="radiogroup" aria-label="Generated data format">
+      @for (f of formats; track f.value) {
+        <button type="button" role="radio" [attr.aria-checked]="format() === f.value" class="seg-btn" [class.active]="format() === f.value" (click)="setFormat(f.value)">
+          {{ f.label }}
+        </button>
       }
-
-      <div class="opt-group right">
-        <button class="copy-btn" (click)="loadPreset('json')">JSON</button>
-        <button class="copy-btn" (click)="loadPreset('csharp')">C# DTO</button>
-        <button class="copy-btn" (click)="loadPreset('ddl')">SQL DDL</button>
-        <button class="copy-btn" (click)="regenerate()"><mat-icon>casino</mat-icon> Regenerate</button>
-        @if (rawInput()) {
-          <button class="copy-btn" (click)="clear()"><mat-icon>clear</mat-icon> Clear</button>
-        }
-      </div>
     </div>
-  </mat-card>
+
+    <label class="field-label">
+      <span>Rows</span>
+      <input type="number" min="1" max="200" class="num-input" [value]="count()" (input)="onCountInput($event)" />
+    </label>
+
+    @if (format() === 'sql' || format() === 'csharp' || format() === 'typescript') {
+      <label class="field-label">
+        <span>{{ format() === 'sql' ? 'Table' : format() === 'typescript' ? 'Variable' : 'Class' }}</span>
+        <input type="text" class="txt-input" [value]="tableName()" (input)="onTableInput($event)" />
+      </label>
+    }
+  </ng-container>
 
   <div class="io-row">
-    <mat-card class="io-card">
-      <div class="card-title">
-        Schema / Template Input
-        @if (sourceKind()) { <span class="stat-pill">{{ sourceKind() }}</span> }
-      </div>
+    <app-editor-panel
+      title="Schema / Template Input"
+      mode="input"
+      [text]="rawInput()"
+      [hasContent]="!!rawInput()"
+      [error]="error()"
+      [valid]="!!sourceKind() && !error()"
+      [validLabel]="sourceKind()"
+      emptyHint="Paste JSON, JSON Schema, C# DTO, TypeScript, or CREATE TABLE DDL"
+      accept=".json,.cs,.ts,.sql,.txt"
+      [showPaste]="true"
+      [showUpload]="true"
+      [showClear]="true"
+      [showExample]="true"
+      (pasteText)="onPanelPaste($event)"
+      (fileLoad)="onPanelFileLoad($event)"
+      (clearClick)="clear()"
+      (exampleClick)="loadPreset('json')">
       <textarea
         class="code-textarea"
-        spellcheck="false"
+        spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"
+        data-gramm="false" data-gramm_editor="false" data-enable-grammarly="false"
         [value]="rawInput()"
         [class.has-error]="error()"
         placeholder="Paste JSON template, JSON Schema, C# class, or SQL CREATE TABLE..."
         (input)="onInput($event)"></textarea>
-      @if (error()) { <div class="error-bar">{{ error() }}</div> }
-    </mat-card>
+    </app-editor-panel>
 
-    <mat-card class="io-card">
-      <div class="card-title">
-        Generated Test Data ({{ count() }} rows)
-        @if (output()) {
-          <div class="btn-group">
-            @if (format() === 'json') {
-              <button class="copy-btn" (click)="viewMode.set(viewMode() === 'code' ? 'tree' : 'code')">
-                <mat-icon>{{ viewMode() === 'tree' ? 'code' : 'account_tree' }}</mat-icon>
-                {{ viewMode() === 'tree' ? 'Code' : 'Tree' }}
-              </button>
-            }
-            <app-output-actions
-              [payload]="output()"
-              [downloadFilename]="outputFilename()"
-              [targets]="sendTargets()"
-              shareTool="mock-data"
-              [shareState]="{ format: format(), count: count(), tableName: tableName(), input: rawInput() }" />
-          </div>
-        }
-      </div>
+    <app-editor-panel
+      [title]="'Generated Test Data (' + count() + ' rows)'"
+      mode="output"
+      [text]="output()"
+      [hasContent]="!!output()"
+      [busy]="busy()"
+      busyLabel="Generating rows in Web Worker…"
+      [valid]="!!output()"
+      [validLabel]="count() + ' rows'"
+      emptyHint="Generated seed rows appear here"
+      [showOutputActions]="!!output()"
+      [outputPayload]="output()"
+      [downloadFilename]="outputFilename()"
+      shareTool="mock-data"
+      [shareState]="{ format: format(), count: count(), tableName: tableName(), input: rawInput() }"
+      [targets]="sendTargets()"
+      (exampleClick)="loadPreset('json')">
+      @if (output() && format() === 'json') {
+        <button panelActions type="button" class="dt-btn-ghost" (click)="viewMode.set(viewMode() === 'code' ? 'tree' : 'code')">
+          <mat-icon>{{ viewMode() === 'tree' ? 'code' : 'account_tree' }}</mat-icon>
+          <span>{{ viewMode() === 'tree' ? 'Code' : 'Tree' }}</span>
+        </button>
+      }
+
       @if (output()) {
         @if (format() === 'json' && viewMode() === 'tree') {
           <app-json-tree [json]="output()" />
@@ -74,16 +92,14 @@
           <pre>@for (part of output() | syntaxHighlight:outputLang(); track $index) {<span [class]="(outputLang() === 'json' ? 'json-' : 'syntax-') + part.type">{{ part.text }}</span>}</pre>
         }
       } @else {
-        <div class="empty-state">
+        <div class="dt-empty-state">
           <mat-icon>dataset</mat-icon>
-          <span>Provide a schema, JSON template, or DDL to generate rows</span>
-          <div class="empty-state-cta">
-            <button type="button" class="copy-btn" (click)="loadPreset('json')">
-              <mat-icon>auto_fix_high</mat-icon> Try Example
-            </button>
-          </div>
+          <span>Provide a schema, JSON template, C# DTO, or SQL DDL to generate mock seed data.</span>
+          <button type="button" class="dt-btn-secondary" (click)="loadPreset('json')">
+            <mat-icon>auto_fix_high</mat-icon> Load Sample
+          </button>
         </div>
       }
-    </mat-card>
+    </app-editor-panel>
   </div>
-</div>
+</app-tool-shell>

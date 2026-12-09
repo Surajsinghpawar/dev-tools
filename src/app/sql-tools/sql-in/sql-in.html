@@ -1,122 +1,135 @@
-<div class="page">
-  <mat-card class="options-card">
-    <div class="opt-row">
-      <div class="opt-group">
-        <button class="mode-btn" [class.active]="outputMode() === 'in'" (click)="setOutputMode('in')">IN (...)</button>
-        <button class="mode-btn" [class.active]="outputMode() === 'not-in'" (click)="setOutputMode('not-in')">NOT IN (...)</button>
-        <button class="mode-btn" [class.active]="outputMode() === 'values'" (click)="setOutputMode('values')">VALUES (...)</button>
-      </div>
+<app-tool-shell
+  toolPath="sql-in"
+  [hasOptions]="true"
+  [hasExtraOptions]="true"
+  extraOptionsLabel="Batching &amp; Alias"
+  extraOptionsTitle="Configure column name, chunk size, alias, Unicode N'...' prefix, and dedupe">
 
-      <div class="opt-group">
-        <span class="opt-label">Type:</span>
-        <button class="pill-btn" [class.active]="valueMode() === 'auto'" (click)="setValueMode('auto')">Auto</button>
-        <button class="pill-btn" [class.active]="valueMode() === 'string'" (click)="setValueMode('string')">Text ('...')</button>
-        <button class="pill-btn" [class.active]="valueMode() === 'number'" (click)="setValueMode('number')">Number</button>
-      </div>
+  <ng-container toolOptions>
+    <div class="seg-group" role="radiogroup" aria-label="SQL clause mode">
+      <button type="button" role="radio" [attr.aria-checked]="outputMode() === 'in'" class="seg-btn" [class.active]="outputMode() === 'in'" (click)="setOutputMode('in')">IN (...)</button>
+      <button type="button" role="radio" [attr.aria-checked]="outputMode() === 'not-in'" class="seg-btn" [class.active]="outputMode() === 'not-in'" (click)="setOutputMode('not-in')">NOT IN (...)</button>
+      <button type="button" role="radio" [attr.aria-checked]="outputMode() === 'values'" class="seg-btn" [class.active]="outputMode() === 'values'" (click)="setOutputMode('values')">VALUES (...)</button>
+    </div>
 
-      <div class="opt-group right">
-        <button class="copy-btn" (click)="loadExample()">
-          <mat-icon>auto_fix_high</mat-icon> Example
-        </button>
-        <button class="copy-btn" (click)="paste()">
-          <mat-icon>content_paste</mat-icon> Paste
-        </button>
-        @if (input()) {
-          <button class="copy-btn" (click)="clear()">
-            <mat-icon>clear</mat-icon> Clear
-          </button>
-        }
+    <div class="opt-group" role="radiogroup" aria-label="Value type inference">
+      <span class="opt-label">Type</span>
+      <div class="seg-group">
+        <button type="button" role="radio" [attr.aria-checked]="valueMode() === 'auto'" class="seg-btn" [class.active]="valueMode() === 'auto'" (click)="setValueMode('auto')">Auto</button>
+        <button type="button" role="radio" [attr.aria-checked]="valueMode() === 'string'" class="seg-btn" [class.active]="valueMode() === 'string'" (click)="setValueMode('string')">Text ('...')</button>
+        <button type="button" role="radio" [attr.aria-checked]="valueMode() === 'number'" class="seg-btn" [class.active]="valueMode() === 'number'" (click)="setValueMode('number')">Number</button>
       </div>
     </div>
 
-    <div class="opt-row">
+    <label class="dt-toggle">
+      <input type="checkbox" [checked]="deduplicate()" (change)="toggleDeduplicate()" />
+      <span class="dt-toggle-track"></span>
+      <span class="dt-toggle-label">Deduplicate</span>
+    </label>
+
+    <label class="dt-toggle">
+      <input type="checkbox" [checked]="multiline()" (change)="toggleMultiline()" />
+      <span class="dt-toggle-track"></span>
+      <span class="dt-toggle-label">Multi-line</span>
+    </label>
+  </ng-container>
+
+  <ng-container toolExtraOptions>
+    <label class="field-label">
+      <span>Column</span>
+      <input type="text" class="text-input" [value]="columnName()" placeholder="e.g. o.user_id" (input)="onColumnInput($event)" />
+    </label>
+
+    @if (outputMode() === 'values') {
       <label class="field-label">
-        Column (optional)
-        <input type="text" class="text-input" [value]="columnName()" placeholder="e.g. o.user_id" (input)="onColumnInput($event)" />
+        <span>Alias (AS ...)</span>
+        <input type="text" class="text-input" [value]="valuesAlias()" placeholder="e.g. v(id)" (input)="onValuesAliasInput($event)" />
       </label>
+    } @else {
+      <label class="field-label">
+        <span>Chunk limit</span>
+        <input type="number" min="0" step="100" class="text-input short" [value]="chunkSize()" (input)="setChunkSize($event)" />
+      </label>
+      <div class="seg-group" role="radiogroup" aria-label="Chunk limit preset">
+        <button type="button" role="radio" [attr.aria-checked]="chunkSize() === 0" class="seg-btn" [class.active]="chunkSize() === 0" (click)="setChunkPreset(0)" title="No splitting">Off</button>
+        <button type="button" role="radio" [attr.aria-checked]="chunkSize() === 1000" class="seg-btn" [class.active]="chunkSize() === 1000" (click)="setChunkPreset(1000)" title="Oracle 1,000-item limit">Oracle 1000</button>
+        <button type="button" role="radio" [attr.aria-checked]="chunkSize() === 2100" class="seg-btn" [class.active]="chunkSize() === 2100" (click)="setChunkPreset(2100)" title="SQL Server 2,100-param limit">SQL 2100</button>
+      </div>
+    }
 
-      @if (outputMode() === 'values') {
-        <label class="field-label">
-          Alias (AS ...)
-          <input type="text" class="text-input" [value]="valuesAlias()" placeholder="e.g. v(id)" (input)="onValuesAliasInput($event)" />
-        </label>
-      } @else {
-        <label class="field-label">
-          Chunk limit
-          <input type="number" min="0" step="100" class="text-input short" [value]="chunkSize()" (input)="setChunkSize($event)" />
-        </label>
-        <div class="opt-group">
-          <button class="pill-btn" [class.active]="chunkSize() === 0" (click)="setChunkPreset(0)" title="No splitting">Off</button>
-          <button class="pill-btn" [class.active]="chunkSize() === 1000" (click)="setChunkPreset(1000)" title="Oracle 1,000-item IN clause limit">Oracle 1000</button>
-          <button class="pill-btn" [class.active]="chunkSize() === 2100" (click)="setChunkPreset(2100)" title="SQL Server 2,100-parameter limit">SQL 2100</button>
-        </div>
-      }
-
-      @if (valueMode() !== 'number') {
-        <button class="pill-btn" [class.active]="unicodePrefix()" (click)="toggleUnicode()" title="Prefix SQL strings with N'...' for NVARCHAR Unicode literals">N'...' Unicode</button>
-      }
-      <button class="pill-btn" [class.active]="deduplicate()" (click)="toggleDeduplicate()">Deduplicate</button>
-      <button class="pill-btn" [class.active]="multiline()" (click)="toggleMultiline()">Multi-line</button>
-    </div>
-  </mat-card>
+    @if (valueMode() !== 'number') {
+      <label class="dt-toggle" title="Prefix SQL strings with N'...' for NVARCHAR Unicode literals">
+        <input type="checkbox" [checked]="unicodePrefix()" (change)="toggleUnicode()" />
+        <span class="dt-toggle-track"></span>
+        <span class="dt-toggle-label">N'...' Unicode</span>
+      </label>
+    }
+  </ng-container>
 
   <div class="io-row">
-    <mat-card class="io-card">
-      <div class="card-title">
-        Raw Items (newline, comma, tab, or JSON array)
-        @if (stats().totalParsed) {
-          <span class="stat-pill">{{ stats().uniqueCount }} items ({{ stats().duplicatesRemoved }} dupes removed)</span>
-        }
-      </div>
+    <app-editor-panel
+      title="Raw Items (newline, comma, tab, or JSON)"
+      mode="input"
+      [text]="input()"
+      [hasContent]="!!input()"
+      [error]="error()"
+      [valid]="!!stats().totalParsed && !error()"
+      [validLabel]="stats().uniqueCount + ' items (' + stats().duplicatesRemoved + ' dupes removed)'"
+      emptyHint="Paste IDs from Excel, CSV, logs, or JSON array"
+      accept=".txt,.csv,.json"
+      [showPaste]="true"
+      [showUpload]="true"
+      [showClear]="true"
+      [showExample]="true"
+      (pasteText)="onPanelPaste($event)"
+      (fileLoad)="onPanelFileLoad($event)"
+      (clearClick)="clear()"
+      (exampleClick)="loadExample()">
       <textarea
         class="code-textarea"
-        spellcheck="false"
+        spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"
+        data-gramm="false" data-gramm_editor="false" data-enable-grammarly="false"
         [value]="input()"
         placeholder="Paste IDs from Excel, CSV, logs, or JSON array..."
         (input)="onInput($event)"></textarea>
-      @if (error()) {
-        <div class="error-bar">{{ error() }}</div>
-      }
-    </mat-card>
+    </app-editor-panel>
 
-    <mat-card class="io-card">
-      <div class="card-title">
-        SQL Output
-        @if (stats().chunkCount > 1) {
-          <span class="stat-pill">{{ stats().chunkCount }} chunks</span>
-        }
-        @if (output()) {
-          <app-output-actions
-            [payload]="output()"
-            downloadFilename="in-clause.sql"
-            [targets]="sendTargets"
-            shareTool="sql-in"
-            [shareState]="{
-              input: input(),
-              columnName: columnName(),
-              outputMode: outputMode(),
-              valueMode: valueMode(),
-              multiline: multiline(),
-              deduplicate: deduplicate(),
-              unicodePrefix: unicodePrefix(),
-              valuesAlias: valuesAlias(),
-              chunkSize: chunkSize()
-            }" />
-        }
-      </div>
+    <app-editor-panel
+      title="SQL Output"
+      mode="output"
+      [text]="output()"
+      [hasContent]="!!output()"
+      [valid]="!!output()"
+      [validLabel]="stats().chunkCount > 1 ? stats().chunkCount + ' chunks' : 'Ready'"
+      emptyHint="SQL IN clause appears here"
+      [showOutputActions]="!!output()"
+      [outputPayload]="output()"
+      downloadFilename="in-clause.sql"
+      shareTool="sql-in"
+      [shareState]="{
+        input: input(),
+        columnName: columnName(),
+        outputMode: outputMode(),
+        valueMode: valueMode(),
+        multiline: multiline(),
+        deduplicate: deduplicate(),
+        unicodePrefix: unicodePrefix(),
+        valuesAlias: valuesAlias(),
+        chunkSize: chunkSize()
+      }"
+      [targets]="sendTargets"
+      (exampleClick)="loadExample()">
       @if (output()) {
         <pre>@for (part of output() | syntaxHighlight:'sql'; track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
       } @else {
-        <div class="empty-state">
+        <div class="dt-empty-state">
           <mat-icon>playlist_add_check</mat-icon>
-          <span>Paste values to build an IN clause</span>
-          <div class="empty-state-cta">
-            <button type="button" class="copy-btn" (click)="loadExample()">
-              <mat-icon>auto_fix_high</mat-icon> Try Example
-            </button>
-          </div>
+          <span>Paste IDs or strings on the left to build a safe batched SQL IN (...) clause.</span>
+          <button type="button" class="dt-btn-secondary" (click)="loadExample()">
+            <mat-icon>auto_fix_high</mat-icon> Load Sample
+          </button>
         </div>
       }
-    </mat-card>
+    </app-editor-panel>
   </div>
-</div>
+</app-tool-shell>

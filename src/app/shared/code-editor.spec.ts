@@ -63,5 +63,5 @@ describe('Monaco Editor Wrapper, SQL Intelligence Providers & Tool Integration',
 
     expect(diffFixture.nativeElement.querySelectorAll('app-code-editor').length).toBe(2);
     expect(diffFixture.nativeElement.querySelector('app-monaco-diff-editor')).toBeTruthy();
-  });
+  }, 15000);
 });

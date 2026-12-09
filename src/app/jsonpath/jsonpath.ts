@@ -4,13 +4,14 @@ import { MatIconModule } from '@angular/material/icon';
 import { shouldAutoLoadExample } from '../shared/app-preferences';
 import { copyToClipboard, insertPlainTextAtSelection } from '../shared/clipboard';
 import { ContextMenuService } from '../shared/context-menu.service';
+import { EditorPanelComponent } from '../shared/editor-panel';
 import { ToolActionsService } from '../shared/tool-actions.service';
 import { buildSendToSubmenu } from '../shared/tool-context-menu';
 import { downloadTextFile } from '../shared/download';
 import { JsonTreeComponent } from '../shared/json-tree';
-import { OutputActionsComponent } from '../shared/output-actions';
 import { formatJsonError, parseJsonWithLocation, tryFixRelaxedJson } from '../shared/text-metrics.util';
 import { clearToolDraft, HandoffTarget, readShareState, readToolDraft, saveToolDraft, ToolHandoffService } from '../shared/tool-handoff';
+import { ToolShellComponent } from '../shared/tool-shell';
 import { SyntaxHighlightInputDirective } from '../syntax-highlight/syntax-highlight-input.directive';
 import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
 import { evaluateJsonPath } from './jsonpath.util';
@@ -38,7 +39,7 @@ const PRESETS = [
 @Component({
   selector: 'app-jsonpath',
   standalone: true,
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective, JsonTreeComponent, OutputActionsComponent],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective, JsonTreeComponent, ToolShellComponent, EditorPanelComponent],
   templateUrl: './jsonpath.html',
   styleUrl: './jsonpath.scss',
 })
@@ -135,6 +136,24 @@ export class JsonPathTool implements AfterViewInit {
     if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = fixed;
     saveToolDraft('jsonpath', fixed);
     this.run();
+  }
+
+  onPanelPaste(text: string): void {
+    this.rawInput.set(text);
+    if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = text;
+    saveToolDraft('jsonpath', text);
+    this.run();
+  }
+
+  onPanelFileLoad(payload: { filename: string; content: string }): void {
+    this.onPanelPaste(payload.content);
+  }
+
+  formatInputJson(): void {
+    const parsed = parseJsonWithLocation(this.rawInput());
+    if (!parsed.ok) return;
+    const formatted = JSON.stringify(parsed.value, null, 2);
+    this.onPanelPaste(formatted);
   }
 
   onExpr(event: Event): void {

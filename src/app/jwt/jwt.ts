@@ -3,9 +3,11 @@ import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { shouldAutoLoadExample } from '../shared/app-preferences';
 import { copyToClipboard, pasteFromClipboard } from '../shared/clipboard';
-import { OutputActionsComponent } from '../shared/output-actions';
+import { EditorPanelComponent } from '../shared/editor-panel';
+import { OutputActionsComponent, OutputCopyVariant } from '../shared/output-actions';
 import { formatEpochReadable } from '../shared/smart-hover.util';
 import { HandoffTarget, readShareState, ToolHandoffService } from '../shared/tool-handoff';
+import { ToolShellComponent } from '../shared/tool-shell';
 import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
 import { createSampleJwt, isSupportedJwtAlg, JwtVerifyStatus, signJwtHmac, toBase64UrlJson, verifyJwtToken } from './jwt.util';
 
@@ -40,7 +42,7 @@ export interface ClaimTimestampBadge {
 @Component({
   selector: 'app-jwt-decoder',
   standalone: true,
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, OutputActionsComponent],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, OutputActionsComponent, ToolShellComponent, EditorPanelComponent],
   templateUrl: './jwt.html',
   styleUrl: './jwt.scss'
 })
@@ -88,6 +90,24 @@ export class JwtDecoder implements OnInit {
   readonly generatedJwt = signal('');
   readonly genError = signal('');
   readonly copiedGenBearer = signal(false);
+
+  readonly payloadCopyVariants: OutputCopyVariant[] = [
+    { id: 'header', label: 'Copy Header JSON', icon: 'data_object', action: () => void this.copyHeader() },
+    { id: 'bearer', label: 'Copy Authorization Bearer', icon: 'vpn_key', action: () => void this.copyBearer(this.token(), 'decode') },
+    { id: 'sig', label: 'Copy Signature', icon: 'verified', action: () => void copyToClipboard(this.signature()) },
+  ];
+
+  readonly generatedCopyVariants: OutputCopyVariant[] = [
+    { id: 'gen-bearer', label: 'Copy Authorization Bearer', icon: 'vpn_key', action: () => void this.copyBearer(this.generatedJwt(), 'gen') },
+  ];
+
+  onPanelFileLoad(payload: { filename: string; content: string }): void {
+    this.setToken(this.stripBearer(payload.content));
+  }
+
+  onPanelPasteText(text: string): void {
+    this.setToken(this.stripBearer(text));
+  }
 
   readonly decodedAlg = computed(() => {
     try {

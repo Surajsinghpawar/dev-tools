@@ -1,4 +1,4 @@
-import { AfterViewInit, Component, ElementRef, inject, signal, ViewChild } from '@angular/core';
+import { AfterViewInit, Component, computed, DestroyRef, ElementRef, inject, signal, ViewChild } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
@@ -6,10 +6,15 @@ import { SyntaxHighlightInputDirective } from '../syntax-highlight/syntax-highli
 import { shouldAutoLoadExample } from '../shared/app-preferences';
 import { copyToClipboard, insertPlainTextAtSelection } from '../shared/clipboard';
 import { downloadTextFile } from '../shared/download';
+import { EditorPanelComponent } from '../shared/editor-panel';
 import { JsonTreeComponent } from '../shared/json-tree';
-import { OutputActionsComponent } from '../shared/output-actions';
 import { formatJsonError, parseJsonWithLocation, tryFixRelaxedJson } from '../shared/text-metrics.util';
 import { HandoffTarget, readShareState, ToolHandoffService } from '../shared/tool-handoff';
+import { ToolShellComponent } from '../shared/tool-shell';
+import { flattenJson, unflattenJson } from './json-flatten.util';
+import { createFlattenWorkerClient, FLATTEN_WORKER_CHAR_THRESHOLD } from './json-flatten.worker';
+
+export { flattenJson, unflattenJson };
 
 const SAMPLE_NESTED = `{
   "app": {
@@ -26,82 +31,24 @@ const SAMPLE_FLAT = `{
   "tags": ["angular", "glass"]
 }`;
 
-const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-
-export function flattenJson(obj: unknown, sep: string, prefix = '', flattenArrays = false): unknown {
-  if (obj === null || typeof obj !== 'object') {
-    return prefix ? { [prefix]: obj } : obj;
-  }
-  if (Array.isArray(obj)) {
-    if (!flattenArrays) {
-      return prefix ? { [prefix]: obj } : obj;
-    }
-    if (obj.length === 0) return prefix ? { [prefix]: [] } : [];
-    const arrResult: Record<string, unknown> = {};
-    obj.forEach((item, idx) => {
-      const nextPrefix = prefix ? `${prefix}${sep}${idx}` : String(idx);
-      if (item !== null && typeof item === 'object' && (!Array.isArray(item) || flattenArrays)) {
-        Object.assign(arrResult, flattenJson(item, sep, nextPrefix, flattenArrays));
-      } else {
-        Object.defineProperty(arrResult, nextPrefix, { value: item, enumerable: true, configurable: true, writable: true });
-      }
-    });
-    return arrResult;
-  }
-  const result: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(obj)) {
-    const newKey = prefix ? `${prefix}${sep}${key}` : key;
-    if (value && typeof value === 'object' && (!Array.isArray(value) || flattenArrays)) {
-      Object.assign(result, flattenJson(value, sep, newKey, flattenArrays));
-    } else {
-      Object.defineProperty(result, newKey, {
-        value,
-        enumerable: true,
-        configurable: true,
-        writable: true,
-      });
-    }
-  }
-  return result;
-}
-
-export function unflattenJson(obj: unknown, sep: string): unknown {
-  if (obj === null || typeof obj !== 'object' || Array.isArray(obj)) {
-    return obj;
-  }
-  const result: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(obj)) {
-    const parts = sep ? key.split(sep) : [key];
-    if (parts.some(p => UNSAFE_KEYS.has(p))) continue;
-    let current = result;
-    for (let i = 0; i < parts.length - 1; i++) {
-      const part = parts[i];
-      if (
-        !Object.hasOwn(current, part) ||
-        current[part] === null ||
-        typeof current[part] !== 'object' ||
-        Array.isArray(current[part])
-      ) {
-        current[part] = {};
-      }
-      current = current[part] as Record<string, unknown>;
-    }
-    current[parts[parts.length - 1]] = value;
-  }
-  return result;
-}
-
 @Component({
   selector: 'app-json-flatten',
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective, JsonTreeComponent, OutputActionsComponent],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective, JsonTreeComponent, ToolShellComponent, EditorPanelComponent],
   standalone: true,
   templateUrl: './json-flatten.html',
   styleUrl: './json-flatten.scss'
 })
 export class JsonFlatten implements AfterViewInit {
   private readonly handoff = inject(ToolHandoffService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly workerClient = createFlattenWorkerClient();
   @ViewChild('inputPre') inputPre?: ElementRef<HTMLElement>;
   readonly viewMode = signal<'code' | 'tree'>('code');
+  readonly busy = signal(false);
+
+  constructor() {
+    this.destroyRef.onDestroy(() => this.workerClient.destroy());
+  }
   readonly sendTargets: HandoffTarget[] = [
     { path: 'converter', label: 'Key Converter', icon: 'transform' },
     { path: 'clean', label: 'Clean JSON', icon: 'cleaning_services' },
@@ -192,16 +139,41 @@ export class JsonFlatten implements AfterViewInit {
     downloadTextFile(`${this.mode()}ed.json`, this.output(), 'application/json;charset=utf-8');
   }
 
-  async copy(): Promise<void> {
+  readonly copy = async (): Promise<void> => {
     if (await copyToClipboard(this.output())) {
       this.copied.set(true);
       setTimeout(() => this.copied.set(false), 2000);
     }
+  };
+
+  readonly shareStateObj = computed(() => ({
+    mode: this.mode(),
+    sep: this.separator(),
+    flattenArrays: this.flattenArrays(),
+    json: this.rawInput(),
+  }));
+
+  onPanelPaste(text: string): void {
+    if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = text;
+    this.process(text);
+  }
+
+  onPanelFileLoad(payload: { filename: string; content: string }): void {
+    if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = payload.content;
+    this.process(payload.content);
+  }
+
+  formatInputJson(): void {
+    if (!this.hasParsed || !this.inputPre?.nativeElement) return;
+    const formatted = JSON.stringify(this.jsonContent, null, 2);
+    this.inputPre.nativeElement.innerText = formatted;
+    this.process(formatted);
   }
 
   private process(raw: string): void {
     this.rawInput.set(raw);
     if (!raw.trim()) {
+      this.busy.set(false);
       this.parseError.set('');
       this.canFixJson.set(false);
       this.output.set('');
@@ -209,6 +181,29 @@ export class JsonFlatten implements AfterViewInit {
       this.hasParsed = false;
       return;
     }
+
+    if (raw.length >= FLATTEN_WORKER_CHAR_THRESHOLD && typeof Worker !== 'undefined') {
+      this.busy.set(true);
+      void this.workerClient
+        .run(this.mode(), raw, this.separator(), this.flattenArrays())
+        .then(res => {
+          if (res.cancelled) return;
+          this.busy.set(false);
+          if (res.ok) {
+            this.hasParsed = true;
+            this.parseError.set('');
+            this.canFixJson.set(false);
+            this.output.set(res.output);
+          } else {
+            this.parseError.set(res.error);
+            this.canFixJson.set(res.canFixJson);
+            this.output.set('');
+            this.hasParsed = false;
+          }
+        });
+      return;
+    }
+
     const parsed = parseJsonWithLocation(raw);
     if (parsed.ok) {
       this.jsonContent = parsed.value;
@@ -226,6 +221,11 @@ export class JsonFlatten implements AfterViewInit {
   }
 
   private generate(): void {
+    const raw = this.rawInput();
+    if (raw.length >= FLATTEN_WORKER_CHAR_THRESHOLD && typeof Worker !== 'undefined') {
+      this.process(raw);
+      return;
+    }
     try {
       const result = this.mode() === 'flatten'
         ? flattenJson(this.jsonContent, this.separator(), '', this.flattenArrays())

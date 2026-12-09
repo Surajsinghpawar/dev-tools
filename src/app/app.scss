@@ -38,7 +38,9 @@ $font: var(--app-font, 'Segoe UI', system-ui, -apple-system, sans-serif);
   .app-icon { width: 18px; height: 18px; color: $purple; font-size: 18px; }
   .app-title {
     margin-right: auto;
+    flex: 1 1 auto;
     min-width: 0;
+    overflow: hidden;
     display: inline-flex;
     align-items: center;
     gap: 8px;
@@ -50,7 +52,9 @@ $font: var(--app-font, 'Segoe UI', system-ui, -apple-system, sans-serif);
   .brand-home {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
+    flex-shrink: 0;
+    white-space: nowrap;
     color: inherit;
     text-decoration: none;
     border-radius: 8px;
@@ -88,6 +92,8 @@ $font: var(--app-font, 'Segoe UI', system-ui, -apple-system, sans-serif);
     background: var(--app-surface-2, rgba(255, 255, 255, 0.06));
     color: var(--app-topbar-fg, #c8d2eb);
     text-decoration: none;
+    white-space: nowrap;
+    flex-shrink: 0;
     font: inherit;
     font-size: 12px;
     font-weight: 500;
@@ -105,7 +111,7 @@ $font: var(--app-font, 'Segoe UI', system-ui, -apple-system, sans-serif);
     }
     &:hover, &.active { background: var(--app-purple-light); border-color: var(--app-purple); color: var(--app-purple-hover); }
     @media (max-width: 1120px) { kbd { display: none; } }
-    @media (max-width: 600px) { span, kbd { display: none; } padding: 5px; }
+    @media (max-width: 640px) { span, kbd { display: none; } padding: 0 8px; }
   }
   .favorite-toggle {
     color: var(--app-text-muted, #aab6d3);
@@ -129,7 +135,7 @@ $font: var(--app-font, 'Segoe UI', system-ui, -apple-system, sans-serif);
     white-space: nowrap;
     mat-icon { width: 15px; height: 15px; font-size: 15px; }
     .state-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--app-text-muted); opacity: 0.55; }
-    .state-dot.on { background: var(--app-success, #30d158); opacity: 1; box-shadow: 0 0 8px rgba(48, 209, 88, 0.55); }
+    .state-dot.on { background: var(--app-success, #30d158); opacity: 1; }
     &:hover { background: var(--app-purple-light); border-color: var(--app-purple); color: var(--app-topbar-fg); }
     &.enabled { background: var(--app-purple-light); border-color: var(--app-purple); color: var(--app-topbar-fg); }
     &.flash { border-color: var(--app-success); color: var(--app-success); }
@@ -140,20 +146,48 @@ $font: var(--app-font, 'Segoe UI', system-ui, -apple-system, sans-serif);
     display: inline-flex;
     align-items: center;
   }
-  .prefs-toggle {
+  .prefs-toggle,
+  .help-toggle {
     color: var(--app-topbar-muted, #d7d7ec);
     &:hover, &.active { background: var(--app-purple-light); color: var(--app-purple-hover); }
   }
-  .theme-toggle { color: var(--app-topbar-muted, #d7d7ec); mat-icon { transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1); } }
+  .theme-toggle {
+    border-color: var(--dt-border-strong, var(--app-border));
+    background: var(--dt-surface-2, var(--app-surface-2));
+    color: var(--dt-text, var(--app-topbar-fg));
+    mat-icon { transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1); color: var(--dt-warning, #f59e0b); }
+  }
   .theme-toggle:hover { background: var(--app-purple-light); mat-icon { transform: rotate(22deg) scale(1.1); } }
   .theme-toggle:active mat-icon { transform: rotate(-18deg) scale(0.9); }
 
+  @media (max-width: 900px) {
+    padding: 0 14px;
+    gap: 6px;
+    .app-version,
+    .top-crumb,
+    .top-active-tool { display: none; }
+  }
+
   @media (max-width: 760px) {
-    padding: 0 12px;
+    padding: 0 10px;
     gap: 4px;
-    .app-version { display: none; }
-    .top-active-tool { max-width: 120px; }
-    button[mat-icon-button] { width: 34px; height: 34px; padding: 5px; }
+    button[mat-icon-button],
+    .top-toggle-btn,
+    .cmd-trigger { min-width: 40px; min-height: 40px; }
+  }
+
+  @media (max-width: 640px) {
+    padding: 0 8px;
+    gap: 4px;
+    .top-hub-link,
+    .help-toggle,
+    .top-toggle-btn:not(.theme-toggle),
+    .theme-toggle .toggle-text { display: none; }
+    .theme-toggle {
+      padding: 0;
+      width: 40px;
+      justify-content: center;
+    }
   }
 }
 

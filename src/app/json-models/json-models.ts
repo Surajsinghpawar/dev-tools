@@ -7,9 +7,10 @@ import { generateJavaModels, JavaModelStyle } from '../java-tools/java-entity/ja
 import { shouldAutoLoadExample } from '../shared/app-preferences';
 import { copyToClipboard, insertPlainTextAtSelection } from '../shared/clipboard';
 import { downloadTextFile } from '../shared/download';
-import { SendToMenuComponent } from '../shared/send-to';
+import { EditorPanelComponent } from '../shared/editor-panel';
 import { formatJsonError, parseJsonWithLocation, tryFixRelaxedJson } from '../shared/text-metrics.util';
-import { buildShareUrl, HandoffTarget, readShareState, ToolHandoffService } from '../shared/tool-handoff';
+import { HandoffTarget, readShareState, ToolHandoffService } from '../shared/tool-handoff';
+import { ToolShellComponent } from '../shared/tool-shell';
 import { SyntaxHighlightInputDirective } from '../syntax-highlight/syntax-highlight-input.directive';
 import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
 
@@ -26,7 +27,7 @@ const SAMPLE_JSON = `{
 
 @Component({
   selector: 'app-json-models',
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective, SendToMenuComponent],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective, ToolShellComponent, EditorPanelComponent],
   standalone: true,
   templateUrl: './json-models.html',
   styleUrl: './json-models.scss'
@@ -62,6 +63,33 @@ export class JsonModelsTool implements OnInit, AfterViewInit {
   ];
 
   readonly syntaxLang = computed(() => this.lang());
+  readonly modelFilename = computed(() => {
+    const ext = this.lang() === 'csharp' ? 'cs' : this.lang() === 'java' ? 'java' : 'ts';
+    const name = (this.rootName().trim() || 'Root').replace(/[^A-Za-z0-9_-]/g, '');
+    return `${name}.${ext}`;
+  });
+  readonly shareStateObj = computed(() => ({
+    lang: this.lang(),
+    rootName: this.rootName(),
+    json: this.rawInput(),
+  }));
+
+  onPanelPaste(text: string): void {
+    if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = text;
+    this.process(text);
+  }
+
+  onPanelFileLoad(payload: { filename: string; content: string }): void {
+    if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = payload.content;
+    this.process(payload.content);
+  }
+
+  formatInputJson(): void {
+    if (!this.hasParsed || !this.inputPre?.nativeElement) return;
+    const formatted = JSON.stringify(this.jsonContent, null, 2);
+    this.inputPre.nativeElement.innerText = formatted;
+    this.process(formatted);
+  }
 
   private jsonContent: unknown = null;
   private hasParsed = false;
@@ -89,12 +117,7 @@ export class JsonModelsTool implements OnInit, AfterViewInit {
 
   async share(): Promise<void> {
     if (!this.rawInput().trim()) return;
-    const url = buildShareUrl('json-models', {
-      lang: this.lang(),
-      rootName: this.rootName(),
-      json: this.rawInput(),
-    });
-    if (await copyToClipboard(url)) {
+    if (await copyToClipboard(this.output() || this.rawInput())) {
       this.shared.set(true);
       setTimeout(() => this.shared.set(false), 1800);
     }

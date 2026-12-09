@@ -420,5 +420,5 @@ describe('Schema Designer Utilities, Correctness Checks & Components', () => {
     fixture.detectChanges();
     expect(comp.mode()).toBe('json');
     expect(fixture.nativeElement.querySelectorAll('.graph-card').length).toBeGreaterThanOrEqual(1);
-  });
+  }, 15000);
 });

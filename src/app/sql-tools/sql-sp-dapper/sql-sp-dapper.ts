@@ -4,8 +4,9 @@ import { MatIconModule } from '@angular/material/icon';
 import { shouldAutoLoadExample } from '../../shared/app-preferences';
 import { copyToClipboard, insertPlainTextAtSelection, pasteFromClipboard } from '../../shared/clipboard';
 import { downloadTextFile } from '../../shared/download';
-import { OutputActionsComponent } from '../../shared/output-actions';
+import { EditorPanelComponent } from '../../shared/editor-panel';
 import { HandoffTarget, readShareState, ToolHandoffService } from '../../shared/tool-handoff';
+import { ToolShellComponent } from '../../shared/tool-shell';
 import { SyntaxHighlightInputDirective } from '../../syntax-highlight/syntax-highlight-input.directive';
 import { SyntaxHighlightPipe } from '../../syntax-highlight/syntax-highlight.pipe';
 import { convertStoredProcToDapper, DapperCallKind } from './sql-sp-dapper.util';
@@ -28,7 +29,7 @@ END`;
 @Component({
   selector: 'app-sql-sp-dapper',
   standalone: true,
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective, OutputActionsComponent],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective, ToolShellComponent, EditorPanelComponent],
   templateUrl: './sql-sp-dapper.html',
   styleUrl: './sql-sp-dapper.scss',
 })
@@ -108,6 +109,16 @@ export class SqlSpDapperTool implements AfterViewInit {
   setCallKind(kind: DapperCallKind): void {
     this.callKind.set(kind);
     this.run();
+  }
+
+  onPanelPaste(text: string): void {
+    this.input.set(text);
+    if (this.sqlPre?.nativeElement) this.sqlPre.nativeElement.innerText = text;
+    this.run();
+  }
+
+  onPanelFileLoad(payload: { filename: string; content: string }): void {
+    this.onPanelPaste(payload.content);
   }
 
   async paste(): Promise<void> {

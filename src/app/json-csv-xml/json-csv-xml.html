@@ -1,82 +1,109 @@
-<div class="page">
+<app-tool-shell toolPath="csv-xml" [hasOptions]="true">
+  <div shellHeaderActions class="dt-header-actions">
+    <button type="button" class="dt-btn-secondary" [disabled]="!output()" (click)="swap()" title="Swap converted output back into input">
+      <mat-icon>swap_horiz</mat-icon>
+      <span>Swap</span>
+    </button>
+  </div>
 
-  <mat-card class="options-card">
-    <div class="options-row">
-      <div class="mode-group">
-        @for (m of modes; track m.value) {
-          <button class="mode-btn" [class.active]="mode() === m.value" (click)="setMode(m.value)">
-            {{ m.label }}
-          </button>
-        }
-      </div>
-      <div class="btn-group">
-        @if (mode() === 'json-to-csv' || mode() === 'csv-to-json') {
-          <button type="button" class="copy-btn" [class.active-mini]="csvDelimiter() === ','" (click)="setCsvDelimiter(',')">,</button>
-          <button type="button" class="copy-btn" [class.active-mini]="csvDelimiter() === ';'" (click)="setCsvDelimiter(';')">;</button>
-          <button type="button" class="copy-btn" [class.active-mini]="csvDelimiter() === '\t'" (click)="setCsvDelimiter('\t')">Tab</button>
-          <button type="button" class="copy-btn" [class.active-mini]="csvDelimiter() === '|'" (click)="setCsvDelimiter('|')">|</button>
-        }
-        @if (mode() === 'csv-to-json') {
-          <button type="button" class="copy-btn" [class.active-mini]="csvTyped()" (click)="toggleCsvTyped()" title="Parse numbers and booleans instead of strings">Typed values</button>
-        }
-        @if (mode() === 'json-to-xml') {
-          <label class="sep-label" style="display:inline-flex;align-items:center;gap:4px;font-size:12px">
-            Root:
-            <input type="text" class="small-input" style="width:78px;padding:3px 8px" [value]="xmlRootTag()" (input)="onXmlRootInput($event)" />
-          </label>
-        }
-        <button class="copy-btn" (click)="loadExample()"><mat-icon>auto_fix_high</mat-icon> Example</button>
-        <button class="copy-btn" [disabled]="!output()" (click)="swap()"><mat-icon>swap_horiz</mat-icon> Swap</button>
-        @if (rawInput()) {
-          <button class="copy-btn" (click)="clear()"><mat-icon>clear</mat-icon> Clear</button>
-        }
-      </div>
+  <ng-container toolOptions>
+    <div class="seg-group" role="radiogroup" aria-label="Conversion mode">
+      @for (m of modes; track m.value) {
+        <button type="button" role="radio" [attr.aria-checked]="mode() === m.value" class="seg-btn" [class.active]="mode() === m.value" (click)="setMode(m.value)">
+          {{ m.label }}
+        </button>
+      }
     </div>
-  </mat-card>
+
+    @if (mode() === 'json-to-csv' || mode() === 'csv-to-json') {
+      <div class="opt-group" role="radiogroup" aria-label="CSV delimiter">
+        <span class="opt-label">Delimiter</span>
+        <div class="seg-group">
+          <button type="button" role="radio" [attr.aria-checked]="csvDelimiter() === ','" class="seg-btn" [class.active]="csvDelimiter() === ','" (click)="setCsvDelimiter(',')">,</button>
+          <button type="button" role="radio" [attr.aria-checked]="csvDelimiter() === ';'" class="seg-btn" [class.active]="csvDelimiter() === ';'" (click)="setCsvDelimiter(';')">;</button>
+          <button type="button" role="radio" [attr.aria-checked]="csvDelimiter() === '\t'" class="seg-btn" [class.active]="csvDelimiter() === '\t'" (click)="setCsvDelimiter('\t')">Tab</button>
+          <button type="button" role="radio" [attr.aria-checked]="csvDelimiter() === '|'" class="seg-btn" [class.active]="csvDelimiter() === '|'" (click)="setCsvDelimiter('|')">|</button>
+        </div>
+      </div>
+    }
+
+    @if (mode() === 'csv-to-json') {
+      <label class="dt-toggle" title="Parse numbers and booleans instead of strings">
+        <input type="checkbox" [checked]="csvTyped()" (change)="toggleCsvTyped()" />
+        <span class="dt-toggle-track"></span>
+        <span class="dt-toggle-label">Typed values</span>
+      </label>
+    }
+
+    @if (mode() === 'json-to-xml') {
+      <label class="opt-group">
+        <span class="opt-label">Root Tag</span>
+        <input type="text" class="small-input" [value]="xmlRootTag()" (input)="onXmlRootInput($event)" aria-label="XML root element tag" />
+      </label>
+    }
+  </ng-container>
 
   <div class="json-container">
-
-    <mat-card class="json-card">
-      <div class="json-title">
-        {{ inputLabel() }}
-        @if (canFixJson()) {
-          <button type="button" class="copy-btn fix-btn" style="margin-left:auto" (click)="fixInputJson()">
-            <mat-icon>auto_fix_high</mat-icon> Fix JSON
-          </button>
-        }
-      </div>
+    <app-editor-panel
+      [title]="inputLabel()"
+      mode="input"
+      [text]="rawInput()"
+      [hasContent]="!!rawInput()"
+      [error]="parseError()"
+      [valid]="!!rawInput().trim() && !parseError()"
+      validLabel="Valid"
+      emptyHint="Edit or paste input"
+      accept=".json,.csv,.tsv,.xml,.txt"
+      [showPaste]="true"
+      [showUpload]="true"
+      [showClear]="true"
+      [showExample]="true"
+      [showFix]="canFixJson()"
+      (pasteText)="onPanelPaste($event)"
+      (fileLoad)="onPanelFileLoad($event)"
+      (clearClick)="clear()"
+      (exampleClick)="loadExample()"
+      (fixClick)="fixInputJson()">
       <pre
         #inputPre
         contenteditable="true"
+        spellcheck="false"
+        autocomplete="off"
+        autocorrect="off"
+        autocapitalize="off"
+        data-gramm="false"
+        data-gramm_editor="false"
+        data-enable-grammarly="false"
         class="editable"
         [appSyntaxHighlightInput]="mode() === 'json-to-csv' || mode() === 'json-to-xml' ? 'json' : (mode() === 'xml-to-json' ? 'xml' : null)"
         [class.has-error]="parseError()"
         (input)="onInput($event)"
         (paste)="onPaste($event)"
-        [attr.data-placeholder]="'Paste input here...'"></pre>
-      @if (parseError()) { <div class="error-bar">{{ parseError() }}</div> }
-    </mat-card>
+        [attr.data-placeholder]="'Paste or drop input here...'"></pre>
+    </app-editor-panel>
 
-    <mat-card class="json-card">
-      <div class="json-title">
-        {{ outputLabel() }}
-        @if (output()) {
-          <div class="btn-group">
-            @if (mode() === 'csv-to-json' || mode() === 'xml-to-json') {
-              <button class="copy-btn" (click)="viewMode.set(viewMode() === 'code' ? 'tree' : 'code')">
-                <mat-icon>{{ viewMode() === 'tree' ? 'code' : 'account_tree' }}</mat-icon>
-                {{ viewMode() === 'tree' ? 'Code' : 'Tree' }}
-              </button>
-            }
-            <app-output-actions
-              [payload]="output()"
-              [downloadFilename]="outputFilename()"
-              [targets]="sendTargets"
-              shareTool="csv-xml"
-              [shareState]="{ mode: mode(), input: rawInput() }" />
-          </div>
-        }
-      </div>
+    <app-editor-panel
+      [title]="outputLabel()"
+      mode="output"
+      [text]="output()"
+      [hasContent]="!!output()"
+      [valid]="!!output() && !parseError()"
+      validLabel="Converted"
+      emptyHint="Converted output appears here"
+      [showOutputActions]="true"
+      [outputPayload]="output()"
+      [downloadFilename]="outputFilename()"
+      shareTool="csv-xml"
+      [shareState]="{ mode: mode(), input: rawInput() }"
+      [targets]="sendTargets"
+      (exampleClick)="loadExample()">
+      @if (output() && (mode() === 'csv-to-json' || mode() === 'xml-to-json')) {
+        <button panelActions type="button" class="dt-btn-ghost" (click)="viewMode.set(viewMode() === 'code' ? 'tree' : 'code')">
+          <mat-icon>{{ viewMode() === 'tree' ? 'code' : 'account_tree' }}</mat-icon>
+          <span>{{ viewMode() === 'tree' ? 'Code' : 'Tree' }}</span>
+        </button>
+      }
+
       @if (output()) {
         @if (mode() === 'csv-to-json' || mode() === 'xml-to-json') {
           @if (viewMode() === 'tree') {
@@ -90,17 +117,14 @@
           <pre>{{ output() }}</pre>
         }
       } @else {
-        <div class="empty-state">
+        <div class="dt-empty-state">
           <mat-icon>swap_horiz</mat-icon>
-          <span>Paste input to convert</span>
-          <div class="empty-state-cta">
-            <button type="button" class="copy-btn" (click)="loadExample()">
-              <mat-icon>auto_fix_high</mat-icon> Try Example
-            </button>
-          </div>
+          <span>Paste input on the left or load a sample to convert.</span>
+          <button type="button" class="dt-btn-secondary" (click)="loadExample()">
+            <mat-icon>auto_fix_high</mat-icon> Load Sample
+          </button>
         </div>
       }
-    </mat-card>
-
+    </app-editor-panel>
   </div>
-</div>
+</app-tool-shell>

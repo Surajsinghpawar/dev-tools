@@ -6,8 +6,9 @@ import { SyntaxHighlightPipe } from '../../syntax-highlight/syntax-highlight.pip
 import { shouldAutoLoadExample } from '../../shared/app-preferences';
 import { copyToClipboard, insertPlainTextAtSelection, pasteFromClipboard } from '../../shared/clipboard';
 import { downloadTextFile } from '../../shared/download';
-import { OutputActionsComponent } from '../../shared/output-actions';
+import { EditorPanelComponent } from '../../shared/editor-panel';
 import { HandoffTarget, readShareState, ToolHandoffService } from '../../shared/tool-handoff';
+import { ToolShellComponent } from '../../shared/tool-shell';
 import { generateSqlFromJson, JsonToSqlMode, SqlDialect } from '../sql-tools.util';
 
 const SAMPLE_JSON = JSON.stringify([
@@ -17,7 +18,7 @@ const SAMPLE_JSON = JSON.stringify([
 
 @Component({
   selector: 'app-sql-insert',
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightInputDirective, SyntaxHighlightPipe, OutputActionsComponent],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightInputDirective, SyntaxHighlightPipe, ToolShellComponent, EditorPanelComponent],
   standalone: true,
   templateUrl: './sql-insert.html',
   styleUrl: './sql-insert.scss'
@@ -140,6 +141,16 @@ export class SqlInsertTool implements AfterViewInit {
   toggleSnakeCase(): void {
     this.snakeCaseColumns.update(v => !v);
     this.generate();
+  }
+
+  onPanelPaste(text: string): void {
+    this.rawJson = text;
+    if (this.jsonPre?.nativeElement) this.jsonPre.nativeElement.innerText = text;
+    this.generate();
+  }
+
+  onPanelFileLoad(payload: { filename: string; content: string }): void {
+    this.onPanelPaste(payload.content);
   }
 
   async paste(el: HTMLElement): Promise<void> {

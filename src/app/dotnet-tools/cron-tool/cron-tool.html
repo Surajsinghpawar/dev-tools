@@ -1,32 +1,44 @@
-<div class="page">
-  <mat-card class="options-card">
-    <div class="input-row">
-      <input
-        type="text"
-        class="cron-input"
-        [value]="expression()"
-        placeholder="e.g. */5 * * * * or 0 */5 * * * * (.NET NCrontab)"
-        (input)="onInput($event)" />
-      <div class="btn-group">
-        <button class="copy-btn" [disabled]="!expression()" (click)="share()">
-          <mat-icon>{{ shared() ? 'check' : 'share' }}</mat-icon>
-          {{ shared() ? 'Copied' : 'Share' }}
-        </button>
-        <button class="copy-btn" [disabled]="!expression()" (click)="clear()">
-          <mat-icon>delete_outline</mat-icon>
-          Clear
-        </button>
-        <button class="copy-btn" [disabled]="!expression()" (click)="copy()">
-          <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
-          {{ copied() ? 'Copied' : 'Copy' }}
-        </button>
-      </div>
-    </div>
+<app-tool-shell
+  toolPath="cron"
+  [hasOptions]="true"
+  [hasExtraOptions]="true"
+  extraOptionsLabel="Builder &amp; Presets"
+  extraOptionsTitle="Build fields visually or apply preset CRON schedules"
+  [extraOptionsDefaultOpen]="true">
+  <div shellHeaderActions class="dt-header-actions">
+    <button type="button" class="dt-btn-secondary" (click)="loadExample()">
+      <mat-icon>auto_fix_high</mat-icon> Load Sample
+    </button>
+    <button type="button" class="dt-btn-ghost" [disabled]="!expression()" (click)="share()">
+      <mat-icon>{{ shared() ? 'check' : 'share' }}</mat-icon>
+      {{ shared() ? 'Link Copied' : 'Share' }}
+    </button>
+    <button type="button" class="dt-btn-ghost" [disabled]="!expression()" (click)="clear()">
+      <mat-icon>clear</mat-icon> Clear
+    </button>
+  </div>
 
+  <ng-container toolOptions>
+    <input
+      type="text"
+      class="cron-input"
+      [value]="expression()"
+      placeholder="e.g. */5 * * * * or 0 */5 * * * * (.NET NCrontab)"
+      aria-label="CRON schedule expression"
+      (input)="onInput($event)" />
+    <label class="dt-toggle" title="Include leading seconds field for .NET NCrontab / Spring">
+      <input type="checkbox" [checked]="fieldParts().six" (change)="toggleSixField()" />
+      <span class="dt-toggle-track"></span>
+      <span class="dt-toggle-label">6-Field (.NET Sec)</span>
+    </label>
+    <button type="button" class="dt-btn-secondary" [disabled]="!expression()" (click)="copy()">
+      <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+      {{ copied() ? 'Copied' : 'Copy Expr' }}
+    </button>
+  </ng-container>
+
+  <ng-container toolExtraOptions>
     <div class="builder-row">
-      <button type="button" class="pill-btn" [class.active]="fieldParts().six" (click)="toggleSixField()">
-        6-Field (.NET Seconds)
-      </button>
       @if (fieldParts().six) {
         <label class="builder-field">Sec
           <select [value]="fieldParts().sec" (change)="updateBuilderField('sec', $event)">
@@ -69,26 +81,28 @@
 
     <div class="preset-row">
       @for (p of presets; track p.label) {
-        <button class="pill-btn" [class.active]="expression() === p.expr" (click)="applyPreset(p.expr)">
+        <button type="button" class="pill-btn" [class.active]="expression() === p.expr" (click)="applyPreset(p.expr)">
           {{ p.label }}
         </button>
       }
     </div>
-  </mat-card>
+  </ng-container>
 
   @if (parsedState().error) {
     <mat-card class="info-card">
-      <div class="error-bar">{{ parsedState().error }}</div>
+      <div class="error-bar"><mat-icon>error_outline</mat-icon> {{ parsedState().error }}</div>
     </mat-card>
   } @else if (parsedState().result; as r) {
     <mat-card class="info-card">
-      <div class="summary-box">
+      <div class="dt-panel-header">
+        <span class="dt-panel-title">Schedule Breakdown</span>
         <span class="dialect-badge">
           {{ r.dialect === 'ncrontab6' ? '6-field (.NET NCrontab / Spring @Scheduled)' : '5-field Standard CRON' }}
         </span>
+      </div>
+      <div class="summary-box">
         <h2>{{ r.summary }}</h2>
       </div>
-
       <div class="fields-grid">
         @for (f of r.fields; track f.name) {
           <div class="field-box">
@@ -101,23 +115,24 @@
     </mat-card>
 
     <mat-card class="info-card">
-      <div class="card-title">
-        <span>Next {{ runCount() }} Scheduled Runs ({{ timeZone() === 'local' ? 'Local' : timeZone() }})</span>
-        <div class="btn-group">
-          <div class="mode-group">
+      <div class="dt-panel-header">
+        <span class="dt-panel-title">Next {{ runCount() }} Scheduled Runs ({{ timeZone() === 'local' ? 'Local' : timeZone() }})</span>
+        <div class="dt-panel-actions">
+          <div class="seg-group" role="radiogroup" aria-label="Number of preview runs">
             @for (cnt of runCountOptions; track cnt) {
-              <button type="button" class="pill-btn" [class.active]="runCount() === cnt" (click)="runCount.set(cnt)">{{ cnt }}</button>
+              <button type="button" role="radio" [attr.aria-checked]="runCount() === cnt" class="seg-btn" [class.active]="runCount() === cnt" (click)="runCount.set(cnt)">{{ cnt }}</button>
             }
           </div>
-          <select class="builder-field" style="padding:4px 8px;border-radius:6px;border:1px solid var(--app-border);background:var(--app-surface);color:var(--app-text)" aria-label="Schedule time zone" [value]="timeZone()" (change)="onTimeZoneChange($event)">
+          <select class="tz-select" aria-label="Schedule time zone" [value]="timeZone()" (change)="onTimeZoneChange($event)">
             @for (tz of timeZones; track tz.value) {
               <option [value]="tz.value">{{ tz.label }}</option>
             }
           </select>
-          <button class="copy-btn" (click)="copyRuns()">
-            <mat-icon>{{ copiedRuns() ? 'check' : 'content_copy' }}</mat-icon>
-            {{ copiedRuns() ? 'Copied Runs' : 'Copy Next Runs' }}
-          </button>
+          <app-output-actions
+            [payload]="runsPayload()"
+            copyLabel="Copy Runs"
+            [showDownload]="false"
+            [showShare]="false" />
         </div>
       </div>
       <div class="runs-table">
@@ -135,22 +150,35 @@
         }
       </div>
     </mat-card>
+
     <mat-card class="info-card">
-      <div class="card-title">
-        <div class="mode-group" style="margin-right:auto">
-          <button class="pill-btn" [class.active]="snippetTab() === 'csharp'" (click)="snippetTab.set('csharp')">C# (.NET)</button>
-          <button class="pill-btn" [class.active]="snippetTab() === 'spring'" (click)="snippetTab.set('spring')">Java (Spring &#64;Scheduled)</button>
-          <button class="pill-btn" [class.active]="snippetTab() === 'k8s'" (click)="snippetTab.set('k8s')">K8s CronJob</button>
-          <button class="pill-btn" [class.active]="snippetTab() === 'crontab'" (click)="snippetTab.set('crontab')">Linux crontab</button>
+      <div class="dt-panel-header">
+        <div class="seg-group" role="radiogroup" aria-label="Code snippet format">
+          <button type="button" role="radio" [attr.aria-checked]="snippetTab() === 'csharp'" class="seg-btn" [class.active]="snippetTab() === 'csharp'" (click)="snippetTab.set('csharp')">C# (.NET)</button>
+          <button type="button" role="radio" [attr.aria-checked]="snippetTab() === 'spring'" class="seg-btn" [class.active]="snippetTab() === 'spring'" (click)="snippetTab.set('spring')">Java (Spring &#64;Scheduled)</button>
+          <button type="button" role="radio" [attr.aria-checked]="snippetTab() === 'k8s'" class="seg-btn" [class.active]="snippetTab() === 'k8s'" (click)="snippetTab.set('k8s')">K8s CronJob</button>
+          <button type="button" role="radio" [attr.aria-checked]="snippetTab() === 'crontab'" class="seg-btn" [class.active]="snippetTab() === 'crontab'" (click)="snippetTab.set('crontab')">Linux crontab</button>
         </div>
-        <app-output-actions
-          [payload]="activeSnippet()"
-          [downloadFilename]="snippetFilename()"
-          [targets]="sendTargets"
-          shareTool="cron"
-          [shareState]="{ expr: expression(), snippetTab: snippetTab(), runCount: runCount(), timeZone: timeZone() }" />
+        <div class="dt-panel-actions">
+          <app-output-actions
+            [payload]="activeSnippet()"
+            [downloadFilename]="snippetFilename()"
+            [targets]="sendTargets"
+            shareTool="cron"
+            [shareState]="{ expr: expression(), snippetTab: snippetTab(), runCount: runCount(), timeZone: timeZone() }" />
+        </div>
       </div>
       <pre class="cs-pre">@for (part of activeSnippet() | syntaxHighlight:snippetSyntax(); track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
     </mat-card>
+  } @else {
+    <mat-card class="info-card">
+      <div class="dt-empty-state">
+        <mat-icon>timer</mat-icon>
+        <span>Enter a 5-field or 6-field CRON expression above, or load a preset schedule.</span>
+        <button type="button" class="dt-btn-secondary" (click)="loadExample()">
+          <mat-icon>auto_fix_high</mat-icon> Load Sample
+        </button>
+      </div>
+    </mat-card>
   }
-</div>
+</app-tool-shell>

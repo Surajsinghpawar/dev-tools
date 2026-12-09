@@ -1,82 +1,153 @@
-<div class="page">
-  <mat-card class="options-card">
-    <div class="opt-row">
-      <div class="opt-group">
-        <button class="mode-btn" [class.active]="scope() === 'line'" (click)="setScope('line')">Each Line</button>
-        <button class="mode-btn" [class.active]="scope() === 'word'" (click)="setScope('word')">Each Word</button>
-      </div>
+<app-tool-shell
+  toolPath="text-format"
+  [hasOptions]="true"
+  [hasExtraOptions]="true"
+  extraOptionsLabel="Line &amp; Sort Filters"
+  [extraOptionsDefaultOpen]="true">
+  <div shellHeaderActions class="dt-header-actions">
+    <button type="button" class="dt-btn-secondary" [disabled]="!output()" (click)="swapOutputToInput()" title="Use output text as the next input">
+      <mat-icon>swap_horiz</mat-icon>
+      <span>Output → Input</span>
+    </button>
+  </div>
 
-      <label class="field-label">
-        Prefix
-        <input class="small-input" type="text" placeholder="e.g. '" [value]="prefix()" (input)="onPrefix($event)" />
-      </label>
-      <label class="field-label">
-        Suffix
-        <input class="small-input" type="text" placeholder="e.g. '," [value]="suffix()" (input)="onSuffix($event)" />
-      </label>
-      <label class="toggle">
-        <input type="checkbox" [checked]="joinLines()" (change)="toggleJoin()" /> Join
-      </label>
-      @if (joinLines()) {
-        <input class="small-input" type="text" placeholder="Separator" aria-label="Join separator" [value]="joinSeparator()" (input)="onJoinSeparator($event)" />
-      }
-
-      <div class="opt-group right">
-        <button class="copy-btn" (click)="loadExample()"><mat-icon>auto_fix_high</mat-icon> Example</button>
-        <button class="copy-btn" (click)="paste()"><mat-icon>content_paste</mat-icon> Paste</button>
-        <button class="copy-btn" [disabled]="!output()" (click)="swapOutputToInput()" title="Move formatted output back to input">
-          <mat-icon>swap_horiz</mat-icon> Output → Input
-        </button>
-        @if (input()) {
-          <button class="copy-btn" (click)="clear()"><mat-icon>clear</mat-icon> Clear</button>
-        }
-      </div>
+  <ng-container toolOptions>
+    <div class="seg-group" role="radiogroup" aria-label="Transform scope">
+      <button type="button" role="radio" [attr.aria-checked]="scope() === 'line'" class="seg-btn" [class.active]="scope() === 'line'" (click)="setScope('line')">Per Line</button>
+      <button type="button" role="radio" [attr.aria-checked]="scope() === 'word'" class="seg-btn" [class.active]="scope() === 'word'" (click)="setScope('word')">Per Word</button>
     </div>
 
-    <div class="options-row">
-      <label class="toggle"><input type="checkbox" [checked]="options.trimTrailingSpaces()" (change)="toggle('trimTrailingSpaces')" /> Trim trailing</label>
-      <label class="toggle"><input type="checkbox" [checked]="options.trimLeadingSpaces()" (change)="toggle('trimLeadingSpaces')" /> Trim leading</label>
-      <label class="toggle"><input type="checkbox" [checked]="options.removeBlankLines()" (change)="toggle('removeBlankLines')" /> Remove blank lines</label>
-      <label class="toggle"><input type="checkbox" [checked]="options.removeDuplicates()" (change)="toggle('removeDuplicates')" /> Remove duplicates</label>
-      <label class="toggle"><input type="checkbox" [checked]="options.sortLines()" (change)="toggle('sortLines')" /> Sort A–Z</label>
-      <label class="toggle"><input type="checkbox" [checked]="options.sortDesc()" (change)="toggle('sortDesc')" /> Sort descending</label>
-      <label class="toggle"><input type="checkbox" [checked]="options.reverseLines()" (change)="toggle('reverseLines')" /> Reverse</label>
-      <label class="toggle"><input type="checkbox" [checked]="options.numberLines()" (change)="toggle('numberLines')" /> Number lines</label>
-      <label class="toggle"><input type="checkbox" [checked]="caseInsensitive()" (change)="toggleCaseInsensitive()" /> Case-insensitive</label>
-    </div>
-  </mat-card>
+    <label class="field-label">
+      <span>Prefix</span>
+      <input type="text" class="small-input" spellcheck="false" autocomplete="off" [value]="prefix()" placeholder="e.g. '" (input)="onPrefix($event)" />
+    </label>
+
+    <label class="field-label">
+      <span>Suffix</span>
+      <input type="text" class="small-input" spellcheck="false" autocomplete="off" [value]="suffix()" placeholder="e.g. '," (input)="onSuffix($event)" />
+    </label>
+
+    <label class="dt-toggle" title="Join lines or tokens onto a single line">
+      <input type="checkbox" [checked]="joinLines()" (change)="toggleJoin()" />
+      <span class="dt-toggle-track"></span>
+      <span class="dt-toggle-label">Join</span>
+    </label>
+
+    @if (joinLines()) {
+      <input type="text" class="small-input sep" spellcheck="false" autocomplete="off" [value]="joinSeparator()" placeholder=", " aria-label="Join separator" (input)="onJoinSeparator($event)" />
+    }
+  </ng-container>
+
+  <ng-container toolExtraOptions>
+    <label class="dt-toggle">
+      <input type="checkbox" [checked]="options.trimTrailingSpaces()" (change)="toggle('trimTrailingSpaces')" />
+      <span class="dt-toggle-track"></span>
+      <span class="dt-toggle-label">Trim trailing spaces</span>
+    </label>
+    <label class="dt-toggle">
+      <input type="checkbox" [checked]="options.trimLeadingSpaces()" (change)="toggle('trimLeadingSpaces')" />
+      <span class="dt-toggle-track"></span>
+      <span class="dt-toggle-label">Trim leading spaces</span>
+    </label>
+    <label class="dt-toggle">
+      <input type="checkbox" [checked]="options.removeBlankLines()" (change)="toggle('removeBlankLines')" />
+      <span class="dt-toggle-track"></span>
+      <span class="dt-toggle-label">Remove blank lines</span>
+    </label>
+    <label class="dt-toggle">
+      <input type="checkbox" [checked]="options.removeDuplicates()" (change)="toggle('removeDuplicates')" />
+      <span class="dt-toggle-track"></span>
+      <span class="dt-toggle-label">Remove duplicates</span>
+    </label>
+    <label class="dt-toggle">
+      <input type="checkbox" [checked]="options.sortLines()" (change)="toggle('sortLines')" />
+      <span class="dt-toggle-track"></span>
+      <span class="dt-toggle-label">Sort A–Z</span>
+    </label>
+    @if (options.sortLines()) {
+      <label class="dt-toggle">
+        <input type="checkbox" [checked]="options.sortDesc()" (change)="toggle('sortDesc')" />
+        <span class="dt-toggle-track"></span>
+        <span class="dt-toggle-label">Sort descending</span>
+      </label>
+    }
+    <label class="dt-toggle">
+      <input type="checkbox" [checked]="options.reverseLines()" (change)="toggle('reverseLines')" />
+      <span class="dt-toggle-track"></span>
+      <span class="dt-toggle-label">Reverse order</span>
+    </label>
+    <label class="dt-toggle">
+      <input type="checkbox" [checked]="options.numberLines()" (change)="toggle('numberLines')" />
+      <span class="dt-toggle-track"></span>
+      <span class="dt-toggle-label">Number lines</span>
+    </label>
+    @if (options.sortLines() || options.removeDuplicates()) {
+      <label class="dt-toggle" title="Ignore casing when sorting or deduplicating">
+        <input type="checkbox" [checked]="caseInsensitive()" (change)="toggleCaseInsensitive()" />
+        <span class="dt-toggle-track"></span>
+        <span class="dt-toggle-label">Case-insensitive</span>
+      </label>
+    }
+  </ng-container>
 
   <div class="io-row">
-    <mat-card class="text-card">
-      <div class="card-title">Input</div>
-      <textarea class="text-area" [value]="input()" placeholder="Paste text here..." (input)="onInput($event)"></textarea>
-    </mat-card>
+    <app-editor-panel
+      title="Input Text"
+      mode="input"
+      [text]="input()"
+      [hasContent]="!!input()"
+      [valid]="!!input().trim()"
+      validLabel="Ready"
+      emptyHint="Paste or drop text to format"
+      accept=".txt,.csv,.log,.md"
+      [showPaste]="true"
+      [showUpload]="true"
+      [showClear]="true"
+      [showExample]="true"
+      (pasteText)="onPanelPaste($event)"
+      (fileLoad)="onPanelFileLoad($event)"
+      (clearClick)="clear()"
+      (exampleClick)="loadExample()">
+      <textarea
+        class="text-area"
+        spellcheck="false"
+        autocomplete="off"
+        autocorrect="off"
+        autocapitalize="off"
+        data-gramm="false"
+        data-gramm_editor="false"
+        data-enable-grammarly="false"
+        [value]="input()"
+        placeholder="Paste lines or words to clean, dedupe, sort, wrap, or join..."
+        (input)="onInput($event)"></textarea>
+    </app-editor-panel>
 
-    <mat-card class="text-card">
-      <div class="card-title">
-        Output
-        @if (output()) {
-          <app-output-actions
-            [payload]="output()"
-            downloadFilename="formatted-text.txt"
-            [targets]="sendTargets"
-            shareTool="text-format"
-            [shareState]="{ scope: scope(), prefix: prefix(), suffix: suffix(), joinLines: joinLines(), joinSeparator: joinSeparator(), caseInsensitive: caseInsensitive(), input: input() }" />
-        }
-      </div>
+    <app-editor-panel
+      title="Formatted Result"
+      mode="output"
+      [text]="output()"
+      [hasContent]="!!output()"
+      [valid]="!!output()"
+      validLabel="Formatted"
+      emptyHint="Output appears here"
+      [showOutputActions]="true"
+      [outputPayload]="output()"
+      downloadFilename="formatted-text.txt"
+      shareTool="text-format"
+      [shareState]="{ input: input(), scope: scope(), prefix: prefix(), suffix: suffix(), joinLines: joinLines(), joinSeparator: joinSeparator(), caseInsensitive: caseInsensitive() }"
+      [targets]="sendTargets"
+      (exampleClick)="loadExample()">
       @if (output()) {
         <pre class="output-pre">{{ output() }}</pre>
       } @else {
-        <div class="empty-state">
-          <mat-icon>arrow_back</mat-icon>
-          <span>Paste text to format or transform</span>
-          <div class="empty-state-cta">
-            <button type="button" class="copy-btn" (click)="loadExample()">
-              <mat-icon>auto_fix_high</mat-icon> Try Example
-            </button>
-          </div>
+        <div class="dt-empty-state">
+          <mat-icon>format_list_bulleted</mat-icon>
+          <span>Enter text on the left or load a sample list.</span>
+          <button type="button" class="dt-btn-secondary" (click)="loadExample()">
+            <mat-icon>auto_fix_high</mat-icon> Load Sample
+          </button>
         </div>
       }
-    </mat-card>
+    </app-editor-panel>
   </div>
-</div>
+</app-tool-shell>

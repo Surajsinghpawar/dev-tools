@@ -1,71 +1,94 @@
-<div class="page">
-  <mat-card class="options-card">
-    <div class="input-row">
-      <label class="main-field">
-        <span>IPv4 CIDR or IP + Subnet Mask</span>
-        <input
-          type="text"
-          class="cidr-input"
-          [value]="input()"
-          placeholder="e.g. 10.24.0.0/22 or 192.168.1.10 255.255.255.0"
-          (input)="onInput($event)" />
-      </label>
+<app-tool-shell
+  toolPath="cidr"
+  [hasOptions]="true"
+  [hasExtraOptions]="true"
+  extraOptionsLabel="Presets"
+  extraOptionsTitle="Load common VPC, LAN, Docker, or firewall CIDR blocks"
+  [extraOptionsDefaultOpen]="true">
+  <div shellHeaderActions class="dt-header-actions">
+    <button type="button" class="dt-btn-secondary" (click)="loadExample()">
+      <mat-icon>auto_fix_high</mat-icon> Load Sample
+    </button>
+    <button type="button" class="dt-btn-ghost" [disabled]="!input()" (click)="share()">
+      <mat-icon>{{ shared() ? 'check' : 'share' }}</mat-icon>
+      {{ shared() ? 'Link Copied' : 'Share' }}
+    </button>
+    <button type="button" class="dt-btn-ghost" [disabled]="!input() && !checkIp() && !checkCidr()" (click)="clear()">
+      <mat-icon>clear</mat-icon> Clear
+    </button>
+  </div>
 
-      <label class="check-field">
-        <span>Check IP in Subnet</span>
-        <input
-          type="text"
-          class="cidr-input"
-          [value]="checkIp()"
-          placeholder="e.g. 10.24.2.15"
-          (input)="onCheckIp($event)" />
-      </label>
+  <ng-container toolOptions>
+    <label class="main-field">
+      <span>IPv4 CIDR or IP + Mask</span>
+      <input
+        type="text"
+        class="cidr-input"
+        [value]="input()"
+        placeholder="e.g. 10.24.0.0/22 or 192.168.1.10 255.255.255.0"
+        (input)="onInput($event)" />
+    </label>
 
-      <label class="check-field">
-        <span>Overlap Check CIDR</span>
-        <input
-          type="text"
-          class="cidr-input"
-          [value]="checkCidr()"
-          placeholder="e.g. 10.24.0.0/16"
-          (input)="onCheckCidr($event)" />
-      </label>
+    <label class="check-field">
+      <span>Check IP</span>
+      <input
+        type="text"
+        class="cidr-input"
+        [value]="checkIp()"
+        placeholder="e.g. 10.24.2.15"
+        (input)="onCheckIp($event)" />
+    </label>
 
-      @if (containment().status !== 'idle') {
-        <span class="match-pill" [class]="containment().status">{{ containment().msg }}</span>
-      }
-      @if (overlapStatus().status !== 'idle') {
-        <span class="match-pill" [class]="overlapStatus().status">{{ overlapStatus().msg }}</span>
-      }
-    </div>
+    <label class="check-field">
+      <span>Overlap CIDR</span>
+      <input
+        type="text"
+        class="cidr-input"
+        [value]="checkCidr()"
+        placeholder="e.g. 10.24.0.0/16"
+        (input)="onCheckCidr($event)" />
+    </label>
 
-    <div class="preset-row">
-      <span class="lbl">Presets:</span>
-      @for (p of presets; track p.value) {
-        <button type="button" class="pill-btn" [class.active]="input() === p.value" (click)="applyPreset(p.value)">
-          {{ p.label }}
+    @if (containment().status !== 'idle') {
+      <span class="match-pill" [class]="containment().status">{{ containment().msg }}</span>
+    }
+    @if (overlapStatus().status !== 'idle') {
+      <span class="match-pill" [class]="overlapStatus().status">{{ overlapStatus().msg }}</span>
+    }
+  </ng-container>
+
+  <ng-container toolExtraOptions>
+    <span class="lbl">Presets</span>
+    @for (p of presets; track p.value) {
+      <button type="button" class="pill-btn" [class.active]="input() === p.value" (click)="applyPreset(p.value)">
+        {{ p.label }}
+      </button>
+    }
+  </ng-container>
+
+  @if (!input().trim()) {
+    <mat-card class="io-card">
+      <div class="dt-empty-state">
+        <mat-icon>lan</mat-icon>
+        <span>Enter an IPv4 CIDR block or select a preset to compute ranges, netmasks, and subnet splits.</span>
+        <button type="button" class="dt-btn-secondary" (click)="loadExample()">
+          <mat-icon>auto_fix_high</mat-icon> Load Sample
         </button>
-      }
-      <div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
-        <button type="button" class="pill-btn" [disabled]="!parsed().info" (click)="copyExport('json')">{{ copied() === 'exp-json' ? 'Copied' : 'Copy JSON' }}</button>
-        <button type="button" class="pill-btn" [disabled]="!parsed().info" (click)="copyExport('nginx')">{{ copied() === 'exp-nginx' ? 'Copied' : 'Nginx allow' }}</button>
-        <button type="button" class="pill-btn" [disabled]="!parsed().info" (click)="copyExport('terraform')">{{ copied() === 'exp-terraform' ? 'Copied' : 'Terraform' }}</button>
-        <button type="button" class="pill-btn" [disabled]="!input()" (click)="share()">{{ shared() ? 'Shared' : 'Share' }}</button>
-        @if (input() || checkIp() || checkCidr()) {
-          <button type="button" class="pill-btn" (click)="clear()">Clear</button>
-        }
       </div>
-    </div>
-  </mat-card>
-
-  @if (parsed().error) {
-    <div class="error-bar">{{ parsed().error }}</div>
+    </mat-card>
+  } @else if (parsed().error) {
+    <mat-card class="io-card">
+      <div class="error-bar"><mat-icon>error_outline</mat-icon> {{ parsed().error }}</div>
+    </mat-card>
   } @else if (parsed().info; as info) {
     <div class="metrics-grid">
       <mat-card class="metric-card">
         <span class="m-lbl">Canonical CIDR</span>
         <strong class="m-val">{{ info.cidr }}</strong>
-        <button class="copy-btn" (click)="copyField('cidr', info.cidr)">{{ copied() === 'cidr' ? 'Copied' : 'Copy' }}</button>
+        <button type="button" class="dt-btn-secondary" (click)="copyField('cidr', info.cidr)">
+          <mat-icon>{{ copied() === 'cidr' ? 'check' : 'content_copy' }}</mat-icon>
+          <span>{{ copied() === 'cidr' ? 'Copied' : 'Copy' }}</span>
+        </button>
       </mat-card>
       <mat-card class="metric-card">
         <span class="m-lbl">Usable Hosts</span>
@@ -81,29 +104,47 @@
 
     <div class="io-row">
       <mat-card class="io-card">
-        <div class="card-title">Subnet Details</div>
+        <div class="dt-panel-header">
+          <span class="dt-panel-title">Subnet Details</span>
+          <div class="dt-panel-actions">
+            <app-output-actions
+              [payload]="cidrSummaryJson()"
+              copyLabel="Copy JSON"
+              [copyVariants]="cidrCopyVariants"
+              downloadFilename="subnet-summary.json"
+              shareTool="cidr"
+              [shareState]="{ input: input(), checkIp: checkIp(), checkCidr: checkCidr(), splitBits: splitBits() }" />
+          </div>
+        </div>
         <div class="kv-list">
-          <div class="kv-row"><span>Network Address</span><code>{{ info.network }}</code><button class="copy-btn" (click)="copyField('net', info.network)">{{ copied() === 'net' ? 'Copied' : 'Copy' }}</button></div>
-          <div class="kv-row"><span>First Usable IP</span><code>{{ info.firstHost }}</code><button class="copy-btn" (click)="copyField('first', info.firstHost)">{{ copied() === 'first' ? 'Copied' : 'Copy' }}</button></div>
-          <div class="kv-row"><span>Last Usable IP</span><code>{{ info.lastHost }}</code><button class="copy-btn" (click)="copyField('last', info.lastHost)">{{ copied() === 'last' ? 'Copied' : 'Copy' }}</button></div>
-          <div class="kv-row"><span>Broadcast Address</span><code>{{ info.broadcast }}</code><button class="copy-btn" (click)="copyField('bcast', info.broadcast)">{{ copied() === 'bcast' ? 'Copied' : 'Copy' }}</button></div>
-          <div class="kv-row"><span>Subnet Mask</span><code>{{ info.netmask }}</code><button class="copy-btn" (click)="copyField('mask', info.netmask)">{{ copied() === 'mask' ? 'Copied' : 'Copy' }}</button></div>
-          <div class="kv-row"><span>Wildcard / ACL Mask</span><code>{{ info.wildcardMask }}</code><button class="copy-btn" (click)="copyField('wild', info.wildcardMask)">{{ copied() === 'wild' ? 'Copied' : 'Copy' }}</button></div>
+          <div class="kv-row"><span>Network Address</span><code>{{ info.network }}</code><button type="button" class="dt-btn-ghost" (click)="copyField('net', info.network)">{{ copied() === 'net' ? 'Copied' : 'Copy' }}</button></div>
+          <div class="kv-row"><span>First Usable IP</span><code>{{ info.firstHost }}</code><button type="button" class="dt-btn-ghost" (click)="copyField('first', info.firstHost)">{{ copied() === 'first' ? 'Copied' : 'Copy' }}</button></div>
+          <div class="kv-row"><span>Last Usable IP</span><code>{{ info.lastHost }}</code><button type="button" class="dt-btn-ghost" (click)="copyField('last', info.lastHost)">{{ copied() === 'last' ? 'Copied' : 'Copy' }}</button></div>
+          <div class="kv-row"><span>Broadcast Address</span><code>{{ info.broadcast }}</code><button type="button" class="dt-btn-ghost" (click)="copyField('bcast', info.broadcast)">{{ copied() === 'bcast' ? 'Copied' : 'Copy' }}</button></div>
+          <div class="kv-row"><span>Subnet Mask</span><code>{{ info.netmask }}</code><button type="button" class="dt-btn-ghost" (click)="copyField('mask', info.netmask)">{{ copied() === 'mask' ? 'Copied' : 'Copy' }}</button></div>
+          <div class="kv-row"><span>Wildcard / ACL Mask</span><code>{{ info.wildcardMask }}</code><button type="button" class="dt-btn-ghost" (click)="copyField('wild', info.wildcardMask)">{{ copied() === 'wild' ? 'Copied' : 'Copy' }}</button></div>
         </div>
       </mat-card>
 
       <mat-card class="io-card">
-        <div class="card-title">
-          Binary &amp; Subnetting
-          @if (parsed().parentSupernet; as parent) {
-            <button type="button" class="pill-btn" style="margin-left:auto" (click)="applyPreset(parent)" title="Zoom out to parent supernet">
-              Supernet {{ parent }}
-            </button>
-          }
+        <div class="dt-panel-header">
+          <span class="dt-panel-title">Binary &amp; Subnetting</span>
+          <div class="dt-panel-actions">
+            @if (parsed().parentSupernet; as parent) {
+              <button type="button" class="dt-btn-ghost" (click)="applyPreset(parent)" title="Zoom out to parent supernet">
+                Supernet {{ parent }}
+              </button>
+            }
+            <app-output-actions
+              [payload]="cidrBinaryText()"
+              [showDownload]="false"
+              [showShare]="false"
+              copyLabel="Copy Binary" />
+          </div>
         </div>
         <div class="kv-list">
-          <div class="kv-row"><span>IPv4 Binary</span><code>{{ info.binaryIp }}</code><button class="copy-btn" (click)="copyField('bin-ip', info.binaryIp)">{{ copied() === 'bin-ip' ? 'Copied' : 'Copy' }}</button></div>
-          <div class="kv-row"><span>Netmask Binary</span><code>{{ info.binaryMask }}</code><button class="copy-btn" (click)="copyField('bin-mask', info.binaryMask)">{{ copied() === 'bin-mask' ? 'Copied' : 'Copy' }}</button></div>
+          <div class="kv-row"><span>IPv4 Binary</span><code>{{ info.binaryIp }}</code><button type="button" class="dt-btn-ghost" (click)="copyField('bin-ip', info.binaryIp)">{{ copied() === 'bin-ip' ? 'Copied' : 'Copy' }}</button></div>
+          <div class="kv-row"><span>Netmask Binary</span><code>{{ info.binaryMask }}</code><button type="button" class="dt-btn-ghost" (click)="copyField('bin-mask', info.binaryMask)">{{ copied() === 'bin-mask' ? 'Copied' : 'Copy' }}</button></div>
         </div>
         @if (info.prefix < 32) {
           <div class="split-box">
@@ -127,4 +168,4 @@
       </mat-card>
     </div>
   }
-</div>
+</app-tool-shell>

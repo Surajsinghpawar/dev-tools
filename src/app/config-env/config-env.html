@@ -1,94 +1,126 @@
-<div class="page">
-  <mat-card class="options-card">
-    <div class="options-row">
-      <div class="mode-group">
-        <button class="mode-btn" [class.active]="inputMode() === 'json'" (click)="setInputMode('json')">JSON (appsettings)</button>
-        <button class="mode-btn" [class.active]="inputMode() === 'yaml'" (click)="setInputMode('yaml')">YAML</button>
-        <button class="mode-btn" [class.active]="inputMode() === 'properties'" (click)="setInputMode('properties')">.properties</button>
-        <button class="mode-btn" [class.active]="inputMode() === 'env'" (click)="setInputMode('env')">.env / Env</button>
-      </div>
+<app-tool-shell
+  toolPath="config-env"
+  [hasOptions]="true"
+  [hasExtraOptions]="true"
+  extraOptionsLabel="Output Options"
+  [extraOptionsDefaultOpen]="false">
+  <div shellHeaderActions class="dt-header-actions">
+    <button type="button" class="dt-btn-secondary" [disabled]="!output() || outputMode() === 'spring-record'" (click)="swap()" title="Swap input and output configuration formats">
+      <mat-icon>swap_horiz</mat-icon>
+      <span>Swap</span>
+    </button>
+  </div>
 
-      <div class="btn-group right">
-        <button class="copy-btn" (click)="loadExample('json')">.NET JSON</button>
-        <button class="copy-btn" (click)="loadExample('yaml')">Spring YAML</button>
-        <button class="copy-btn" (click)="loadExample('properties')">.properties</button>
-        <button class="copy-btn" (click)="loadExample('env')">.env</button>
-        <button class="copy-btn" [disabled]="!output() || outputMode() === 'spring-record' || outputMode() === 'k8s-configmap' || outputMode() === 'k8s-secret' || outputMode() === 'docker-compose'" (click)="swap()">
-          <mat-icon>swap_horiz</mat-icon> Swap
-        </button>
-        @if (rawInput()) {
-          <button class="copy-btn" (click)="clear()"><mat-icon>clear</mat-icon> Clear</button>
-        }
-      </div>
+  <ng-container toolOptions>
+    <div class="seg-group" role="radiogroup" aria-label="Source configuration format">
+      <button type="button" role="radio" [attr.aria-checked]="inputMode() === 'json'" class="seg-btn" [class.active]="inputMode() === 'json'" (click)="setInputMode('json')">JSON</button>
+      <button type="button" role="radio" [attr.aria-checked]="inputMode() === 'yaml'" class="seg-btn" [class.active]="inputMode() === 'yaml'" (click)="setInputMode('yaml')">YAML</button>
+      <button type="button" role="radio" [attr.aria-checked]="inputMode() === 'properties'" class="seg-btn" [class.active]="inputMode() === 'properties'" (click)="setInputMode('properties')">.properties</button>
+      <button type="button" role="radio" [attr.aria-checked]="inputMode() === 'env'" class="seg-btn" [class.active]="inputMode() === 'env'" (click)="setInputMode('env')">.env</button>
     </div>
 
-    <div class="options-row" style="margin-top:8px">
-      <span class="preset-label">Convert to:</span>
-      <div class="mode-group">
+    <label class="field-pair">
+      <span>Output Format</span>
+      <select class="dt-select" aria-label="Target config format" [value]="outputMode()" (change)="setOutputMode($any($event.target).value)">
         @for (o of outputs; track o.value) {
-          <button class="pill-btn" [class.active]="outputMode() === o.value" (click)="setOutputMode(o.value)">{{ o.label }}</button>
+          <option [value]="o.value">{{ o.label }}</option>
         }
-      </div>
-      <button class="pill-btn" [class.active]="maskSecrets()" (click)="toggleMaskSecrets()" title="Redact secret, password, token, and connection-string values in output and share links">
-        <mat-icon>{{ maskSecrets() ? 'visibility_off' : 'shield' }}</mat-icon> {{ maskSecrets() ? 'Masked' : 'Mask Secrets' }}
-      </button>
-      @if (outputMode() === 'env-dotnet' || outputMode() === 'env-docker' || outputMode() === 'keyvault' || outputMode() === 'docker-compose') {
-        <button class="pill-btn" [class.active]="quoteValues()" (click)="quoteValues.set(!quoteValues()); convert()">Quote</button>
-      } @else if (outputMode() === 'spring-record') {
-        <input type="text" class="secret-input" style="max-width:120px" [value]="prefix()" placeholder="prefix" (input)="prefix.set($any($event.target).value); convert()" />
-        <input type="text" class="secret-input" style="max-width:170px" [value]="packageName()" placeholder="package" (input)="packageName.set($any($event.target).value); convert()" />
-      }
-    </div>
-  </mat-card>
+      </select>
+    </label>
+
+    <label class="dt-toggle" title="Redact values of secrets, keys, tokens, and connection strings">
+      <input type="checkbox" [checked]="maskSecrets()" (change)="toggleMaskSecrets()" />
+      <span class="dt-toggle-track"></span>
+      <span class="dt-toggle-label">Mask Secrets</span>
+    </label>
+  </ng-container>
+
+  <ng-container toolExtraOptions>
+    <label class="dt-toggle" title="Wrap .env and properties values in quotes">
+      <input type="checkbox" [checked]="quoteValues()" (change)="toggleQuoteValues()" />
+      <span class="dt-toggle-track"></span>
+      <span class="dt-toggle-label">Quote Values</span>
+    </label>
+    @if (outputMode() === 'spring-record') {
+      <label class="field-pair">
+        <span>@ConfigurationProperties Prefix</span>
+        <input type="text" class="secret-input" spellcheck="false" autocomplete="off" [value]="prefix()" (input)="onPrefixInput($event)" />
+      </label>
+      <label class="field-pair">
+        <span>Java Package</span>
+        <input type="text" class="secret-input" spellcheck="false" autocomplete="off" [value]="packageName()" (input)="onPackageNameInput($event)" />
+      </label>
+    }
+  </ng-container>
 
   <div class="io-row">
-    <mat-card class="io-card">
-      <div class="card-title">{{ inputMode() === 'yaml' ? 'YAML Input' : inputMode() === 'properties' ? '.properties Input' : inputMode() === 'env' ? 'Environment Variables Input' : 'JSON Config Input' }}</div>
+    <app-editor-panel
+      [title]="'Source Config (' + inputMode().toUpperCase() + ')'"
+      mode="input"
+      [text]="rawInput()"
+      [hasContent]="!!rawInput()"
+      [error]="error()"
+      [valid]="!!rawInput().trim() && !error()"
+      validLabel="Parsed"
+      emptyHint="Paste or drop appsettings, YAML, .properties, or .env"
+      accept=".json,.yaml,.yml,.properties,.env,.txt"
+      [showPaste]="true"
+      [showUpload]="true"
+      [showClear]="true"
+      [showExample]="true"
+      (pasteText)="onPanelPaste($event)"
+      (fileLoad)="onPanelFileLoad($event)"
+      (clearClick)="clear()"
+      (exampleClick)="loadDefaultExample()">
+      <ng-container ngProjectAs="[panelActions]">
+        <button type="button" class="dt-btn-ghost" (click)="loadExample('json')" title="Load .NET appsettings.json sample">.NET Sample</button>
+        <button type="button" class="dt-btn-ghost" (click)="loadExample('yaml')" title="Load Spring application.yml sample">Spring Sample</button>
+      </ng-container>
+
       <pre
         #inputPre
         contenteditable="true"
+        spellcheck="false"
+        autocomplete="off"
+        autocorrect="off"
+        autocapitalize="off"
+        data-gramm="false"
+        data-gramm_editor="false"
+        data-enable-grammarly="false"
         class="editable"
         [appSyntaxHighlightInput]="inputLang()"
-        [class.has-error]="error()"
+        [class.has-error]="!!error()"
         (input)="onInput($event)"
         (paste)="onPaste($event)"
-        [attr.data-placeholder]="'Paste appsettings.json, application.yml, .properties, or .env lines...'"></pre>
-      @if (error()) { <div class="error-bar">{{ error() }}</div> }
-    </mat-card>
+        [attr.data-placeholder]="'Paste appsettings.json, application.yml, .properties, or .env here...'"></pre>
+    </app-editor-panel>
 
-    <mat-card class="io-card">
-      <div class="card-title">
-        Output
-        @if (output()) {
-          <app-output-actions
-            [payload]="output()"
-            [downloadFilename]="outputFilename()"
-            [targets]="sendTargets"
-            shareTool="config-env"
-            [shareState]="{
-              inputMode: inputMode(),
-              outputMode: outputMode(),
-              input: shareSafeInput(),
-              prefix: prefix(),
-              packageName: packageName(),
-              quoteValues: quoteValues(),
-              maskSecrets: maskSecrets()
-            }" />
-        }
-      </div>
+    <app-editor-panel
+      [title]="'Converted (' + outputFilename() + ')'"
+      mode="output"
+      [text]="output()"
+      [hasContent]="!!output()"
+      [valid]="!!output()"
+      validLabel="Ready"
+      emptyHint="Converted config appears here"
+      [showOutputActions]="true"
+      [outputPayload]="output()"
+      [downloadFilename]="outputFilename()"
+      shareTool="config-env"
+      [shareState]="shareStateObj()"
+      [targets]="sendTargets"
+      (exampleClick)="loadDefaultExample()">
       @if (output()) {
         <pre>@for (part of output() | syntaxHighlight:outputLang(); track $index) {<span [class]="(outputLang() === 'json' ? 'json-' : 'syntax-') + part.type">{{ part.text }}</span>}</pre>
       } @else {
-        <div class="empty-state">
-          <mat-icon>settings</mat-icon>
-          <span>Paste configuration on the left to convert formats</span>
-          <div class="empty-state-cta">
-            <button type="button" class="copy-btn" (click)="loadExample(inputMode())">
-              <mat-icon>auto_fix_high</mat-icon> Try Example
-            </button>
-          </div>
+        <div class="dt-empty-state">
+          <mat-icon>tune</mat-icon>
+          <span>Paste JSON, YAML, .properties, or .env on the left to convert across formats.</span>
+          <button type="button" class="dt-btn-secondary" (click)="loadDefaultExample()">
+            <mat-icon>auto_fix_high</mat-icon> Load Sample
+          </button>
         </div>
       }
-    </mat-card>
+    </app-editor-panel>
   </div>
-</div>
+</app-tool-shell>

@@ -6,10 +6,11 @@ import { SyntaxHighlightInputDirective } from '../syntax-highlight/syntax-highli
 import { shouldAutoLoadExample } from '../shared/app-preferences';
 import { copyToClipboard, insertPlainTextAtSelection } from '../shared/clipboard';
 import { downloadTextFile } from '../shared/download';
+import { EditorPanelComponent } from '../shared/editor-panel';
 import { JsonTreeComponent } from '../shared/json-tree';
-import { OutputActionsComponent } from '../shared/output-actions';
 import { tryFixRelaxedJson } from '../shared/text-metrics.util';
 import { HandoffTarget, readShareState, ToolHandoffService } from '../shared/tool-handoff';
+import { ToolShellComponent } from '../shared/tool-shell';
 
 type ConvertMode = 'json-to-csv' | 'csv-to-json' | 'json-to-xml' | 'xml-to-json';
 
@@ -157,7 +158,7 @@ export function jsonToXml(raw: string, rootTag = 'root'): string {
 
 @Component({
   selector: 'app-json-csv-xml',
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective, JsonTreeComponent, OutputActionsComponent],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective, JsonTreeComponent, ToolShellComponent, EditorPanelComponent],
   standalone: true,
   templateUrl: './json-csv-xml.html',
   styleUrl: './json-csv-xml.scss'
@@ -233,6 +234,16 @@ export class JsonCsvXml implements AfterViewInit {
   });
 
   private inputRaw = '';
+
+  onPanelPaste(text: string): void {
+    this.inputRaw = text;
+    if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = text;
+    this.generate();
+  }
+
+  onPanelFileLoad(payload: { filename: string; content: string }): void {
+    this.onPanelPaste(payload.content);
+  }
 
   onInput(event: Event): void {
     setTimeout(() => {
