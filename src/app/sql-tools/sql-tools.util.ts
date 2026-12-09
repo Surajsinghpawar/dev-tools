@@ -1,7 +1,13 @@
 import { CsvDelimiter, detectCsvDelimiter, inferSqlScalarFromCsvCell, parseCsvRows } from '../shared/csv.util';
-import { repairWrappedSql } from './sql-formatter.util';
+import { formatSqlExportString, repairWrappedSql } from './sql-formatter.util';
+import {
+  quoteIdentifierByDialect,
+  serializeLiteralByDialect,
+  SQL_DIALECT_MAP,
+  SqlDialect,
+} from './sql-dialect.registry';
 
-export type SqlDialect = 'postgres' | 'mysql' | 'tsql' | 'sqlite';
+export type { SqlDialect } from './sql-dialect.registry';
 
 export type InValueMode = 'auto' | 'string' | 'number';
 export type InOutputMode = 'in' | 'not-in' | 'values';
@@ -15,6 +21,7 @@ export interface SqlInOptions {
   valuesAlias?: string;
   columnName?: string;
   chunkSize?: number;
+  dialect?: SqlDialect;
 }
 
 export interface SqlInResult {
@@ -23,6 +30,7 @@ export interface SqlInResult {
   uniqueCount: number;
   duplicatesRemoved: number;
   chunkCount: number;
+  warnings?: string[];
 }
 
 export function quoteSqlString(val: string, unicodePrefix = false): string {
@@ -30,24 +38,11 @@ export function quoteSqlString(val: string, unicodePrefix = false): string {
 }
 
 export function quoteSqlIdent(ident: string, dialect: SqlDialect): string {
-  const clean = ident.trim();
-  if (dialect === 'mysql') return `\`${clean.replace(/`/g, '``')}\``;
-  if (dialect === 'tsql') return `[${clean.replace(/\]/g, ']]')}]`;
-  return `"${clean.replace(/"/g, '""')}"`;
+  return quoteIdentifierByDialect(ident, dialect);
 }
 
 export function serializeSqlLiteral(val: unknown, dialect: SqlDialect): string {
-  if (val === null || val === undefined) return 'NULL';
-  if (typeof val === 'boolean') {
-    return dialect === 'tsql' || dialect === 'sqlite' ? (val ? '1' : '0') : (val ? 'TRUE' : 'FALSE');
-  }
-  if (typeof val === 'number') {
-    return Number.isFinite(val) ? String(val) : 'NULL';
-  }
-  if (typeof val === 'object') {
-    return quoteSqlString(JSON.stringify(val));
-  }
-  return quoteSqlString(String(val));
+  return serializeLiteralByDialect(val, dialect);
 }
 
 function parseRawInItems(raw: string): string[] {
@@ -121,6 +116,15 @@ export function buildSqlInClause(raw: string, opts: SqlInOptions): SqlInResult {
   const op = opts.outputMode === 'not-in' ? 'NOT IN' : 'IN';
   const col = opts.columnName?.trim();
   const chunkSize = opts.chunkSize && opts.chunkSize > 0 ? opts.chunkSize : 0;
+  const warnings: string[] = [];
+  if (opts.dialect === 'oracle') {
+    const effectiveMaxChunk = chunkSize > 0 ? chunkSize : finalItems.length;
+    if (effectiveMaxChunk > 1000) {
+      warnings.push('Oracle allows at most 1,000 items inside a single IN (...) list (ORA-01795). Set Chunk size <= 1000.');
+    }
+  } else if (opts.dialect === 'tsql' && finalItems.length > 2100) {
+    warnings.push('SQL Server RPC limits parameterized IN lists to 2,100 parameters; consider a TVP, temp table, or STRING_SPLIT for bound parameters.');
+  }
 
   if (chunkSize > 0 && formatted.length > chunkSize) {
     const chunks: string[] = [];
@@ -137,6 +141,7 @@ export function buildSqlInClause(raw: string, opts: SqlInOptions): SqlInResult {
       uniqueCount: finalItems.length,
       duplicatesRemoved,
       chunkCount: chunks.length,
+      warnings,
     };
   }
 
@@ -148,10 +153,11 @@ export function buildSqlInClause(raw: string, opts: SqlInOptions): SqlInResult {
     uniqueCount: finalItems.length,
     duplicatesRemoved,
     chunkCount: 1,
+    warnings,
   };
 }
 
-export type JsonToSqlMode = 'insert' | 'ddl' | 'both' | 'update' | 'upsert' | 'delete';
+export type JsonToSqlMode = 'insert' | 'ddl' | 'both' | 'update' | 'upsert' | 'delete' | 'to-json' | 'to-csv';
 
 export interface JsonToSqlOptions {
   dialect: SqlDialect;
@@ -179,49 +185,50 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}([ T]\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:?\d{2})?)?$/;
 
 function inferSqlColumnType(values: unknown[], dialect: SqlDialect): string {
+  const meta = SQL_DIALECT_MAP[dialect] ?? SQL_DIALECT_MAP.tsql;
   const nonNull = values.filter(v => v !== null && v !== undefined);
-  if (!nonNull.length) return 'TEXT';
+  if (!nonNull.length) return dialect === 'oracle' ? 'NVARCHAR2(255)' : dialect === 'bigquery' ? 'STRING' : 'TEXT';
 
   if (nonNull.every(v => typeof v === 'boolean')) {
-    if (dialect === 'tsql') return 'BIT';
-    if (dialect === 'mysql') return 'TINYINT(1)';
-    if (dialect === 'sqlite') return 'INTEGER';
-    return 'BOOLEAN';
+    return meta.dataTypes.boolean;
   }
   if (nonNull.every(v => typeof v === 'number' && Number.isFinite(v))) {
     const allInts = nonNull.every(v => Number.isInteger(v));
     if (allInts) {
       const fitsInt32 = nonNull.every(v => (v as number) >= -2147483648 && (v as number) <= 2147483647);
       if (dialect === 'sqlite') return 'INTEGER';
-      return fitsInt32 ? 'INT' : 'BIGINT';
+      if (dialect === 'postgres' || dialect === 'tsql' || dialect === 'mysql' || dialect === 'mariadb') {
+        return fitsInt32 ? 'INT' : 'BIGINT';
+      }
+      return fitsInt32 ? meta.dataTypes.int : meta.dataTypes.bigint;
     }
-    return dialect === 'postgres' ? 'DOUBLE PRECISION' : dialect === 'sqlite' ? 'REAL' : 'DECIMAL(18, 4)';
+    if (dialect === 'postgres') return 'DOUBLE PRECISION';
+    if (dialect === 'sqlite') return 'REAL';
+    if (dialect === 'bigquery') return 'NUMERIC(18, 4)';
+    if (dialect === 'oracle') return 'NUMBER(18, 4)';
+    return 'DECIMAL(18, 4)';
   }
   if (nonNull.some(v => typeof v === 'object')) {
-    if (dialect === 'postgres') return 'JSONB';
-    if (dialect === 'mysql') return 'JSON';
-    if (dialect === 'tsql') return 'NVARCHAR(MAX)';
-    return 'TEXT';
+    return meta.dataTypes.json;
   }
   if (nonNull.every(v => typeof v === 'string')) {
     const strs = nonNull as string[];
     if (strs.every(s => UUID_RE.test(s))) {
-      if (dialect === 'postgres') return 'UUID';
-      if (dialect === 'tsql') return 'UNIQUEIDENTIFIER';
-      return 'CHAR(36)';
+      return meta.dataTypes.uuid;
     }
     if (strs.every(s => ISO_DATE_RE.test(s))) {
-      if (dialect === 'postgres') return 'TIMESTAMPTZ';
-      if (dialect === 'tsql') return 'DATETIME2';
-      if (dialect === 'mysql') return 'DATETIME';
-      return 'TEXT';
+      return dialect === 'tsql' ? 'DATETIME2' : meta.dataTypes.datetimeTz;
     }
     const maxLen = Math.max(...strs.map(s => s.length));
-    if (maxLen > 255) return dialect === 'tsql' ? 'NVARCHAR(MAX)' : 'TEXT';
+    if (dialect === 'bigquery') return 'STRING';
+    if (dialect === 'sqlite') return 'TEXT';
+    if (maxLen > 255) return meta.dataTypes.maxString;
     const cap = maxLen <= 50 ? 100 : 255;
-    return dialect === 'tsql' ? `NVARCHAR(${cap})` : dialect === 'sqlite' ? 'TEXT' : `VARCHAR(${cap})`;
+    if (dialect === 'oracle') return `NVARCHAR2(${cap})`;
+    if (dialect === 'tsql') return `NVARCHAR(${cap})`;
+    return `VARCHAR(${cap})`;
   }
-  return 'TEXT';
+  return meta.dataTypes.maxString;
 }
 
 /** Converts normalized row objects into CREATE TABLE DDL, INSERT, UPDATE, MERGE/UPSERT, or DELETE SQL. */
@@ -256,6 +263,9 @@ export function generateSqlFromRecords(rows: Record<string, unknown>[], opts: Js
       if (opts.dialect === 'tsql') {
         const escapedName = rawTable.replace(/'/g, "''");
         sections.push(`IF OBJECT_ID(N'${escapedName}', N'U') IS NULL\nCREATE TABLE ${table} (\n${colDefs.join(',\n')}\n);`);
+      } else if (opts.dialect === 'oracle') {
+        const createBody = `CREATE TABLE ${table} (\n${colDefs.join(',\n')}\n)`.replace(/'/g, "''");
+        sections.push(`BEGIN\n  EXECUTE IMMEDIATE '${createBody}';\nEXCEPTION\n  WHEN OTHERS THEN IF SQLCODE != -955 THEN RAISE; END IF;\nEND;\n/`);
       } else {
         sections.push(`CREATE TABLE IF NOT EXISTS ${table} (\n${colDefs.join(',\n')}\n);`);
       }
@@ -265,7 +275,13 @@ export function generateSqlFromRecords(rows: Record<string, unknown>[], opts: Js
   }
 
   if (opts.mode === 'insert' || opts.mode === 'both') {
-    if (opts.batchInsert) {
+    if (opts.dialect === 'oracle' && opts.batchInsert && rows.length > 1) {
+      const intoClauses = rows.map(row => {
+        const vals = cols.map(c => serializeSqlLiteral(row[c], opts.dialect)).join(', ');
+        return `  INTO ${table} (${quotedCols.join(', ')}) VALUES (${vals})`;
+      });
+      sections.push(`INSERT ALL\n${intoClauses.join('\n')}\nSELECT 1 FROM dual;`);
+    } else if (opts.batchInsert) {
       const valueTuples = rows.map(row =>
         `  (${cols.map(c => serializeSqlLiteral(row[c], opts.dialect)).join(', ')})`
       );
@@ -322,16 +338,31 @@ export function generateSqlFromRecords(rows: Record<string, unknown>[], opts: Js
       .map((rawCol, idx) => ({ rawCol, sqlCol: sqlColNames[idx], quoted: quotedCols[idx] }))
       .filter(entry => entry.rawCol !== whereKey);
 
-    if (opts.dialect === 'tsql') {
+    if (opts.dialect === 'tsql' || opts.dialect === 'snowflake' || opts.dialect === 'bigquery') {
       const valueTuples = rows.map(row =>
         `    (${cols.map(c => serializeSqlLiteral(row[c], opts.dialect)).join(', ')})`
+      );
+      const asPrefix = opts.dialect === 'bigquery' ? '' : 'AS ';
+      const updateClause = updateEntries.length
+        ? `\nWHEN MATCHED THEN\n  UPDATE SET ${updateEntries.map(e => `target.${e.quoted} = source.${e.quoted}`).join(', ')}`
+        : '';
+      const insertClause = `\nWHEN NOT MATCHED THEN\n  INSERT (${quotedCols.join(', ')})\n  VALUES (${quotedCols.map(q => `source.${q}`).join(', ')});`;
+      sections.push(
+        `MERGE INTO ${table} ${asPrefix}target\nUSING (\n  SELECT * FROM (VALUES\n${valueTuples.join(',\n')}\n  ) ${asPrefix}v (${quotedCols.join(', ')})\n) ${asPrefix}source\nON target.${whereQuoted} = source.${whereQuoted}${updateClause}${insertClause}`
+      );
+      if (opts.dialect === 'tsql') {
+        sections[sections.length - 1] = `MERGE INTO ${table} AS target\nUSING (\n  VALUES\n${valueTuples.join(',\n')}\n) AS source (${quotedCols.join(', ')})\nON target.${whereQuoted} = source.${whereQuoted}${updateClause}${insertClause}`;
+      }
+    } else if (opts.dialect === 'oracle') {
+      const selects = rows.map(row =>
+        `  SELECT ${cols.map((c, idx) => `${serializeSqlLiteral(row[c], opts.dialect)} AS ${quotedCols[idx]}`).join(', ')} FROM dual`
       );
       const updateClause = updateEntries.length
         ? `\nWHEN MATCHED THEN\n  UPDATE SET ${updateEntries.map(e => `target.${e.quoted} = source.${e.quoted}`).join(', ')}`
         : '';
       const insertClause = `\nWHEN NOT MATCHED THEN\n  INSERT (${quotedCols.join(', ')})\n  VALUES (${quotedCols.map(q => `source.${q}`).join(', ')});`;
       sections.push(
-        `MERGE INTO ${table} AS target\nUSING (\n  VALUES\n${valueTuples.join(',\n')}\n) AS source (${quotedCols.join(', ')})\nON target.${whereQuoted} = source.${whereQuoted}${updateClause}${insertClause}`
+        `MERGE INTO ${table} target\nUSING (\n${selects.join('\n  UNION ALL\n')}\n) source\nON (target.${whereQuoted} = source.${whereQuoted})${updateClause}${insertClause}`
       );
     } else {
       const tuples = opts.batchInsert
@@ -341,7 +372,7 @@ export function generateSqlFromRecords(rows: Record<string, unknown>[], opts: Js
         const valsBlock = rowsSlice.length > 1
           ? tuples
           : `VALUES (${cols.map(c => serializeSqlLiteral(rowsSlice[0][c], opts.dialect)).join(', ')})`;
-        if (opts.dialect === 'mysql') {
+        if (opts.dialect === 'mysql' || opts.dialect === 'mariadb') {
           const assignments = (updateEntries.length ? updateEntries : [{ quoted: whereQuoted }])
             .map(e => `${e.quoted} = VALUES(${e.quoted})`)
             .join(', ');
@@ -447,11 +478,23 @@ export function generateSqlFromCsv(rawCsv: string, opts: CsvToSqlOptions): strin
   return generateSqlFromRecords(rows, opts, cols);
 }
 
-/** Auto-detects JSON vs CSV (or uses explicit `inputFormat`) and emits typed SQL DDL/DML. */
+/** Auto-detects JSON vs CSV (or SQL INSERT when mode is to-json/to-csv) and converts cleanly. */
 export function generateSqlFromStructuredInput(
   rawInput: string,
   opts: CsvToSqlOptions
-): { sql: string; detectedFormat: 'json' | 'csv'; rowCount: number; colCount: number } {
+): { sql: string; detectedFormat: 'json' | 'csv' | 'sql'; rowCount: number; colCount: number } {
+  if (opts.mode === 'to-json' || opts.mode === 'to-csv') {
+    const parsed = parseSqlInsertToRecords(rawInput);
+    const out = opts.mode === 'to-json'
+      ? JSON.stringify(parsed.rows, null, 2)
+      : serializeRecordsToCsv(parsed.rows, parsed.columns);
+    return {
+      sql: out,
+      detectedFormat: 'sql',
+      rowCount: parsed.rows.length,
+      colCount: parsed.columns.length,
+    };
+  }
   const trimmed = rawInput.trim();
   const format = opts.inputFormat ?? 'auto';
   const useJson = format === 'json' || (format === 'auto' && (trimmed.startsWith('{') || trimmed.startsWith('[')));
@@ -475,6 +518,166 @@ export function generateSqlFromStructuredInput(
     rowCount: rows.length,
     colCount: cols.length,
   };
+}
+
+function unquoteSqlIdentToken(raw: string): string {
+  const parts = raw.trim().split('.');
+  const last = parts[parts.length - 1].trim();
+  return last.replace(/^[\["`]|[\]"`]$/g, '').trim();
+}
+
+function splitTopLevelSqlItems(text: string): string[] {
+  const items: string[] = [];
+  let cur = '';
+  let depth = 0;
+  let inSingle = false;
+  let inDouble = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inSingle) {
+      cur += ch;
+      if (ch === "'" && text[i + 1] === "'") { cur += text[++i]; }
+      else if (ch === "'") inSingle = false;
+      continue;
+    }
+    if (inDouble) {
+      cur += ch;
+      if (ch === '"' && text[i + 1] === '"') { cur += text[++i]; }
+      else if (ch === '"') inDouble = false;
+      continue;
+    }
+    if (ch === "'") { inSingle = true; cur += ch; continue; }
+    if (ch === '"') { inDouble = true; cur += ch; continue; }
+    if (ch === '(' || ch === '[') { depth++; cur += ch; continue; }
+    if (ch === ')' || ch === ']') { depth = Math.max(0, depth - 1); cur += ch; continue; }
+    if (ch === ',' && depth === 0) { items.push(cur.trim()); cur = ''; continue; }
+    cur += ch;
+  }
+  if (cur.trim()) items.push(cur.trim());
+  return items;
+}
+
+function parseSqlScalarToken(rawToken: string): unknown {
+  const tok = rawToken.trim();
+  if (!tok || /^NULL$/i.test(tok)) return null;
+  if (/^TRUE$/i.test(tok)) return true;
+  if (/^FALSE$/i.test(tok)) return false;
+  if (/^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(tok)) {
+    const n = Number(tok);
+    if (Number.isFinite(n)) return n;
+  }
+  const strMatch = /^(?:N|E)?'([\s\S]*)'$/i.exec(tok);
+  if (strMatch) {
+    return strMatch[1].replace(/''/g, "'");
+  }
+  return tok;
+}
+
+function extractBalancedGroup(sql: string, openIdx: number): { content: string; closeIdx: number } | null {
+  if (sql[openIdx] !== '(') return null;
+  let depth = 0;
+  let inSingle = false;
+  for (let i = openIdx; i < sql.length; i++) {
+    const ch = sql[i];
+    if (inSingle) {
+      if (ch === "'" && sql[i + 1] === "'") { i++; continue; }
+      if (ch === "'") inSingle = false;
+      continue;
+    }
+    if (ch === "'") { inSingle = true; continue; }
+    if (ch === '(') depth++;
+    else if (ch === ')') {
+      depth--;
+      if (depth === 0) {
+        return { content: sql.slice(openIdx + 1, i), closeIdx: i };
+      }
+    }
+  }
+  return null;
+}
+
+/** Parses SQL INSERT INTO (...) VALUES (...), (...) and Oracle INSERT ALL INTO ... scripts into JSON rows. */
+export function parseSqlInsertToRecords(rawSql: string): {
+  tableName: string;
+  columns: string[];
+  rows: Record<string, unknown>[];
+} {
+  const cleaned = rawSql
+    .replace(/--[^\r\n]*/g, '')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .trim();
+  if (!cleaned) {
+    throw new Error('Paste SQL INSERT statements first');
+  }
+
+  const rows: Record<string, unknown>[] = [];
+  const colOrder: string[] = [];
+  const colSeen = new Set<string>();
+  let tableName = 'rows';
+
+  const re = /\bINTO\s+((?:\[[^\]]+\]|"[^"]+"|`[^`]+`|[A-Za-z_][A-Za-z0-9_$]*)(?:\.(?:\[[^\]]+\]|"[^"]+"|`[^`]+`|[A-Za-z_][A-Za-z0-9_$]*))?)/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(cleaned)) !== null) {
+    if (tableName === 'rows') tableName = unquoteSqlIdentToken(m[1]);
+    let cursor = m.index + m[0].length;
+    while (cursor < cleaned.length && /\s/.test(cleaned[cursor])) cursor++;
+
+    let cols: string[] = [];
+    if (cleaned[cursor] === '(') {
+      const colGroup = extractBalancedGroup(cleaned, cursor);
+      if (colGroup) {
+        cols = splitTopLevelSqlItems(colGroup.content).map(unquoteSqlIdentToken);
+        for (const c of cols) {
+          if (!colSeen.has(c)) { colSeen.add(c); colOrder.push(c); }
+        }
+        cursor = colGroup.closeIdx + 1;
+      }
+    }
+
+    const rest = cleaned.slice(cursor);
+    const valMatch = /^\s*VALUES\s*/i.exec(rest);
+    if (!valMatch) continue;
+    cursor += valMatch[0].length;
+
+    while (cursor < cleaned.length) {
+      while (cursor < cleaned.length && /\s/.test(cleaned[cursor])) cursor++;
+      if (cleaned[cursor] !== '(') break;
+      const valGroup = extractBalancedGroup(cleaned, cursor);
+      if (!valGroup) break;
+      const vals = splitTopLevelSqlItems(valGroup.content).map(parseSqlScalarToken);
+      const record: Record<string, unknown> = {};
+      vals.forEach((v, idx) => {
+        const key = cols[idx] ?? `col_${idx + 1}`;
+        if (!colSeen.has(key)) { colSeen.add(key); colOrder.push(key); }
+        record[key] = v;
+      });
+      rows.push(record);
+      cursor = valGroup.closeIdx + 1;
+      while (cursor < cleaned.length && /\s/.test(cleaned[cursor])) cursor++;
+      if (cleaned[cursor] === ',') {
+        cursor++;
+        continue;
+      }
+      break;
+    }
+    re.lastIndex = Math.max(re.lastIndex, cursor);
+  }
+
+  if (!rows.length) {
+    throw new Error('Could not parse SQL INSERT INTO ... VALUES (...) statements');
+  }
+  return { tableName, columns: colOrder, rows };
+}
+
+function serializeRecordsToCsv(rows: Record<string, unknown>[], columns: string[]): string {
+  const escCell = (val: unknown): string => {
+    if (val === null || val === undefined) return '';
+    const str = typeof val === 'object' ? JSON.stringify(val) : String(val);
+    return /[",\r\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+  };
+  const headerLine = columns.map(escCell).join(',');
+  const dataLines = rows.map(r => columns.map(c => escCell(r[c])).join(','));
+  return [headerLine, ...dataLines].join('\n');
 }
 
 export interface ParsedSqlParams {

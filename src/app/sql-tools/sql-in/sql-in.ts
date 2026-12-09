@@ -8,17 +8,21 @@ import { downloadTextFile } from '../../shared/download';
 import { EditorPanelComponent } from '../../shared/editor-panel';
 import { HandoffTarget, readShareState, ToolHandoffService } from '../../shared/tool-handoff';
 import { ToolShellComponent } from '../../shared/tool-shell';
+import { buildSqlOutputCopyVariants, SQL_DIALECT_MAP, SqlDialect } from '../sql-dialect.registry';
+import { SqlDialectSelectorComponent } from '../sql-dialect-selector';
+import { SqlDialectService } from '../sql-dialect.service';
 import { buildSqlInClause, InOutputMode, InValueMode } from '../sql-tools.util';
 
 @Component({
   selector: 'app-sql-in',
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, ToolShellComponent, EditorPanelComponent],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, ToolShellComponent, EditorPanelComponent, SqlDialectSelectorComponent],
   standalone: true,
   templateUrl: './sql-in.html',
   styleUrl: './sql-in.scss'
 })
 export class SqlInBuilder implements OnInit {
   private readonly handoff = inject(ToolHandoffService);
+  private readonly dialectService = inject(SqlDialectService);
 
   readonly sendTargets: HandoffTarget[] = [
     { path: 'sql-formatter', label: 'SQL Formatter', icon: 'format_align_left' },
@@ -38,7 +42,9 @@ export class SqlInBuilder implements OnInit {
       unicodePrefix?: boolean;
       valuesAlias?: string;
       chunkSize?: number;
+      dialect?: SqlDialect;
     }>();
+    if (sharedState?.dialect) this.dialect.set(sharedState.dialect);
     if (sharedState?.columnName !== undefined) this.columnName.set(sharedState.columnName);
     if (sharedState?.outputMode) this.outputMode.set(sharedState.outputMode);
     if (sharedState?.valueMode) this.valueMode.set(sharedState.valueMode);
@@ -64,9 +70,12 @@ export class SqlInBuilder implements OnInit {
   readonly valuesAlias = signal('');
   readonly columnName = signal('');
   readonly chunkSize = signal(0);
+  readonly dialect = signal<SqlDialect>(this.dialectService.dialect());
+  readonly sqlCopyVariants = buildSqlOutputCopyVariants(() => this.output());
 
   readonly output = signal('');
   readonly stats = signal({ totalParsed: 0, uniqueCount: 0, duplicatesRemoved: 0, chunkCount: 0 });
+  readonly dialectWarnings = signal<string[]>([]);
   readonly error = signal('');
   readonly copied = signal(false);
 
@@ -92,6 +101,16 @@ export class SqlInBuilder implements OnInit {
 
   setValueMode(mode: InValueMode): void {
     this.valueMode.set(mode);
+    this.build();
+  }
+
+  setDialect(dialect: SqlDialect): void {
+    this.dialect.set(dialect);
+    this.dialectService.setDialect(dialect);
+    const meta = SQL_DIALECT_MAP[dialect];
+    if (meta.inListLiteralLimit && this.chunkSize() === 0 && this.stats().uniqueCount > meta.inListLiteralLimit) {
+      // Keep user chunkSize intact unless explicitly chosen, just trigger warning evaluation.
+    }
     this.build();
   }
 
@@ -149,6 +168,7 @@ export class SqlInBuilder implements OnInit {
     this.columnName.set('');
     this.output.set('');
     this.error.set('');
+    this.dialectWarnings.set([]);
     this.stats.set({ totalParsed: 0, uniqueCount: 0, duplicatesRemoved: 0, chunkCount: 0 });
   }
 
@@ -168,6 +188,7 @@ export class SqlInBuilder implements OnInit {
     if (!raw.trim()) {
       this.output.set('');
       this.error.set('');
+      this.dialectWarnings.set([]);
       this.stats.set({ totalParsed: 0, uniqueCount: 0, duplicatesRemoved: 0, chunkCount: 0 });
       return;
     }
@@ -181,8 +202,10 @@ export class SqlInBuilder implements OnInit {
         valuesAlias: this.valuesAlias(),
         columnName: this.columnName(),
         chunkSize: this.chunkSize(),
+        dialect: this.dialect(),
       });
       this.output.set(res.sql);
+      this.dialectWarnings.set(res.warnings ?? []);
       this.stats.set({
         totalParsed: res.totalParsed,
         uniqueCount: res.uniqueCount,
@@ -192,6 +215,7 @@ export class SqlInBuilder implements OnInit {
       this.error.set('');
     } catch (e: unknown) {
       this.error.set(e instanceof Error ? e.message : 'Build error');
+      this.dialectWarnings.set([]);
       this.output.set('');
     }
   }

@@ -91,6 +91,6 @@
   font-size: 12px;
   font-weight: 600;
   mat-icon { font-size: 15px; width: 15px; height: 15px; }
-  &.match { background: var(--app-success-bg); color: var(--app-success); }
-  &.mismatch { background: var(--app-error-bg); color: var(--app-error); }
+  &.match { background: var(--dt-success-bg); color: var(--dt-success); }
+  &.mismatch { background: var(--dt-error-bg); color: var(--dt-error); }
 }

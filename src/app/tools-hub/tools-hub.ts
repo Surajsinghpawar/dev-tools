@@ -107,7 +107,7 @@ export class ToolsHubComponent {
       acc[g.id] = this.tools.filter(t => t.group === g.id).length;
       return acc;
     },
-    { json: 0, text: 0, sql: 0, security: 0, devops: 0, frameworks: 0, utilities: 0 }
+    { json: 0, text: 0, security: 0, utilities: 0, sql: 0, dotnet: 0 }
   );
 
   readonly favoriteTools = computed<ToolCatalogEntry[]>(() =>

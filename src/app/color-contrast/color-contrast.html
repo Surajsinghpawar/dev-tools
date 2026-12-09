@@ -1,4 +1,9 @@
-<app-tool-shell toolPath="color-contrast" [hasOptions]="true">
+<app-tool-shell
+  toolPath="color-contrast"
+  [hasOptions]="true"
+  [hasExtraOptions]="true"
+  extraOptionsLabel="Presets"
+  extraOptionsTitle="Quick theme contrast presets">
   <div shellHeaderActions class="dt-header-actions">
     <button type="button" class="dt-btn-ghost" (click)="loadExample()" title="Load sample high-contrast palette">
       <mat-icon>auto_fix_high</mat-icon>
@@ -34,24 +39,15 @@
         <input type="text" class="text-input" spellcheck="false" autocomplete="off" [value]="bgInput()" placeholder="#1e293b or hsl(...)" (input)="onBgInput($event)" aria-label="Background color value" />
       </div>
     </label>
+  </ng-container>
 
+  <ng-container toolExtraOptions>
     <div class="preset-row">
       @for (p of presets; track p.label) {
         <button type="button" class="dt-btn-ghost" (click)="applyPreset(p.fg, p.bg)">
           <span class="mini-dot" [style.background]="p.bg" [style.border-color]="p.fg"></span>
           <span>{{ p.label }}</span>
         </button>
-      }
-      @if (state().res; as r) {
-        @if (!r.aaNormal) {
-          <button type="button" class="dt-btn-secondary" (click)="fixContrast(4.5)" title="Adjust foreground luminance to reach WCAG 4.5:1 AA contrast">
-            <mat-icon>auto_fix_high</mat-icon> Auto-Fix AA (4.5:1)
-          </button>
-        } @else if (!r.aaaNormal) {
-          <button type="button" class="dt-btn-ghost" (click)="fixContrast(7)" title="Adjust foreground luminance to reach WCAG 7:1 AAA contrast">
-            <mat-icon>auto_fix_high</mat-icon> Target AAA (7:1)
-          </button>
-        }
       }
     </div>
   </ng-container>
@@ -66,7 +62,18 @@
       <mat-card class="io-card">
         <div class="dt-panel-header">
           <span class="dt-panel-title">Live Contrast Preview</span>
-          <span class="ratio-badge" [class.pass]="r.aaNormal" [class.fail]="!r.aaNormal">{{ r.ratioLabel }}</span>
+          <div class="dt-panel-actions">
+            @if (!r.aaNormal) {
+              <button type="button" class="dt-btn-secondary" (click)="fixContrast(4.5)" title="Adjust foreground luminance to reach WCAG 4.5:1 AA contrast">
+                <mat-icon>auto_fix_high</mat-icon> Auto-Fix AA (4.5:1)
+              </button>
+            } @else if (!r.aaaNormal) {
+              <button type="button" class="dt-btn-ghost" (click)="fixContrast(7)" title="Adjust foreground luminance to reach WCAG 7:1 AAA contrast">
+                <mat-icon>auto_fix_high</mat-icon> Target AAA (7:1)
+              </button>
+            }
+            <span class="ratio-badge" [class.pass]="r.aaNormal" [class.fail]="!r.aaNormal">{{ r.ratioLabel }}</span>
+          </div>
         </div>
         <div class="preview-stage" [style.background]="r.bgFormats.hex" [style.color]="r.fgFormats.hex">
           <div class="preview-large">Large Heading 20px Bold — WCAG AA &ge; 3.0:1</div>

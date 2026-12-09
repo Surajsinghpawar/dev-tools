@@ -52,8 +52,9 @@ export class LogUnescapeTool implements OnInit {
   readonly outputLang = computed<SyntaxLanguage>(() => {
     const m = this.mode();
     if (m === 'escape-json') return 'json';
-    if (m === 'escape-csharp') return 'csharp';
+    if (m === 'escape-csharp' || m === 'escape-csharp-verbatim' || m === 'escape-csharp-raw') return 'csharp';
     if (m === 'escape-java') return 'java';
+    if (m === 'escape-sql') return 'sql';
     return 'stacktrace';
   });
   readonly input = signal('');
@@ -63,10 +64,14 @@ export class LogUnescapeTool implements OnInit {
   readonly copied = signal(false);
 
   readonly modes: { value: LogToolMode; label: string }[] = [
-    { value: 'unescape',      label: 'Unescape / Stack Trace' },
-    { value: 'escape-json',   label: 'Escape as JSON String' },
-    { value: 'escape-csharp', label: 'Escape as C# String' },
-    { value: 'escape-java',   label: 'Escape as Java String' },
+    { value: 'unescape',               label: 'Unescape / Log' },
+    { value: 'escape-json',            label: 'JSON String' },
+    { value: 'escape-csharp',          label: 'C# String' },
+    { value: 'escape-csharp-verbatim', label: 'C# @"Verbatim"' },
+    { value: 'escape-csharp-raw',      label: 'C# """Raw"""' },
+    { value: 'escape-sql',             label: "SQL 'Literal'" },
+    { value: 'escape-regex',           label: 'Regex Escape' },
+    { value: 'escape-java',            label: 'Java String' },
   ];
 
   readonly extractedCopyVariants = computed<OutputCopyVariant[]>(() =>

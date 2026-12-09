@@ -24,36 +24,63 @@ function mapSqlTypeToCSharp(sqlType: string): { csType: string; dbType: string }
   switch (base) {
     case 'INT':
     case 'INTEGER':
+    case 'INT4':
       return { csType: 'int', dbType: 'DbType.Int32' };
     case 'BIGINT':
+    case 'INT8':
+    case 'INT64':
       return { csType: 'long', dbType: 'DbType.Int64' };
     case 'SMALLINT':
+    case 'INT2':
       return { csType: 'short', dbType: 'DbType.Int16' };
     case 'TINYINT':
       return { csType: 'byte', dbType: 'DbType.Byte' };
     case 'BIT':
+    case 'BOOLEAN':
+    case 'BOOL':
       return { csType: 'bool', dbType: 'DbType.Boolean' };
+    case 'NUMBER': {
+      const m = /\((\d+)(?:\s*,\s*(\d+))?\)/.exec(sqlType);
+      const p = m ? Number(m[1]) : 18;
+      const s = m && m[2] ? Number(m[2]) : 0;
+      if (s === 0 && p === 1) return { csType: 'bool', dbType: 'DbType.Boolean' };
+      if (s === 0 && p <= 10) return { csType: 'int', dbType: 'DbType.Int32' };
+      if (s === 0 && p <= 19) return { csType: 'long', dbType: 'DbType.Int64' };
+      return { csType: 'decimal', dbType: 'DbType.Decimal' };
+    }
     case 'DECIMAL':
     case 'NUMERIC':
     case 'MONEY':
     case 'SMALLMONEY':
       return { csType: 'decimal', dbType: 'DbType.Decimal' };
     case 'FLOAT':
+    case 'DOUBLE':
+    case 'DOUBLE PRECISION':
+    case 'FLOAT64':
       return { csType: 'double', dbType: 'DbType.Double' };
     case 'REAL':
       return { csType: 'float', dbType: 'DbType.Single' };
     case 'UNIQUEIDENTIFIER':
+    case 'UUID':
+    case 'RAW':
       return { csType: 'Guid', dbType: 'DbType.Guid' };
     case 'DATE':
     case 'DATETIME':
     case 'DATETIME2':
     case 'SMALLDATETIME':
+    case 'TIMESTAMP':
       return { csType: 'DateTime', dbType: 'DbType.DateTime2' };
     case 'DATETIMEOFFSET':
+    case 'TIMESTAMPTZ':
       return { csType: 'DateTimeOffset', dbType: 'DbType.DateTimeOffset' };
     case 'VARBINARY':
     case 'BINARY':
+    case 'BYTEA':
+    case 'BLOB':
       return { csType: 'byte[]', dbType: 'DbType.Binary' };
+    case 'SYS_REFCURSOR':
+    case 'REFCURSOR':
+      return { csType: 'object', dbType: 'DbType.Object' };
     default:
       return { csType: 'string', dbType: 'DbType.String' };
   }
@@ -83,7 +110,7 @@ function splitTopLevelCommas(block: string): string[] {
 }
 
 function toCamel(name: string): string {
-  const clean = name.replace(/^@+/, '');
+  const clean = name.replace(/^[@:pP]+(?=[A-Z_])|^[@:]+/, '');
   return clean ? clean.charAt(0).toLowerCase() + clean.slice(1) : 'param';
 }
 
@@ -119,26 +146,28 @@ function defaultSqlTestVal(p: SpParamInfo): string {
   return "'sample'";
 }
 
-/** Parses a SQL Server CREATE PROCEDURE statement into C# Dapper repository code and an EXEC test script. */
+/** Parses a stored procedure or function across T-SQL, PostgreSQL, MySQL/MariaDB, and Oracle into C# Dapper repository code. */
 export function convertStoredProcToDapper(
   sql: string,
   resultDtoName = 'ResultRow',
-  callKind: DapperCallKind = 'auto'
+  callKind: DapperCallKind = 'auto',
+  dialect: 'tsql' | 'postgres' | 'mysql' | 'mariadb' | 'oracle' | 'sqlite' | 'snowflake' | 'bigquery' = 'tsql'
 ): SpConversionOutput {
   if (!sql.trim()) {
     return { procName: '', repositoryClassName: 'StoredProcRepository', params: [], csharpCode: '', execScript: '' };
   }
   const cleanSql = repairWrappedSql(sql).sql;
 
-  const headerRe = /CREATE\s+(?:OR\s+ALTER\s+)?PROC(?:EDURE)?\s+([\[\]\w."`]+)([\s\S]*?)\bAS\b([\s\S]*)$/i;
+  const isFunc = /\bCREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\b/i.test(cleanSql);
+  const headerRe = /CREATE\s+(?:OR\s+(?:ALTER|REPLACE)\s+)?(?:PROC(?:EDURE)?|FUNCTION)\s+([\[\]\w."`]+)([\s\S]*?)(?:\bRETURNS\b[\s\S]*?)?\b(?:AS|IS|BEGIN)\b([\s\S]*)$/i;
   const match = headerRe.exec(cleanSql);
   if (!match) {
-    throw new Error('Expected a CREATE [OR ALTER] PROCEDURE <Name> ... AS ... statement.');
+    throw new Error('Expected a CREATE PROCEDURE / CREATE FUNCTION statement.');
   }
 
   const rawProcName = match[1].trim();
   const procShort = toPascal(rawProcName.split('.').pop() ?? 'StoredProc');
-  const cleanRepoStem = procShort.replace(/^(?:Usp|Sp)(?=[A-Z0-9])/, '') || procShort;
+  const cleanRepoStem = procShort.replace(/^(?:Usp|Sp|Fn)(?=[A-Z0-9])/, '') || procShort;
   const repositoryClassName = `${cleanRepoStem}Repository`;
   const paramSection = match[2].trim().replace(/^\(/, '').replace(/\)$/, '').trim();
   const body = match[3] ?? '';
@@ -147,39 +176,70 @@ export function convertStoredProcToDapper(
   if (paramSection) {
     for (const part of splitTopLevelCommas(paramSection)) {
       const cleaned = part.replace(/--[^\r\n]*/g, '').trim();
-      const pm = /^(@[A-Za-z_]\w*)\s+([A-Za-z_]\w*(?:\s*\([^)]+\))?)(?:\s*=\s*([^,\r\n]+?))?(?:\s+(OUT|OUTPUT))?(?:\s+READONLY)?$/i.exec(cleaned);
-      if (!pm) continue;
-      const [, name, sqlType, defVal, outFlag] = pm;
+      if (!cleaned) continue;
+      // Match T-SQL (@name TYPE [= def] [OUTPUT]) OR PG/MySQL/Oracle ([IN|OUT|INOUT] name [IN|OUT|INOUT] TYPE [:=|= def])
+      const tsqlMatch = /^(@[A-Za-z_]\w*)\s+([A-Za-z_]\w*(?:\s*\([^)]+\))?)(?:\s*=\s*([^,\r\n]+?))?(?:\s+(OUT|OUTPUT))?(?:\s+READONLY)?$/i.exec(cleaned);
+      if (tsqlMatch) {
+        const [, name, sqlType, defVal, outFlag] = tsqlMatch;
+        const mapped = mapSqlTypeToCSharp(sqlType);
+        params.push({
+          name,
+          sqlType: sqlType.replace(/\s+/g, ' ').trim(),
+          csType: mapped.csType,
+          dbType: mapped.dbType,
+          isOutput: Boolean(outFlag),
+          defaultValue: defVal?.trim(),
+        });
+        continue;
+      }
+      const genMatch = /^(?:(IN|OUT|INOUT)\s+)?([":`A-Za-z_][\w"`]*)\s+(?:(IN|OUT|INOUT)\s+)?(?:NOCOPY\s+)?([A-Za-z_]\w*(?:\s*\([^)]+\))?)(?:\s*(?:DEFAULT|:=|=)\s*([^,\r\n]+?))?$/i.exec(cleaned);
+      if (!genMatch) continue;
+      const dirRaw = (genMatch[1] || genMatch[3] || '').toUpperCase();
+      const rawName = genMatch[2].replace(/^["`:]|["`]$/g, '');
+      const paramName = dialect === 'oracle' ? `:${rawName}` : `@${rawName}`;
+      const sqlType = genMatch[4].replace(/\s+/g, ' ').trim();
       const mapped = mapSqlTypeToCSharp(sqlType);
       params.push({
-        name,
-        sqlType: sqlType.replace(/\s+/g, ' ').trim(),
+        name: paramName,
+        sqlType,
         csType: mapped.csType,
         dbType: mapped.dbType,
-        isOutput: Boolean(outFlag),
-        defaultValue: defVal?.trim(),
+        isOutput: dirRaw === 'OUT' || dirRaw === 'INOUT',
+        defaultValue: genMatch[5]?.trim(),
       });
     }
   }
 
   const inputParams = params.filter(p => !p.isOutput);
   const outputParams = params.filter(p => p.isOutput);
+  const refCursors = outputParams.filter(p => /REFCURSOR/i.test(p.sqlType));
+  const scalarOutputParams = outputParams.filter(p => !/REFCURSOR/i.test(p.sqlType));
   const selectCols = inferSelectResultColumns(body);
-  const hasSelect = selectCols.length > 0 || /\bSELECT\b/i.test(body);
+  const hasSelect = selectCols.length > 0 || /\b(?:SELECT|RETURN\s+QUERY|REF_CURSOR|REFCURSOR)\b/i.test(body) || (isFunc && !/\bRETURNS\s+VOID\b/i.test(cleanSql));
   const dtoName = resultDtoName.trim() || `${procShort}Row`;
 
   const sigArgs = inputParams.map(p => `${p.csType}${p.defaultValue?.toUpperCase() === 'NULL' ? '?' : ''} ${toCamel(p.name)}`);
   sigArgs.push('CancellationToken ct = default');
 
   const paramAdds = params.map(p => {
+    const cleanParamKey = p.name.replace(/^[:@]/, '');
+    if (dialect === 'oracle' && /REFCURSOR/i.test(p.sqlType)) {
+      return `    parameters.Add("${cleanParamKey}", dbType: OracleMappingType.RefCursor, direction: ParameterDirection.Output);`;
+    }
     const dir = p.isOutput ? 'ParameterDirection.Output' : 'ParameterDirection.Input';
     const val = p.isOutput ? 'null' : toCamel(p.name);
-    return `    parameters.Add("${p.name}", ${val}, ${p.dbType}, ${dir});`;
+    const keyOut = dialect === 'tsql' ? p.name : cleanParamKey;
+    return `    parameters.Add("${keyOut}", ${val}, ${p.dbType}, ${dir});`;
   });
 
   const csLines: string[] = [
+    dialect === 'postgres' ? '// Provider: Npgsql (PostgreSQL)'
+      : dialect === 'mysql' || dialect === 'mariadb' ? '// Provider: MySqlConnector (MySQL / MariaDB)'
+      : dialect === 'oracle' ? '// Provider: Oracle.ManagedDataAccess.Core + Dapper.Oracle'
+      : '// Provider: Microsoft.Data.SqlClient (SQL Server)',
     'using System.Data;',
     'using Dapper;',
+    ...(dialect === 'oracle' && refCursors.length ? ['using Dapper.Oracle;'] : []),
     '',
   ];
 
@@ -200,23 +260,29 @@ export function convertStoredProcToDapper(
   csLines.push(`public async ${returnType} Execute${procShort}Async(${sigArgs.join(', ')})`);
   csLines.push('{');
   if (params.length) {
-    csLines.push('    var parameters = new DynamicParameters();');
+    const bagType = dialect === 'oracle' && refCursors.length ? 'OracleDynamicParameters' : 'DynamicParameters';
+    csLines.push(`    var parameters = new ${bagType}();`);
     csLines.push(...paramAdds);
     csLines.push('');
   }
   const argPass = params.length ? ', parameters' : '';
-  csLines.push(`    var cmd = new CommandDefinition("${rawProcName}"${argPass}, commandType: CommandType.StoredProcedure, cancellationToken: ct);`);
+  if (dialect === 'postgres' && isFunc) {
+    const pgArgs = inputParams.map((p, idx) => `${p.name} /* $${idx + 1} */`).join(', ');
+    csLines.push(`    var cmd = new CommandDefinition("SELECT * FROM ${rawProcName}(${pgArgs})"${argPass}, commandType: CommandType.Text, cancellationToken: ct);`);
+  } else {
+    csLines.push(`    var cmd = new CommandDefinition("${rawProcName}"${argPass}, commandType: CommandType.StoredProcedure, cancellationToken: ct);`);
+  }
 
   if (effectiveKind === 'query') {
     csLines.push(`    var rows = (await _connection.QueryAsync<${rowT}>(cmd)).ToList();`);
-    for (const outP of outputParams) {
-      csLines.push(`    var ${toCamel(outP.name)} = parameters.Get<${outP.csType}>("${outP.name}");`);
+    for (const outP of scalarOutputParams) {
+      csLines.push(`    var ${toCamel(outP.name)} = parameters.Get<${outP.csType}>("${dialect === 'tsql' ? outP.name : outP.name.replace(/^[:@]/, '')}");`);
     }
     csLines.push('    return rows;');
   } else if (effectiveKind === 'queryFirst') {
     csLines.push(`    var row = await _connection.QueryFirstOrDefaultAsync<${rowT}>(cmd);`);
-    for (const outP of outputParams) {
-      csLines.push(`    var ${toCamel(outP.name)} = parameters.Get<${outP.csType}>("${outP.name}");`);
+    for (const outP of scalarOutputParams) {
+      csLines.push(`    var ${toCamel(outP.name)} = parameters.Get<${outP.csType}>("${dialect === 'tsql' ? outP.name : outP.name.replace(/^[:@]/, '')}");`);
     }
     csLines.push('    return row;');
   } else if (effectiveKind === 'queryMultiple') {
@@ -226,30 +292,50 @@ export function convertStoredProcToDapper(
       const varName = idx === 2 ? 'second' : `set${idx}`;
       csLines.push(`    var ${varName} = (await grid.ReadAsync<dynamic>()).ToList();`);
     }
-    for (const outP of outputParams) {
-      csLines.push(`    var ${toCamel(outP.name)} = parameters.Get<${outP.csType}>("${outP.name}");`);
+    for (const outP of scalarOutputParams) {
+      csLines.push(`    var ${toCamel(outP.name)} = parameters.Get<${outP.csType}>("${dialect === 'tsql' ? outP.name : outP.name.replace(/^[:@]/, '')}");`);
     }
     csLines.push('    return (first, second);');
   } else {
     csLines.push('    var affected = await _connection.ExecuteAsync(cmd);');
-    for (const outP of outputParams) {
-      csLines.push(`    var ${toCamel(outP.name)} = parameters.Get<${outP.csType}>("${outP.name}");`);
+    for (const outP of scalarOutputParams) {
+      csLines.push(`    var ${toCamel(outP.name)} = parameters.Get<${outP.csType}>("${dialect === 'tsql' ? outP.name : outP.name.replace(/^[:@]/, '')}");`);
     }
     csLines.push('    return affected;');
   }
   csLines.push('}');
 
-  // Build test EXEC script
+  // Build dialect-appropriate test invocation script
   const execLines: string[] = [];
-  for (const outP of outputParams) {
-    execLines.push(`DECLARE ${outP.name} ${outP.sqlType};`);
-  }
-  const execArgs = params.map(p =>
-    p.isOutput ? `  ${p.name} = ${p.name} OUTPUT` : `  ${p.name} = ${defaultSqlTestVal(p)}`
-  );
-  execLines.push(`EXEC ${rawProcName}${execArgs.length ? '\n' + execArgs.join(',\n') : ''};`);
-  if (outputParams.length) {
-    execLines.push(`SELECT ${outputParams.map(p => `${p.name} AS [${p.name.slice(1)}]`).join(', ')};`);
+  if (dialect === 'postgres') {
+    const args = inputParams.map(p => defaultSqlTestVal(p)).join(', ');
+    execLines.push(`SELECT * FROM ${rawProcName}(${args});`);
+  } else if (dialect === 'mysql' || dialect === 'mariadb') {
+    const args = params.map(p => (p.isOutput ? `@${p.name.replace(/^[@:]/, '')}` : defaultSqlTestVal(p))).join(', ');
+    execLines.push(`CALL ${rawProcName}(${args});`);
+    if (scalarOutputParams.length) {
+      execLines.push(`SELECT ${scalarOutputParams.map(p => `@${p.name.replace(/^[@:]/, '')}`).join(', ')};`);
+    }
+  } else if (dialect === 'oracle') {
+    const args = params.map(p => `${p.name.replace(/^[@:]/, '')} => ${p.isOutput ? `v_${p.name.replace(/^[@:]/, '')}` : defaultSqlTestVal(p)}`).join(',\n  ');
+    execLines.push('DECLARE');
+    for (const outP of outputParams) {
+      execLines.push(`  v_${outP.name.replace(/^[@:]/, '')} ${outP.sqlType};`);
+    }
+    execLines.push('BEGIN');
+    execLines.push(`  ${rawProcName}(${args ? `\n  ${args}\n  ` : ''});`);
+    execLines.push('END;\n/');
+  } else {
+    for (const outP of outputParams) {
+      execLines.push(`DECLARE ${outP.name} ${outP.sqlType};`);
+    }
+    const execArgs = params.map(p =>
+      p.isOutput ? `  ${p.name} = ${p.name} OUTPUT` : `  ${p.name} = ${defaultSqlTestVal(p)}`
+    );
+    execLines.push(`EXEC ${rawProcName}${execArgs.length ? '\n' + execArgs.join(',\n') : ''};`);
+    if (outputParams.length) {
+      execLines.push(`SELECT ${outputParams.map(p => `${p.name} AS [${p.name.slice(1)}]`).join(', ')};`);
+    }
   }
 
   return {

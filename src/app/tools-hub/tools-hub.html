@@ -74,11 +74,11 @@
     }
 
     <div class="hub-chips" role="tablist" aria-label="Filter tools by category">
-      <button type="button" class="pill-btn" [class.active]="selectedGroup() === 'all'" (click)="selectedGroup.set('all')">
+      <button type="button" role="tab" [attr.aria-selected]="selectedGroup() === 'all'" class="pill-btn" [class.active]="selectedGroup() === 'all'" (click)="selectedGroup.set('all')">
         All Tools ({{ tools.length }})
       </button>
       @if (favoritePaths().length > 0) {
-        <button type="button" class="pill-btn star-filter" [class.active]="selectedGroup() === 'starred'" (click)="selectedGroup.set('starred')">
+        <button type="button" role="tab" [attr.aria-selected]="selectedGroup() === 'starred'" class="pill-btn star-filter" [class.active]="selectedGroup() === 'starred'" (click)="selectedGroup.set('starred')">
           ★ Starred ({{ favoritePaths().length }})
         </button>
       }
@@ -88,11 +88,11 @@
         </button>
       }
       @for (g of groups; track g.id) {
-        <button type="button" class="pill-btn" [class.active]="selectedGroup() === g.id" (click)="selectedGroup.set(g.id)">
+        <button type="button" role="tab" [attr.aria-selected]="selectedGroup() === g.id" class="pill-btn" [class.active]="selectedGroup() === g.id" (click)="selectedGroup.set(g.id)">
           {{ g.label }} ({{ groupCount(g.id) }})
         </button>
       }
-      <button type="button" class="pill-btn" [class.active]="pipelineOpen()" (click)="pipelineOpen.set(!pipelineOpen())" title="Chain multiple transformations (e.g. Clean JSON → Flatten → CSV) and save recipes">
+      <button type="button" class="pill-btn" [attr.aria-pressed]="pipelineOpen()" [class.active]="pipelineOpen()" (click)="pipelineOpen.set(!pipelineOpen())" title="Chain multiple transformations (e.g. Clean JSON → Flatten → CSV) and save recipes">
         ⚡ Pipelines &amp; Recipes ({{ allRecipes().length }})
       </button>
     </div>
@@ -112,7 +112,7 @@
                 {{ rec.name }}
               </button>
               @if (!rec.builtin) {
-                <button type="button" class="sd-mini-icon-btn danger" title="Delete custom recipe" (click)="deleteCustomRecipe(rec.id)">
+                <button type="button" class="sd-mini-icon-btn danger" title="Delete custom recipe" aria-label="Delete custom recipe" (click)="deleteCustomRecipe(rec.id)">
                   <mat-icon>close</mat-icon>
                 </button>
               }
@@ -212,6 +212,9 @@
             <div class="hub-card-top">
               <span class="hub-card-icon"><mat-icon>{{ item.icon }}</mat-icon></span>
               <span class="hub-card-title">{{ item.label }}</span>
+              @if (item.isNew) {
+                <span class="hub-tag is-new" title="Recently added tool">New</span>
+              }
               @if (isPinned(item.path)) {
                 <span class="hub-tag" title="Pinned to top">Pinned</span>
               }

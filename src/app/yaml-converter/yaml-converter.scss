@@ -29,7 +29,7 @@
   background: var(--dt-code-bg, s.$code-bg);
   color: var(--dt-code-fg, #e6ecf8);
   font-family: s.$code-font;
-  font-size: var(--dt-font-code, 12.5px);
+  font-size: var(--dt-font-sm);
   line-height: 1.6;
   white-space: pre-wrap;
   overflow-wrap: break-word;

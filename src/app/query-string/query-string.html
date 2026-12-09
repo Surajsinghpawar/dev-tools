@@ -23,7 +23,7 @@
       <button type="button" role="radio" [attr.aria-checked]="mode() === 'json-to-query'" class="seg-btn" [class.active]="mode() === 'json-to-query'" (click)="setMode('json-to-query')">JSON → Query / URL</button>
     </div>
 
-    <label class="dt-toggle">
+    <label class="dt-toggle" title="Sort object keys alphabetically A–Z (reorders keys and changes output line numbers vs. raw input)">
       <input type="checkbox" [checked]="sortKeys()" (change)="toggleSortKeys()" />
       <span class="dt-toggle-track"></span>
       <span class="dt-toggle-label">Sort Keys</span>
@@ -107,6 +107,9 @@
       [shareState]="shareStateObj()"
       [targets]="mode() === 'query-to-json' ? jsonSendTargets : querySendTargets"
       (exampleClick)="loadExample()">
+      @if (sortKeys() && output()) {
+        <span panelMeta class="sort-note" title="Sorting keys alphabetically changes line numbers relative to raw input">Keys sorted · line numbers differ from raw input</span>
+      }
       @if (mode() === 'query-to-json' && output()) {
         <ng-container ngProjectAs="[panelActions]">
           <button type="button" class="dt-btn-ghost" (click)="viewMode.set(viewMode() === 'code' ? 'tree' : 'code')">

@@ -8,6 +8,9 @@ import { EditorPanelComponent } from '../shared/editor-panel';
 import { JsonTreeComponent } from '../shared/json-tree';
 import { HandoffTarget, readShareState, ToolHandoffService } from '../shared/tool-handoff';
 import { ToolShellComponent } from '../shared/tool-shell';
+import { buildSqlOutputCopyVariants, SqlDialect } from '../sql-tools/sql-dialect.registry';
+import { SqlDialectSelectorComponent } from '../sql-tools/sql-dialect-selector';
+import { SqlDialectService } from '../sql-tools/sql-dialect.service';
 import { SyntaxHighlightPipe, SyntaxLanguage } from '../syntax-highlight/syntax-highlight.pipe';
 import { generateMockDataset, MockOutputFormat } from './mock-data.util';
 import { createMockDataWorkerClient, MOCK_WORKER_COUNT_THRESHOLD } from './mock-data.worker';
@@ -45,16 +48,19 @@ const PRESETS: Record<'json' | 'csharp' | 'ddl', string> = {
 @Component({
   selector: 'app-mock-data',
   standalone: true,
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, JsonTreeComponent, ToolShellComponent, EditorPanelComponent],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, JsonTreeComponent, ToolShellComponent, EditorPanelComponent, SqlDialectSelectorComponent],
   templateUrl: './mock-data.html',
   styleUrl: './mock-data.scss',
 })
 export class MockDataTool implements OnInit {
   private readonly handoff = inject(ToolHandoffService);
+  private readonly dialectService = inject(SqlDialectService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly workerClient = createMockDataWorkerClient();
   readonly viewMode = signal<'code' | 'tree'>('code');
   readonly format = signal<MockOutputFormat>('json');
+  readonly dialect = signal<SqlDialect>(this.dialectService.dialect());
+  readonly sqlCopyVariants = buildSqlOutputCopyVariants(() => this.output());
   readonly count = signal(5);
   readonly seed = signal(1);
   readonly tableName = signal('orders');
@@ -154,6 +160,12 @@ export class MockDataTool implements OnInit {
     this.generate();
   }
 
+  setDialect(dialect: SqlDialect): void {
+    this.dialect.set(dialect);
+    this.dialectService.setDialect(dialect);
+    this.generate();
+  }
+
   setCount(n: number): void {
     this.count.set(Math.max(1, Math.min(200, n)));
     this.generate();
@@ -216,7 +228,7 @@ export class MockDataTool implements OnInit {
     if (this.count() >= MOCK_WORKER_COUNT_THRESHOLD && typeof Worker !== 'undefined') {
       this.busy.set(true);
       void this.workerClient
-        .run(raw, this.count(), this.format(), this.tableName(), this.tableName(), this.seed())
+        .run(raw, this.count(), this.format(), this.tableName(), this.tableName(), this.seed(), this.dialect())
         .then(res => {
           if (res.cancelled) return;
           this.busy.set(false);
@@ -233,7 +245,7 @@ export class MockDataTool implements OnInit {
     }
 
     try {
-      const res = generateMockDataset(raw, this.count(), this.format(), this.tableName(), this.tableName(), this.seed());
+      const res = generateMockDataset(raw, this.count(), this.format(), this.tableName(), this.tableName(), this.seed(), this.dialect());
       this.output.set(res.output);
       this.sourceKind.set(res.sourceKind);
       this.error.set('');

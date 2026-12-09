@@ -10,7 +10,7 @@ import { HandoffTarget, readShareState, ToolHandoffService } from '../../shared/
 import { ToolShellComponent } from '../../shared/tool-shell';
 import { ddlToModel, DdlTargetMode } from './sql-ddl-model.util';
 
-type DdlSampleDialect = 'tsql' | 'postgres' | 'mysql';
+type DdlSampleDialect = 'tsql' | 'postgres' | 'mysql' | 'oracle';
 
 const DDL_SAMPLES: Record<DdlSampleDialect, string> = {
   tsql: `CREATE TABLE [dbo].[Orders] (
@@ -39,6 +39,15 @@ const DDL_SAMPLES: Record<DdlSampleDialect, string> = {
   \`is_paid\` TINYINT(1) NOT NULL,
   \`created_at\` DATETIME NOT NULL,
   PRIMARY KEY (\`id\`)
+);`,
+  oracle: `CREATE TABLE "ORDERS" (
+  "ORDER_ID" RAW(16) NOT NULL PRIMARY KEY,
+  "CUSTOMER_ID" NUMBER(10) NOT NULL,
+  "ORDER_NUMBER" NVARCHAR2(50) NOT NULL,
+  "TOTAL_AMOUNT" NUMBER(18, 2) NOT NULL,
+  "IS_PAID" NUMBER(1) NOT NULL,
+  "NOTES" CLOB NULL,
+  "CREATED_AT" TIMESTAMP WITH TIME ZONE NOT NULL
 );`,
 };
 
@@ -95,13 +104,14 @@ export class SqlDdlModelTool implements AfterViewInit {
   readonly error = signal('');
 
   readonly targets: { value: DdlTargetMode; label: string }[] = [
-    { value: 'csharp',        label: 'C# Class' },
-    { value: 'csharp-record', label: 'C# Record' },
-    { value: 'typescript',    label: 'TypeScript' },
-    { value: 'java-jpa',      label: 'Java JPA @Entity' },
-    { value: 'java-record',   label: 'Java 21 record' },
-    { value: 'java-lombok',   label: 'Java Lombok' },
-    { value: 'json',          label: 'Sample JSON' },
+    { value: 'csharp',           label: 'C# Class' },
+    { value: 'csharp-record',    label: 'C# Record' },
+    { value: 'efcore-dbcontext', label: 'EF Core DbContext' },
+    { value: 'typescript',       label: 'TypeScript' },
+    { value: 'java-jpa',         label: 'Java JPA @Entity' },
+    { value: 'java-record',      label: 'Java 21 record' },
+    { value: 'java-lombok',      label: 'Java Lombok' },
+    { value: 'json',             label: 'Sample JSON' },
   ];
 
   readonly outputSyntax = computed<SyntaxLanguage>(() => {
@@ -116,6 +126,7 @@ export class SqlDdlModelTool implements AfterViewInit {
     const extMap: Record<DdlTargetMode, string> = {
       csharp: 'Model.cs',
       'csharp-record': 'Model.cs',
+      'efcore-dbcontext': 'AppDbContext.cs',
       typescript: 'model.ts',
       'java-jpa': 'Entity.java',
       'java-record': 'Model.java',
@@ -127,6 +138,7 @@ export class SqlDdlModelTool implements AfterViewInit {
 
   readonly outputTitle = computed(() => {
     const t = this.target();
+    if (t === 'efcore-dbcontext') return 'EF Core + DbContext';
     if (t === 'typescript') return 'TypeScript';
     if (t.startsWith('java')) return 'Java';
     if (t === 'json') return 'JSON';

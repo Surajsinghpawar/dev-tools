@@ -19,6 +19,7 @@ import {
 } from './json-schema-designer.util';
 import { SchemaSnapshot } from './schema-exports.util';
 import { ToolHandoffService } from '../shared/tool-handoff';
+import { SqlDialectService } from '../sql-tools/sql-dialect.service';
 
 function hasHashState(): boolean {
   return typeof window !== 'undefined' && window.location.hash.includes('?');
@@ -57,10 +58,11 @@ function formatSavedClock(ts = Date.now()): string {
 export class SchemaDesignerTool implements OnInit {
   private readonly route = inject(ActivatedRoute, { optional: true });
   private readonly handoff = inject(ToolHandoffService);
+  private readonly dialectService = inject(SqlDialectService);
   private readonly destroyRef = inject(DestroyRef);
 
   readonly mode = signal<SchemaDesignerMode>('sql');
-  readonly dialect = signal<DbSqlDialect>('tsql');
+  readonly dialect = signal<DbSqlDialect>(this.dialectService.dialect());
   readonly dbModel = signal<DbSchemaModel>(createSampleDbSchema());
   readonly snapshots = signal<SchemaSnapshot[]>([]);
   readonly jsonDoc = signal<JsonSchemaDocument>(createSampleJsonSchemaDoc());

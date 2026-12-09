@@ -9,9 +9,17 @@ import { HandoffTarget, readShareState, ToolHandoffService } from '../../shared/
 import { ToolShellComponent } from '../../shared/tool-shell';
 import { SyntaxHighlightInputDirective } from '../../syntax-highlight/syntax-highlight-input.directive';
 import { SyntaxHighlightPipe } from '../../syntax-highlight/syntax-highlight.pipe';
+import { buildSqlOutputCopyVariants, SqlDialect } from '../sql-dialect.registry';
+import { SqlDialectSelectorComponent } from '../sql-dialect-selector';
+import { SqlDialectService } from '../sql-dialect.service';
 import { convertStoredProcToDapper, DapperCallKind } from './sql-sp-dapper.util';
 
-const SAMPLE_SP = `CREATE OR ALTER PROCEDURE [dbo].[usp_CreateOrder]
+type SpDialect = 'tsql' | 'postgres' | 'mysql' | 'mariadb' | 'oracle';
+
+const SP_DIALECTS: readonly SqlDialect[] = ['tsql', 'postgres', 'mysql', 'mariadb', 'oracle'];
+
+const SAMPLE_SP_BY_DIALECT: Record<SpDialect, string> = {
+  tsql: `CREATE OR ALTER PROCEDURE [dbo].[usp_CreateOrder]
   @CustomerId UNIQUEIDENTIFIER,
   @Currency NVARCHAR(10) = 'USD',
   @TotalAmount DECIMAL(18, 2),
@@ -24,17 +32,67 @@ BEGIN
 
   SET @NewOrderId = SCOPE_IDENTITY();
   SELECT @NewOrderId AS OrderId, @Currency AS Currency FROM [dbo].[Orders] WHERE Id = @NewOrderId;
-END`;
+END`,
+  postgres: `CREATE OR REPLACE FUNCTION public.fn_get_customer_orders(
+  p_customer_id UUID,
+  p_status VARCHAR DEFAULT 'paid'
+)
+RETURNS TABLE (order_id INT, currency VARCHAR, total_amount NUMERIC)
+AS $$
+BEGIN
+  RETURN QUERY
+  SELECT o.id, o.currency, o.total_amount
+  FROM public.orders o
+  WHERE o.customer_id = p_customer_id AND o.status = p_status;
+END;
+$$ LANGUAGE plpgsql;`,
+  mysql: `CREATE PROCEDURE usp_CreateOrder(
+  IN p_customer_id CHAR(36),
+  IN p_currency VARCHAR(10),
+  IN p_total DECIMAL(18,2),
+  OUT p_new_order_id INT
+)
+BEGIN
+  INSERT INTO orders (customer_id, currency, total_amount)
+  VALUES (p_customer_id, p_currency, p_total);
+  SET p_new_order_id = LAST_INSERT_ID();
+  SELECT p_new_order_id AS OrderId, p_currency AS Currency;
+END;`,
+  mariadb: `CREATE PROCEDURE usp_CreateOrder(
+  IN p_customer_id UUID,
+  IN p_currency VARCHAR(10),
+  IN p_total DECIMAL(18,2),
+  OUT p_new_order_id INT
+)
+BEGIN
+  INSERT INTO orders (customer_id, currency, total_amount)
+  VALUES (p_customer_id, p_currency, p_total)
+  RETURNING id INTO p_new_order_id;
+  SELECT p_new_order_id AS OrderId, p_currency AS Currency;
+END;`,
+  oracle: `CREATE OR REPLACE PROCEDURE SP_GET_ORDERS(
+  p_customer_id IN RAW,
+  p_status IN VARCHAR2 DEFAULT 'PAID',
+  p_rows OUT SYS_REFCURSOR
+) AS
+BEGIN
+  OPEN p_rows FOR
+    SELECT o.id, o.currency, o.total_amount
+    FROM orders o
+    WHERE o.customer_id = p_customer_id AND o.status = p_status;
+END SP_GET_ORDERS;`,
+};
 
 @Component({
   selector: 'app-sql-sp-dapper',
   standalone: true,
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective, ToolShellComponent, EditorPanelComponent],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective, ToolShellComponent, EditorPanelComponent, SqlDialectSelectorComponent],
   templateUrl: './sql-sp-dapper.html',
   styleUrl: './sql-sp-dapper.scss',
 })
 export class SqlSpDapperTool implements AfterViewInit {
   private readonly handoff = inject(ToolHandoffService);
+  private readonly dialectService = inject(SqlDialectService);
   @ViewChild('sqlPre') sqlPre?: ElementRef<HTMLElement>;
 
   readonly sendTargets: HandoffTarget[] = [
@@ -43,6 +101,13 @@ export class SqlSpDapperTool implements AfterViewInit {
     { path: 'diff', label: 'Diff Viewer', icon: 'difference' },
   ];
 
+  readonly spDialects = SP_DIALECTS;
+  readonly dialect = signal<SpDialect>(
+    SP_DIALECTS.includes(this.dialectService.dialect())
+      ? (this.dialectService.dialect() as SpDialect)
+      : 'tsql'
+  );
+  readonly sqlCopyVariants = buildSqlOutputCopyVariants(() => this.execScript());
   readonly mode = signal<'csharp' | 'exec'>('csharp');
   readonly callKind = signal<DapperCallKind>('auto');
   readonly dtoName = signal('OrderCreatedRow');
@@ -129,9 +194,17 @@ export class SqlSpDapperTool implements AfterViewInit {
     this.run();
   }
 
+  setDialect(d: SqlDialect): void {
+    const valid = (SP_DIALECTS.includes(d) ? d : 'tsql') as SpDialect;
+    this.dialect.set(valid);
+    this.dialectService.setDialect(valid);
+    this.run();
+  }
+
   loadExample(): void {
-    this.input.set(SAMPLE_SP);
-    if (this.sqlPre?.nativeElement) this.sqlPre.nativeElement.innerText = SAMPLE_SP;
+    const sample = SAMPLE_SP_BY_DIALECT[this.dialect()] ?? SAMPLE_SP_BY_DIALECT.tsql;
+    this.input.set(sample);
+    if (this.sqlPre?.nativeElement) this.sqlPre.nativeElement.innerText = sample;
     this.run();
   }
 
@@ -171,7 +244,7 @@ export class SqlSpDapperTool implements AfterViewInit {
       return;
     }
     try {
-      const res = convertStoredProcToDapper(raw, this.dtoName(), this.callKind());
+      const res = convertStoredProcToDapper(raw, this.dtoName(), this.callKind(), this.dialect());
       this.csharpCode.set(res.csharpCode);
       this.execScript.set(res.execScript);
       this.paramCount.set(res.params.length);

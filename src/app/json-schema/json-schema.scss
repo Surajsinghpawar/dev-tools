@@ -45,7 +45,7 @@ pre {
     display: flex;
     align-items: flex-start;
     gap: 6px;
-    font-size: var(--dt-font-code, 12.5px);
+    font-size: var(--dt-font-sm);
     color: var(--dt-error);
     font-family: s.$code-font;
     line-height: 1.55;

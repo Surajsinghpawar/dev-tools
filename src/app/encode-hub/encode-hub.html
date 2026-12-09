@@ -74,7 +74,8 @@
       [validLabel]="mode() === 'encode' ? 'Ready' : 'Decoded'"
       emptyHint="Type, paste, or drop a file"
       [showPaste]="true"
-      [showUpload]="codec() !== 'base64'"
+      [showUpload]="true"
+      [accept]="codec() === 'base64' ? '*/*' : '.txt,.json,.html,.xml,.url'"
       [showClear]="true"
       [showExample]="true"
       (pasteText)="onPanelPaste($event)"
@@ -122,6 +123,15 @@
       [targets]="sendTargets"
       (exampleClick)="loadExample()">
       @if (output()) {
+        @if (imagePreviewUri()) {
+          <div style="padding:12px;border-bottom:1px solid var(--dt-border);display:flex;flex-direction:column;gap:8px;align-items:flex-start;background:var(--dt-surface-2);">
+            <div style="display:flex;align-items:center;gap:10px;font-size:var(--dt-font-xs);color:var(--dt-text-muted);font-weight:600;">
+              <span>Image Preview</span>
+              @if (imageDimensions()) { <span>· {{ imageDimensions() }}</span> }
+            </div>
+            <img [src]="imagePreviewUri()" (load)="onPreviewImageLoad($event)" alt="Decoded Base64 image preview" style="max-width:100%;max-height:220px;border-radius:var(--dt-radius-sm);border:1px solid var(--dt-border);background:repeating-conic-gradient(var(--dt-surface-3) 0% 25%, transparent 0% 50%) 50% / 16px 16px;" />
+          </div>
+        }
         <pre class="output-pre">{{ output() }}</pre>
       } @else {
         <div class="dt-empty-state">

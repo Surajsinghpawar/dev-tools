@@ -16,7 +16,7 @@ import {
   StartPageMode,
 } from './shared/app-preferences';
 import { getSafeStorage, onCopySuccess } from './shared/clipboard';
-import { buildFeedbackIssueUrl, CHANGELOG_ENTRIES } from './shared/changelog.data';
+import { buildFeedbackIssueUrl, CHANGELOG_ENTRIES, REPO_URL } from './shared/changelog.data';
 import { ContextMenuService } from './shared/context-menu.service';
 import { downloadTextFile } from './shared/download';
 import { FavoritesService, normalizeToolPath } from './shared/favorites';
@@ -68,11 +68,10 @@ export class App implements OnInit {
   readonly expandedGroups = signal<Record<ToolGroupId, boolean>>({
     json: true,
     text: true,
-    sql: true,
     security: true,
-    devops: true,
-    frameworks: true,
     utilities: true,
+    sql: true,
+    dotnet: true,
   });
 
   @ViewChild('paletteInput') paletteInput?: ElementRef<HTMLInputElement>;
@@ -99,6 +98,7 @@ export class App implements OnInit {
   readonly settingsNote = signal('');
   readonly feedbackUrl = computed(() => buildFeedbackIssueUrl(this.version, this.canonicalPath(), 'bug'));
   readonly featureRequestUrl = computed(() => buildFeedbackIssueUrl(this.version, this.canonicalPath(), 'feature'));
+  readonly repoUrl = REPO_URL;
 
   private draftSaveTimer: ReturnType<typeof setTimeout> | null = null;
   private draftsClearedTimer: ReturnType<typeof setTimeout> | null = null;
@@ -471,11 +471,10 @@ export class App implements OnInit {
     this.expandedGroups.set({
       json: next,
       text: next,
-      sql: next,
       security: next,
-      devops: next,
-      frameworks: next,
       utilities: next,
+      sql: next,
+      dotnet: next,
     });
     this.saveSectionState();
   }
@@ -491,7 +490,7 @@ export class App implements OnInit {
         if (activeEl && typeof activeEl.scrollIntoView === 'function') {
           activeEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
         }
-      }, 40);
+      }, 60);
     }
   }
 
@@ -682,15 +681,16 @@ export class App implements OnInit {
       try {
         const rawSec = storage?.getItem('dev-tools-sections-v2');
         if (rawSec) {
-          const s = JSON.parse(rawSec) as Partial<Record<ToolGroupId, boolean>>;
+          const s = JSON.parse(rawSec) as Partial<Record<ToolGroupId | 'devops' | 'frameworks', boolean>>;
           this.expandedGroups.update(prev => ({
             json: typeof s.json === 'boolean' ? s.json : prev.json,
             text: typeof s.text === 'boolean' ? s.text : prev.text,
-            sql: typeof s.sql === 'boolean' ? s.sql : prev.sql,
             security: typeof s.security === 'boolean' ? s.security : prev.security,
-            devops: typeof s.devops === 'boolean' ? s.devops : prev.devops,
-            frameworks: typeof s.frameworks === 'boolean' ? s.frameworks : prev.frameworks,
             utilities: typeof s.utilities === 'boolean' ? s.utilities : prev.utilities,
+            sql: typeof s.sql === 'boolean' ? s.sql : prev.sql,
+            dotnet: typeof s.dotnet === 'boolean'
+              ? s.dotnet
+              : (typeof s.frameworks === 'boolean' ? s.frameworks : (typeof s.devops === 'boolean' ? s.devops : prev.dotnet)),
           }));
         }
       } catch {

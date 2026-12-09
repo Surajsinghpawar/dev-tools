@@ -5,6 +5,7 @@
   extraOptionsLabel="Cleanup Rules"
   extraOptionsTitle="Configure which null and empty values to strip">
   <div shellHeaderActions class="dt-header-actions">
+    <button type="button" class="dt-btn-ghost" (click)="loadJson5Sample()" title="Load sample JSON5 / JSONC input">Sample JSON5</button>
     <button type="button" class="dt-btn-secondary" [disabled]="!output()" (click)="swapToInput()" title="Move cleaned output back into input">
       <mat-icon>swap_horiz</mat-icon>
       <span>Output → Input</span>
@@ -12,7 +13,13 @@
   </div>
 
   <ng-container toolOptions>
-    <label class="dt-toggle">
+    <label class="dt-toggle" title="Automatically repair JSON5/JSONC (comments, single quotes, trailing commas, unquoted keys) into strict JSON">
+      <input type="checkbox" [checked]="autoRepairJson5()" (change)="toggleAutoRepairJson5()" />
+      <span class="dt-toggle-track"></span>
+      <span class="dt-toggle-label">Repair JSON5/JSONC</span>
+    </label>
+
+    <label class="dt-toggle" title="Sort object keys alphabetically A–Z (changes output key order and line numbers vs. raw input)">
       <input type="checkbox" [checked]="sortKeys()" (change)="toggleOption('sortKeys')" />
       <span class="dt-toggle-track"></span>
       <span class="dt-toggle-label">Sort keys A–Z</span>
@@ -68,7 +75,7 @@
       [valid]="!!rawInput().trim() && !parseError()"
       validLabel="Valid JSON"
       emptyHint="Edit or paste JSON to clean"
-      accept=".json,.txt"
+      accept=".json,.json5,.jsonc,.txt"
       [showPaste]="true"
       [showUpload]="true"
       [showClear]="true"
@@ -116,6 +123,9 @@
       [shareState]="shareStateObj()"
       [targets]="sendTargets"
       (exampleClick)="loadExample()">
+      @if (sortKeys() && output()) {
+        <span panelMeta class="sort-note" title="Sorting object keys alphabetically changes line numbers compared to raw input">Keys sorted · line numbers differ from raw input</span>
+      }
       @if (output()) {
         <button panelActions type="button" class="dt-btn-ghost" (click)="viewMode.set(viewMode() === 'code' ? 'tree' : 'code')">
           <mat-icon>{{ viewMode() === 'tree' ? 'code' : 'account_tree' }}</mat-icon>

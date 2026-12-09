@@ -72,6 +72,30 @@ export const routes: Routes = [
   { path: 'ng-form', loadComponent: () => import('./dotnet-tools/ng-form/ng-form').then(m => m.NgFormTool) },
   { path: 'maven-gradle', loadComponent: () => import('./java-tools/maven-gradle/maven-gradle').then(m => m.MavenGradleTool) },
 
+  // New SQL, .NET, Angular, Markup, Text, Security & Utility Tools
+  { path: 'sql-type-mapper', loadComponent: () => import('./sql-tools/sql-type-mapper/sql-type-mapper').then(m => m.SqlTypeMapperTool) },
+  { path: 'sql-cheatsheet', loadComponent: () => import('./sql-tools/sql-cheatsheet/sql-cheatsheet').then(m => m.SqlCheatsheetTool) },
+  { path: 'sql-plan', loadComponent: () => import('./sql-tools/sql-plan/sql-plan').then(m => m.SqlPlanTool) },
+  { path: 'sql-sp-crud', loadComponent: () => import('./sql-tools/sql-sp-crud/sql-sp-crud').then(m => m.SqlSpCrudTool) },
+  { path: 'dto-validator', loadComponent: () => import('./dotnet-tools/dto-validator/dto-validator').then(m => m.DtoValidatorTool) },
+  { path: 'dotnet-endpoints', loadComponent: () => import('./dotnet-tools/dotnet-endpoints/dotnet-endpoints').then(m => m.DotnetEndpointsTool) },
+  { path: 'date-format-tester', loadComponent: () => import('./dotnet-tools/date-format-tester/date-format-tester').then(m => m.DateFormatTesterTool) },
+  { path: 'ng-service-gen', loadComponent: () => import('./dotnet-tools/ng-service-gen/ng-service-gen').then(m => m.NgServiceGenTool) },
+  { path: 'markup-formatter', loadComponent: () => import('./markup-formatter/markup-formatter').then(m => m.MarkupFormatterTool) },
+  { path: 'xpath-tester', loadComponent: () => import('./xpath-tester/xpath-tester').then(m => m.XPathTesterTool) },
+  { path: 'text-counter', loadComponent: () => import('./text-counter/text-counter').then(m => m.TextCounterTool) },
+  { path: 'markdown-preview', loadComponent: () => import('./markdown-preview/markdown-preview').then(m => m.MarkdownPreviewTool) },
+  { path: 'number-byte-converter', loadComponent: () => import('./number-byte-converter/number-byte-converter').then(m => m.NumberByteConverterTool) },
+  { path: 'http-reference', loadComponent: () => import('./http-reference/http-reference').then(m => m.HttpReferenceTool) },
+  { path: 'totp', loadComponent: () => import('./totp/totp').then(m => m.TotpTool) },
+  { path: 'password-tool', loadComponent: () => import('./password-tool/password-tool').then(m => m.PasswordTool) },
+  { path: 'semver', loadComponent: () => import('./semver/semver').then(m => m.SemverTool) },
+  { path: 'k8s-compose-validator', loadComponent: () => import('./k8s-compose-validator/k8s-compose-validator').then(m => m.K8sComposeValidatorTool) },
+  { path: 'chmod', loadComponent: () => import('./chmod/chmod').then(m => m.ChmodTool) },
+  { path: 'qr-generator', loadComponent: () => import('./qr-generator/qr-generator').then(m => m.QrGeneratorTool) },
+  { path: 'css-studio', loadComponent: () => import('./css-studio/css-studio').then(m => m.CssStudioTool) },
+  { path: 'svg-optimizer', loadComponent: () => import('./svg-optimizer/svg-optimizer').then(m => m.SvgOptimizerTool) },
+
   // Fallback for unknown or stale URLs
   { path: '**', redirectTo: () => resolveStartRoute() },
 ];

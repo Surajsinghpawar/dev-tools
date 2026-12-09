@@ -1,3 +1,4 @@
+import type { SqlDialect } from '../sql-tools/sql-dialect.registry';
 import { DDLGenerator, getSqlAdapter } from './sql-adapters';
 import type {
   SqlAlterTableAst,
@@ -14,7 +15,7 @@ import type {
 } from './sql-ast';
 import { SqlParser } from './sql-ast-parser';
 
-export type DbSqlDialect = 'tsql' | 'postgres' | 'mysql' | 'sqlite';
+export type DbSqlDialect = SqlDialect;
 export type DbCardinality = '1:1' | '1:N' | 'N:1';
 export type DbFkAction = 'NO ACTION' | 'CASCADE' | 'SET NULL' | 'RESTRICT';
 
@@ -171,8 +172,12 @@ export const TABLE_ACCENT_COLORS = [
 export const DIALECT_IDENTIFIER_LIMITS: Record<DbSqlDialect, number> = {
   postgres: 63,
   mysql: 64,
+  mariadb: 64,
   tsql: 128,
+  oracle: 128,
   sqlite: 1024,
+  snowflake: 255,
+  bigquery: 300,
 };
 
 let idCounter = 1;

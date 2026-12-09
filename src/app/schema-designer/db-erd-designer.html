@@ -4,17 +4,17 @@
     <div class="sd-toolbar-row">
       <div class="sd-btn-row" role="radiogroup" aria-label="Target SQL dialect">
         @for (d of dialects; track d.value) {
-          <button type="button" class="sd-pill-btn" [class.active]="dialect() === d.value" (click)="setDialect(d.value)">
+          <button type="button" role="radio" [attr.aria-checked]="dialect() === d.value" class="sd-pill-btn" [class.active]="dialect() === d.value" (click)="setDialect(d.value)">
             {{ d.label }}
           </button>
         }
       </div>
 
       <div class="sd-btn-row">
-        <button type="button" class="sd-ghost-btn icon-only" [disabled]="!canUndo()" (click)="undo()" title="Undo (Ctrl+Z)">
+        <button type="button" class="sd-ghost-btn icon-only" [disabled]="!canUndo()" (click)="undo()" title="Undo (Ctrl+Z)" aria-label="Undo">
           <mat-icon>undo</mat-icon>
         </button>
-        <button type="button" class="sd-ghost-btn icon-only" [disabled]="!canRedo()" (click)="redo()" title="Redo (Ctrl+Y)">
+        <button type="button" class="sd-ghost-btn icon-only" [disabled]="!canRedo()" (click)="redo()" title="Redo (Ctrl+Y)" aria-label="Redo">
           <mat-icon>redo</mat-icon>
         </button>
         <button type="button" class="sd-primary-btn" (click)="addTable()">
@@ -186,7 +186,7 @@
                 <strong>{{ snap.name }}</strong>
                 <span>{{ snap.createdAt }} · {{ snap.model.tables.length }}t</span>
                 <button type="button" class="sd-tab-btn" (click)="restoreSnapshot(snap)">Restore</button>
-                <button type="button" class="sd-mini-icon-btn danger" (click)="deleteSnapshot(snap.id)" title="Delete snapshot">
+                <button type="button" class="sd-mini-icon-btn danger" (click)="deleteSnapshot(snap.id)" title="Delete snapshot" aria-label="Delete snapshot">
                   <mat-icon>close</mat-icon>
                 </button>
               </div>
@@ -233,24 +233,24 @@
           <button type="button" class="sd-tab-btn" (click)="cycleWheelMode()" [title]="wheelTooltip()">
             {{ wheelLabel() }}
           </button>
-          <button type="button" class="sd-tab-btn icon-only" (click)="adjustZoom(-0.1)" title="Zoom out (- or scroll)">
+          <button type="button" class="sd-tab-btn icon-only" (click)="adjustZoom(-0.1)" title="Zoom out (- or scroll)" aria-label="Zoom out">
             <mat-icon>remove</mat-icon>
           </button>
           <span class="zoom-pct">{{ (zoom() * 100).toFixed(0) }}%</span>
-          <button type="button" class="sd-tab-btn icon-only" (click)="adjustZoom(0.1)" title="Zoom in (+ or scroll)">
+          <button type="button" class="sd-tab-btn icon-only" (click)="adjustZoom(0.1)" title="Zoom in (+ or scroll)" aria-label="Zoom in">
             <mat-icon>add</mat-icon>
           </button>
-          <button type="button" class="sd-tab-btn icon-only" (click)="fitToView()" [disabled]="schemaModel().tables.length === 0" title="Fit diagram to viewport">
+          <button type="button" class="sd-tab-btn icon-only" (click)="fitToView()" [disabled]="schemaModel().tables.length === 0" title="Fit diagram to viewport" aria-label="Fit diagram to viewport">
             <mat-icon>fit_screen</mat-icon>
           </button>
-          <button type="button" class="sd-tab-btn icon-only" (click)="resetView()" title="Reset zoom & pan">
+          <button type="button" class="sd-tab-btn icon-only" (click)="resetView()" title="Reset zoom & pan" aria-label="Reset zoom and pan">
             <mat-icon>center_focus_strong</mat-icon>
           </button>
           <button type="button" class="sd-tab-btn" [class.active]="!inspectorCollapsed()" (click)="inspectorCollapsed.set(!inspectorCollapsed())" title="Show or hide Inspector sidebar for wider canvas">
             <mat-icon>view_sidebar</mat-icon>
             {{ inspectorCollapsed() ? 'Show Inspector' : 'Hide Inspector' }}
           </button>
-          <button type="button" class="sd-tab-btn icon-only" [class.active]="isFullscreen()" (click)="toggleFullscreen()" [title]="isFullscreen() ? 'Exit Full Screen (Esc)' : 'Full Screen Design (F)'">
+          <button type="button" class="sd-tab-btn icon-only" [class.active]="isFullscreen()" (click)="toggleFullscreen()" [title]="isFullscreen() ? 'Exit Full Screen (Esc)' : 'Full Screen Design (F)'" [attr.aria-label]="isFullscreen() ? 'Exit Full Screen' : 'Full Screen Design'">
             <mat-icon>{{ isFullscreen() ? 'fullscreen_exit' : 'fullscreen' }}</mat-icon>
           </button>
         </div>
@@ -350,10 +350,10 @@
                     </span>
                   }
                   <div class="tbl-head-btns">
-                    <button type="button" class="tbl-icon-btn" title="Add column" (click)="addColumn(table.id, $event)">
+                    <button type="button" class="tbl-icon-btn" title="Add column" aria-label="Add column" (click)="addColumn(table.id, $event)">
                       <mat-icon>add</mat-icon>
                     </button>
-                    <button type="button" class="tbl-icon-btn danger" title="Delete table" (click)="deleteTable(table.id, $event)">
+                    <button type="button" class="tbl-icon-btn danger" title="Delete table" aria-label="Delete table" (click)="deleteTable(table.id, $event)">
                       <mat-icon>close</mat-icon>
                     </button>
                   </div>
@@ -526,13 +526,13 @@
                       [value]="col.defaultValue || ''"
                       placeholder="DEFAULT"
                       (input)="updateColumn(tbl.id, col.id, { defaultValue: $any($event.target).value })" />
-                    <button type="button" class="sd-mini-icon-btn" (click)="moveColumn(tbl.id, i, -1)" [disabled]="i === 0" title="Move up">
+                    <button type="button" class="sd-mini-icon-btn" (click)="moveColumn(tbl.id, i, -1)" [disabled]="i === 0" title="Move up" aria-label="Move column up">
                       <mat-icon>arrow_upward</mat-icon>
                     </button>
-                    <button type="button" class="sd-mini-icon-btn" (click)="moveColumn(tbl.id, i, 1)" [disabled]="i === tbl.columns.length - 1" title="Move down">
+                    <button type="button" class="sd-mini-icon-btn" (click)="moveColumn(tbl.id, i, 1)" [disabled]="i === tbl.columns.length - 1" title="Move down" aria-label="Move column down">
                       <mat-icon>arrow_downward</mat-icon>
                     </button>
-                    <button type="button" class="sd-mini-icon-btn danger" (click)="deleteColumn(tbl.id, col.id)" title="Delete column">
+                    <button type="button" class="sd-mini-icon-btn danger" (click)="deleteColumn(tbl.id, col.id)" title="Delete column" aria-label="Delete column">
                       <mat-icon>delete_outline</mat-icon>
                     </button>
                   </div>
@@ -552,7 +552,7 @@
                 <div class="idx-head">
                   <input type="text" class="idx-name-inp" [value]="ix.name" (input)="updateIndex(tbl.id, ix.id, { name: $any($event.target).value })" />
                   <button type="button" class="sd-flag-chip" [class.on]="ix.unique" (click)="updateIndex(tbl.id, ix.id, { unique: !ix.unique })">UNIQUE</button>
-                  <button type="button" class="sd-mini-icon-btn danger" (click)="deleteIndex(tbl.id, ix.id)" title="Remove index">
+                  <button type="button" class="sd-mini-icon-btn danger" (click)="deleteIndex(tbl.id, ix.id)" title="Remove index" aria-label="Remove index">
                     <mat-icon>close</mat-icon>
                   </button>
                 </div>
@@ -609,7 +609,7 @@
                   }
                 </select>
                 @if (relPairs().length > 1) {
-                  <button type="button" class="sd-mini-icon-btn danger" (click)="removeCompositePair(pi)" title="Remove column pair">
+                  <button type="button" class="sd-mini-icon-btn danger" (click)="removeCompositePair(pi)" title="Remove column pair" aria-label="Remove column pair">
                     <mat-icon>close</mat-icon>
                   </button>
                 }
@@ -657,7 +657,7 @@
             <div class="rel-item" [class.selected]="selectedRelationId() === item.rel.id" (click)="selectRelation(item.rel.id, $event, true)">
               <div class="rel-item-top">
                 <strong>{{ item.fromLabel }} → {{ item.toLabel }}</strong>
-                <button type="button" class="sd-mini-icon-btn danger" (click)="deleteRelation(item.rel.id); $event.stopPropagation()" title="Remove relation">
+                <button type="button" class="sd-mini-icon-btn danger" (click)="deleteRelation(item.rel.id); $event.stopPropagation()" title="Remove relation" aria-label="Remove relation">
                   <mat-icon>delete_outline</mat-icon>
                 </button>
               </div>

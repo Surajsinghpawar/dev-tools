@@ -1,10 +1,10 @@
-$purple: var(--app-purple);
-$purple-hover: var(--app-purple-hover);
-$purple-light: var(--app-purple-light);
-$bg: var(--app-bg);
-$border: var(--app-border);
-$text-muted: var(--app-text-muted);
-$font: var(--app-font, 'Segoe UI', system-ui, -apple-system, sans-serif);
+$purple: var(--dt-accent);
+$purple-hover: var(--dt-accent-hover);
+$purple-light: var(--dt-accent-soft);
+$bg: var(--dt-bg);
+$border: var(--dt-border);
+$text-muted: var(--dt-text-muted);
+$font: var(--dt-font);
 
 :host {
   display: block;
@@ -16,7 +16,7 @@ $font: var(--app-font, 'Segoe UI', system-ui, -apple-system, sans-serif);
   height: 100dvh;
   display: flex;
   flex-direction: column;
-  background: var(--app-shell-bg, $bg);
+  background: transparent;
   overflow: hidden;
 }
 
@@ -29,11 +29,11 @@ $font: var(--app-font, 'Segoe UI', system-ui, -apple-system, sans-serif);
   align-items: center;
   gap: 10px;
   padding: 0 24px;
-  border-bottom: 1px solid var(--app-topbar-border, $purple);
-  background: var(--app-topbar-bg, #1f1f2e);
+  border-bottom: 1px solid var(--dt-topbar-border);
+  background: var(--dt-topbar-bg);
   backdrop-filter: blur(26px) saturate(185%);
   -webkit-backdrop-filter: blur(26px) saturate(185%);
-  box-shadow: var(--app-topbar-shadow, none);
+  box-shadow: var(--dt-shadow-sm);
 
   .app-icon { width: 18px; height: 18px; color: $purple; font-size: 18px; }
   .app-title {
@@ -44,7 +44,7 @@ $font: var(--app-font, 'Segoe UI', system-ui, -apple-system, sans-serif);
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    color: var(--app-topbar-fg, #e8e8f0);
+    color: var(--dt-topbar-fg);
     font-size: 13px;
     font-weight: 600;
     letter-spacing: 0.2px;
@@ -61,11 +61,11 @@ $font: var(--app-font, 'Segoe UI', system-ui, -apple-system, sans-serif);
     padding: 2px 4px;
     margin-left: -4px;
     transition: color 0.15s, background 0.15s;
-    &:hover { color: var(--app-purple-hover); background: var(--app-purple-light); }
+    &:hover { color: var(--dt-accent-hover); background: var(--dt-accent-soft); }
   }
-  .top-crumb { color: var(--app-text-muted, #6e7094); font-weight: 400; }
+  .top-crumb { color: var(--dt-text-muted); font-weight: 400; }
   .top-active-tool {
-    color: var(--app-purple-hover, #b9bbff);
+    color: var(--dt-accent-hover);
     font-size: 12.5px;
     font-weight: 500;
     overflow: hidden;
@@ -75,9 +75,9 @@ $font: var(--app-font, 'Segoe UI', system-ui, -apple-system, sans-serif);
   .app-version {
     padding: 2px 8px;
     border-radius: 999px;
-    border: 1px solid rgba(166, 168, 238, 0.35);
-    background: var(--app-purple-light, rgba(98, 100, 167, 0.22));
-    color: var(--app-purple-hover, #c8c9f5);
+    border: 1px solid var(--dt-accent-border);
+    background: var(--dt-accent-soft);
+    color: var(--dt-accent-hover);
     font-size: 12px;
     font-weight: 600;
     letter-spacing: 0.2px;
@@ -88,9 +88,9 @@ $font: var(--app-font, 'Segoe UI', system-ui, -apple-system, sans-serif);
     gap: 6px;
     padding: 4px 10px;
     border-radius: 999px;
-    border: 1px solid var(--app-border, rgba(255, 255, 255, 0.14));
-    background: var(--app-surface-2, rgba(255, 255, 255, 0.06));
-    color: var(--app-topbar-fg, #c8d2eb);
+    border: 1px solid var(--dt-border);
+    background: var(--dt-surface-2);
+    color: var(--dt-topbar-fg);
     text-decoration: none;
     white-space: nowrap;
     flex-shrink: 0;
@@ -104,19 +104,19 @@ $font: var(--app-font, 'Segoe UI', system-ui, -apple-system, sans-serif);
     kbd {
       padding: 1px 5px;
       border-radius: 5px;
-      background: var(--app-surface, rgba(255, 255, 255, 0.09));
-      color: var(--app-text-muted, #aab6d3);
+      background: var(--dt-surface);
+      color: var(--dt-text-muted);
       font-family: inherit;
       font-size: 12px;
     }
-    &:hover, &.active { background: var(--app-purple-light); border-color: var(--app-purple); color: var(--app-purple-hover); }
+    &:hover, &.active { background: var(--dt-accent-soft); border-color: var(--dt-accent); color: var(--dt-accent-hover); }
     @media (max-width: 1120px) { kbd { display: none; } }
     @media (max-width: 640px) { span, kbd { display: none; } padding: 0 8px; }
   }
   .favorite-toggle {
-    color: var(--app-text-muted, #aab6d3);
+    color: var(--dt-text-muted);
     mat-icon { transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), color 0.15s; font-variation-settings: 'FILL' 0; }
-    &:hover { background: var(--app-purple-light); color: #f59e0b; mat-icon { transform: scale(1.12); } }
+    &:hover { background: var(--dt-accent-soft); color: #f59e0b; mat-icon { transform: scale(1.12); } }
     &.favorited { color: #f59e0b; mat-icon { font-variation-settings: 'FILL' 1; animation: starPop 0.34s cubic-bezier(0.34, 1.56, 0.64, 1); } }
   }
   .top-toggle-btn {
@@ -125,20 +125,20 @@ $font: var(--app-font, 'Segoe UI', system-ui, -apple-system, sans-serif);
     gap: 5px;
     padding: 4px 10px;
     border-radius: 999px;
-    border: 1px solid var(--app-border);
-    background: var(--app-surface-2);
-    color: var(--app-topbar-muted, #d7d7ec);
+    border: 1px solid var(--dt-border);
+    background: var(--dt-surface-2);
+    color: var(--dt-topbar-muted);
     font: inherit;
     font-size: 12px;
     font-weight: 600;
     cursor: pointer;
     white-space: nowrap;
     mat-icon { width: 15px; height: 15px; font-size: 15px; }
-    .state-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--app-text-muted); opacity: 0.55; }
-    .state-dot.on { background: var(--app-success, #30d158); opacity: 1; }
-    &:hover { background: var(--app-purple-light); border-color: var(--app-purple); color: var(--app-topbar-fg); }
-    &.enabled { background: var(--app-purple-light); border-color: var(--app-purple); color: var(--app-topbar-fg); }
-    &.flash { border-color: var(--app-success); color: var(--app-success); }
+    .state-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--dt-text-muted); opacity: 0.55; }
+    .state-dot.on { background: var(--dt-success); opacity: 1; }
+    &:hover { background: var(--dt-accent-soft); border-color: var(--dt-accent); color: var(--dt-topbar-fg); }
+    &.enabled { background: var(--dt-accent-soft); border-color: var(--dt-accent); color: var(--dt-topbar-fg); }
+    &.flash { border-color: var(--dt-success); color: var(--dt-success); }
     @media (max-width: 900px) { .toggle-text { display: none; } padding: 5px 8px; }
   }
   .prefs-wrap {
@@ -148,16 +148,16 @@ $font: var(--app-font, 'Segoe UI', system-ui, -apple-system, sans-serif);
   }
   .prefs-toggle,
   .help-toggle {
-    color: var(--app-topbar-muted, #d7d7ec);
-    &:hover, &.active { background: var(--app-purple-light); color: var(--app-purple-hover); }
+    color: var(--dt-topbar-muted);
+    &:hover, &.active { background: var(--dt-accent-soft); color: var(--dt-accent-hover); }
   }
   .theme-toggle {
-    border-color: var(--dt-border-strong, var(--app-border));
-    background: var(--dt-surface-2, var(--app-surface-2));
-    color: var(--dt-text, var(--app-topbar-fg));
-    mat-icon { transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1); color: var(--dt-warning, #f59e0b); }
+    border-color: var(--dt-border-strong);
+    background: var(--dt-surface-2);
+    color: var(--dt-text);
+    mat-icon { transition: transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1); color: var(--dt-warning); }
   }
-  .theme-toggle:hover { background: var(--app-purple-light); mat-icon { transform: rotate(22deg) scale(1.1); } }
+  .theme-toggle:hover { background: var(--dt-accent-soft); mat-icon { transform: rotate(22deg) scale(1.1); } }
   .theme-toggle:active mat-icon { transform: rotate(-18deg) scale(0.9); }
 
   @media (max-width: 900px) {
@@ -191,7 +191,7 @@ $font: var(--app-font, 'Segoe UI', system-ui, -apple-system, sans-serif);
   }
 }
 
-.nav-toggle { display: none; color: var(--app-topbar-muted, #d7d7ec); }
+.nav-toggle { display: none; color: var(--dt-topbar-muted); }
 
 .workspace {
   display: grid;
@@ -211,7 +211,7 @@ $font: var(--app-font, 'Segoe UI', system-ui, -apple-system, sans-serif);
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  background: var(--app-shell-bg, $bg);
+  background: transparent;
 }
 
 .sidebar-backdrop { display: none; }

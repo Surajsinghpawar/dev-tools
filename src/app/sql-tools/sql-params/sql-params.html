@@ -9,16 +9,7 @@
   </div>
 
   <ng-container toolOptions>
-    <div class="opt-group" role="radiogroup" aria-label="SQL dialect">
-      <span class="opt-label">Dialect</span>
-      <div class="seg-group">
-        @for (d of dialects; track d.value) {
-          <button type="button" role="radio" [attr.aria-checked]="dialect() === d.value" class="seg-btn" [class.active]="dialect() === d.value" (click)="setDialect(d.value)">
-            {{ d.label }}
-          </button>
-        }
-      </div>
-    </div>
+    <app-sql-dialect-selector [dialect]="dialect()" (dialectChange)="setDialect($event)" />
 
     <div class="seg-group" role="radiogroup" aria-label="Output format">
       <button type="button" role="radio" [attr.aria-checked]="outputMode() === 'sql'" class="seg-btn" [class.active]="outputMode() === 'sql'" (click)="setOutputMode('sql')">Executable SQL</button>
@@ -126,6 +117,7 @@
     emptyHint="Bound output appears here"
     [showOutputActions]="!!output()"
     [outputPayload]="output()"
+    [copyVariants]="outputMode() === 'sql' ? sqlCopyVariants : []"
     [downloadFilename]="downloadFilename()"
     shareTool="sql-params"
     [shareState]="{

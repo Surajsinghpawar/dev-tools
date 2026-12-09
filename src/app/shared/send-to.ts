@@ -12,6 +12,8 @@ import { HandoffTarget, ToolHandoffService } from './tool-handoff';
         type="button"
         class="send-btn"
         [disabled]="!payload()"
+        aria-haspopup="menu"
+        [attr.aria-expanded]="open()"
         (click)="toggle($event)"
         title="Send current output into another tool">
         <mat-icon>shortcut</mat-icon>
@@ -37,36 +39,39 @@ import { HandoffTarget, ToolHandoffService } from './tool-handoff';
       display: inline-flex;
       align-items: center;
       gap: 4px;
-      padding: 3px 10px;
-      border-radius: 999px;
-      border: 1px solid var(--app-border);
-      background: var(--app-surface-2, transparent);
-      color: var(--app-text-muted);
-      font-family: var(--app-font, inherit);
+      height: var(--dt-ctrl-h-sm, 28px);
+      padding: 0 10px;
+      border-radius: var(--dt-radius-pill, 999px);
+      border: 1px solid var(--dt-border);
+      background: var(--dt-surface-2, transparent);
+      color: var(--dt-text-muted);
+      font-family: inherit;
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
       white-space: nowrap;
       text-transform: none;
       letter-spacing: 0;
-      transition: all 0.15s;
+      transition: border-color 0.15s, color 0.15s, background-color 0.15s;
     }
     .send-btn mat-icon { font-size: 14px; width: 14px; height: 14px; }
     .send-btn .caret { font-size: 15px; width: 15px; height: 15px; margin-left: -2px; }
-    .send-btn:hover:not(:disabled) { border-color: var(--app-purple); color: var(--app-purple); }
+    .send-btn:hover:not(:disabled) { border-color: var(--dt-accent); color: var(--dt-accent-text); background: var(--dt-accent-soft); }
+    .send-btn:focus-visible { outline: none; box-shadow: var(--dt-focus-ring); border-color: var(--dt-accent); }
     .send-btn:disabled { opacity: 0.45; cursor: not-allowed; }
     .send-menu {
       position: absolute;
       top: calc(100% + 6px);
       right: 0;
       min-width: 195px;
+      max-width: calc(100vw - 24px);
+      max-height: 260px;
+      overflow-y: auto;
       padding: 5px;
-      border-radius: 10px;
-      border: 1px solid var(--app-border-strong, var(--app-border));
-      background: var(--app-topbar-bg, var(--app-surface));
-      backdrop-filter: blur(22px) saturate(180%);
-      -webkit-backdrop-filter: blur(22px) saturate(180%);
-      box-shadow: 0 14px 30px rgba(0, 0, 0, 0.35);
+      border-radius: var(--dt-radius-md, 10px);
+      border: 1px solid var(--dt-border-strong, var(--dt-border));
+      background: var(--dt-popover-bg, var(--dt-surface));
+      box-shadow: var(--dt-shadow-lg, 0 12px 28px rgba(0, 0, 0, 0.28));
       z-index: 40;
       display: flex;
       flex-direction: column;
@@ -79,17 +84,18 @@ import { HandoffTarget, ToolHandoffService } from './tool-handoff';
       width: 100%;
       padding: 7px 10px;
       border: none;
-      border-radius: 7px;
+      border-radius: var(--dt-radius-sm, 7px);
       background: transparent;
-      color: var(--app-text);
+      color: var(--dt-text);
       font-family: inherit;
       font-size: 12px;
       font-weight: 500;
       text-align: left;
       cursor: pointer;
     }
-    .send-item mat-icon { font-size: 15px; width: 15px; height: 15px; color: var(--app-purple); }
-    .send-item:hover { background: var(--app-surface-2); }
+    .send-item mat-icon { font-size: 15px; width: 15px; height: 15px; color: var(--dt-accent-text); }
+    .send-item:hover,
+    .send-item:focus-visible { outline: none; background: var(--dt-surface-2); }
   `],
 })
 export class SendToMenuComponent {

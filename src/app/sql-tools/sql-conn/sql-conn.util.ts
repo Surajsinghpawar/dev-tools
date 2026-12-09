@@ -1,4 +1,4 @@
-export type ConnProvider = 'sqlserver' | 'postgres' | 'mysql' | 'sqlite' | 'oracle' | 'mongodb' | 'redis';
+export type ConnProvider = 'sqlserver' | 'postgres' | 'mysql' | 'mariadb' | 'sqlite' | 'oracle' | 'mongodb' | 'redis';
 export type SqlAuthMode = 'sql' | 'windows' | 'azuread';
 export type SslOption = 'default' | 'disable' | 'prefer' | 'require' | 'verify-full';
 
@@ -33,10 +33,22 @@ export const DEFAULT_PORTS: Record<ConnProvider, string> = {
   sqlserver: '1433',
   postgres: '5432',
   mysql: '3306',
+  mariadb: '3306',
   sqlite: '',
   oracle: '1521',
   mongodb: '27017',
   redis: '6379',
+};
+
+export const CONN_DOTNET_PROVIDERS: Record<ConnProvider, string> = {
+  sqlserver: 'Microsoft.Data.SqlClient',
+  postgres: 'Npgsql',
+  mysql: 'MySqlConnector',
+  mariadb: 'MySqlConnector',
+  oracle: 'Oracle.ManagedDataAccess.Core',
+  sqlite: 'Microsoft.Data.Sqlite',
+  mongodb: 'MongoDB.Driver',
+  redis: 'StackExchange.Redis',
 };
 
 export function defaultConnConfig(provider: ConnProvider = 'sqlserver'): ConnConfig {
@@ -45,7 +57,7 @@ export function defaultConnConfig(provider: ConnProvider = 'sqlserver'): ConnCon
     host: provider === 'sqlite' ? './app.db' : 'localhost',
     port: DEFAULT_PORTS[provider],
     database: provider === 'oracle' ? 'FREEPDB1' : provider === 'redis' ? '0' : 'AppDb',
-    username: provider === 'sqlserver' ? 'sa' : provider === 'postgres' ? 'postgres' : provider === 'mysql' ? 'root' : provider === 'oracle' ? 'system' : '',
+    username: provider === 'sqlserver' ? 'sa' : provider === 'postgres' ? 'postgres' : (provider === 'mysql' || provider === 'mariadb') ? 'root' : provider === 'oracle' ? 'system' : '',
     password: 'YourStrong@Password',
     authMode: 'sql',
     ssl: provider === 'sqlserver' ? 'require' : 'prefer',
@@ -250,12 +262,14 @@ export function generateConnectionStrings(rawCfg: ConnConfig, maskPassword = fal
     return formats;
   }
 
-  if (cfg.provider === 'mysql') {
+  if (cfg.provider === 'mysql' || cfg.provider === 'mariadb') {
+    const isMaria = cfg.provider === 'mariadb';
+    const scheme = isMaria ? 'mariadb' : 'mysql';
     const auth = user ? `${encUriPart(user)}${pass ? `:${encUriPart(pass)}` : ''}@` : '';
     const uriParams: string[] = [];
     if (cfg.ssl === 'require' || cfg.ssl === 'verify-full') uriParams.push(`ssl-mode=${cfg.ssl === 'verify-full' ? 'VERIFY_IDENTITY' : 'REQUIRED'}`);
     for (const [k, v] of extras) uriParams.push(`${encUriPart(k)}=${encUriPart(v)}`);
-    const uri = `mysql://${auth}${host}:${port || '3306'}/${encUriPart(db)}${uriParams.length ? `?${uriParams.join('&')}` : ''}`;
+    const uri = `${scheme}://${auth}${host}:${port || '3306'}/${encUriPart(db)}${uriParams.length ? `?${uriParams.join('&')}` : ''}`;
 
     const adoParts: string[] = [`Server=${host}`, `Port=${port || '3306'}`];
     if (db) adoParts.push(`Database=${db}`);
@@ -279,16 +293,18 @@ export function generateConnectionStrings(rawCfg: ConnConfig, maskPassword = fal
     if (pass) jdbcParams.push(`password=${encUriPart(pass)}`);
     jdbcParams.push(`useSSL=${cfg.ssl === 'disable' ? 'false' : 'true'}`);
     if (cfg.trustCert) jdbcParams.push('allowPublicKeyRetrieval=true');
-    const jdbc = `jdbc:mysql://${host}:${port || '3306'}/${db}?${jdbcParams.join('&')}`;
+    const jdbcPrefix = isMaria ? 'jdbc:mariadb' : 'jdbc:mysql';
+    const jdbcDriver = isMaria ? 'org.mariadb.jdbc.Driver' : 'com.mysql.cj.jdbc.Driver';
+    const jdbc = `${jdbcPrefix}://${host}:${port || '3306'}/${db}?${jdbcParams.join('&')}`;
     const pdo = `mysql:host=${host};port=${port || '3306'};dbname=${db};charset=utf8mb4`;
 
     formats.push(
-      { id: 'uri', label: 'MySQL URI (Prisma / Drizzle / Node)', syntax: 'connstr', value: uri },
+      { id: 'uri', label: `${isMaria ? 'MariaDB' : 'MySQL'} URI (Prisma / Drizzle / Node)`, syntax: 'connstr', value: uri },
       { id: 'ado', label: 'MySqlConnector / .NET ADO.NET', syntax: 'connstr', value: ado },
       { id: 'jdbc', label: 'JDBC', syntax: 'connstr', value: jdbc },
       { id: 'pdo', label: 'PHP PDO DSN', syntax: 'connstr', value: pdo },
-      { id: 'appsettings', label: 'appsettings.json', syntax: 'json', value: toJsonAppSettings('MySqlConnection', ado) },
-      ...toSpringDatasource(jdbc, 'com.mysql.cj.jdbc.Driver', user, pass),
+      { id: 'appsettings', label: 'appsettings.json', syntax: 'json', value: toJsonAppSettings(isMaria ? 'MariaDbConnection' : 'MySqlConnection', ado) },
+      ...toSpringDatasource(jdbc, jdbcDriver, user, pass),
       { id: 'env', label: '.env', syntax: 'connstr', value: `DATABASE_URL="${uri}"` },
     );
     return formats;
@@ -398,11 +414,12 @@ export function parseConnectionString(raw: string): Partial<ConnConfig> {
 
   // Handle URI schemes including jdbc:* prefixes
   const normalized = input.replace(/^jdbc:/i, '');
-  const uriMatch = /^(sqlserver|mssql|postgresql|postgres|mysql|mongodb\+srv|mongodb|rediss?|sqlite):\/\/(.*)$/i.exec(normalized);
+  const uriMatch = /^(sqlserver|mssql|postgresql|postgres|mysql|mariadb|mongodb\+srv|mongodb|rediss?|sqlite):\/\/(.*)$/i.exec(normalized);
   if (uriMatch) {
     const rawScheme = uriMatch[1].toLowerCase();
     let provider: ConnProvider = 'sqlserver';
     if (rawScheme.startsWith('postgres')) provider = 'postgres';
+    else if (rawScheme === 'mariadb') provider = 'mariadb';
     else if (rawScheme === 'mysql') provider = 'mysql';
     else if (rawScheme.startsWith('mongodb')) provider = 'mongodb';
     else if (rawScheme.startsWith('redis')) provider = 'redis';

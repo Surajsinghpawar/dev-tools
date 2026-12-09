@@ -20,7 +20,7 @@
       </div>
     </div>
 
-    <label class="dt-toggle" title="Sort object keys alphabetically">
+    <label class="dt-toggle" title="Sort object keys alphabetically A–Z (reorders output lines and changes line numbers vs. raw input)">
       <input type="checkbox" [checked]="sortKeys()" (change)="toggleSortKeys()" />
       <span class="dt-toggle-track"></span>
       <span class="dt-toggle-label">Sort A–Z</span>
@@ -78,6 +78,9 @@
       [shareState]="{ mode: mode(), input: input() }"
       [targets]="activeSendTargets()"
       (exampleClick)="loadExample()">
+      @if (sortKeys() && output()) {
+        <span panelMeta class="sort-note" title="Sorting keys alphabetically changes line numbers relative to raw input">Keys sorted · line numbers differ from raw input</span>
+      }
       @if (output() && mode() === 'yaml-to-json') {
         <button panelActions type="button" class="dt-btn-ghost" (click)="viewMode.set(viewMode() === 'code' ? 'tree' : 'code')">
           <mat-icon>{{ viewMode() === 'tree' ? 'code' : 'account_tree' }}</mat-icon>

@@ -9,7 +9,18 @@ import { formatEpochReadable } from '../shared/smart-hover.util';
 import { HandoffTarget, readShareState, ToolHandoffService } from '../shared/tool-handoff';
 import { ToolShellComponent } from '../shared/tool-shell';
 import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
-import { createSampleJwt, isSupportedJwtAlg, JwtVerifyStatus, signJwtHmac, toBase64UrlJson, verifyJwtToken } from './jwt.util';
+import {
+  createSampleJwt,
+  generateTestRsaKeypairPem,
+  isSupportedJwtAlg,
+  JwtVerifyStatus,
+  signJwtHmac,
+  signJwtRsa,
+  toBase64UrlJson,
+  verifyJwtToken,
+} from './jwt.util';
+
+type JwtSignAlg = 'HS256' | 'HS384' | 'HS512' | 'RS256';
 
 function defaultGenClaims(): string {
   const now = Math.floor(Date.now() / 1000);
@@ -22,7 +33,7 @@ function defaultGenClaims(): string {
   }, null, 2);
 }
 
-type HmacAlg = 'HS256' | 'HS384' | 'HS512';
+type UnusedHmacType = JwtSignAlg;
 
 function formatDuration(seconds: number): string {
   const abs = Math.abs(Math.round(seconds));
@@ -83,9 +94,11 @@ export class JwtDecoder implements OnInit {
   readonly copiedHeader = signal(false);
   readonly copiedBearer = signal(false);
 
-  readonly genAlg = signal<HmacAlg>('HS256');
+  readonly genAlg = signal<JwtSignAlg>('HS256');
   readonly genKid = signal('');
   readonly genSecret = signal('your-256-bit-secret-key-change-me');
+  readonly genRsaPrivatePem = signal('');
+  readonly genRsaPublicPem = signal('');
   readonly genPayload = signal(defaultGenClaims());
   readonly generatedJwt = signal('');
   readonly genError = signal('');
@@ -128,7 +141,7 @@ export class JwtDecoder implements OnInit {
     const sharedState = readShareState<{
       tab?: 'decode' | 'generate';
       token?: string;
-      genAlg?: HmacAlg;
+      genAlg?: JwtSignAlg;
       genKid?: string;
       genPayload?: string;
     }>();
@@ -159,14 +172,34 @@ export class JwtDecoder implements OnInit {
     void this.verifySignature();
   }
 
-  setGenAlg(alg: HmacAlg): void {
+  setGenAlg(alg: JwtSignAlg): void {
     this.genAlg.set(alg);
+    if (alg === 'RS256' && !this.genRsaPrivatePem()) {
+      void this.generateRsaPair();
+      return;
+    }
     void this.buildJwt();
   }
 
   onGenSecret(event: Event): void {
-    this.genSecret.set((event.target as HTMLInputElement).value);
+    const val = (event.target as HTMLInputElement | HTMLTextAreaElement).value;
+    if (this.genAlg() === 'RS256') {
+      this.genRsaPrivatePem.set(val);
+    } else {
+      this.genSecret.set(val);
+    }
     void this.buildJwt();
+  }
+
+  async generateRsaPair(): Promise<void> {
+    try {
+      const pair = await generateTestRsaKeypairPem();
+      this.genRsaPrivatePem.set(pair.privatePem);
+      this.genRsaPublicPem.set(pair.publicPem);
+      await this.buildJwt();
+    } catch (e: unknown) {
+      this.genError.set(e instanceof Error ? e.message : 'Unable to generate RSA keypair');
+    }
   }
 
   onGenKid(event: Event): void {
@@ -222,27 +255,31 @@ export class JwtDecoder implements OnInit {
   inspectGenerated(): void {
     const tok = this.generatedJwt();
     if (!tok) return;
-    this.verifySecret.set(this.genSecret());
+    this.verifySecret.set(this.genAlg() === 'RS256' ? (this.genRsaPublicPem() || this.genSecret()) : this.genSecret());
     this.tab.set('decode');
     this.setToken(tok);
   }
 
   async buildJwt(): Promise<void> {
-    const secret = this.genSecret();
-    if (!secret) {
-      this.genError.set('Enter a signing secret.');
+    const alg = this.genAlg();
+    const isRsa = alg === 'RS256';
+    const keyMaterial = isRsa ? this.genRsaPrivatePem() : this.genSecret();
+    if (!keyMaterial.trim()) {
+      this.genError.set(isRsa ? 'Paste an RSA PKCS#8 private key PEM or generate a test keypair.' : 'Enter a signing secret.');
       this.generatedJwt.set('');
       return;
     }
     try {
       const claims = JSON.parse(this.genPayload());
       const kid = this.genKid().trim();
-      const headerObj: Record<string, string> = { alg: this.genAlg(), typ: 'JWT' };
+      const headerObj: Record<string, string> = { alg, typ: 'JWT' };
       if (kid) headerObj['kid'] = kid;
       const headerB64 = toBase64UrlJson(headerObj);
       const payloadB64 = toBase64UrlJson(claims);
       const signingInput = `${headerB64}.${payloadB64}`;
-      const sig = await signJwtHmac(signingInput, secret, this.genAlg());
+      const sig = isRsa
+        ? await signJwtRsa(signingInput, keyMaterial, 'RS256')
+        : await signJwtHmac(signingInput, keyMaterial, alg);
       this.generatedJwt.set(`${signingInput}.${sig}`);
       this.genError.set('');
     } catch (e: unknown) {

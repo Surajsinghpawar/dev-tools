@@ -21,6 +21,8 @@ import { downloadTextFile } from '../shared/download';
 import { CodeEditorMarker, MonacoLoaderService } from '../shared/monaco-loader.service';
 import { OutputActionsComponent } from '../shared/output-actions';
 import { ToolActionsService } from '../shared/tool-actions.service';
+import { SQL_DIALECTS } from '../sql-tools/sql-dialect.registry';
+import { SqlDialectService } from '../sql-tools/sql-dialect.service';
 import { buildSendToSubmenu } from '../shared/tool-context-menu';
 import { buildCompressedShareUrl, HandoffTarget, ToolHandoffService } from '../shared/tool-handoff';
 import { buildJsonSchemaObject, dbTableToJsonSchemaDoc } from './json-schema-designer.util';
@@ -138,12 +140,7 @@ export class DbErdDesignerComponent {
   readonly sqlTypes = COMMON_SQL_TYPES;
   readonly accentColors = TABLE_ACCENT_COLORS;
 
-  readonly dialects: { value: DbSqlDialect; label: string }[] = [
-    { value: 'tsql', label: 'SQL Server' },
-    { value: 'postgres', label: 'PostgreSQL' },
-    { value: 'mysql', label: 'MySQL' },
-    { value: 'sqlite', label: 'SQLite' },
-  ];
+  readonly dialects: { value: DbSqlDialect; label: string }[] = SQL_DIALECTS.map(d => ({ value: d.id, label: d.label }));
 
   readonly outputTabs: { value: OutputMode; label: string }[] = [
     { value: 'ddl', label: 'SQL DDL' },
@@ -588,8 +585,11 @@ export class DbErdDesignerComponent {
     }
   }
 
+  private readonly dialectService = inject(SqlDialectService);
+
   setDialect(d: DbSqlDialect): void {
     this.dialect.set(d);
+    this.dialectService.setDialect(d);
   }
 
   selectTable(tableId: string, event?: MouseEvent): void {

@@ -434,7 +434,8 @@ export function buildStyledSpans(
     const tokens = syntaxPipe.transform(text, lang as SyntaxLanguage);
     let pos = 0;
     for (const tok of tokens) {
-      const cls = `json-${tok.type}`;
+      const prefix = lang === 'json' ? 'json' : 'syntax';
+      const cls = `${prefix}-${tok.type}`;
       syntaxClasses.fill(cls, pos, Math.min(text.length, pos + tok.text.length));
       pos += tok.text.length;
     }

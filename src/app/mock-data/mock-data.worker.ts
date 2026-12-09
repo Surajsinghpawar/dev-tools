@@ -1,3 +1,4 @@
+import type { SqlDialect } from '../sql-tools/sql-dialect.registry';
 import { generateMockDataset, MockOutputFormat } from './mock-data.util';
 
 export const MOCK_WORKER_COUNT_THRESHOLD = 40;
@@ -13,7 +14,8 @@ export interface MockDataWorkerClient {
     format: MockOutputFormat,
     tableName: string,
     className: string,
-    seed: number
+    seed: number,
+    dialect?: SqlDialect
   ): Promise<MockWorkerResult>;
   destroy(): void;
 }
@@ -24,13 +26,14 @@ function runSync(
   format: MockOutputFormat,
   tableName: string,
   className: string,
-  seed: number
+  seed: number,
+  dialect: SqlDialect = 'tsql'
 ): MockWorkerResult {
   if (!source.trim()) {
     return { ok: true, output: '', rowCount: 0, sourceKind: 'empty' };
   }
   try {
-    const res = generateMockDataset(source, count, format, tableName, className, seed);
+    const res = generateMockDataset(source, count, format, tableName, className, seed, dialect);
     return { ok: true, ...res };
   } catch (err) {
     return {
@@ -89,23 +92,23 @@ export function createMockDataWorkerClient(): MockDataWorkerClient {
   };
 
   return {
-    async run(source, count, format, tableName, className, seed) {
+    async run(source, count, format, tableName, className, seed, dialect = 'tsql') {
       cancelPending();
       if (!source.trim() || count < MOCK_WORKER_COUNT_THRESHOLD || typeof Worker === 'undefined') {
-        return runSync(source, count, format, tableName, className, seed);
+        return runSync(source, count, format, tableName, className, seed, dialect);
       }
 
       const w = ensureWorker();
-      if (!w) return runSync(source, count, format, tableName, className, seed);
+      if (!w) return runSync(source, count, format, tableName, className, seed, dialect);
 
       const id = ++seq;
       const res = await new Promise<MockWorkerResult>(resolve => {
         pending = { id, resolve };
-        w.postMessage({ id, source, count, format, tableName, className, seed });
+        w.postMessage({ id, source, count, format, tableName, className, seed, dialect });
       });
 
       if (!res.ok && res.error === '__FALLBACK__') {
-        return runSync(source, count, format, tableName, className, seed);
+        return runSync(source, count, format, tableName, className, seed, dialect);
       }
       return res;
     },

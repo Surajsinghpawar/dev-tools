@@ -9,6 +9,10 @@
     <button type="button" class="dt-btn-secondary" (click)="loadExample()">
       <mat-icon>auto_fix_high</mat-icon> Load Sample
     </button>
+    <button type="button" class="dt-btn-secondary" [disabled]="!expression()" (click)="copy()">
+      <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+      {{ copied() ? 'Copied' : 'Copy Expr' }}
+    </button>
     <button type="button" class="dt-btn-ghost" [disabled]="!expression()" (click)="share()">
       <mat-icon>{{ shared() ? 'check' : 'share' }}</mat-icon>
       {{ shared() ? 'Link Copied' : 'Share' }}
@@ -31,10 +35,6 @@
       <span class="dt-toggle-track"></span>
       <span class="dt-toggle-label">6-Field (.NET Sec)</span>
     </label>
-    <button type="button" class="dt-btn-secondary" [disabled]="!expression()" (click)="copy()">
-      <mat-icon>{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
-      {{ copied() ? 'Copied' : 'Copy Expr' }}
-    </button>
   </ng-container>
 
   <ng-container toolExtraOptions>
@@ -96,9 +96,16 @@
     <mat-card class="info-card">
       <div class="dt-panel-header">
         <span class="dt-panel-title">Schedule Breakdown</span>
-        <span class="dialect-badge">
-          {{ r.dialect === 'ncrontab6' ? '6-field (.NET NCrontab / Spring @Scheduled)' : '5-field Standard CRON' }}
-        </span>
+        <div class="dt-panel-actions">
+          <span class="dialect-badge">
+            {{ r.dialect === 'ncrontab6' ? '6-field (.NET NCrontab / Spring @Scheduled)' : '5-field Standard CRON' }}
+          </span>
+          <app-output-actions
+            [payload]="r.summary"
+            copyLabel="Copy Meaning"
+            [showDownload]="false"
+            [showShare]="false" />
+        </div>
       </div>
       <div class="summary-box">
         <h2>{{ r.summary }}</h2>

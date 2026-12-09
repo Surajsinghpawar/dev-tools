@@ -1,5 +1,7 @@
 <app-tool-shell toolPath="sql-sp-dapper" [hasOptions]="true">
   <ng-container toolOptions>
+    <app-sql-dialect-selector [dialects]="spDialects" [dialect]="dialect()" (dialectChange)="setDialect($event)" />
+
     <div class="seg-group" role="radiogroup" aria-label="Output mode">
       <button type="button" role="radio" [attr.aria-checked]="mode() === 'csharp'" class="seg-btn" [class.active]="mode() === 'csharp'" (click)="mode.set('csharp')">C# Dapper Repo</button>
       <button type="button" role="radio" [attr.aria-checked]="mode() === 'exec'" class="seg-btn" [class.active]="mode() === 'exec'" (click)="mode.set('exec')">Test EXEC Script</button>
@@ -57,7 +59,7 @@
     </app-editor-panel>
 
     <app-editor-panel
-      [title]="mode() === 'csharp' ? 'C# Dapper Method' : 'T-SQL EXEC Script'"
+      [title]="mode() === 'csharp' ? 'C# Dapper Method' : 'SQL Test Call Script'"
       mode="output"
       [text]="activeOutput()"
       [hasContent]="!!activeOutput()"
@@ -66,6 +68,7 @@
       emptyHint="Generated code appears here"
       [showOutputActions]="!!activeOutput()"
       [outputPayload]="activeOutput()"
+      [copyVariants]="mode() === 'exec' ? sqlCopyVariants : []"
       [downloadFilename]="mode() === 'csharp' ? repoClassName() + '.cs' : 'exec-proc.sql'"
       shareTool="sql-sp-dapper"
       [shareState]="{ sql: input(), mode: mode(), callKind: callKind(), dtoName: dtoName() }"

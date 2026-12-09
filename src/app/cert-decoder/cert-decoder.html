@@ -1,12 +1,12 @@
-<app-tool-shell toolPath="cert-decoder" [hasOptions]="true">
-  <ng-container toolOptions>
+<app-tool-shell toolPath="cert-decoder" [hasOptions]="false">
+  <div shellHeaderActions class="dt-header-actions">
     <button type="button" class="dt-btn-secondary" (click)="loadSamplePem()">
       <mat-icon>auto_fix_high</mat-icon> Sample PEM Cert
     </button>
     <button type="button" class="dt-btn-secondary" (click)="loadSampleJwk()">
       <mat-icon>key</mat-icon> Sample JWK
     </button>
-  </ng-container>
+  </div>
 
   <div class="io-row">
     <app-editor-panel

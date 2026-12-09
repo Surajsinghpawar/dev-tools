@@ -3,9 +3,8 @@ export type ToolCategory =
   | 'Text'
   | 'SQL & Databases'
   | 'Security & Encoding'
-  | 'API & DevOps'
-  | 'Frameworks'
-  | 'Utilities';
+  | 'Utilities'
+  | 'Angular / .NET';
 
 export interface ToolGuideInfo {
   path: string;
@@ -191,7 +190,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   'query-string': {
     path: 'query-string',
-    category: 'API & DevOps',
+    category: 'Utilities',
     title: 'URL Query ↔ JSON',
     icon: 'manage_search',
     summary: 'Parse full URLs or ?query=strings into decoded JSON + parameter tables, or serialize JSON back to URLs.',
@@ -467,7 +466,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
 
   'csharp-ts': {
     path: 'csharp-ts',
-    category: 'Frameworks',
+    category: 'Angular / .NET',
     title: 'C# Class ↔ TypeScript Interface',
     icon: 'sync_alt',
     summary: 'Convert C# classes, properties, fields, records, and enums into Angular TypeScript interfaces or generate C# models from TS interfaces and classes.',
@@ -480,7 +479,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   'appsettings-env': {
     path: 'appsettings-env',
-    category: 'Frameworks',
+    category: 'Angular / .NET',
     title: 'appsettings.json ↔ .NET Env Vars',
     icon: 'settings',
     summary: 'Convert nested appsettings.json files to Docker/Linux __ variables, Azure App Settings JSON, or Key Vault -- format and back.',
@@ -493,7 +492,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   'curl-client': {
     path: 'curl-client',
-    category: 'Frameworks',
+    category: 'Angular / .NET',
     title: 'cURL → Angular / C# HttpClient',
     icon: 'http',
     summary: 'Convert raw cURL commands from browser DevTools or Swagger into Angular HttpClient, C# HttpClient, .http files, or Fetch.',
@@ -519,7 +518,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   'enum-converter': {
     path: 'enum-converter',
-    category: 'Frameworks',
+    category: 'Angular / .NET',
     title: 'C# Enum ↔ TypeScript Enum & Options',
     icon: 'list_alt',
     summary: 'Convert C# enums (including [Description] / [Display] attributes) into Angular TypeScript enums, unions, and select option lists.',
@@ -532,7 +531,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   'log-unescape': {
     path: 'log-unescape',
-    category: 'API & DevOps',
+    category: 'Angular / .NET',
     title: 'Stack Trace & Log Unescaper',
     icon: 'bug_report',
     summary: 'Format Serilog / App Insights JSON logs and unescape \\r\\n stack traces with syntax coloring, or escape text for C#/JSON.',
@@ -597,7 +596,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   'ng-form': {
     path: 'ng-form',
-    category: 'Frameworks',
+    category: 'Angular / .NET',
     title: 'Angular Reactive Form Generator',
     icon: 'dynamic_form',
     summary: 'Scaffold typed Angular NonNullableFormBuilder FormGroup code and HTML validation markup from C# DTOs or JSON.',
@@ -610,7 +609,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   'openapi-client': {
     path: 'openapi-client',
-    category: 'Frameworks',
+    category: 'Angular / .NET',
     title: 'OpenAPI / Swagger → Angular Client',
     icon: 'api',
     summary: 'Generate injectable Angular HttpClient API services and TypeScript DTO interfaces from OpenAPI 3.x or Swagger 2.0 JSON/YAML.',
@@ -662,7 +661,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   'spring-config': {
     path: 'spring-config',
-    category: 'Frameworks',
+    category: 'Angular / .NET',
     title: 'application.yml ↔ Properties / Env',
     icon: 'settings_applications',
     summary: 'Convert between Spring Boot application.yml, application.properties, Docker/K8s UPPER_SNAKE_CASE environment variables, and Java 21 @ConfigurationProperties records.',
@@ -675,7 +674,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   'java-entity': {
     path: 'java-entity',
-    category: 'Frameworks',
+    category: 'Angular / .NET',
     title: 'JSON / SQL DDL → Java 21 DTO & JPA Entity',
     icon: 'code',
     summary: 'Generate Java 21 records, Lombok @Data/@Builder POJOs, or Spring Data JPA @Entity classes from JSON payloads or SQL CREATE TABLE DDL.',
@@ -688,7 +687,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   'maven-gradle': {
     path: 'maven-gradle',
-    category: 'Frameworks',
+    category: 'Angular / .NET',
     title: 'Maven pom.xml ↔ Gradle DSL Converter',
     icon: 'build_circle',
     summary: 'Translate Maven pom.xml dependencies, scopes, properties, and exclusions to Gradle Groovy or Kotlin (build.gradle.kts) DSL and back.',
@@ -701,7 +700,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   'spring-client': {
     path: 'spring-client',
-    category: 'Frameworks',
+    category: 'Angular / .NET',
     title: 'Spring Boot RestClient / @HttpExchange / Controller',
     icon: 'api',
     summary: 'Generate Spring Boot 3.2 RestClient services, Spring 6 @HttpExchange interfaces, reactive WebClient services, or @RestController stubs from cURL or OpenAPI 3.x.',
@@ -714,7 +713,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   'api-client': {
     path: 'api-client',
-    category: 'API & DevOps',
+    category: 'Angular / .NET',
     title: 'cURL / OpenAPI → Client & Spring Controller',
     icon: 'api',
     summary: 'Convert cURL commands or OpenAPI 3.x (JSON/YAML) into Angular HttpClient, Fetch, C# HttpClient, .http files, Spring RestClient, @HttpExchange, WebClient, or @RestController.',
@@ -727,7 +726,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   },
   'config-env': {
     path: 'config-env',
-    category: 'API & DevOps',
+    category: 'Angular / .NET',
     title: 'Config ↔ .env / YAML / Properties',
     icon: 'settings',
     summary: 'Convert seamlessly between appsettings.json, Spring application.yml, application.properties, Docker/Azure .env variables, Key Vault -- keys, and Java @ConfigurationProperties.',
@@ -738,17 +737,171 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
     formats: ['appsettings.json & Azure JSON', 'Spring application.yml & .properties', 'Docker _ & .NET __ Env Vars', 'Java @ConfigurationProperties Record'],
     tip: 'Great for migrating Docker Compose env vars into .NET appsettings or Spring Boot YAML configs.'
   },
+  'sql-type-mapper': {
+    path: 'sql-type-mapper', category: 'SQL & Databases', title: 'SQL Data Type Mapper', icon: 'compare_arrows',
+    summary: 'Cross-reference SQL types across SQL Server, PostgreSQL, MySQL, MariaDB, Oracle, SQLite, Snowflake, and BigQuery alongside C# and TypeScript equivalents.',
+    howToUse: ['Choose your SQL dialect above and toggle Nullable to compare nullable C# and TS mappings.', 'Click any row to copy a ready-to-use DDL column and DTO snippet.'],
+    formats: ['8 SQL Dialects', 'C# Nullable/Non-Nullable', 'TypeScript Types'],
+    tip: 'Use DateTimeOffset in C# and DATETIMEOFFSET / TIMESTAMPTZ in SQL for API timestamps.'
+  },
+  'sql-cheatsheet': {
+    path: 'sql-cheatsheet', category: 'SQL & Databases', title: 'SQL Dialect Cheat Sheet', icon: 'menu_book',
+    summary: 'Copy dialect-accurate TOP/LIMIT pagination, atomic UPSERT/MERGE, string aggregation, and date arithmetic snippets.',
+    howToUse: ['Pick your target SQL database from the shared dialect bar.', 'Click Copy on any pattern card to copy its SQL script.'],
+    formats: ['Pagination', 'Atomic UPSERT / MERGE', 'String Aggregation', 'UTC Date Math'],
+    tip: 'Oracle 12c+ supports standard OFFSET ... FETCH NEXT pagination just like SQL Server.'
+  },
+  'sql-plan': {
+    path: 'sql-plan', category: 'SQL & Databases', title: 'SQL Execution Plan Viewer (.sqlplan)', icon: 'insights',
+    summary: 'Inspect SQL Server .sqlplan XML execution plans offline to spot full Table Scans, Key Lookups, warnings, and Missing Index recommendations.',
+    howToUse: ['Save an estimated or actual plan as .sqlplan XML from SSMS or Azure Data Studio and paste or upload it.', 'Review costly operators and copy the suggested CREATE NONCLUSTERED INDEX DDL.'],
+    formats: ['ShowPlanXML (.sqlplan)', 'Operator Subtree Cost', 'Missing Index DDL'],
+    tip: 'Eliminate Key Lookups on hot queries by adding queried columns into an index INCLUDE list.'
+  },
+  'sql-sp-crud': {
+    path: 'sql-sp-crud', category: 'SQL & Databases', title: 'Stored Procedure CRUD Generator', icon: 'terminal',
+    summary: 'Scaffold GetById, Insert, Update, and Delete stored procedures or functions directly from CREATE TABLE DDL.',
+    howToUse: ['Paste a CREATE TABLE statement on the left and choose T-SQL, PostgreSQL, MySQL, MariaDB, or Oracle.', 'Copy the generated procedures as raw SQL or C# string literals.'],
+    formats: ['T-SQL Stored Procs', 'PostgreSQL Functions', 'MySQL / MariaDB Procs', 'Oracle PL/SQL'],
+    tip: 'Send generated procedures straight to Stored Procedure → C# Dapper afterward.'
+  },
+  'dto-validator': {
+    path: 'dto-validator', category: 'Angular / .NET', title: 'DTO → FluentValidation / DataAnnotations', icon: 'fact_check',
+    summary: 'Convert C# DTO classes or records (and existing validation attributes) into FluentValidation AbstractValidator rules or annotated DTOs.',
+    howToUse: ['Paste a C# DTO on the left and choose FluentValidation or DataAnnotations.', 'Copy or download the generated validator class.'],
+    formats: ['FluentValidation AbstractValidator<T>', 'System.ComponentModel.DataAnnotations'],
+    tip: 'Translates [Required], [StringLength], [EmailAddress], [Phone], [Url], and [Range] automatically.'
+  },
+  'dotnet-endpoints': {
+    path: 'dotnet-endpoints', category: 'Angular / .NET', title: '.NET Minimal API & Controller Scaffolder', icon: 'route',
+    summary: 'Generate ASP.NET Core MapGroup / TypedResults Minimal APIs or [ApiController] CRUD actions directly from a C# DTO.',
+    howToUse: ['Paste a C# DTO, pick Minimal API or [ApiController], and adjust the base route prefix.', 'Copy the endpoint scaffold into your .NET 8/9 API project.'],
+    formats: ['Minimal API MapGroup + TypedResults', '[ApiController] + ProducesResponseType'],
+    tip: 'Pairs well with the Angular HttpClient Service generator.'
+  },
+  'date-format-tester': {
+    path: 'date-format-tester', category: 'Angular / .NET', title: '.NET ↔ Angular Date Format Tester', icon: 'event_note',
+    summary: 'Translate .NET DateTime custom format strings into Angular DatePipe format patterns with live output preview.',
+    howToUse: ['Edit the .NET format string or load a preset above.', 'Compare .NET ToString output side-by-side with Angular {{ value | date:... }}.'],
+    formats: ['.NET C# DateTime Specifiers', 'Angular DatePipe Tokens'],
+    tip: '.NET uses "tt" for AM/PM and "ddd" for weekday, whereas Angular DatePipe uses "a" and "EEE".'
+  },
+  'ng-service-gen': {
+    path: 'ng-service-gen', category: 'Angular / .NET', title: 'C# Controller → Angular HttpClient Service', icon: 'webhook',
+    summary: 'Generate typed Angular HttpClient injectable services and TypeScript interfaces from C# ASP.NET Core controllers.',
+    howToUse: ['Paste a C# [ApiController] class with [HttpGet]/[HttpPost]/[HttpPut]/[HttpDelete] attributes.', 'Copy the generated Angular service directly into your frontend app.'],
+    formats: ['Angular 19/22 inject(HttpClient)', 'Route Parameter Interpolation', 'Typed Observables'],
+    tip: 'Also check out cURL / OpenAPI → Client Code for OpenAPI 3.x specs.'
+  },
+  'markup-formatter': {
+    path: 'markup-formatter', category: 'JSON & Data', title: 'XML / HTML / CSS Formatter & Minifier', icon: 'html',
+    summary: 'Format messy XML, HTML, or CSS with clean indentation or minify into a compact single line.',
+    howToUse: ['Select XML, HTML, or CSS above, choose Beautify or Minify, and paste or upload your file.', 'Use Output → Input to chain passes or copy/download cleanly.'],
+    formats: ['XML', 'HTML5 Void Tags', 'CSS Beautify & Minify'],
+    tip: 'HTML mode automatically preserves void elements like <input> and <br> without false indentation drift.'
+  },
+  'xpath-tester': {
+    path: 'xpath-tester', category: 'JSON & Data', title: 'XPath 1.0 Query Tester', icon: 'troubleshoot',
+    summary: 'Evaluate live XPath 1.0 expressions against XML documents offline and export matched nodes as JSON.',
+    howToUse: ['Paste XML on the left and type an XPath query such as //book/title/text() or count(//book).', 'Copy or download matching node results as JSON.'],
+    formats: ['XPath 1.0 Node Sets', 'Scalar Numbers / Strings / Booleans'],
+    tip: 'Runs natively using your browser DOMParser and document.evaluate.'
+  },
+  'text-counter': {
+    path: 'text-counter', category: 'Text', title: 'Word, Character & Byte Counter', icon: 'analytics',
+    summary: 'Count words, characters with and without spaces, lines, sentences, paragraphs, UTF-8 bytes, reading time, and top terms.',
+    howToUse: ['Paste or upload any document to see real-time metrics.', 'Toggle stop-word filtering to inspect top meaningful keywords.'],
+    formats: ['UTF-8 Byte Length', 'Reading & Speaking Time', 'Top Word Frequency'],
+    tip: 'Helpful for checking database VARCHAR byte budgets when storing multi-byte Unicode text.'
+  },
+  'markdown-preview': {
+    path: 'markdown-preview', category: 'Text', title: 'Markdown Safe Preview & HTML Export', icon: 'preview',
+    summary: 'Edit GitHub-flavored Markdown with headings, tables, code blocks, and links while safely exporting escaped HTML.',
+    howToUse: ['Write Markdown on the left to inspect the live preview on the right.', 'Switch to Sanitized HTML or copy/download the HTML file.'],
+    formats: ['GFM Tables & Fenced Code', 'XSS-Safe URL Filtering', 'Clean HTML Export'],
+    tip: 'No raw HTML script injection — all links and elements are strictly sanitized.'
+  },
+  'number-byte-converter': {
+    path: 'number-byte-converter', category: 'Utilities', title: 'Number Base & Byte Size Converter', icon: 'calculate',
+    summary: 'Convert arbitrary-precision BigInt integers across Binary, Octal, Decimal, and Hex, alongside SI/IEC byte sizes.',
+    howToUse: ['Choose the input radix and enter a number, or enter a byte value and unit (KB vs KiB).', 'Copy conversions from either output panel.'],
+    formats: ['BigInt Radix 2/8/10/16', 'SI (KB/MB/GB) vs IEC (KiB/MiB/GiB)'],
+    tip: 'Supports underscore and comma grouping separators like CAFE_BABE.'
+  },
+  'http-reference': {
+    path: 'http-reference', category: 'Utilities', title: 'HTTP Status Code & Header Reference', icon: 'http',
+    summary: 'Search HTTP status codes alongside ASP.NET Core StatusCodes.* constants and essential security/caching headers.',
+    howToUse: ['Filter by status code (e.g. 422), keyword, or ASP.NET constant.', 'Click any row to copy its snippet and recommendation.'],
+    formats: ['2xx–5xx Status Codes', '.NET StatusCodes.*', 'CORS / HSTS / CSP Headers'],
+    tip: 'Use 409 Conflict for concurrency clashes and 422 Unprocessable Entity for semantic domain failures.'
+  },
+  'totp': {
+    path: 'totp', category: 'Security & Encoding', title: 'TOTP Authenticator / 2FA Tool', icon: 'pin',
+    summary: 'Generate and verify live RFC 6238 6-digit TOTP codes using Web Crypto HMAC and export otpauth:// provisioning URIs.',
+    howToUse: ['Paste a Base32 authenticator secret or click RFC 6238 Test Secret.', 'Enter a 6-digit candidate in Verify Code to check whether it matches the live token.'],
+    formats: ['Base32 Secrets', 'HMAC SHA-1 / SHA-256 / SHA-512', 'otpauth:// URIs'],
+    tip: 'Your Base32 secret never leaves the browser — tokens are computed completely offline.'
+  },
+  'password-tool': {
+    path: 'password-tool', category: 'Security & Encoding', title: 'Password Generator & Entropy Analyzer', icon: 'password',
+    summary: 'Generate CSPRNG passwords or multi-word passphrases and evaluate bit entropy and structural hygiene locally.',
+    howToUse: ['Choose Random Password or Word Passphrase and adjust length.', 'Paste any password on the first line to inspect its offline entropy rating.'],
+    formats: ['crypto.getRandomValues CSPRNG', 'Multi-Word Passphrases', 'Entropy Bits'],
+    tip: 'Aim for >= 60 bits for standard accounts and >= 80 bits for admin credentials.'
+  },
+  'chmod': {
+    path: 'chmod', category: 'Security & Encoding', title: 'Unix chmod Permission Calculator', icon: 'admin_panel_settings',
+    summary: 'Toggle Owner, Group, Other, and special bits (setuid/setgid/sticky) to compute octal modes, symbolic strings, and umask equivalents.',
+    howToUse: ['Toggle permission switches or type an octal value like 0755 or 4755.', 'Copy the ready-to-run chmod command.'],
+    formats: ['Octal (0644 / 0755 / 4755)', 'Symbolic (-rwxr-xr-x)', 'umask Calculator'],
+    tip: 'Use 0600 for SSH private keys and 0755 for executable scripts.'
+  },
+  'semver': {
+    path: 'semver', category: 'Utilities', title: 'SemVer 2.0 Comparer & Range Tester', icon: 'upgrade',
+    summary: 'Compare SemVer 2.0 versions including prerelease tags, test ^ / ~ / >= ranges, compute next bumps, and sort version lists.',
+    howToUse: ['Enter Version A, Version B, and an npm/NuGet range above.', 'Paste multiple versions on the left to sort them from newest to oldest.'],
+    formats: ['SemVer 2.0 Prerelease Ordering', 'Caret (^) & Tilde (~) Ranges', 'Multi-Version Sorter'],
+    tip: '2.4.0-rc.2 always orders lower than 2.4.0 according to SemVer 2.0 precedence rules.'
+  },
+  'k8s-compose-validator': {
+    path: 'k8s-compose-validator', category: 'Utilities', title: 'Docker Compose & Kubernetes YAML Validator', icon: 'cloud_done',
+    summary: 'Validate multi-document Kubernetes manifests and Docker Compose YAML offline for syntax and operational best practices.',
+    howToUse: ['Paste or upload a Compose or Kubernetes YAML manifest on the left.', 'Review findings (mutable :latest tags, missing resource limits, probes) and copy parsed JSON.'],
+    formats: ['Docker Compose services', 'Kubernetes Deployments/Services', 'Multi-Document YAML'],
+    tip: 'Pin explicit image digests or semver tags instead of :latest for reproducible rollouts.'
+  },
+  'qr-generator': {
+    path: 'qr-generator', category: 'Utilities', title: 'Offline QR Code Generator (SVG)', icon: 'qr_code_2',
+    summary: 'Encode URLs, Wi-Fi configurations, or otpauth:// URIs as crisp vector SVG QR codes 100% locally in your browser.',
+    howToUse: ['Enter text, URL, or pick a Wi-Fi / URL preset.', 'Customize foreground/background colors and download the crisp SVG.'],
+    formats: ['SVG Vector QR', 'URL & Wi-Fi Payloads', 'Zero Network Requests'],
+    tip: 'Works completely air-gapped — safe for internal staging URLs or TOTP provisioning URIs.'
+  },
+  'css-studio': {
+    path: 'css-studio', category: 'Utilities', title: 'CSS Gradient, Box-Shadow & px ↔ rem Studio', icon: 'gradient',
+    summary: 'Design CSS linear/radial gradients and multi-parameter box-shadows alongside a live px ↔ rem unit scale table.',
+    howToUse: ['Adjust gradient colors/angle, box-shadow offsets, and root font pixel size.', 'Copy the generated CSS rule and custom property spacing scale.'],
+    formats: ['Linear & Radial Gradients', 'Box Shadow', 'px ↔ rem Custom Properties'],
+    tip: 'Keep root font-size at 16px unless your design system overrides :root explicitly.'
+  },
+  'svg-optimizer': {
+    path: 'svg-optimizer', category: 'Utilities', title: 'SVG Optimizer & Previewer', icon: 'draw',
+    summary: 'Clean up exported SVGs locally by stripping comments, metadata, and redundant decimal precision while showing exact byte savings.',
+    howToUse: ['Paste or upload a raw .svg file from Figma/Illustrator on the left.', 'Copy the minified SVG markup or Data URI with live preview.'],
+    formats: ['Compact Vector SVG', 'Metadata/Comment Stripping', 'SVG Data URI Export'],
+    tip: 'Rounding decimals to 2 digits preserves sharp UI icon geometry while slashing payload size.'
+  },
   tools: {
     path: 'tools',
     category: 'JSON & Data',
     title: 'All Tools Directory',
     icon: 'apps',
-    summary: 'Browse, search, and star every developer utility grouped across JSON & Data, Text, SQL & Databases, Security & Encoding, API/DevOps, Frameworks, and Utilities.',
+    summary: 'Browse, search, and star every developer utility grouped across JSON & Data, Text, Security & Encoding, Utilities, SQL & Databases, and Angular / .NET.',
     howToUse: [
       'Filter by keyword or click any category pill to narrow down tools.',
       'Click the star icon on any card to pin it to your Favorites filter in the sidebar.'
     ],
-    formats: ['7 Workflow Categories', 'Live Keyword Search', 'Favorite Pinning'],
+    formats: ['6 Workflow Categories', 'Live Keyword Search', 'Favorite Pinning'],
     tip: 'Press Ctrl+K anywhere in the app to open the Quick Jump command palette.'
   }
 };

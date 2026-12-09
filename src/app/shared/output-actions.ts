@@ -3,7 +3,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { copyToClipboard } from './clipboard';
 import { downloadTextFile } from './download';
 import { SendToMenuComponent } from './send-to';
-import { buildShareUrl, HandoffTarget } from './tool-handoff';
+import { buildCompressedShareUrl, HandoffTarget } from './tool-handoff';
 
 export interface OutputCopyVariant {
   id: string;
@@ -83,10 +83,10 @@ export interface OutputCopyVariant {
           class="copy-btn"
           [disabled]="!hasSharePayload()"
           (click)="share()"
-          title="Copy shareable link with current input & options"
-          aria-label="Copy shareable link">
-          <mat-icon>{{ shared() ? 'check' : 'share' }}</mat-icon>
-          <span>{{ shared() ? 'Link Copied' : 'Share' }}</span>
+          [title]="shareStatus() === 'too-large' ? 'Input exceeds the 4000-character compressed URL limit — download or copy instead' : 'Copy compressed shareable link with current input & options'"
+          aria-label="Copy compressed shareable link">
+          <mat-icon>{{ shareStatus() === 'copied' ? 'check' : (shareStatus() === 'too-large' ? 'warning_amber' : 'share') }}</mat-icon>
+          <span>{{ shareStatus() === 'copied' ? 'Link Copied' : (shareStatus() === 'too-large' ? 'Too long for URL' : 'Share') }}</span>
         </button>
       }
       @if (targets().length > 0) {
@@ -116,7 +116,8 @@ export class OutputActionsComponent {
 
   readonly copied = signal(false);
   readonly copiedVariantLabel = signal('Copied');
-  readonly shared = signal(false);
+  readonly shareStatus = signal<'idle' | 'copied' | 'too-large'>('idle');
+  readonly shared = computed(() => this.shareStatus() === 'copied');
   readonly menuOpen = signal(false);
 
   readonly hasPayload = computed(() => Boolean(this.payload()));
@@ -184,10 +185,15 @@ export class OutputActionsComponent {
   async share(): Promise<void> {
     const tool = this.shareTool();
     if (!tool || !this.hasSharePayload()) return;
-    const url = buildShareUrl(tool, this.shareState() ?? this.payload());
+    const { url, tooLarge } = await buildCompressedShareUrl(tool, this.shareState() ?? this.payload(), 4000);
+    if (tooLarge) {
+      this.shareStatus.set('too-large');
+      setTimeout(() => this.shareStatus.set('idle'), 3000);
+      return;
+    }
     if (await copyToClipboard(url)) {
-      this.shared.set(true);
-      setTimeout(() => this.shared.set(false), 2000);
+      this.shareStatus.set('copied');
+      setTimeout(() => this.shareStatus.set('idle'), 2000);
     }
   }
 }

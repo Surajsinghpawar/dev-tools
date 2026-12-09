@@ -159,12 +159,7 @@ function parseFromTypeScript(raw: string): MockFieldSpec[] {
   return specs;
 }
 
-function sqlLiteral(v: unknown): string {
-  if (v === null || v === undefined) return 'NULL';
-  if (typeof v === 'boolean') return v ? '1' : '0';
-  if (typeof v === 'number') return String(v);
-  return `'${String(v).replace(/'/g, "''")}'`;
-}
+import { serializeLiteralByDialect, SqlDialect } from '../sql-tools/sql-dialect.registry';
 
 function csLiteral(v: unknown): string {
   if (v === null || v === undefined) return 'null';
@@ -186,7 +181,8 @@ export function generateMockDataset(
   format: MockOutputFormat,
   tableName = 'orders',
   className = 'OrderDto',
-  seed = 1
+  seed = 1,
+  dialect: SqlDialect = 'tsql'
 ): { output: string; rowCount: number; sourceKind: string } {
   const trimmed = source.trim();
   if (!trimmed) return { output: '', rowCount: 0, sourceKind: 'empty' };
@@ -229,8 +225,13 @@ export function generateMockDataset(
   } else if (format === 'sql') {
     const safeTbl = tableName.trim() || 'records';
     const colList = cols.join(', ');
-    const values = rows.map(r => `  (${cols.map(c => sqlLiteral(r[c])).join(', ')})`).join(',\n');
-    output = `INSERT INTO ${safeTbl} (${colList})\nVALUES\n${values};`;
+    if (dialect === 'oracle' && rows.length > 1) {
+      const intoClauses = rows.map(r => `  INTO ${safeTbl} (${colList}) VALUES (${cols.map(c => serializeLiteralByDialect(r[c], dialect)).join(', ')})`).join('\n');
+      output = `INSERT ALL\n${intoClauses}\nSELECT 1 FROM dual;`;
+    } else {
+      const values = rows.map(r => `  (${cols.map(c => serializeLiteralByDialect(r[c], dialect)).join(', ')})`).join(',\n');
+      output = `INSERT INTO ${safeTbl} (${colList})\nVALUES\n${values};`;
+    }
   } else if (format === 'csv') {
     output = [cols.map(csvCell).join(','), ...rows.map(r => cols.map(c => csvCell(r[c])).join(','))].join('\n');
   } else if (format === 'typescript') {

@@ -21,7 +21,12 @@ import {
   SqlKeywordCase,
   SqlStringExportFormat,
 } from '../sql-formatter.util';
-import { SqlDialect } from '../sql-tools.util';
+import {
+  SQL_DIALECT_MAP,
+  SqlDialect,
+} from '../sql-dialect.registry';
+import { SqlDialectSelectorComponent } from '../sql-dialect-selector';
+import { SqlDialectService } from '../sql-dialect.service';
 import { computeEditorMetrics, formatBytes } from '../../json-converter/json-converter.util';
 
 type FormatterMode = 'beautify' | 'minify';
@@ -30,24 +35,29 @@ const SAMPLE_SQL_BY_DIALECT: Record<SqlDialect, string> = {
   tsql: `with active_orders as (select o.id, o.customer_id, o.total_amount, o.created_at from [dbo].[orders] o with (nolock) where o.status in ('paid','shipped') and o.created_at >= '2026-01-01') select top 50 c.id, c.full_name, count(ao.id) as order_count, sum(ao.total_amount) as total_spent, case when sum(ao.total_amount) >= 1000 then 'VIP' else 'Standard' end as tier from [dbo].[customers] c inner join active_orders ao on ao.customer_id = c.id left join [dbo].[customer_profiles] cp on cp.customer_id = c.id where c.country = 'US' and c.is_active = 1 group by c.id, c.full_name having count(ao.id) > 1 order by total_spent desc;`,
   postgres: `with active_orders as (select o.id, o.customer_id, o.total_amount, o.created_at from orders o where o.status in ('paid','shipped') and o.created_at >= '2026-01-01') select c.id, c.full_name, count(ao.id) as order_count, sum(ao.total_amount) as total_spent, case when sum(ao.total_amount) >= 1000 then 'VIP' else 'Standard' end as tier from customers c inner join active_orders ao on ao.customer_id = c.id left join customer_profiles cp on cp.customer_id = c.id where c.country = 'US' and c.is_active = true group by c.id, c.full_name having count(ao.id) > 1 order by total_spent desc limit 50;`,
   mysql: "select c.id, c.full_name, count(o.id) as order_count, sum(o.total_amount) as total_spent from `customers` c inner join `orders` o on o.customer_id = c.id where o.status in ('paid', 'shipped') and c.is_active = 1 group by c.id, c.full_name order by total_spent desc limit 50;",
-  sqlite: `select c.id, c.full_name, count(o.id) as order_count, sum(o.total_amount) as total_spent from "customers" c left join "orders" o on o.customer_id = c.id where o.status in ('paid', 'shipped') and c.is_active = 1 group by c.id, c.full_name order by total_spent desc limit 50;`
+  mariadb: "select c.id, c.full_name, count(o.id) as order_count, sum(o.total_amount) as total_spent from `customers` c inner join `orders` o on o.customer_id = c.id where o.status in ('paid', 'shipped') and c.is_active = true group by c.id, c.full_name order by total_spent desc limit 50;",
+  oracle: `DECLARE v_min NUMBER(10, 2) := 100; BEGIN SELECT c.id, NVL(c.full_name, 'Guest') AS full_name, COUNT(o.id) AS order_count, SUM(o.total_amount) AS total_spent FROM "customers" c INNER JOIN "orders" o ON o.customer_id = c.id WHERE o.status IN ('paid', 'shipped') AND o.total_amount >= v_min GROUP BY c.id, c.full_name ORDER BY total_spent DESC FETCH FIRST 50 ROWS ONLY; END;`,
+  sqlite: `select c.id, c.full_name, count(o.id) as order_count, sum(o.total_amount) as total_spent from "customers" c left join "orders" o on o.customer_id = c.id where o.status in ('paid', 'shipped') and c.is_active = 1 group by c.id, c.full_name order by total_spent desc limit 50;`,
+  snowflake: `select c.id, c.full_name, count(o.id) as order_count, sum(o.total_amount) as total_spent from "PUBLIC"."customers" c inner join "PUBLIC"."orders" o on o.customer_id = c.id where o.status in ('paid', 'shipped') qualify row_number() over (order by sum(o.total_amount) desc) <= 50;`,
+  bigquery: "select c.id, c.full_name, count(o.id) as order_count, sum(o.total_amount) as total_spent from `analytics.customers` c inner join `analytics.orders` o on o.customer_id = c.id where o.status in ('paid', 'shipped') group by 1, 2 order by total_spent desc limit 50;",
 };
 
 @Component({
   selector: 'app-sql-formatter',
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightInputDirective, ToolShellComponent, EditorPanelComponent],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightInputDirective, ToolShellComponent, EditorPanelComponent, SqlDialectSelectorComponent],
   standalone: true,
   templateUrl: './sql-formatter.html',
   styleUrl: './sql-formatter.scss'
 })
 export class SqlFormatterTool implements AfterViewInit {
   private readonly handoff = inject(ToolHandoffService);
+  private readonly dialectService = inject(SqlDialectService);
   private readonly syntaxPipe = new SyntaxHighlightPipe();
 
   @ViewChild('sqlPre') sqlPre?: ElementRef<HTMLElement>;
   @ViewChild('outputPre') outputPre?: ElementRef<HTMLElement>;
 
-  readonly dialect = signal<SqlDialect>('tsql');
+  readonly dialect = signal<SqlDialect>(this.dialectService.dialect());
   readonly mode = signal<FormatterMode>('beautify');
   readonly keywordCase = signal<SqlKeywordCase>('upper');
   readonly functionCase = signal<SqlKeywordCase>('upper');
@@ -67,8 +77,8 @@ export class SqlFormatterTool implements AfterViewInit {
   readonly highlightedLine = signal<number | null>(null);
   readonly shared = signal(false);
 
-  readonly lintWarnings = computed(() => lintSql(this.output() || this.input()));
-  readonly hasNolockWarning = computed(() => this.lintWarnings().some(w => w.rule === 'nolock'));
+  readonly lintWarnings = computed(() => lintSql(this.output() || this.input(), this.dialect()));
+  readonly hasNolockWarning = computed(() => this.lintWarnings().some(w => w.rule === 'nolock' || w.rule === 'nolock-dialect'));
   readonly repairedWrapCount = computed(() =>
     this.input().trim() ? repairWrappedSql(this.input()).repairedCount : 0
   );
@@ -126,12 +136,7 @@ export class SqlFormatterTool implements AfterViewInit {
     { path: 'diff', label: 'Diff Viewer', icon: 'difference' },
   ];
 
-  readonly dialects: { value: SqlDialect; label: string }[] = [
-    { value: 'tsql',     label: 'SQL Server' },
-    { value: 'postgres', label: 'PostgreSQL' },
-    { value: 'mysql',    label: 'MySQL' },
-    { value: 'sqlite',   label: 'SQLite' },
-  ];
+  readonly dialectMeta = computed(() => SQL_DIALECT_MAP[this.dialect()]);
 
   readonly widths = [60, 80, 100, 120];
 
@@ -141,7 +146,7 @@ export class SqlFormatterTool implements AfterViewInit {
     if (!target?.closest('.split-copy')) {
       this.copyMenuOpen.set(false);
     }
-    if (!target?.closest('.lint-anchor') && !target?.closest('.dt-status-badge.clickable')) {
+    if (!target?.closest('.lint-anchor') && !target?.closest('.status-badge.interactive')) {
       this.lintMenuOpen.set(false);
     }
   }
@@ -223,6 +228,7 @@ export class SqlFormatterTool implements AfterViewInit {
 
   setDialect(dialect: SqlDialect): void {
     this.dialect.set(dialect);
+    this.dialectService.setDialect(dialect);
     this.run();
   }
 

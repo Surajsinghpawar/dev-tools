@@ -6,25 +6,11 @@
   </div>
 
   <ng-container toolOptions>
-    <div class="opt-group" role="radiogroup" aria-label="Source SQL dialect">
-      <span class="opt-label">From</span>
-      <div class="seg-group">
-        @for (d of dialects; track d.value) {
-          <button type="button" role="radio" [attr.aria-checked]="fromDialect() === d.value" class="seg-btn" [class.active]="fromDialect() === d.value" (click)="setFrom(d.value)">{{ d.label }}</button>
-        }
-      </div>
-    </div>
+    <app-sql-dialect-selector label="From" ariaLabel="Source SQL dialect" [dialect]="fromDialect()" (dialectChange)="setFrom($event)" />
 
     <span class="arrow-sep" aria-hidden="true">→</span>
 
-    <div class="opt-group" role="radiogroup" aria-label="Target SQL dialect">
-      <span class="opt-label">To</span>
-      <div class="seg-group">
-        @for (d of dialects; track d.value) {
-          <button type="button" role="radio" [attr.aria-checked]="toDialect() === d.value" class="seg-btn" [class.active]="toDialect() === d.value" (click)="setTo(d.value)">{{ d.label }}</button>
-        }
-      </div>
-    </div>
+    <app-sql-dialect-selector label="To" ariaLabel="Target SQL dialect" [dialect]="toDialect()" (dialectChange)="setTo($event)" />
 
     <label class="dt-toggle">
       <input type="checkbox" [checked]="formatOutput()" (change)="toggleFormat()" />
@@ -70,14 +56,22 @@
       [hasContent]="!!output()"
       [valid]="!!output()"
       [validLabel]="notes().length ? notes().length + ' rules applied' : 'Translated'"
+      [warningLabel]="warnings().length ? warnings().length + ' review note(s)' : ''"
       emptyHint="Translated SQL appears here"
       [showOutputActions]="!!output()"
       [outputPayload]="output()"
+      [copyVariants]="sqlCopyVariants"
       [downloadFilename]="'converted-' + toDialect() + '.sql'"
       shareTool="sql-dialect"
       [shareState]="{ sql: input(), from: fromDialect(), to: toDialect(), format: formatOutput() }"
       [targets]="sendTargets"
       (exampleClick)="loadExample()">
+      @if (warnings().length) {
+        <div class="warnings-bar" role="status" aria-label="Cannot convert cleanly warnings">
+          <strong class="warn-title">Cannot convert cleanly:</strong>
+          @for (w of warnings(); track w) { <span class="warn-chip">{{ w }}</span> }
+        </div>
+      }
       @if (notes().length) {
         <div class="notes-bar">
           @for (n of notes(); track n) { <span class="note-chip">{{ n }}</span> }

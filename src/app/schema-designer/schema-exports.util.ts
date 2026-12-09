@@ -163,7 +163,7 @@ function mapColToPrismaType(col: DbColumn): string {
 /** Exports a DbSchemaModel to Prisma Schema (models, relations, indexes). */
 export function generatePrismaSchema(model: DbSchemaModel, dialect: DbSqlDialect = 'postgres'): string {
   if (!model.tables.length) return '// Add tables to generate schema.prisma';
-  const provider = dialect === 'tsql' ? 'sqlserver' : dialect === 'mysql' ? 'mysql' : dialect === 'sqlite' ? 'sqlite' : 'postgresql';
+  const provider = dialect === 'tsql' ? 'sqlserver' : (dialect === 'mysql' || dialect === 'mariadb') ? 'mysql' : dialect === 'sqlite' ? 'sqlite' : 'postgresql';
   const tablesById = new Map(model.tables.map(t => [t.id, t]));
   const lines: string[] = [
     'datasource db {',

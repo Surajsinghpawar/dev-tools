@@ -4,6 +4,10 @@
       <mat-icon>auto_fix_high</mat-icon>
       <span>Load Sample</span>
     </button>
+    <button type="button" class="dt-btn-secondary" [disabled]="!jsonRaw().trim() || !!jsonError()" (click)="inferSchemaFromData()" title="Generate a starter JSON Schema from the JSON payload">
+      <mat-icon>schema</mat-icon>
+      <span>Infer Schema</span>
+    </button>
     <button type="button" class="dt-btn-ghost" [disabled]="!jsonRaw() && !schemaRaw()" (click)="clearAll()" title="Clear both editors">
       <mat-icon>clear</mat-icon>
       <span>Clear All</span>
@@ -15,11 +19,6 @@
   </div>
 
   <ng-container toolOptions>
-    <button type="button" class="dt-btn-secondary" [disabled]="!jsonRaw().trim() || !!jsonError()" (click)="inferSchemaFromData()" title="Generate a starter JSON Schema from the JSON payload">
-      <mat-icon>schema</mat-icon>
-      <span>Infer Schema from JSON</span>
-    </button>
-
     <button type="button" class="dt-btn-primary" [disabled]="!canValidate()" (click)="validate()">
       <mat-icon>rule</mat-icon>
       <span>Validate</span>

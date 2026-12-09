@@ -9,7 +9,7 @@
   flex: 1 1 280px;
   min-width: 180px;
   font-family: s.$code-font;
-  font-size: var(--dt-font-code, 12.5px);
+  font-size: var(--dt-font-sm);
 }
 
 .status-pill {
@@ -104,8 +104,12 @@
 
 .pool-pair {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
+
+  @media (max-width: 520px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .outputs-col {

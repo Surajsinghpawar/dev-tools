@@ -22,6 +22,10 @@
       <input type="number" min="1" max="200" class="num-input" [value]="count()" (input)="onCountInput($event)" />
     </label>
 
+    @if (format() === 'sql') {
+      <app-sql-dialect-selector [dialect]="dialect()" (dialectChange)="setDialect($event)" />
+    }
+
     @if (format() === 'sql' || format() === 'csharp' || format() === 'typescript') {
       <label class="field-label">
         <span>{{ format() === 'sql' ? 'Table' : format() === 'typescript' ? 'Variable' : 'Class' }}</span>
@@ -71,6 +75,7 @@
       emptyHint="Generated seed rows appear here"
       [showOutputActions]="!!output()"
       [outputPayload]="output()"
+      [copyVariants]="format() === 'sql' ? sqlCopyVariants : []"
       [downloadFilename]="outputFilename()"
       shareTool="mock-data"
       [shareState]="{ format: format(), count: count(), tableName: tableName(), input: rawInput() }"

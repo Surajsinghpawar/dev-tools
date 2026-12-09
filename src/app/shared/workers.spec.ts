@@ -1,6 +1,7 @@
 import { createDiffWorkerClient } from '../diff-viewer/diff-viewer.worker';
 import { createFlattenWorkerClient } from '../json-flatten/json-flatten.worker';
 import { createMockDataWorkerClient } from '../mock-data/mock-data.worker';
+import { buildCompressedShareUrl, readShareStateAsync } from './tool-handoff';
 import { getFuzzyHighlightSegments, TOOL_CATALOG, TOOL_CATEGORY_GROUPS } from './tool-catalog';
 
 describe('Web Workers and Design Token Contrast', () => {
@@ -75,5 +76,16 @@ describe('Web Workers and Design Token Contrast', () => {
     expect(ratio('#92400e', '#fef3c7')).toBeGreaterThanOrEqual(4.5);
     expect(ratio('#14532d', '#e6f6ec')).toBeGreaterThanOrEqual(4.5);
     expect(ratio('#7f1d1d', '#fdecec')).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('builds compressed share URLs and flags oversized payloads', async () => {
+    const small = await buildCompressedShareUrl('converter', { text: 'hello' }, 4000);
+    expect(small.tooLarge).toBe(false);
+    expect(small.url).toContain('#/converter?');
+
+    const bigPayload = Array.from({ length: 500 }, (_, i) => `${i}:${(i * 7919).toString(36)}`).join(',');
+    const huge = await buildCompressedShareUrl('converter', { text: bigPayload }, 120);
+    expect(huge.tooLarge).toBe(true);
+    expect(typeof readShareStateAsync).toBe('function');
   });
 });

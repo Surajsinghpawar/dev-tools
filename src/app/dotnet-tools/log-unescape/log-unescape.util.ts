@@ -1,4 +1,12 @@
-export type LogToolMode = 'unescape' | 'escape-json' | 'escape-csharp' | 'escape-java';
+export type LogToolMode =
+  | 'unescape'
+  | 'escape-json'
+  | 'escape-csharp'
+  | 'escape-csharp-verbatim'
+  | 'escape-csharp-raw'
+  | 'escape-java'
+  | 'escape-sql'
+  | 'escape-regex';
 
 export interface LogProcessOptions {
   collapseFrameworkFrames?: boolean;
@@ -96,11 +104,40 @@ export function processLogOrString(
     return { output: `"${escaped}"`, frameCount: 0, collapsedCount: 0, extractedJsonFields: [] };
   }
 
+  if (mode === 'escape-csharp-verbatim') {
+    return { output: `@"${raw.replace(/"/g, '""')}"`, frameCount: 0, collapsedCount: 0, extractedJsonFields: [] };
+  }
+
+  if (mode === 'escape-csharp-raw') {
+    let maxQuotes = 2;
+    const runs = raw.match(/"+/g);
+    if (runs) {
+      for (const r of runs) if (r.length > maxQuotes) maxQuotes = r.length;
+    }
+    const fence = '"'.repeat(Math.max(3, maxQuotes + 1));
+    return { output: `${fence}\n${raw}\n${fence}`, frameCount: 0, collapsedCount: 0, extractedJsonFields: [] };
+  }
+
+  if (mode === 'escape-sql') {
+    return { output: `'${raw.replace(/'/g, "''")}'`, frameCount: 0, collapsedCount: 0, extractedJsonFields: [] };
+  }
+
+  if (mode === 'escape-regex') {
+    return { output: raw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), frameCount: 0, collapsedCount: 0, extractedJsonFields: [] };
+  }
+
   const trimmed = raw.trim();
   const extractedJsonFields: Array<{ key: string; value: string }> = [];
   let text = trimmed;
 
-  if (trimmed.startsWith('"') && trimmed.endsWith('"')) {
+  if (trimmed.startsWith('@"') && trimmed.endsWith('"') && trimmed.length >= 3) {
+    text = trimmed.slice(2, -1).replace(/""/g, '"');
+  } else if (/^"{3,}/.test(trimmed) && trimmed.endsWith('"'.repeat(trimmed.match(/^"+/)?.[0].length ?? 3))) {
+    const fence = trimmed.match(/^"+/)?.[0] ?? '"""';
+    text = trimmed.slice(fence.length, -fence.length).replace(/^\r?\n/, '').replace(/\r?\n$/, '');
+  } else if (trimmed.startsWith("'") && trimmed.endsWith("'") && trimmed.length >= 2) {
+    text = trimmed.slice(1, -1).replace(/''/g, "'");
+  } else if (trimmed.startsWith('"') && trimmed.endsWith('"')) {
     try {
       const unquoted = JSON.parse(trimmed);
       if (typeof unquoted === 'string') {

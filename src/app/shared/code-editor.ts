@@ -51,10 +51,10 @@ import { CodeEditorMarker, MonacoLoaderService } from './monaco-loader.service';
         position: relative;
         width: 100%;
         min-height: 120px;
-        border: 1px solid var(--dt-border, var(--app-border));
+        border: 1px solid var(--dt-border);
         border-radius: var(--dt-radius-sm, 8px);
         overflow: hidden;
-        background: var(--dt-code-bg, var(--app-code-bg));
+        background: var(--dt-code-bg);
       }
       :host-context(.dt-editor-panel) .monaco-host-wrap {
         border: 0;
@@ -76,10 +76,10 @@ import { CodeEditorMarker, MonacoLoaderService } from './monaco-loader.service';
         border: 0;
         outline: none;
         box-sizing: border-box;
-        background: var(--dt-code-bg, var(--app-code-bg));
-        color: var(--dt-code-fg, var(--app-code-fg));
-        font-family: var(--dt-mono-font, var(--app-code-font));
-        font-size: var(--dt-text-sm, 12.5px);
+        background: var(--dt-code-bg);
+        color: var(--dt-code-fg);
+        font-family: var(--dt-code-font);
+        font-size: var(--dt-font-sm);
         line-height: 1.55;
         resize: none;
         overflow: auto;

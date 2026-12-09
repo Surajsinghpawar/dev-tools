@@ -32,6 +32,8 @@
       <span class="dt-toggle-track"></span>
       <span class="dt-toggle-label">{{ maskOutputs() ? 'Masked secret' : 'Mask secret' }}</span>
     </label>
+
+    <span class="status-pill" [title]="'Recommended .NET provider package: ' + dotnetProvider()">.NET: {{ dotnetProvider() }}</span>
   </ng-container>
 
   <ng-container toolExtraOptions>

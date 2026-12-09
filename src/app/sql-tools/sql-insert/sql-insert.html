@@ -8,6 +8,7 @@
   <div shellHeaderActions class="dt-header-actions">
     <button type="button" class="dt-btn-secondary" (click)="loadExample(jsonPre, 'json')">Sample JSON</button>
     <button type="button" class="dt-btn-secondary" (click)="loadExample(jsonPre, 'csv')">Sample CSV</button>
+    <button type="button" class="dt-btn-secondary" (click)="loadExample(jsonPre, 'sql')">Sample SQL INSERT</button>
   </div>
 
   <ng-container toolOptions>
@@ -19,16 +20,7 @@
       }
     </div>
 
-    <div class="opt-group" role="radiogroup" aria-label="SQL dialect">
-      <span class="opt-label">Dialect</span>
-      <div class="seg-group">
-        @for (d of dialects; track d.value) {
-          <button type="button" role="radio" [attr.aria-checked]="dialect() === d.value" class="seg-btn" [class.active]="dialect() === d.value" (click)="setDialect(d.value)">
-            {{ d.label }}
-          </button>
-        }
-      </div>
-    </div>
+    <app-sql-dialect-selector [dialect]="dialect()" (dialectChange)="setDialect($event)" />
   </ng-container>
 
   <ng-container toolExtraOptions>
@@ -89,15 +81,15 @@
 
   <div class="io-row">
     <app-editor-panel
-      title="JSON / CSV Input"
+      [title]="mode() === 'to-json' || mode() === 'to-csv' ? 'SQL INSERT Input' : 'JSON / CSV Input'"
       mode="input"
       [text]="rawJson"
       [hasContent]="!!rawJson"
       [error]="parseError()"
       [valid]="!!rawJson.trim() && !parseError()"
       [validLabel]="'Valid ' + detectedFormat().toUpperCase() + (rowCount() ? ' · ' + rowCount() + ' rows' : '')"
-      emptyHint="Paste JSON array/object or CSV rows with header"
-      accept=".json,.csv,.tsv,.txt"
+      [emptyHint]="mode() === 'to-json' || mode() === 'to-csv' ? 'Paste SQL INSERT INTO ... VALUES (...) statements' : 'Paste JSON array/object or CSV rows with header'"
+      accept=".json,.csv,.tsv,.sql,.txt"
       [showPaste]="true"
       [showUpload]="true"
       [showClear]="true"
@@ -105,31 +97,32 @@
       (pasteText)="onPanelPaste($event)"
       (fileLoad)="onPanelFileLoad($event)"
       (clearClick)="clear()"
-      (exampleClick)="loadExample(jsonPre, inputFormat() === 'csv' ? 'csv' : 'json')">
+      (exampleClick)="loadExample(jsonPre, mode() === 'to-json' || mode() === 'to-csv' ? 'sql' : (inputFormat() === 'csv' ? 'csv' : 'json'))">
       <pre
         #jsonPre
         contenteditable="true"
         spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"
         data-gramm="false" data-gramm_editor="false" data-enable-grammarly="false"
         class="editable"
-        [appSyntaxHighlightInput]="detectedFormat() === 'json' || !rawJson.trim() ? 'json' : null"
+        [appSyntaxHighlightInput]="mode() === 'to-json' || mode() === 'to-csv' ? 'sql' : (detectedFormat() === 'json' || !rawJson.trim() ? 'json' : null)"
         [class.has-error]="parseError()"
         (input)="onInput($event)"
         (paste)="onPaste($event)"
-        [attr.data-placeholder]="'Paste JSON object/array or CSV rows with header...'"></pre>
+        [attr.data-placeholder]="mode() === 'to-json' || mode() === 'to-csv' ? 'Paste INSERT INTO users (...) VALUES (...);' : 'Paste JSON object/array or CSV rows with header...'"></pre>
     </app-editor-panel>
 
     <app-editor-panel
-      title="Generated SQL"
+      [title]="mode() === 'to-json' ? 'JSON Output' : (mode() === 'to-csv' ? 'CSV Output' : 'Generated SQL')"
       mode="output"
       [text]="output()"
       [hasContent]="!!output()"
       [valid]="!!output()"
       validLabel="Generated"
-      emptyHint="Generated SQL appears here"
+      emptyHint="Generated output appears here"
       [showOutputActions]="!!output()"
       [outputPayload]="output()"
-      [downloadFilename]="tableName() + '.sql'"
+      [copyVariants]="mode() === 'to-json' || mode() === 'to-csv' ? [] : sqlCopyVariants"
+      [downloadFilename]="tableName() + (mode() === 'to-json' ? '.json' : (mode() === 'to-csv' ? '.csv' : '.sql'))"
       shareTool="sql-insert"
       [shareState]="{
         json: rawJson,
@@ -144,9 +137,15 @@
         csvDelimiter: csvDelimiter()
       }"
       [targets]="sendTargets"
-      (exampleClick)="loadExample(jsonPre, inputFormat() === 'csv' ? 'csv' : 'json')">
+      (exampleClick)="loadExample(jsonPre, mode() === 'to-json' || mode() === 'to-csv' ? 'sql' : (inputFormat() === 'csv' ? 'csv' : 'json'))">
       @if (output()) {
-        <pre>@for (part of output() | syntaxHighlight:'sql'; track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
+        @if (mode() === 'to-json') {
+          <pre>@for (part of output() | syntaxHighlight:'json'; track $index) {<span [class]="'json-' + part.type">{{ part.text }}</span>}</pre>
+        } @else if (mode() === 'to-csv') {
+          <pre>{{ output() }}</pre>
+        } @else {
+          <pre>@for (part of output() | syntaxHighlight:'sql'; track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
+        }
       } @else {
         <div class="dt-empty-state">
           <mat-icon>table_chart</mat-icon>

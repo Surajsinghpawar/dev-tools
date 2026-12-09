@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
@@ -59,6 +59,30 @@ export class EncodeHubTool implements OnInit {
   readonly input = signal('');
   readonly output = signal('');
   readonly error = signal('');
+  readonly imageDimensions = signal('');
+
+  readonly imagePreviewUri = computed(() => {
+    if (this.codec() !== 'base64') return '';
+    const out = this.output().trim();
+    if (/^data:image\/[a-z0-9+.-]+;base64,/i.test(out)) return out;
+    const raw = this.input().trim();
+    if (this.mode() === 'decode') {
+      if (/^data:image\/[a-z0-9+.-]+;base64,/i.test(raw)) return raw;
+      if (raw.startsWith('/9j/')) return `data:image/jpeg;base64,${raw}`;
+      if (raw.startsWith('iVBORw0KGgo')) return `data:image/png;base64,${raw}`;
+      if (raw.startsWith('R0lGOD')) return `data:image/gif;base64,${raw}`;
+      if (raw.startsWith('PHN2Zy')) return `data:image/svg+xml;base64,${raw}`;
+      if (raw.startsWith('UklGR')) return `data:image/webp;base64,${raw}`;
+    }
+    return '';
+  });
+
+  onPreviewImageLoad(e: Event): void {
+    const img = e.target as HTMLImageElement;
+    if (img.naturalWidth && img.naturalHeight) {
+      this.imageDimensions.set(`${img.naturalWidth} × ${img.naturalHeight} px`);
+    }
+  }
 
   ngOnInit(): void {
     const codecData = this.route?.snapshot?.data?.['codec'];
@@ -148,6 +172,7 @@ export class EncodeHubTool implements OnInit {
   }
 
   onPanelFileLoad(payload: { filename: string; content: string }): void {
+    this.imageDimensions.set('');
     this.input.set(payload.content);
     this.process();
   }
@@ -181,6 +206,7 @@ export class EncodeHubTool implements OnInit {
   }
 
   private async loadBinaryAsDataUri(file: File): Promise<void> {
+    this.imageDimensions.set('');
     const buf = await file.arrayBuffer();
     const bytes = new Uint8Array(buf);
     let bin = '';

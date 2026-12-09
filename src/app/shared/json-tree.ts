@@ -70,7 +70,7 @@ export { flattenJsonTree, type JsonTreeRow, type JsonTreeValueType } from './jso
             (keydown)="onTreeRowKeyDown($event, row)"
             (contextmenu)="openRowContextMenu($event, row)">
             @if (row.expandable) {
-              <button type="button" class="chev-btn" (click)="toggleNode(row.path)" [title]="row.expanded ? 'Collapse' : 'Expand'">
+              <button type="button" class="chev-btn" (click)="toggleNode(row.path)" [attr.aria-label]="row.expanded ? 'Collapse node' : 'Expand node'" [title]="row.expanded ? 'Collapse' : 'Expand'">
                 <mat-icon>{{ row.expanded ? 'expand_more' : 'chevron_right' }}</mat-icon>
               </button>
             } @else {
@@ -117,15 +117,20 @@ export { flattenJsonTree, type JsonTreeRow, type JsonTreeValueType } from './jso
     </div>
   `,
   styles: [`
-    :host { display: block; width: 100%; }
+    :host {
+      display: block;
+      width: 100%;
+      background: var(--dt-code-bg);
+      color: var(--dt-code-fg);
+    }
     .tree-toolbar {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
       padding: 8px 12px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-      background: rgba(255, 255, 255, 0.02);
+      border-bottom: 1px solid var(--dt-gutter-border);
+      background: var(--dt-gutter-bg);
       flex-wrap: wrap;
     }
     .search-wrap {
@@ -136,51 +141,52 @@ export { flattenJsonTree, type JsonTreeRow, type JsonTreeValueType } from './jso
       min-width: 180px;
       padding: 4px 10px;
       border-radius: 7px;
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      background: rgba(0, 0, 0, 0.18);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(0, 0, 0, 0.22);
     }
-    .search-wrap mat-icon { font-size: 16px; width: 16px; height: 16px; color: #858ba0; }
+    .search-wrap mat-icon { font-size: 16px; width: 16px; height: 16px; color: var(--dt-gutter-fg); }
     .tree-search {
       flex: 1;
       border: none;
       background: transparent;
-      color: inherit;
-      font-size: 12px;
+      color: var(--dt-code-fg);
+      font-size: var(--dt-font-xs);
       outline: none;
+      &::placeholder { color: var(--dt-placeholder-code); }
     }
-    .clear-x { border: none; background: transparent; color: #858ba0; cursor: pointer; font-size: 14px; line-height: 1; padding: 0 2px; }
+    .clear-x { border: none; background: transparent; color: var(--dt-gutter-fg); cursor: pointer; font-size: 14px; line-height: 1; padding: 0 2px; }
     .tree-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
     .tree-status-pill {
       padding: 2px 8px;
-      border-radius: 999px;
-      font-size: 11px;
+      border-radius: var(--dt-radius-pill);
+      font-size: var(--dt-font-xs);
       font-weight: 600;
-      color: var(--app-purple);
-      background: var(--app-purple-light);
-      border: 1px solid var(--app-purple-border);
-      &.is-err { color: var(--app-error); background: var(--app-error-bg); border-color: var(--app-error); }
+      color: var(--dt-code-accent);
+      background: var(--dt-code-accent-bg);
+      border: 1px solid var(--dt-code-accent-border);
+      &.is-err { color: #fca5a5; background: rgba(239, 68, 68, 0.20); border-color: rgba(252, 165, 165, 0.45); }
     }
     .tree-window-bar {
       display: flex; align-items: center; gap: 8px; padding: 8px 14px;
-      border-top: 1px solid rgba(255, 255, 255, 0.08); font-size: 11.5px; color: #94a3b8;
+      border-top: 1px solid var(--dt-gutter-border); font-size: var(--dt-font-xs); color: var(--dt-gutter-fg);
     }
     .mini-btn {
       padding: 4px 9px;
-      border-radius: 6px;
-      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: var(--dt-radius-xs);
+      border: 1px solid rgba(255, 255, 255, 0.18);
       background: transparent;
-      color: #c2c7d6;
-      font-size: 11px;
+      color: var(--dt-code-fg);
+      font-size: var(--dt-font-xs);
       font-weight: 600;
       cursor: pointer;
     }
-    .mini-btn:hover { border-color: var(--app-purple); color: var(--app-purple); }
+    .mini-btn:hover { border-color: var(--dt-code-accent); color: var(--dt-code-accent); }
     .tree-body {
       max-height: 520px;
       overflow: auto;
       padding: 8px 0;
-      font-family: 'Cascadia Code', 'Fira Code', monospace;
-      font-size: 12.5px;
+      font-family: var(--dt-code-font);
+      font-size: var(--dt-font-sm);
       line-height: 1.6;
     }
     .tree-row {
@@ -190,15 +196,15 @@ export { flattenJsonTree, type JsonTreeRow, type JsonTreeValueType } from './jso
       padding: 2px 12px 2px 8px;
       white-space: nowrap;
     }
-    .tree-row:hover { background: rgba(255, 255, 255, 0.04); }
-    .tree-row.is-match { background: rgba(100, 181, 255, 0.12); }
+    .tree-row:hover { background: rgba(255, 255, 255, 0.05); }
+    .tree-row.is-match { background: rgba(100, 181, 255, 0.14); }
     .tree-edit-input {
       min-width: 140px;
       padding: 1px 6px;
       border-radius: 5px;
-      border: 1px solid var(--app-purple);
+      border: 1px solid var(--dt-code-accent);
       background: rgba(0, 0, 0, 0.35);
-      color: inherit;
+      color: var(--dt-code-fg);
       font: inherit;
       outline: none;
     }
@@ -210,32 +216,32 @@ export { flattenJsonTree, type JsonTreeRow, type JsonTreeValueType } from './jso
       justify-content: center;
       flex-shrink: 0;
     }
-    .chev-btn { border: none; background: transparent; color: #858ba0; cursor: pointer; padding: 0; }
+    .chev-btn { border: none; background: transparent; color: var(--dt-gutter-fg); cursor: pointer; padding: 0; }
     .chev-btn mat-icon { font-size: 16px; width: 16px; height: 16px; }
     .t-key { color: #a8d98b; }
     .t-colon { color: #d3d3df; margin-right: 4px; }
     .t-string { color: #8bd5a8; }
     .t-number { color: #79b8ff; }
     .t-boolean, .t-null { color: #ff9a62; }
-    .t-object, .t-array { color: #858ba0; font-style: italic; }
+    .t-object, .t-array { color: var(--dt-gutter-fg); font-style: italic; }
     .path-pill {
       margin-left: auto;
-      padding: 1px 7px;
-      border-radius: 999px;
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      background: rgba(255, 255, 255, 0.04);
-      color: #858ba0;
+      padding: 2px 8px;
+      border-radius: var(--dt-radius-pill);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--dt-gutter-fg);
       font-family: inherit;
-      font-size: 10.5px;
+      font-size: var(--dt-font-xs);
       cursor: pointer;
       opacity: 0;
       transition: opacity 0.12s;
     }
     .tree-row:hover .path-pill,
     .path-pill:focus-visible { opacity: 1; }
-    .path-pill:focus-visible { outline: 2px solid var(--app-purple); outline-offset: 1px; }
-    .path-pill:hover { color: #fff; border-color: var(--app-purple); }
-    .tree-empty { padding: 24px; text-align: center; color: #858ba0; font-size: 12.5px; }
+    .path-pill:focus-visible { outline: 2px solid var(--dt-code-accent); outline-offset: 1px; }
+    .path-pill:hover { color: #fff; border-color: var(--dt-code-accent); }
+    .tree-empty { padding: 24px; text-align: center; color: var(--dt-gutter-fg); font-size: var(--dt-font-sm); }
   `],
 })
 export class JsonTreeComponent {

@@ -4,6 +4,7 @@
       <button type="button" role="radio" [attr.aria-checked]="outputMode() === 'ts'" class="seg-btn" [class.active]="outputMode() === 'ts'" (click)="setOutputMode('ts')">Component TS</button>
       <button type="button" role="radio" [attr.aria-checked]="outputMode() === 'html'" class="seg-btn" [class.active]="outputMode() === 'html'" (click)="setOutputMode('html')">Template HTML</button>
       <button type="button" role="radio" [attr.aria-checked]="outputMode() === 'both'" class="seg-btn" [class.active]="outputMode() === 'both'" (click)="setOutputMode('both')">TS + HTML</button>
+      <button type="button" role="radio" [attr.aria-checked]="outputMode() === 'mat-table'" class="seg-btn" [class.active]="outputMode() === 'mat-table'" (click)="setOutputMode('mat-table')">Material Table</button>
     </div>
 
     <label class="field-label">

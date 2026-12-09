@@ -39,23 +39,13 @@
   flex-wrap: wrap;
 }
 
-.sort-note,
 .identical-pill {
   padding: 2px 9px;
   border-radius: 999px;
-  font-size: var(--dt-font-xs, 12px);
+  font-size: var(--dt-font-xs);
   font-weight: 600;
-}
-
-.identical-pill {
   background: var(--dt-success-bg);
   color: var(--dt-success);
-}
-
-.sort-note {
-  background: var(--dt-warning-bg);
-  color: var(--dt-warning);
-  border: 1px solid var(--dt-warning-border);
 }
 
 .seq-active {
@@ -94,7 +84,7 @@ pre.editable,
   background: s.$code-bg;
   color: s.$code-fg;
   font-family: s.$code-font;
-  font-size: var(--dt-font-code, 12.5px);
+  font-size: var(--dt-font-sm);
   line-height: 1.6;
 }
 

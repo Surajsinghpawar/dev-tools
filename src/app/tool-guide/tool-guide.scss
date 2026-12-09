@@ -20,8 +20,8 @@
 }
 
 .guide-card {
-  background: var(--app-card-title-bg, s.$surface-2);
-  border: var(--app-card-border, 1px solid s.$border);
+  background: var(--dt-surface-header);
+  border: 1px solid var(--dt-border);
   border-radius: 12px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
   overflow: hidden;

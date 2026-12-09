@@ -16,10 +16,10 @@
       </div>
 
       <div class="sd-btn-row">
-        <button type="button" class="sd-ghost-btn icon-only" [disabled]="!canUndo()" (click)="undo()" title="Undo (Ctrl+Z)">
+        <button type="button" class="sd-ghost-btn icon-only" [disabled]="!canUndo()" (click)="undo()" title="Undo (Ctrl+Z)" aria-label="Undo">
           <mat-icon>undo</mat-icon>
         </button>
-        <button type="button" class="sd-ghost-btn icon-only" [disabled]="!canRedo()" (click)="redo()" title="Redo (Ctrl+Y)">
+        <button type="button" class="sd-ghost-btn icon-only" [disabled]="!canRedo()" (click)="redo()" title="Redo (Ctrl+Y)" aria-label="Redo">
           <mat-icon>redo</mat-icon>
         </button>
         <button type="button" class="sd-primary-btn" (click)="addProperty(schemaDoc().root.id)" [disabled]="schemaDoc().root.type !== 'object'">
@@ -103,17 +103,17 @@
             <button type="button" class="sd-tab-btn" (click)="cycleWheelMode()" [title]="wheelTooltip()">
               {{ wheelLabel() }}
             </button>
-            <button type="button" class="sd-tab-btn icon-only" (click)="adjustZoom(-0.1)" title="Zoom out (- or scroll)">
+            <button type="button" class="sd-tab-btn icon-only" (click)="adjustZoom(-0.1)" title="Zoom out (- or scroll)" aria-label="Zoom out">
               <mat-icon>remove</mat-icon>
             </button>
             <span class="zoom-pct">{{ (zoom() * 100).toFixed(0) }}%</span>
-            <button type="button" class="sd-tab-btn icon-only" (click)="adjustZoom(0.1)" title="Zoom in (+ or scroll)">
+            <button type="button" class="sd-tab-btn icon-only" (click)="adjustZoom(0.1)" title="Zoom in (+ or scroll)" aria-label="Zoom in">
               <mat-icon>add</mat-icon>
             </button>
-            <button type="button" class="sd-tab-btn icon-only" (click)="fitToView()" title="Fit graph to viewport">
+            <button type="button" class="sd-tab-btn icon-only" (click)="fitToView()" title="Fit graph to viewport" aria-label="Fit graph to viewport">
               <mat-icon>fit_screen</mat-icon>
             </button>
-            <button type="button" class="sd-tab-btn icon-only" (click)="resetView()" title="Reset zoom & pan (0)">
+            <button type="button" class="sd-tab-btn icon-only" (click)="resetView()" title="Reset zoom & pan (0)" aria-label="Reset zoom and pan">
               <mat-icon>center_focus_strong</mat-icon>
             </button>
           }
@@ -127,7 +127,7 @@
             <mat-icon>view_sidebar</mat-icon>
             {{ inspectorCollapsed() ? 'Show Inspector' : 'Hide Inspector' }}
           </button>
-          <button type="button" class="sd-tab-btn icon-only" [class.active]="isFullscreen()" (click)="isFullscreen.set(!isFullscreen())" [title]="isFullscreen() ? 'Exit Full Screen (Esc)' : 'Full Screen Design (F)'">
+          <button type="button" class="sd-tab-btn icon-only" [class.active]="isFullscreen()" (click)="isFullscreen.set(!isFullscreen())" [title]="isFullscreen() ? 'Exit Full Screen (Esc)' : 'Full Screen Design (F)'" [attr.aria-label]="isFullscreen() ? 'Exit Full Screen' : 'Full Screen Design'">
             <mat-icon>{{ isFullscreen() ? 'fullscreen_exit' : 'fullscreen' }}</mat-icon>
           </button>
         </div>
@@ -169,7 +169,7 @@
                   <span class="node-dot" [style.background]="gNode.color"></span>
                   <span class="node-title">{{ gNode.title }}</span>
                   <span class="node-sub">{{ gNode.subtitle }}</span>
-                  <button type="button" class="node-add-btn" title="Add property" (click)="addProperty(gNode.id, $event)">
+                  <button type="button" class="node-add-btn" title="Add property" aria-label="Add property" (click)="addProperty(gNode.id, $event)">
                     <mat-icon>add</mat-icon>
                   </button>
                 </div>
@@ -221,18 +221,18 @@
               }
               <div class="tree-row-actions" (click)="$event.stopPropagation()">
                 @if (row.node.type === 'object') {
-                  <button type="button" class="sd-mini-icon-btn" title="Add child property" (click)="addProperty(row.node.id, $event)">
+                  <button type="button" class="sd-mini-icon-btn" title="Add child property" aria-label="Add child property" (click)="addProperty(row.node.id, $event)">
                     <mat-icon>add</mat-icon>
                   </button>
                 }
                 @if (row.parentId && !row.isArrayItem) {
-                  <button type="button" class="sd-mini-icon-btn" [disabled]="row.indexInParent === 0" (click)="moveChild(row.parentId, row.indexInParent, -1)" title="Move up">
+                  <button type="button" class="sd-mini-icon-btn" [disabled]="row.indexInParent === 0" (click)="moveChild(row.parentId, row.indexInParent, -1)" title="Move up" aria-label="Move property up">
                     <mat-icon>arrow_upward</mat-icon>
                   </button>
-                  <button type="button" class="sd-mini-icon-btn" [disabled]="row.indexInParent === row.siblingCount - 1" (click)="moveChild(row.parentId, row.indexInParent, 1)" title="Move down">
+                  <button type="button" class="sd-mini-icon-btn" [disabled]="row.indexInParent === row.siblingCount - 1" (click)="moveChild(row.parentId, row.indexInParent, 1)" title="Move down" aria-label="Move property down">
                     <mat-icon>arrow_downward</mat-icon>
                   </button>
-                  <button type="button" class="sd-mini-icon-btn danger" (click)="deleteNode(row.node.id, $event)" title="Delete property">
+                  <button type="button" class="sd-mini-icon-btn danger" (click)="deleteNode(row.node.id, $event)" title="Delete property" aria-label="Delete property">
                     <mat-icon>delete_outline</mat-icon>
                   </button>
                 }
@@ -274,7 +274,7 @@
           <div class="sd-section-bar">
             <span>Selected: <code>{{ row.depth === 0 ? 'Root' : node.name }}</code></span>
             @if (row.parentId && !row.isArrayItem) {
-              <button type="button" class="sd-mini-icon-btn danger" (click)="deleteNode(node.id)" title="Delete selected field">
+              <button type="button" class="sd-mini-icon-btn danger" (click)="deleteNode(node.id)" title="Delete selected field" aria-label="Delete selected field">
                 <mat-icon>delete_outline</mat-icon>
               </button>
             }

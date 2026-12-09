@@ -136,11 +136,13 @@
 
           <div class="prefs-section">
             <span class="prefs-label">Global Default Formatting</span>
-            <div class="prefs-seg">
-              <button type="button" [class.active]="prefs.defaultIndent() === 2" (click)="setDefaultIndent(2)">2 Spaces</button>
-              <button type="button" [class.active]="prefs.defaultIndent() === 4" (click)="setDefaultIndent(4)">4 Spaces</button>
-              <button type="button" [class.active]="prefs.defaultLineEnding() === '\n'" (click)="setDefaultLineEnding('\n')">LF (\n)</button>
-              <button type="button" [class.active]="prefs.defaultLineEnding() === '\r\n'" (click)="setDefaultLineEnding('\r\n')">CRLF</button>
+            <div class="prefs-seg" role="radiogroup" aria-label="Indentation size">
+              <button type="button" role="radio" [attr.aria-checked]="prefs.defaultIndent() === 2" [class.active]="prefs.defaultIndent() === 2" (click)="setDefaultIndent(2)">2 Spaces</button>
+              <button type="button" role="radio" [attr.aria-checked]="prefs.defaultIndent() === 4" [class.active]="prefs.defaultIndent() === 4" (click)="setDefaultIndent(4)">4 Spaces</button>
+            </div>
+            <div class="prefs-seg" role="radiogroup" aria-label="Line ending">
+              <button type="button" role="radio" [attr.aria-checked]="prefs.defaultLineEnding() === '\n'" [class.active]="prefs.defaultLineEnding() === '\n'" (click)="setDefaultLineEnding('\n')">LF (\n)</button>
+              <button type="button" role="radio" [attr.aria-checked]="prefs.defaultLineEnding() === '\r\n'" [class.active]="prefs.defaultLineEnding() === '\r\n'" (click)="setDefaultLineEnding('\r\n')">CRLF</button>
             </div>
           </div>
 
@@ -171,7 +173,7 @@
             </button>
           </div>
           @if (settingsNote()) {
-            <div class="prefs-hint" style="margin-top:4px;color:var(--app-success);font-weight:600">{{ settingsNote() }}</div>
+            <div class="prefs-hint" style="margin-top:4px;color:var(--dt-success);font-weight:600">{{ settingsNote() }}</div>
           }
 
           <div class="prefs-kbd-row">
@@ -407,6 +409,9 @@
               (contextmenu)="openSidebarToolContextMenu($event, tab)">
               <mat-icon>{{ tab.icon }}</mat-icon>
               <span>{{ tab.label }}</span>
+              @if (tab.isNew) {
+                <span class="nav-new-badge" aria-label="New">New</span>
+              }
               @if (isPinned(tab.path)) {
                 <mat-icon class="nav-pin-ico" title="Pinned to top">push_pin</mat-icon>
               }
@@ -426,7 +431,7 @@
             <button type="button" class="sidebar-section-toggle"
               [class.active-group]="activeGroup() === sec.id"
               [attr.aria-label]="sec.label"
-              [title]="sec.label"
+              [attr.title]="sec.label + ' — ' + (isGroupExpanded(sec.id) ? 'Collapse group' : 'Expand group')"
               [attr.data-tooltip]="sidebarCollapsed() ? sec.label : null"
               [attr.aria-expanded]="isGroupExpanded(sec.id)"
               [attr.aria-controls]="'group-links-' + sec.id"
@@ -464,7 +469,10 @@
       <footer class="sidebar-footer" [attr.title]="versionSummary() + ' · Runs locally in your browser, nothing uploaded'">
         <div class="footer-ver-line">
           <button type="button" class="footer-ver-btn" (click)="changelogOpen.set(true)" title="View release changelog &amp; send feedback">v{{ version }}</button>
-          <span class="version-meta">· {{ totalToolsCount() }} tools · {{ buildDate }}</span>
+          <span class="version-meta">· {{ totalToolsCount() }} tools ·</span>
+          <a class="footer-ext-link" [href]="repoUrl" target="_blank" rel="noopener noreferrer" title="Open Dev Tools repository on GitHub">GitHub</a>
+          <span class="version-meta">·</span>
+          <a class="footer-ext-link" [href]="feedbackUrl()" target="_blank" rel="noopener noreferrer" title="Send bug report or feedback">Feedback</a>
         </div>
         <div class="footer-local-badge">
           <mat-icon>verified_user</mat-icon>

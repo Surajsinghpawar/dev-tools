@@ -11,11 +11,7 @@
       <button type="button" role="radio" [attr.aria-checked]="mode() === 'minify'" class="seg-btn" [class.active]="mode() === 'minify'" (click)="setMode('minify')">Minify</button>
     </div>
 
-    <div class="seg-group" role="radiogroup" aria-label="SQL dialect">
-      @for (d of dialects; track d.value) {
-        <button type="button" role="radio" [attr.aria-checked]="dialect() === d.value" class="seg-btn" [class.active]="dialect() === d.value" (click)="setDialect(d.value)">{{ d.label }}</button>
-      }
-    </div>
+    <app-sql-dialect-selector [dialect]="dialect()" (dialectChange)="setDialect($event)" />
 
     @if (mode() === 'beautify') {
       <div class="opt-group" role="radiogroup" aria-label="Keyword casing">

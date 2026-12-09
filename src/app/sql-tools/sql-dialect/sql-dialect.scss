@@ -26,6 +26,19 @@
   background: s.$surface-2;
 }
 
+.warnings-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 14px;
+  border-bottom: 1px solid var(--dt-warning-border);
+  background: var(--dt-warning-bg);
+  color: var(--dt-warning);
+  font-size: var(--dt-font-xs, 12px);
+}
+.warn-title { font-weight: 700; }
+.warn-chip { line-height: 1.4; }
+
 .note-chip {
   padding: 2px 9px;
   border-radius: 999px;

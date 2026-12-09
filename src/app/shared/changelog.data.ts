@@ -7,6 +7,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    version: '1.4.0',
+    date: '2026-12-10',
+    title: 'Unified SQL Multi-DB Engine, Design System Tokens & 22 New Tools',
+    highlights: [
+      'Introduced shared SQL Dialect Registry supporting SQL Server, PostgreSQL, MySQL, MariaDB, Oracle, SQLite, Snowflake, and BigQuery with persisted dialect choice, copy-as C#/JS literals, and dialect-aware lint rules.',
+      'Reorganized sidebar into 6 clear groups with related-tool footers, WCAG AA contrast across light/dark tokens, 100% icon button aria-labels, compressed ?z= share URL hydration, and 360px mobile stacking.',
+      'Extended existing tools with SQL → JSON/CSV parsing, SQL Query Advisor non-SARGable lints, EF Core DbContext scaffolding, C# verbatim/raw/SQL/regex escaping, RS256 keypair JWT signing, Material Table generation, and Base64 image preview.',
+      'Added 22 new offline tools across SQL/Database, .NET/Angular, Markup/Text, Security/DevOps, and Frontend (Type Mapper, Cheat Sheet, .sqlplan Viewer, SP CRUD, FluentValidation, Minimal API, Date Format Tester, Angular Service Gen, XML/HTML/CSS Formatter, XPath, Word Counter, Markdown Preview, Base/Byte Converter, HTTP Ref, TOTP, Password/Entropy, SemVer, Docker/K8s Validator, chmod, QR Generator, CSS Studio, SVG Optimizer).',
+    ],
+  },
+  {
     version: '1.3.0',
     date: '2026-12-07',
     title: 'Visual Schema Designers, Rich Context Menus, Pipelines & Offline Polish',
@@ -29,7 +40,8 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   },
 ];
 
-export const REPO_ISSUES_NEW_URL = 'https://github.com/Surajsinghpawar/dev-tools/issues/new';
+export const REPO_URL = 'https://github.com/Surajsinghpawar/dev-tools';
+export const REPO_ISSUES_NEW_URL = `${REPO_URL}/issues/new`;
 
 /** Builds a pre-filled GitHub issue URL with app version and active tool route (never includes user data). */
 export function buildFeedbackIssueUrl(version: string, activeRoute: string, kind: 'bug' | 'feature' = 'bug'): string {

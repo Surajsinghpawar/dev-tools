@@ -9,6 +9,9 @@ import { downloadTextFile } from '../../shared/download';
 import { EditorPanelComponent } from '../../shared/editor-panel';
 import { HandoffTarget, readShareState, ToolHandoffService } from '../../shared/tool-handoff';
 import { ToolShellComponent } from '../../shared/tool-shell';
+import { buildSqlOutputCopyVariants, SqlDialect } from '../sql-dialect.registry';
+import { SqlDialectSelectorComponent } from '../sql-dialect-selector';
+import { SqlDialectService } from '../sql-dialect.service';
 import { formatSql } from '../sql-formatter.util';
 import {
   bindSqlParameters,
@@ -16,7 +19,6 @@ import {
   inspectSqlParameters,
   parseSqlParamInput,
   resolveParamLookup,
-  SqlDialect,
   transformSqlParameters
 } from '../sql-tools.util';
 
@@ -38,13 +40,14 @@ const SAMPLE_PARAMS_EXEC = JSON.stringify({ userId: 1042, status: 'active', incl
 
 @Component({
   selector: 'app-sql-params',
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective, ToolShellComponent, EditorPanelComponent],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective, ToolShellComponent, EditorPanelComponent, SqlDialectSelectorComponent],
   standalone: true,
   templateUrl: './sql-params.html',
   styleUrl: './sql-params.scss'
 })
 export class SqlParamsTool implements AfterViewInit {
   private readonly handoff = inject(ToolHandoffService);
+  private readonly dialectService = inject(SqlDialectService);
   @ViewChild('sqlPre') sqlPre?: ElementRef<HTMLElement>;
   @ViewChild('paramsPre') paramsPre?: ElementRef<HTMLElement>;
 
@@ -83,7 +86,8 @@ export class SqlParamsTool implements AfterViewInit {
 
   readonly sqlInput = signal('');
   readonly paramsInput = signal('');
-  readonly dialect = signal<SqlDialect>('tsql');
+  readonly dialect = signal<SqlDialect>(this.dialectService.dialect());
+  readonly sqlCopyVariants = buildSqlOutputCopyVariants(() => this.output());
   readonly autoFormat = signal(true);
   readonly outputMode = signal<ParamOutputMode>('sql');
 
@@ -130,13 +134,6 @@ export class SqlParamsTool implements AfterViewInit {
   private syncDetectedParams(sql: string): void {
     this.detectedParamInfos.set(inspectSqlParameters(sql, true));
   }
-
-  readonly dialects: { value: SqlDialect; label: string }[] = [
-    { value: 'tsql',     label: 'SQL Server' },
-    { value: 'postgres', label: 'PostgreSQL' },
-    { value: 'mysql',    label: 'MySQL' },
-    { value: 'sqlite',   label: 'SQLite' },
-  ];
 
   onPanelSqlPaste(text: string): void {
     if (this.sqlPre?.nativeElement) this.sqlPre.nativeElement.innerText = text;
@@ -256,15 +253,10 @@ export class SqlParamsTool implements AfterViewInit {
       // Ignore partial raw JSON when switching back to inline field edit
     }
     const bareParam = param.replace(/^[@:$]/, '');
-    const inlineInfo = this.inlineDefaultsMap().get(param);
     if (rawVal === '') {
       delete obj[bareParam];
     } else {
       obj[bareParam] = this.parseInlineValue(rawVal);
-    }
-
-    if (inlineInfo && rawVal !== '' && obj[bareParam] === inlineInfo.defaultValue && !Object.keys(obj).some(k => k !== bareParam)) {
-      // Even when overriding back to same scalar explicitly, keep edited JSON intact
     }
 
     const next = Object.keys(obj).length ? JSON.stringify(obj, null, 2) : '';
@@ -275,6 +267,7 @@ export class SqlParamsTool implements AfterViewInit {
 
   setDialect(dialect: SqlDialect): void {
     this.dialect.set(dialect);
+    this.dialectService.setDialect(dialect);
     this.run();
   }
 

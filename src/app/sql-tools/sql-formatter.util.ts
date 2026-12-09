@@ -63,32 +63,35 @@ const SQL_KEYWORDS = new Set([
   'XACT_ABORT', 'ANSI_NULLS', 'QUOTED_IDENTIFIER', 'SP_EXECUTESQL', 'PIVOT', 'UNPIVOT',
   'WITHIN', 'ROLLUP', 'CUBE', 'GROUPING', 'SETS', 'LATERAL', 'VARBINARY', 'IMAGE', 'SQL_VARIANT',
   'SYSNAME', 'TEMP', 'TEMPORARY', 'GOTO', 'WAITFOR', 'DELAY', 'OPTION', 'RECOMPILE', 'MAXDOP',
-  'CALL', 'SOURCE', 'TARGET'
+  'CALL', 'SOURCE', 'TARGET',
+  'CONNECT', 'START', 'PRIOR', 'LEVEL', 'DUAL', 'ROWNUM', 'ROWID', 'NOCOPY',
+  'PRAGMA', 'AUTONOMOUS_TRANSACTION', 'EXCEPTION', 'RAISE', 'ELSIF', 'LOOP',
+  'BULK', 'COLLECT', 'FORALL', 'MINUS', 'SEQUENCE', 'QUALIFY', 'SAFE_CAST', 'RETURNING'
 ]);
 
 const SQL_DATA_TYPES = new Set([
-  'INT', 'INTEGER', 'BIGINT', 'SMALLINT', 'TINYINT', 'MEDIUMINT', 'DECIMAL', 'NUMERIC',
+  'INT', 'INTEGER', 'BIGINT', 'SMALLINT', 'TINYINT', 'MEDIUMINT', 'INT64', 'FLOAT64', 'DECIMAL', 'NUMERIC',
   'FLOAT', 'DOUBLE', 'PRECISION', 'REAL', 'MONEY', 'SMALLMONEY', 'BOOLEAN', 'BOOL', 'BIT',
-  'CHAR', 'NCHAR', 'VARCHAR', 'NVARCHAR', 'VARCHAR2', 'NVARCHAR2', 'TEXT', 'NTEXT',
-  'DATE', 'TIME', 'TIMESTAMP', 'TIMESTAMPTZ', 'DATETIME', 'DATETIME2', 'SMALLDATETIME',
-  'DATETIMEOFFSET', 'UUID', 'UNIQUEIDENTIFIER', 'JSON', 'JSONB', 'XML', 'BLOB', 'BYTEA',
-  'VARBINARY', 'BINARY', 'SERIAL', 'BIGSERIAL', 'SYSNAME', 'IMAGE', 'SQL_VARIANT'
+  'CHAR', 'NCHAR', 'VARCHAR', 'NVARCHAR', 'VARCHAR2', 'NVARCHAR2', 'STRING', 'TEXT', 'NTEXT', 'CLOB', 'NCLOB',
+  'DATE', 'TIME', 'TIMESTAMP', 'TIMESTAMPTZ', 'TIMESTAMP_NTZ', 'TIMESTAMP_TZ', 'DATETIME', 'DATETIME2', 'SMALLDATETIME',
+  'DATETIMEOFFSET', 'UUID', 'UNIQUEIDENTIFIER', 'JSON', 'JSONB', 'VARIANT', 'STRUCT', 'XML', 'BLOB', 'BYTEA', 'BYTES',
+  'VARBINARY', 'BINARY', 'RAW', 'SERIAL', 'BIGSERIAL', 'SYSNAME', 'SYS_REFCURSOR', 'IMAGE', 'SQL_VARIANT'
 ]);
 
 const SQL_FUNCTION_NAMES = new Set([
   'COUNT', 'COUNT_BIG', 'SUM', 'AVG', 'MIN', 'MAX',
-  'COALESCE', 'ISNULL', 'NULLIF', 'IIF', 'CHOOSE',
-  'CAST', 'CONVERT', 'TRY_CAST', 'TRY_CONVERT', 'PARSE', 'TRY_PARSE',
-  'GETDATE', 'GETUTCDATE', 'SYSDATETIME', 'SYSUTCDATETIME', 'CURRENT_TIMESTAMP', 'NOW',
-  'DATEADD', 'DATEDIFF', 'DATEPART', 'DATENAME', 'DATE_TRUNC', 'EXTRACT', 'EOMONTH',
+  'COALESCE', 'ISNULL', 'IFNULL', 'NVL', 'NVL2', 'DECODE', 'NULLIF', 'IIF', 'CHOOSE',
+  'CAST', 'CONVERT', 'TRY_CAST', 'TRY_CONVERT', 'PARSE', 'TRY_PARSE', 'SAFE_CAST', 'SAFE_DIVIDE',
+  'GETDATE', 'GETUTCDATE', 'SYSDATETIME', 'SYSUTCDATETIME', 'SYSDATE', 'SYSTIMESTAMP', 'CURRENT_TIMESTAMP', 'NOW',
+  'DATEADD', 'DATE_ADD', 'DATEDIFF', 'TIMESTAMP_DIFF', 'DATEPART', 'DATENAME', 'DATE_TRUNC', 'EXTRACT', 'EOMONTH',
   'YEAR', 'MONTH', 'DAY', 'TO_CHAR', 'TO_DATE', 'TO_TIMESTAMP',
   'LEN', 'LENGTH', 'CHAR_LENGTH', 'DATALENGTH', 'LOWER', 'UPPER', 'TRIM', 'LTRIM', 'RTRIM',
   'SUBSTRING', 'SUBSTR', 'LEFT', 'RIGHT', 'REPLACE', 'STUFF', 'CHARINDEX', 'PATINDEX', 'INSTR',
-  'CONCAT', 'CONCAT_WS', 'STRING_AGG', 'STRING_SPLIT', 'FORMAT', 'REPLICATE', 'REVERSE',
+  'CONCAT', 'CONCAT_WS', 'STRING_AGG', 'GROUP_CONCAT', 'LISTAGG', 'STRING_SPLIT', 'FORMAT', 'REPLICATE', 'REVERSE',
   'ROUND', 'FLOOR', 'CEILING', 'CEIL', 'ABS', 'POWER', 'SQRT', 'SIGN', 'MOD',
   'ROW_NUMBER', 'RANK', 'DENSE_RANK', 'NTILE', 'LAG', 'LEAD', 'FIRST_VALUE', 'LAST_VALUE',
   'JSON_VALUE', 'JSON_QUERY', 'JSON_MODIFY', 'OPENJSON', 'JSON_EXTRACT', 'JSONB_EXTRACT_PATH_TEXT',
-  'NEWID', 'GEN_RANDOM_UUID', 'UUID_GENERATE_V4', 'EXISTS'
+  'NEWID', 'GEN_RANDOM_UUID', 'UUID_GENERATE_V4', 'SYS_GUID', 'GENERATE_UUID', 'UUID_STRING', 'EXISTS'
 ]);
 
 const NON_FUNC_CONTEXT_CLAUSES = new Set([
@@ -1159,7 +1162,7 @@ export interface SqlLintWarning {
 }
 
 /** Detects common SQL safety and performance anti-patterns without false positives inside strings/comments. */
-export function lintSql(sql: string): SqlLintWarning[] {
+export function lintSql(sql: string, dialect = 'tsql'): SqlLintWarning[] {
   if (!sql.trim()) return [];
   const repaired = repairWrappedSql(sql).sql;
   const tokens = tokenizeSql(repaired).filter(t => t.type !== 'line-comment' && t.type !== 'block-comment');
@@ -1194,7 +1197,23 @@ export function lintSql(sql: string): SqlLintWarning[] {
     }
     const nolockTok = stmt.find(t => t.type === 'word' && t.upper === 'NOLOCK');
     if (nolockTok) {
-      add('nolock', 'NOLOCK hint can return uncommitted or skipped rows.', nolockTok.line, 'info');
+      if (dialect === 'tsql') {
+        add('nolock', 'NOLOCK hint can return uncommitted or skipped rows.', nolockTok.line, 'info');
+      } else {
+        add('nolock-dialect', `WITH (NOLOCK) is SQL Server-only and invalid in ${dialect.toUpperCase()}.`, nolockTok.line, 'warn');
+      }
+    }
+    if (dialect !== 'tsql') {
+      const topTok = stmt.find((t, idx) => t.type === 'word' && t.upper === 'TOP' && (stmt[idx + 1]?.type === 'number' || stmt[idx + 1]?.value === '('));
+      if (topTok) {
+        add('top-dialect', `SELECT TOP (N) is T-SQL syntax; use LIMIT or FETCH FIRST in ${dialect}.`, topTok.line, 'info');
+      }
+    }
+    if (dialect !== 'oracle') {
+      const rownumTok = stmt.find(t => t.type === 'word' && t.upper === 'ROWNUM');
+      if (rownumTok) {
+        add('rownum-dialect', `ROWNUM is Oracle-specific; use TOP/LIMIT or ROW_NUMBER() in ${dialect}.`, rownumTok.line, 'info');
+      }
     }
 
     for (let i = 0; i < stmt.length; i++) {
@@ -1218,6 +1237,30 @@ export function lintSql(sql: string): SqlLintWarning[] {
         next?.type === 'string' && /^N?'%/.test(next.value)
       ) {
         add('leading-wildcard', 'Leading wildcard LIKE "%..." prevents index seeks.', cur.line, 'info');
+      }
+      if (
+        cur.type === 'word' &&
+        (cur.upper === 'YEAR' || cur.upper === 'MONTH' || cur.upper === 'DAY' || cur.upper === 'LOWER' || cur.upper === 'UPPER' || cur.upper === 'ISNULL' || cur.upper === 'COALESCE') &&
+        next?.value === '(' &&
+        hasWhere
+      ) {
+        const whereIdx = words.indexOf('WHERE');
+        const beforeThis = stmt.slice(0, i).some(t => t.type === 'word' && t.upper === 'WHERE');
+        if (whereIdx !== -1 && beforeThis && next2 && next2.type === 'word') {
+          add('non-sargable', `Wrapping column "${next2.value}" in ${cur.upper}() inside WHERE may block index seeks.`, cur.line, 'warn');
+        }
+      }
+      if (
+        cur.type === 'word' &&
+        /(?:^|_)id$/i.test(cur.value) &&
+        (next?.value === '=' || next?.value === '<>' || next?.value === '!=') &&
+        next2?.type === 'string' &&
+        /^N?'\d+'$/i.test(next2.value)
+      ) {
+        const beforeThis = stmt.slice(0, i).some(t => t.type === 'word' && (t.upper === 'WHERE' || t.upper === 'ON' || t.upper === 'AND' || t.upper === 'OR'));
+        if (beforeThis) {
+          add('implicit-conversion', `Numeric string literal compared to "${cur.value}" may cause implicit type conversion.`, cur.line, 'info');
+        }
       }
     }
   }

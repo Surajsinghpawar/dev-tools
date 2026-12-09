@@ -55,6 +55,67 @@ export async function signJwtHmac(signingInput: string, secret: string, alg: 'HS
   return toBase64Url(new Uint8Array(sig));
 }
 
+function parsePkcs8Pem(pem: string): ArrayBuffer | null {
+  const m = /-----BEGIN PRIVATE KEY-----([\s\S]*?)-----END PRIVATE KEY-----/.exec(pem);
+  const rawB64 = (m ? m[1] : '').replace(/\s+/g, '');
+  if (!rawB64) return null;
+  try {
+    const bin = atob(rawB64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out.buffer;
+  } catch {
+    return null;
+  }
+}
+
+function formatDerAsPem(der: ArrayBuffer, label: 'PRIVATE KEY' | 'PUBLIC KEY'): string {
+  const bytes = new Uint8Array(der);
+  let bin = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) bin += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  const b64 = btoa(bin).replace(/(.{64})/g, '$1\n').trim();
+  return `-----BEGIN ${label}-----\n${b64}\n-----END ${label}-----`;
+}
+
+/** Generates a 2048-bit RSA PKCS#8 private PEM and SPKI public PEM pair for local RS256 signing & verification. */
+export async function generateTestRsaKeypairPem(): Promise<{ privatePem: string; publicPem: string }> {
+  const pair = await crypto.subtle.generateKey(
+    { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
+    true,
+    ['sign', 'verify']
+  );
+  const [pkcs8, spki] = await Promise.all([
+    crypto.subtle.exportKey('pkcs8', pair.privateKey),
+    crypto.subtle.exportKey('spki', pair.publicKey),
+  ]);
+  return {
+    privatePem: formatDerAsPem(pkcs8, 'PRIVATE KEY'),
+    publicPem: formatDerAsPem(spki, 'PUBLIC KEY'),
+  };
+}
+
+/** Signs a JWT signingInput using an RSA PKCS#8 private PEM or RSA private JWK. */
+export async function signJwtRsa(
+  signingInput: string,
+  privatePemOrJwk: string,
+  alg: 'RS256' | 'RS384' | 'RS512' = 'RS256'
+): Promise<string> {
+  const trimmed = privatePemOrJwk.trim();
+  const algDef = { name: 'RSASSA-PKCS1-v1_5', hash: RSA_HASH[alg] };
+  let key: CryptoKey;
+  if (trimmed.startsWith('{')) {
+    const jwk = JSON.parse(trimmed) as JsonWebKey;
+    key = await crypto.subtle.importKey('jwk', jwk, algDef, false, ['sign']);
+  } else {
+    const pkcs8 = parsePkcs8Pem(trimmed);
+    if (!pkcs8) throw new Error('Enter a valid PKCS#8 -----BEGIN PRIVATE KEY----- PEM or RSA private JWK.');
+    key = await crypto.subtle.importKey('pkcs8', pkcs8, algDef, false, ['sign']);
+  }
+  const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(signingInput));
+  return toBase64Url(new Uint8Array(sig));
+}
+
 function parseSpkiPem(pem: string): ArrayBuffer | null {
   const m = /-----BEGIN PUBLIC KEY-----([\s\S]*?)-----END PUBLIC KEY-----/.exec(pem);
   const rawB64 = (m ? m[1] : '').replace(/\s+/g, '');

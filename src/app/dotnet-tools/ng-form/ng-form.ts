@@ -60,6 +60,7 @@ export class NgFormTool implements AfterViewInit {
   readonly rawInput = signal('');
   readonly tsOutput = signal('');
   readonly htmlOutput = signal('');
+  readonly matTableOutput = signal('');
   readonly fieldCount = signal(0);
   readonly error = signal('');
   readonly copied = signal(false);
@@ -87,7 +88,12 @@ export class NgFormTool implements AfterViewInit {
     return 'csharp';
   }
 
-  readonly outputFilename = computed(() => this.outputMode() === 'html' ? 'user-form.html' : 'user-form.ts');
+  readonly outputFilename = computed(() => {
+    const m = this.outputMode();
+    if (m === 'html') return 'user-form.html';
+    if (m === 'mat-table') return 'data-table.html';
+    return 'user-form.ts';
+  });
   readonly ngFormCopyVariants: OutputCopyVariant[] = [
     { id: 'ts', label: 'Copy Component TS', icon: 'code', action: () => void copyToClipboard(this.tsOutput()) },
     { id: 'html', label: 'Copy Template HTML', icon: 'html', action: () => void copyToClipboard(this.htmlOutput()) },
@@ -115,6 +121,7 @@ export class NgFormTool implements AfterViewInit {
     const m = this.outputMode();
     if (m === 'ts') return this.tsOutput();
     if (m === 'html') return this.htmlOutput();
+    if (m === 'mat-table') return this.matTableOutput();
     if (!this.tsOutput() && !this.htmlOutput()) return '';
     return `// === Component TypeScript ===\n${this.tsOutput()}\n\n<!-- === Template HTML === -->\n${this.htmlOutput()}`;
   }
@@ -189,12 +196,14 @@ export class NgFormTool implements AfterViewInit {
       const res = generateAngularForm(raw, { formName: this.formName(), useMaterial: this.useMaterial() });
       this.tsOutput.set(res.ts);
       this.htmlOutput.set(res.html);
+      this.matTableOutput.set(res.matTable);
       this.fieldCount.set(res.fieldCount);
       this.error.set('');
     } catch (e: unknown) {
       this.error.set(e instanceof Error ? e.message : 'Unable to parse input');
       this.tsOutput.set('');
       this.htmlOutput.set('');
+      this.matTableOutput.set('');
     }
   }
 }

@@ -1,9 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
+import { Router } from '@angular/router';
 import { getSafeStorage } from './clipboard';
 import { normalizeToolPath } from './favorites';
 import { ToolActionsService } from './tool-actions.service';
-import { TOOL_CATALOG } from './tool-catalog';
+import { resolveRelatedTools, TOOL_CATALOG } from './tool-catalog';
 import type { ToolGuideInfo } from '../tool-guide/tool-guides.data';
 
 const GUIDE_STORAGE_KEY = 'dev-tools-guide-open';
@@ -111,6 +112,23 @@ function readStoredGuideOpen(): boolean {
       }
 
       <ng-content />
+
+      @if (relatedTools().length > 0) {
+        <footer class="dt-related-footer" aria-label="Related tools">
+          <span class="dt-related-label">
+            <mat-icon aria-hidden="true">hub</mat-icon>
+            <span>Related Tools</span>
+          </span>
+          <div class="dt-related-links">
+            @for (rel of relatedTools(); track rel.path) {
+              <a class="dt-related-link" [href]="'#/' + rel.path" (click)="navigateTo($event, rel.path)" [title]="rel.summary">
+                <mat-icon aria-hidden="true">{{ rel.icon }}</mat-icon>
+                <span>{{ rel.label }}</span>
+              </a>
+            }
+          </div>
+        </footer>
+      }
     </div>
   `,
   styles: [`
@@ -170,6 +188,7 @@ function readStoredGuideOpen(): boolean {
 })
 export class ToolShellComponent {
   private readonly toolActions = inject(ToolActionsService);
+  private readonly router = inject(Router, { optional: true });
 
   readonly toolPath = input<string>('');
   readonly title = input<string>('');
@@ -201,6 +220,11 @@ export class ToolShellComponent {
     const map = this.guidesMap();
     if (!map) return null;
     return map[p] ?? map[this.canonicalPath()] ?? null;
+  });
+
+  readonly relatedTools = computed(() => {
+    const p = this.canonicalPath();
+    return p ? resolveRelatedTools(p, 4) : [];
   });
 
   readonly resolvedTitle = computed(() =>
@@ -259,5 +283,12 @@ export class ToolShellComponent {
 
   toggleExtraOptions(): void {
     this.extraOptionsOpen.update(v => !v);
+  }
+
+  navigateTo(event: MouseEvent, path: string): void {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    if (!this.router) return;
+    event.preventDefault();
+    this.router.navigateByUrl('/' + path);
   }
 }

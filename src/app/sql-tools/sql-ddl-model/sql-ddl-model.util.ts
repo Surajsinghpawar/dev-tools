@@ -3,6 +3,7 @@ import { generateJavaModels } from '../../java-tools/java-entity/java-entity.uti
 export type DdlTargetMode =
   | 'csharp'
   | 'csharp-record'
+  | 'efcore-dbcontext'
   | 'typescript'
   | 'java-jpa'
   | 'java-record'
@@ -85,11 +86,15 @@ function mapSqlTypeToCSharp(sqlType: string, nullable: boolean): string {
     case 'INTEGER':
     case 'SERIAL':
     case 'MEDIUMINT':
+    case 'INT4':
       cs = 'int'; isValueType = true; break;
     case 'BIGINT':
     case 'BIGSERIAL':
+    case 'INT8':
+    case 'INT64':
       cs = 'long'; isValueType = true; break;
     case 'SMALLINT':
+    case 'INT2':
       cs = 'short'; isValueType = true; break;
     case 'TINYINT':
       cs = 'byte'; isValueType = true; break;
@@ -102,28 +107,47 @@ function mapSqlTypeToCSharp(sqlType: string, nullable: boolean): string {
     case 'MONEY':
     case 'SMALLMONEY':
       cs = 'decimal'; isValueType = true; break;
+    case 'NUMBER': {
+      const m = /\((\d+)(?:\s*,\s*(\d+))?\)/.exec(sqlType);
+      const p = m ? Number(m[1]) : 18;
+      const s = m && m[2] ? Number(m[2]) : 0;
+      if (s === 0 && p === 1) { cs = 'bool'; isValueType = true; }
+      else if (s === 0 && p <= 10) { cs = 'int'; isValueType = true; }
+      else if (s === 0 && p <= 19) { cs = 'long'; isValueType = true; }
+      else { cs = 'decimal'; isValueType = true; }
+      break;
+    }
     case 'FLOAT':
     case 'DOUBLE':
     case 'DOUBLE PRECISION':
+    case 'FLOAT64':
       cs = 'double'; isValueType = true; break;
     case 'REAL':
       cs = 'float'; isValueType = true; break;
     case 'UNIQUEIDENTIFIER':
     case 'UUID':
       cs = 'Guid'; isValueType = true; break;
+    case 'RAW':
+      if (/RAW\s*\(\s*16\s*\)/i.test(sqlType)) { cs = 'Guid'; isValueType = true; }
+      else { cs = 'byte[]'; }
+      break;
     case 'DATE':
     case 'DATETIME':
     case 'DATETIME2':
     case 'SMALLDATETIME':
     case 'TIMESTAMP':
+    case 'TIMESTAMP_NTZ':
       cs = 'DateTime'; isValueType = true; break;
     case 'DATETIMEOFFSET':
     case 'TIMESTAMPTZ':
+    case 'TIMESTAMP WITH TIME ZONE':
+    case 'TIMESTAMP_TZ':
       cs = 'DateTimeOffset'; isValueType = true; break;
     case 'VARBINARY':
     case 'BINARY':
     case 'BLOB':
     case 'BYTEA':
+    case 'BYTES':
       cs = 'byte[]'; break;
     default:
       cs = 'string';
@@ -142,16 +166,19 @@ function mapSqlTypeToTs(sqlType: string): { ts: string; sample: unknown } {
     case 'SERIAL':
     case 'BIGSERIAL':
     case 'MEDIUMINT':
-      return { ts: 'number', sample: 1 };
+    case 'INT64':
+    case 'NUMBER':
     case 'DECIMAL':
     case 'NUMERIC':
     case 'MONEY':
     case 'SMALLMONEY':
     case 'FLOAT':
+    case 'FLOAT64':
     case 'DOUBLE':
     case 'DOUBLE PRECISION':
     case 'REAL':
-      return { ts: 'number', sample: 99.95 };
+      if (/^NUMBER\s*\(\s*1\s*\)$/i.test(sqlType.trim())) return { ts: 'boolean', sample: true };
+      return { ts: /INT|SERIAL|INT64/i.test(base) ? 'number' : 'number', sample: /INT|SERIAL|INT64/i.test(base) ? 1 : 99.95 };
     case 'BIT':
     case 'BOOL':
     case 'BOOLEAN':
@@ -161,14 +188,20 @@ function mapSqlTypeToTs(sqlType: string): { ts: string; sample: unknown } {
     case 'DATETIME2':
     case 'SMALLDATETIME':
     case 'TIMESTAMP':
+    case 'TIMESTAMP_NTZ':
+    case 'TIMESTAMP_TZ':
+    case 'TIMESTAMP WITH TIME ZONE':
     case 'DATETIMEOFFSET':
     case 'TIMESTAMPTZ':
       return { ts: 'string', sample: '2026-01-15T10:30:00Z' };
     case 'UNIQUEIDENTIFIER':
     case 'UUID':
+    case 'RAW':
       return { ts: 'string', sample: '550e8400-e29b-41d4-a716-446655440000' };
     case 'JSON':
     case 'JSONB':
+    case 'VARIANT':
+    case 'STRUCT':
       return { ts: 'Record<string, unknown>', sample: {} };
     default:
       return { ts: 'string', sample: 'sample' };
@@ -255,20 +288,23 @@ export function ddlToModel(
   const className = toPascalName(tableName);
   const ef = options?.efAnnotations === true;
 
-  if (target === 'csharp' || target === 'csharp-record') {
-    const usings = ef
-      ? 'using System.ComponentModel.DataAnnotations;\nusing System.ComponentModel.DataAnnotations.Schema;\n\n'
-      : '';
+  if (target === 'csharp' || target === 'csharp-record' || target === 'efcore-dbcontext') {
+    const useEf = ef || target === 'efcore-dbcontext';
+    const usings = target === 'efcore-dbcontext'
+      ? 'using System.ComponentModel.DataAnnotations;\nusing System.ComponentModel.DataAnnotations.Schema;\nusing Microsoft.EntityFrameworkCore;\n\n'
+      : useEf
+        ? 'using System.ComponentModel.DataAnnotations;\nusing System.ComponentModel.DataAnnotations.Schema;\n\n'
+        : '';
     const nsPrefix = namespace.trim() ? `namespace ${namespace.trim()};\n\n` : '';
-    const tableAttr = ef ? `[Table("${tableName}")]\n` : '';
+    const tableAttr = useEf ? `[Table("${tableName}")]\n` : '';
 
     if (target === 'csharp-record') {
       const params = columns.map(col => {
         const csType = mapSqlTypeToCSharp(col.sqlType, col.nullable);
         const propName = toPascalName(col.name);
         const attrs: string[] = [];
-        if (ef && col.isPrimaryKey) attrs.push('[property: Key]');
-        if (ef && col.name !== propName) attrs.push(`[property: Column("${col.name}")]`);
+        if (useEf && col.isPrimaryKey) attrs.push('[property: Key]');
+        if (useEf && col.name !== propName) attrs.push(`[property: Column("${col.name}")]`);
         const prefix = attrs.length ? `${attrs.join(' ')} ` : '';
         return `    ${prefix}${csType} ${propName}`;
       });
@@ -279,15 +315,54 @@ export function ddlToModel(
     const props = columns.map(col => {
       const csType = mapSqlTypeToCSharp(col.sqlType, col.nullable);
       const propName = toPascalName(col.name);
+      const lenMatch = /\((\d+)\)/.exec(col.sqlType);
       const attrs: string[] = [];
-      if (ef && col.isPrimaryKey) attrs.push('    [Key]');
-      if (ef && !col.nullable && csType === 'string') attrs.push('    [Required]');
-      if (ef && col.name !== propName) attrs.push(`    [Column("${col.name}")]`);
+      if (useEf && col.isPrimaryKey) attrs.push('    [Key]');
+      if (useEf && !col.nullable && csType === 'string') attrs.push('    [Required]');
+      if (useEf && csType === 'string' && lenMatch) attrs.push(`    [MaxLength(${lenMatch[1]})]`);
+      if (useEf && col.name !== propName) attrs.push(`    [Column("${col.name}")]`);
       const propLine = `    public ${csType} ${propName} { get; set; }`;
       return attrs.length ? `${attrs.join('\n')}\n${propLine}` : propLine;
     });
     const cls = [`${tableAttr}public class ${className}`, '{', ...props, '}'].join('\n');
-    return `${usings}${nsPrefix}${cls}`;
+    if (target !== 'efcore-dbcontext') {
+      return `${usings}${nsPrefix}${cls}`;
+    }
+
+    const dbSetName = className.endsWith('s') ? `${className}Set` : `${className}s`;
+    const pkCols = columns.filter(c => c.isPrimaryKey);
+    const fluentLines: string[] = [`            entity.ToTable("${tableName}");`];
+    if (pkCols.length === 1) {
+      fluentLines.push(`            entity.HasKey(e => e.${toPascalName(pkCols[0].name)});`);
+    } else if (pkCols.length > 1) {
+      fluentLines.push(`            entity.HasKey(e => new { ${pkCols.map(c => `e.${toPascalName(c.name)}`).join(', ')} });`);
+    }
+    for (const col of columns) {
+      const propName = toPascalName(col.name);
+      const lenMatch = /\((\d+)\)/.exec(col.sqlType);
+      const chain: string[] = [`            entity.Property(e => e.${propName})`];
+      if (col.name !== propName) chain.push(`.HasColumnName("${col.name}")`);
+      if (!col.nullable) chain.push('.IsRequired()');
+      if (lenMatch && /CHAR|TEXT|CLOB/i.test(col.sqlType)) chain.push(`.HasMaxLength(${lenMatch[1]})`);
+      if (chain.length > 1) fluentLines.push(chain.join('') + ';');
+    }
+
+    const dbContext = [
+      '',
+      `public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(options)`,
+      '{',
+      `    public DbSet<${className}> ${dbSetName} => Set<${className}>();`,
+      '',
+      '    protected override void OnModelCreating(ModelBuilder modelBuilder)',
+      '    {',
+      `        modelBuilder.Entity<${className}>(entity =>`,
+      '        {',
+      ...fluentLines,
+      '        });',
+      '    }',
+      '}',
+    ].join('\n');
+    return `${usings}${nsPrefix}${cls}${dbContext}`;
   }
 
   if (target === 'typescript') {

@@ -216,12 +216,42 @@ function extractShareSearch(): string | null {
   return search || null;
 }
 
-/** Reads shared state from `?s=` in the hash or query string if present. */
+const hydratedZStates = new Map<string, string>();
+let shareListenerAttached = false;
+
+/** Pre-inflates any compressed `?z=` share state in the URL so synchronous `readShareState()` callers work immediately. */
+export async function hydrateShareStateFromLocation(): Promise<void> {
+  if (typeof window !== 'undefined' && !shareListenerAttached) {
+    shareListenerAttached = true;
+    window.addEventListener('hashchange', () => {
+      void hydrateShareStateFromLocation();
+    });
+  }
+  try {
+    const search = extractShareSearch();
+    if (!search) return;
+    const z = new URLSearchParams(search).get('z');
+    if (!z || hydratedZStates.has(z)) return;
+    const inflated = await inflateBytes(base64UrlToBytes(z));
+    if (inflated) {
+      hydratedZStates.set(z, new TextDecoder().decode(inflated));
+    }
+  } catch {
+    // Ignore malformed compressed URL state.
+  }
+}
+
+/** Reads shared state from `?z=` (when pre-hydrated) or `?s=` in the hash or query string if present. */
 export function readShareState<T = Record<string, unknown>>(): T | null {
   try {
     const search = extractShareSearch();
     if (!search) return null;
-    const raw = new URLSearchParams(search).get('s');
+    const params = new URLSearchParams(search);
+    const z = params.get('z');
+    if (z && hydratedZStates.has(z)) {
+      return JSON.parse(hydratedZStates.get(z)!) as T;
+    }
+    const raw = params.get('s');
     if (!raw) return null;
     return JSON.parse(fromBase64Url(raw)) as T;
   } catch {

@@ -9,7 +9,10 @@ import { downloadTextFile } from '../../shared/download';
 import { EditorPanelComponent } from '../../shared/editor-panel';
 import { HandoffTarget, readShareState, ToolHandoffService } from '../../shared/tool-handoff';
 import { ToolShellComponent } from '../../shared/tool-shell';
-import { generateSqlFromStructuredInput, JsonToSqlMode, SqlDialect } from '../sql-tools.util';
+import { buildSqlOutputCopyVariants, SqlDialect } from '../sql-dialect.registry';
+import { SqlDialectSelectorComponent } from '../sql-dialect-selector';
+import { SqlDialectService } from '../sql-dialect.service';
+import { generateSqlFromStructuredInput, JsonToSqlMode } from '../sql-tools.util';
 import type { CsvDelimiter } from '../../shared/csv.util';
 
 const SAMPLE_JSON = JSON.stringify([
@@ -23,15 +26,21 @@ const SAMPLE_CSV = [
   '2,Bob Smith,bob@example.com,false,,2026-02-01T14:00:00Z',
 ].join('\n');
 
+const SAMPLE_SQL = `INSERT INTO users (id, name, email, active, score)
+VALUES
+  (1, 'Alice O''Reilly', 'alice@example.com', 1, 98.5),
+  (2, 'Bob Smith', 'bob@example.com', 0, NULL);`;
+
 @Component({
   selector: 'app-sql-insert',
-  imports: [MatCardModule, MatIconModule, SyntaxHighlightInputDirective, SyntaxHighlightPipe, ToolShellComponent, EditorPanelComponent],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightInputDirective, SyntaxHighlightPipe, ToolShellComponent, EditorPanelComponent, SqlDialectSelectorComponent],
   standalone: true,
   templateUrl: './sql-insert.html',
   styleUrl: './sql-insert.scss'
 })
 export class SqlInsertTool implements AfterViewInit {
   private readonly handoff = inject(ToolHandoffService);
+  private readonly dialectService = inject(SqlDialectService);
   readonly sendTargets: HandoffTarget[] = [
     { path: 'schema-designer', label: 'DB Schema Designer', icon: 'account_tree' },
     { path: 'sql-formatter', label: 'SQL Formatter', icon: 'format_align_left' },
@@ -40,7 +49,8 @@ export class SqlInsertTool implements AfterViewInit {
     { path: 'diff', label: 'Diff Viewer', icon: 'difference' },
   ];
   readonly mode = signal<JsonToSqlMode>('both');
-  readonly dialect = signal<SqlDialect>('tsql');
+  readonly dialect = signal<SqlDialect>(this.dialectService.dialect());
+  readonly sqlCopyVariants = buildSqlOutputCopyVariants(() => this.output());
   readonly tableName = signal('users');
   readonly whereKey = signal('id');
   readonly batchInsert = signal(true);
@@ -48,7 +58,7 @@ export class SqlInsertTool implements AfterViewInit {
   readonly snakeCaseColumns = signal(false);
   readonly inputFormat = signal<'auto' | 'json' | 'csv'>('auto');
   readonly csvDelimiter = signal<CsvDelimiter | 'auto'>('auto');
-  readonly detectedFormat = signal<'json' | 'csv'>('json');
+  readonly detectedFormat = signal<'json' | 'csv' | 'sql'>('json');
   readonly rowCount = signal(0);
   readonly parseError = signal('');
   readonly output = signal('');
@@ -63,19 +73,14 @@ export class SqlInsertTool implements AfterViewInit {
   ];
 
   readonly modes: { value: JsonToSqlMode; label: string }[] = [
-    { value: 'both',   label: 'CREATE + INSERT' },
-    { value: 'ddl',    label: 'CREATE TABLE' },
-    { value: 'insert', label: 'INSERT' },
-    { value: 'update', label: 'UPDATE' },
-    { value: 'upsert', label: 'UPSERT / MERGE' },
-    { value: 'delete', label: 'DELETE' },
-  ];
-
-  readonly dialects: { value: SqlDialect; label: string }[] = [
-    { value: 'tsql',     label: 'SQL Server' },
-    { value: 'postgres', label: 'PostgreSQL' },
-    { value: 'mysql',    label: 'MySQL' },
-    { value: 'sqlite',   label: 'SQLite' },
+    { value: 'both',    label: 'CREATE + INSERT' },
+    { value: 'ddl',     label: 'CREATE TABLE' },
+    { value: 'insert',  label: 'INSERT' },
+    { value: 'update',  label: 'UPDATE' },
+    { value: 'upsert',  label: 'UPSERT / MERGE' },
+    { value: 'delete',  label: 'DELETE' },
+    { value: 'to-json', label: 'SQL → JSON' },
+    { value: 'to-csv',  label: 'SQL → CSV' },
   ];
 
   @ViewChild('jsonPre') jsonPre?: ElementRef<HTMLElement>;
@@ -138,6 +143,7 @@ export class SqlInsertTool implements AfterViewInit {
 
   setDialect(dialect: SqlDialect): void {
     this.dialect.set(dialect);
+    this.dialectService.setDialect(dialect);
     this.generate();
   }
 
@@ -203,11 +209,16 @@ export class SqlInsertTool implements AfterViewInit {
     this.generate();
   }
 
-  loadExample(el?: HTMLElement | null, preset: 'json' | 'csv' = 'json'): void {
-    const sample = preset === 'csv' ? SAMPLE_CSV : SAMPLE_JSON;
+  loadExample(el?: HTMLElement | null, preset: 'json' | 'csv' | 'sql' = 'json'): void {
+    const sample = preset === 'csv' ? SAMPLE_CSV : preset === 'sql' ? SAMPLE_SQL : SAMPLE_JSON;
     if (el) el.innerText = sample;
     else if (this.jsonPre?.nativeElement) this.jsonPre.nativeElement.innerText = sample;
     this.rawJson = sample;
+    if (preset === 'sql' && this.mode() !== 'to-json' && this.mode() !== 'to-csv') {
+      this.mode.set('to-json');
+    } else if (preset !== 'sql' && (this.mode() === 'to-json' || this.mode() === 'to-csv')) {
+      this.mode.set('both');
+    }
     if (preset === 'csv' && this.inputFormat() === 'json') this.inputFormat.set('auto');
     if (preset === 'json' && this.inputFormat() === 'csv') this.inputFormat.set('auto');
     this.generate();
@@ -229,7 +240,10 @@ export class SqlInsertTool implements AfterViewInit {
   }
 
   download(): void {
-    if (this.output()) downloadTextFile(`${this.tableName() || 'table'}.sql`, this.output(), 'application/sql');
+    if (!this.output()) return;
+    const ext = this.mode() === 'to-json' ? 'json' : this.mode() === 'to-csv' ? 'csv' : 'sql';
+    const mime = ext === 'json' ? 'application/json' : ext === 'csv' ? 'text/csv' : 'application/sql';
+    downloadTextFile(`${this.tableName() || 'table'}.${ext}`, this.output(), mime);
   }
 
   private generate(): void {

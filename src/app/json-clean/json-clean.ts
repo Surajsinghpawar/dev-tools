@@ -25,6 +25,14 @@ const SAMPLE_CLEAN_JSON = `{
   "aActive": true
 }`;
 
+const SAMPLE_JSON5 = `{
+  // JSON5 / JSONC sample with comments, single quotes & trailing commas
+  appName: 'DevTools',
+  ports: [4200, 8080,],
+  emptyNote: '',
+  deprecatedAt: null,
+}`;
+
 @Component({
   selector: 'app-json-clean',
   imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective, JsonTreeComponent, ToolShellComponent, EditorPanelComponent],
@@ -57,6 +65,7 @@ export class JsonClean implements AfterViewInit {
   readonly sortKeys = signal(false);
   readonly minify = signal(false);
   readonly indent = signal<2 | 4>(2);
+  readonly autoRepairJson5 = signal(false);
   readonly shareStateObj = computed(() => ({
     json: this.rawInput(),
     removeNulls: this.removeNulls(),
@@ -191,6 +200,17 @@ export class JsonClean implements AfterViewInit {
     this.process(SAMPLE_CLEAN_JSON);
   }
 
+  loadJson5Sample(): void {
+    this.autoRepairJson5.set(true);
+    if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = SAMPLE_JSON5;
+    this.process(SAMPLE_JSON5);
+  }
+
+  toggleAutoRepairJson5(): void {
+    this.autoRepairJson5.update(v => !v);
+    this.process(this.rawInput());
+  }
+
   clear(): void {
     if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = '';
     clearToolDraft('clean');
@@ -227,8 +247,21 @@ export class JsonClean implements AfterViewInit {
       this.canFixJson.set(false);
       this.generate();
     } else {
+      const fixedJson5 = tryFixRelaxedJson(raw);
+      if (this.autoRepairJson5() && fixedJson5 !== null) {
+        try {
+          this.jsonContent = JSON.parse(fixedJson5);
+          this.hasParsed = true;
+          this.parseError.set('');
+          this.canFixJson.set(false);
+          this.generate();
+          return;
+        } catch {
+          // fall through to normal error reporting
+        }
+      }
       this.parseError.set(formatJsonError(parsed));
-      this.canFixJson.set(tryFixRelaxedJson(raw) !== null);
+      this.canFixJson.set(fixedJson5 !== null);
       this.output.set('');
       this.jsonContent = null;
       this.hasParsed = false;

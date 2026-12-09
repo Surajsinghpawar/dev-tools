@@ -6,6 +6,8 @@
   extraOptionsTitle="Configure column name, chunk size, alias, Unicode N'...' prefix, and dedupe">
 
   <ng-container toolOptions>
+    <app-sql-dialect-selector [dialect]="dialect()" (dialectChange)="setDialect($event)" />
+
     <div class="seg-group" role="radiogroup" aria-label="SQL clause mode">
       <button type="button" role="radio" [attr.aria-checked]="outputMode() === 'in'" class="seg-btn" [class.active]="outputMode() === 'in'" (click)="setOutputMode('in')">IN (...)</button>
       <button type="button" role="radio" [attr.aria-checked]="outputMode() === 'not-in'" class="seg-btn" [class.active]="outputMode() === 'not-in'" (click)="setOutputMode('not-in')">NOT IN (...)</button>
@@ -99,11 +101,13 @@
       mode="output"
       [text]="output()"
       [hasContent]="!!output()"
-      [valid]="!!output()"
+      [valid]="!!output() && !dialectWarnings().length"
       [validLabel]="stats().chunkCount > 1 ? stats().chunkCount + ' chunks' : 'Ready'"
+      [warningLabel]="dialectWarnings()[0] || ''"
       emptyHint="SQL IN clause appears here"
       [showOutputActions]="!!output()"
       [outputPayload]="output()"
+      [copyVariants]="sqlCopyVariants"
       downloadFilename="in-clause.sql"
       shareTool="sql-in"
       [shareState]="{
@@ -115,7 +119,8 @@
         deduplicate: deduplicate(),
         unicodePrefix: unicodePrefix(),
         valuesAlias: valuesAlias(),
-        chunkSize: chunkSize()
+        chunkSize: chunkSize(),
+        dialect: dialect()
       }"
       [targets]="sendTargets"
       (exampleClick)="loadExample()">

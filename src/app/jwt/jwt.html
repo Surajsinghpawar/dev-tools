@@ -31,7 +31,13 @@
         <button type="button" role="radio" [attr.aria-checked]="genAlg() === 'HS256'" class="seg-btn" [class.active]="genAlg() === 'HS256'" (click)="setGenAlg('HS256')">HS256</button>
         <button type="button" role="radio" [attr.aria-checked]="genAlg() === 'HS384'" class="seg-btn" [class.active]="genAlg() === 'HS384'" (click)="setGenAlg('HS384')">HS384</button>
         <button type="button" role="radio" [attr.aria-checked]="genAlg() === 'HS512'" class="seg-btn" [class.active]="genAlg() === 'HS512'" (click)="setGenAlg('HS512')">HS512</button>
+        <button type="button" role="radio" [attr.aria-checked]="genAlg() === 'RS256'" class="seg-btn" [class.active]="genAlg() === 'RS256'" (click)="setGenAlg('RS256')">RS256</button>
       </div>
+      @if (genAlg() === 'RS256') {
+        <button type="button" class="pill-btn" (click)="generateRsaPair()" title="Generate a 2048-bit RSA keypair locally via Web Crypto">
+          <mat-icon>vpn_key</mat-icon> New RSA Keypair
+        </button>
+      }
       <div class="seg-group" role="group" aria-label="Token expiry presets">
         <button type="button" class="pill-btn" (click)="applyTtl(900)">+15m</button>
         <button type="button" class="pill-btn" (click)="applyTtl(3600)">+1h</button>
@@ -187,13 +193,24 @@
             placeholder="Optional kid header..."
             aria-label="Optional kid header"
             (input)="onGenKid($event)" />
-          <input
-            type="text"
-            class="secret-input"
-            [value]="genSecret()"
-            placeholder="HMAC signing secret..."
-            aria-label="HMAC signing secret"
-            (input)="onGenSecret($event)" />
+          @if (genAlg() === 'RS256') {
+            <textarea
+              rows="2"
+              class="secret-input"
+              spellcheck="false" autocomplete="off"
+              [value]="genRsaPrivatePem()"
+              placeholder="Paste PKCS#8 private key (-----BEGIN PRIVATE KEY-----) or click New RSA Keypair..."
+              aria-label="RSA PKCS#8 private key PEM"
+              (input)="onGenSecret($event)"></textarea>
+          } @else {
+            <input
+              type="text"
+              class="secret-input"
+              [value]="genSecret()"
+              placeholder="HMAC signing secret..."
+              aria-label="HMAC signing secret"
+              (input)="onGenSecret($event)" />
+          }
         </div>
         <textarea
           class="text-area gen-area"

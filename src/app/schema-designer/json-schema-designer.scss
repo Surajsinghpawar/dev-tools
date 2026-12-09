@@ -12,7 +12,7 @@
     height: 100dvh;
     padding: 10px 12px;
     box-sizing: border-box;
-    background: var(--app-shell-bg, var(--app-bg));
+    background: var(--dt-bg);
     overflow: hidden;
   }
 }
@@ -33,7 +33,7 @@
 .graph-viewport {
   height: clamp(560px, calc(100dvh - 245px), 840px);
   overflow: hidden; position: relative; cursor: grab; user-select: none; touch-action: none;
-  background-color: var(--app-code-bg);
+  background-color: var(--dt-code-bg);
   background-image: radial-gradient(rgba(148, 163, 184, 0.2) 1px, transparent 1px);
   background-size: 20px 20px;
   &:active { cursor: grabbing; }
@@ -128,8 +128,8 @@
 
 .sample-badge {
   display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 700;
-  padding: 2px 8px; border-radius: 999px; background: var(--app-success-bg); color: var(--app-success);
+  padding: 2px 8px; border-radius: 999px; background: var(--dt-success-bg); color: var(--dt-success);
   text-transform: none; letter-spacing: 0;
   mat-icon { font-size: 14px; width: 14px; height: 14px; }
-  &.invalid { background: var(--app-warning-bg); color: var(--app-warning); }
+  &.invalid { background: var(--dt-warning-bg); color: var(--dt-warning); }
 }

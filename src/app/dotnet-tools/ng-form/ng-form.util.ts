@@ -1,9 +1,9 @@
-export type NgFormOutputMode = 'ts' | 'html' | 'both';
+export type NgFormOutputMode = 'ts' | 'html' | 'both' | 'mat-table';
 
 export interface FormFieldDef {
   key: string;
   label: string;
-  controlType: 'text' | 'number' | 'checkbox' | 'email' | 'url';
+  controlType: 'text' | 'number' | 'checkbox' | 'email' | 'url' | 'tel';
   tsType: string;
   initialValue: string;
   validators: string[];
@@ -14,6 +14,7 @@ export interface FormFieldDef {
   min?: number;
   max?: number;
   pattern?: string;
+  compareWith?: string;
 }
 
 function toCamel(name: string): string {
@@ -54,12 +55,20 @@ function buildFieldDef(
 
   const required = /\bRequired\b/.test(attrText) || isRequiredKeyword || (!nullable && baseType !== 'string');
   const email = /\bEmailAddress\b/.test(attrText) || key.toLowerCase().includes('email');
+  const isPhone = /\bPhone\b/.test(attrText);
+  const isCreditCard = /\bCreditCard\b/.test(attrText);
   if (email && controlType === 'text') controlType = 'email';
+  else if (isPhone && controlType === 'text') controlType = 'tel';
   else if ((/\bUrl\b/.test(attrText) || key.toLowerCase().includes('url')) && controlType === 'text') controlType = 'url';
 
   const validators: string[] = [];
   if (required && controlType !== 'checkbox') validators.push('Validators.required');
   if (email) validators.push('Validators.email');
+  if (isPhone) validators.push("Validators.pattern('^[+]?[-\\\\d\\\\s().]{7,20}$')");
+  if (isCreditCard) validators.push("Validators.pattern('^[\\\\d -]{13,19}$')");
+
+  const cmpMatch = /Compare\s*\(\s*(?:nameof\s*\(\s*)?"?([A-Za-z_]\w*)"?/.exec(attrText);
+  const compareWith = cmpMatch ? toCamel(cmpMatch[1]) : undefined;
 
   let minLength: number | undefined;
   let maxLength: number | undefined;
@@ -106,6 +115,7 @@ function buildFieldDef(
     min,
     max,
     pattern,
+    compareWith,
   };
 }
 
@@ -207,9 +217,9 @@ function parseJsonFields(raw: string): FormFieldDef[] {
 export function generateAngularForm(
   source: string,
   options: { formName?: string; useMaterial?: boolean } = {}
-): { ts: string; html: string; fieldCount: number } {
+): { ts: string; html: string; matTable: string; fieldCount: number } {
   const trimmed = source.trim();
-  if (!trimmed) return { ts: '', html: '', fieldCount: 0 };
+  if (!trimmed) return { ts: '', html: '', matTable: '', fieldCount: 0 };
 
   const fields = trimmed.startsWith('{') || trimmed.startsWith('[')
     ? parseJsonFields(trimmed)
@@ -293,7 +303,41 @@ export function generateAngularForm(
     ? '  <button mat-flat-button color="primary" type="submit">Submit</button>'
     : '  <button type="submit">Submit</button>';
 
+  const compareHints = fields
+    .filter(f => f.compareWith)
+    .map(f => `// Cross-field check: verify ${f.key} === ${f.compareWith} via a FormGroup-level ValidatorFn`)
+    .join('\n');
+  const finalTs = compareHints ? `${ts}\n\n${compareHints}` : ts;
   const html = `<form [formGroup]="${formProp}" (ngSubmit)="onSubmit()">\n${htmlFields.join('\n\n')}\n\n${submitBtn}\n</form>`;
 
-  return { ts, html, fieldCount: fields.length };
+  const colDefs = fields.map(f => `    '${f.key}'`).join(',\n');
+  const colBlocks = fields.map(f => [
+    `  <ng-container matColumnDef="${f.key}">`,
+    `    <th mat-header-cell *matHeaderCellDef mat-sort-header>${f.label}</th>`,
+    `    <td mat-cell *matCellDef="let row">{{ row.${f.key} }}</td>`,
+    '  </ng-container>',
+  ].join('\n'));
+  const matTable = [
+    '// === Material Table TS ===',
+    "import { MatTableDataSource, MatTableModule } from '@angular/material/table';",
+    "import { MatSortModule } from '@angular/material/sort';",
+    '',
+    'export interface TableRow {',
+    ...fields.map(f => `  ${f.key}: ${f.tsType};`),
+    '}',
+    '',
+    'readonly displayedColumns: string[] = [',
+    colDefs,
+    '];',
+    'readonly dataSource = new MatTableDataSource<TableRow>([]);',
+    '',
+    '<!-- === Material Table HTML === -->',
+    '<table mat-table [dataSource]="dataSource" matSort class="mat-elevation-z1">',
+    ...colBlocks,
+    '  <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>',
+    '  <tr mat-row *matRowDef="let row; columns: displayedColumns;"></tr>',
+    '</table>',
+  ].join('\n');
+
+  return { ts: finalTs, html, matTable, fieldCount: fields.length };
 }

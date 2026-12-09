@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   ElementRef,
   inject,
   input,
@@ -106,9 +107,15 @@ import { HandoffTarget } from './tool-handoff';
         <div
           class="editor-resize-bar"
           role="separator"
+          tabindex="0"
           aria-orientation="horizontal"
-          title="Drag up or down to resize panel"
-          (mousedown)="startResize($event)">
+          aria-label="Resize editor panel"
+          [attr.aria-valuemin]="minHeight()"
+          [attr.aria-valuemax]="maxHeight()"
+          [attr.aria-valuenow]="panelHeightValue()"
+          title="Drag or use Up/Down arrows to resize panel"
+          (mousedown)="startResize($event)"
+          (keydown)="onResizeKeydown($event)">
           <span></span>
         </div>
       }
@@ -247,6 +254,21 @@ export class EditorPanelComponent {
   readonly warningClick = output<Event>();
 
   readonly isDragging = signal(false);
+  readonly panelHeightValue = signal<number | null>(null);
+  private prevText = '';
+
+  constructor() {
+    effect(() => {
+      const next = this.text();
+      const prev = this.prevText;
+      this.prevText = next;
+      if (this.mode() === 'output') {
+        if (next && next !== prev) this.resetScroll();
+      } else if (!prev && next) {
+        this.resetScroll();
+      }
+    });
+  }
 
   readonly hasContentValue = computed(() => {
     const override = this.hasContent();
@@ -346,27 +368,10 @@ export class EditorPanelComponent {
 
     const startY = event.clientY;
     const startH = body.getBoundingClientRect().height || 260;
-    const controlled = this.height() !== null;
-
-    // Sync sibling editor panels in a multi-column grid when uncontrolled
-    const grid = this.hostEl.nativeElement.parentElement;
-    const siblings = !controlled && grid
-      ? (Array.from(grid.children) as Element[])
-          .map(child => child.querySelector('.dt-panel-body') as HTMLElement | null)
-          .filter((b): b is HTMLElement => Boolean(b))
-      : [body];
 
     const onMove = (mEv: MouseEvent) => {
       const nextH = Math.max(this.minHeight(), Math.min(this.maxHeight(), Math.round(startH + (mEv.clientY - startY))));
-      if (controlled) {
-        this.height.set(nextH);
-      } else {
-        for (const pane of siblings) {
-          pane.style.height = `${nextH}px`;
-          pane.style.minHeight = `${nextH}px`;
-          pane.style.maxHeight = `${nextH}px`;
-        }
-      }
+      this.applyPanelHeight(body, nextH);
     };
 
     const onUp = () => {
@@ -376,5 +381,50 @@ export class EditorPanelComponent {
 
     window.addEventListener('mousemove', onMove);
     window.addEventListener('mouseup', onUp);
+  }
+
+  onResizeKeydown(event: KeyboardEvent): void {
+    if (typeof window === 'undefined') return;
+    const body = this.panelBody?.nativeElement;
+    if (!body) return;
+    const step = event.shiftKey ? 40 : 12;
+    let delta = 0;
+    if (event.key === 'ArrowUp') delta = -step;
+    else if (event.key === 'ArrowDown') delta = step;
+    else if (event.key === 'Home') {
+      event.preventDefault();
+      this.applyPanelHeight(body, this.minHeight());
+      return;
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      this.applyPanelHeight(body, this.maxHeight());
+      return;
+    } else {
+      return;
+    }
+    event.preventDefault();
+    const currentH = this.height() ?? (Math.round(body.getBoundingClientRect().height) || 260);
+    const nextH = Math.max(this.minHeight(), Math.min(this.maxHeight(), currentH + delta));
+    this.applyPanelHeight(body, nextH);
+  }
+
+  private applyPanelHeight(body: HTMLElement, nextH: number): void {
+    this.panelHeightValue.set(nextH);
+    if (this.height() !== null) {
+      this.height.set(nextH);
+      return;
+    }
+    // Sync sibling editor panels in a multi-column grid when uncontrolled
+    const grid = this.hostEl.nativeElement.parentElement;
+    const siblings = grid
+      ? (Array.from(grid.children) as Element[])
+          .map(child => child.querySelector('.dt-panel-body') as HTMLElement | null)
+          .filter((b): b is HTMLElement => Boolean(b))
+      : [body];
+    for (const pane of siblings) {
+      pane.style.height = `${nextH}px`;
+      pane.style.minHeight = `${nextH}px`;
+      pane.style.maxHeight = `${nextH}px`;
+    }
   }
 }

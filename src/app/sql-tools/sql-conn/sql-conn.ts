@@ -7,6 +7,7 @@ import { OutputActionsComponent } from '../../shared/output-actions';
 import { buildShareUrl, HandoffTarget, readShareState, ToolHandoffService } from '../../shared/tool-handoff';
 import { ToolShellComponent } from '../../shared/tool-shell';
 import {
+  CONN_DOTNET_PROVIDERS,
   ConnConfig,
   ConnProvider,
   DEFAULT_PORTS,
@@ -57,12 +58,15 @@ export class SqlConnectionBuilder implements OnInit {
   readonly providers: { value: ConnProvider; label: string }[] = [
     { value: 'sqlserver', label: 'SQL Server' },
     { value: 'postgres',  label: 'PostgreSQL' },
-    { value: 'mysql',     label: 'MySQL / MariaDB' },
-    { value: 'sqlite',    label: 'SQLite' },
+    { value: 'mysql',     label: 'MySQL' },
+    { value: 'mariadb',   label: 'MariaDB' },
     { value: 'oracle',    label: 'Oracle' },
+    { value: 'sqlite',    label: 'SQLite' },
     { value: 'mongodb',   label: 'MongoDB' },
     { value: 'redis',     label: 'Redis' },
   ];
+
+  readonly dotnetProvider = computed(() => CONN_DOTNET_PROVIDERS[this.config().provider]);
 
   readonly authModes: { value: SqlAuthMode; label: string }[] = [
     { value: 'sql',     label: 'SQL Auth' },

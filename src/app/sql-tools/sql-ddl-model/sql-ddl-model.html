@@ -8,6 +8,7 @@
     <button type="button" class="dt-btn-secondary" (click)="loadExample('tsql')">Sample T-SQL</button>
     <button type="button" class="dt-btn-secondary" (click)="loadExample('postgres')">PostgreSQL</button>
     <button type="button" class="dt-btn-secondary" (click)="loadExample('mysql')">MySQL</button>
+    <button type="button" class="dt-btn-secondary" (click)="loadExample('oracle')">Oracle</button>
   </div>
 
   <ng-container toolOptions>
@@ -21,9 +22,9 @@
   </ng-container>
 
   <ng-container toolExtraOptions>
-    @if (target() === 'csharp' || target() === 'csharp-record' || target().startsWith('java')) {
+    @if (target() === 'csharp' || target() === 'csharp-record' || target() === 'efcore-dbcontext' || target().startsWith('java')) {
       <label class="ns-label">
-        <span>{{ target().startsWith('csharp') ? 'Namespace' : 'Package' }}</span>
+        <span>{{ target().startsWith('java') ? 'Package' : 'Namespace' }}</span>
         <input type="text" class="ns-input" [value]="namespace()" (input)="onNsInput($event)" />
       </label>
     }

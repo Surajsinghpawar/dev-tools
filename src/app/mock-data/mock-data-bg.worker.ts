@@ -1,3 +1,4 @@
+import type { SqlDialect } from '../sql-tools/sql-dialect.registry';
 import { generateMockDataset, MockOutputFormat } from './mock-data.util';
 
 interface MockWorkerReq {
@@ -8,6 +9,7 @@ interface MockWorkerReq {
   tableName: string;
   className: string;
   seed: number;
+  dialect?: SqlDialect;
 }
 
 type MockWorkerRes =
@@ -20,9 +22,9 @@ const workerScope = globalThis as unknown as {
 };
 
 workerScope.addEventListener('message', (event: MessageEvent<MockWorkerReq>) => {
-  const { id, source, count, format, tableName, className, seed } = event.data;
+  const { id, source, count, format, tableName, className, seed, dialect } = event.data;
   try {
-    const res = generateMockDataset(source, count, format, tableName, className, seed);
+    const res = generateMockDataset(source, count, format, tableName, className, seed, dialect ?? 'tsql');
     workerScope.postMessage({ id, ok: true, ...res });
   } catch (err) {
     workerScope.postMessage({

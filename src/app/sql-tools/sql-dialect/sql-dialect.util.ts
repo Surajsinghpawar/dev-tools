@@ -1,11 +1,12 @@
 import { formatSql } from '../sql-formatter.util';
-import { SqlDialect } from '../sql-tools.util';
+import { SQL_DIALECT_MAP, SqlDialect } from '../sql-dialect.registry';
 
-export type DialectTarget = SqlDialect | 'oracle';
+export type DialectTarget = SqlDialect;
 
 export interface DialectConversionResult {
   sql: string;
   notes: string[];
+  warnings: string[];
 }
 
 /** Transforms SQL segments outside string literals and comments to avoid corrupting text values. */
@@ -23,13 +24,14 @@ function mapOutsideStringsAndComments(sql: string, fn: (codeSegment: string) => 
   return out;
 }
 
-function convertIdentifiers(seg: string, to: DialectTarget, notes: Set<string>): string {
-  if (to === 'tsql') {
+function convertIdentifiers(seg: string, to: SqlDialect, notes: Set<string>): string {
+  const style = SQL_DIALECT_MAP[to]?.quoteStyle ?? 'double';
+  if (style === 'brackets') {
     return seg
       .replace(/`([^`]+)`/g, (_, id) => { notes.add('Backtick identifiers → [brackets]'); return `[${id}]`; })
       .replace(/"([^"]+)"/g, (_, id) => { notes.add('Quoted identifiers → [brackets]'); return `[${id}]`; });
   }
-  if (to === 'mysql') {
+  if (style === 'backtick') {
     return seg
       .replace(/\[([^\]]+)\]/g, (_, id) => { notes.add('Bracket identifiers → `backticks`'); return `\`${id}\``; })
       .replace(/"([^"]+)"/g, (_, id) => { notes.add('Quoted identifiers → `backticks`'); return `\`${id}\``; });
@@ -39,24 +41,140 @@ function convertIdentifiers(seg: string, to: DialectTarget, notes: Set<string>):
     .replace(/`([^`]+)`/g, (_, id) => { notes.add('Backtick identifiers → "double quotes"'); return `"${id}"`; });
 }
 
-function convertDataTypesAndFunctions(seg: string, from: DialectTarget, to: DialectTarget, notes: Set<string>): string {
-  let s = seg;
+function detectUnconvertibleWarnings(sqlOutside: string, from: SqlDialect, to: SqlDialect, warnings: Set<string>): void {
+  if (/\(\s*\+\s*\)/.test(sqlOutside) && to !== 'oracle') {
+    warnings.add('Oracle legacy outer join "(+)" cannot be rewritten reliably; convert manually to explicit LEFT / RIGHT JOIN.');
+  }
+  if (/\bCONNECT\s+BY\b|\bSTART\s+WITH\b/i.test(sqlOutside) && to !== 'oracle') {
+    warnings.add('Hierarchical CONNECT BY / START WITH clause requires manual conversion to a WITH RECURSIVE CTE.');
+  }
+  if (/\b(?:CROSS|OUTER)\s+APPLY\b/i.test(sqlOutside) && to !== 'tsql') {
+    if (to === 'sqlite' || to === 'mysql' || to === 'mariadb' || to === 'bigquery') {
+      warnings.add(`${SQL_DIALECT_MAP[to].label} does not support APPLY; rewrite manually with JOIN / subquery / UNNEST.`);
+    }
+  }
+  if (from === 'tsql' && /(?:^|\s)#{1,2}[A-Za-z_]\w*/.test(sqlOutside) && to !== 'tsql') {
+    warnings.add('T-SQL #temp / ##global temp table references detected; target dialect requires CREATE TEMPORARY TABLE or a CTE.');
+  }
+  if (/\bPIVOT\b|\bUNPIVOT\b/i.test(sqlOutside)) {
+    warnings.add('PIVOT / UNPIVOT syntax varies significantly by database; review conditional aggregation behavior manually.');
+  }
+  if (/\bMERGE\s+INTO\b/i.test(sqlOutside) && (to === 'sqlite' || to === 'mysql' || to === 'mariadb')) {
+    warnings.add(`${SQL_DIALECT_MAP[to].label} does not support MERGE INTO; use ON CONFLICT / ON DUPLICATE KEY UPDATE instead.`);
+  }
+  if (/\bROWNUM\b/i.test(sqlOutside) && to !== 'oracle') {
+    warnings.add('Oracle ROWNUM filtering detected; verify sort order and rewrite using TOP / LIMIT / ROW_NUMBER().');
+  }
+  if (/\bTOP\s+\(?\s*\d+\s*\)?\s+WITH\s+TIES\b/i.test(sqlOutside) && to !== 'tsql') {
+    warnings.add('TOP ... WITH TIES semantics differ from LIMIT; rewrite with DENSE_RANK() / RANK() window filters to preserve ties.');
+  }
+  if (/\b(?:LISTAGG|STRING_AGG|GROUP_CONCAT)\s*\(/i.test(sqlOutside)) {
+    warnings.add('String aggregation syntax differs (STRING_AGG vs GROUP_CONCAT vs LISTAGG WITH GROUP) — verify delimiter & ORDER BY.');
+  }
+  if (to === 'bigquery' && /\b(?:IDENTITY|AUTO_?INCREMENT|AUTOINCREMENT|SERIAL|BIGSERIAL)\b/i.test(sqlOutside)) {
+    warnings.add('BigQuery does not support auto-increment IDENTITY columns; consider GENERATE_UUID() surrogate keys.');
+  }
+}
 
-  // Normalize PostgreSQL ::type casts when converting away from PostgreSQL
-  if (from === 'postgres' && to !== 'postgres') {
+function normalizeIntermediate(seg: string, from: SqlDialect, notes: Set<string>): string {
+  let s = seg;
+  if (from === 'postgres') {
     s = s.replace(/([A-Za-z0-9_."'\)\]]+)::([A-Za-z_][A-Za-z0-9_]*(?:\([^)]*\))?)/g, (_, expr, typ) => {
       notes.add('PostgreSQL ::cast → CAST(... AS ...)');
       return `CAST(${expr} AS ${typ})`;
     });
-    s = s.replace(/\bILIKE\b/gi, () => {
-      notes.add('ILIKE → LIKE');
-      return 'LIKE';
+    s = s.replace(/\bILIKE\b/gi, () => { notes.add('ILIKE → LIKE'); return 'LIKE'; });
+  }
+  if (from === 'tsql') {
+    s = s.replace(/\s+WITH\s*\(\s*NOLOCK\s*\)/gi, () => {
+      notes.add('Removed SQL Server WITH (NOLOCK) table hint');
+      return '';
     });
   }
+  return s;
+}
 
-  if (to === 'oracle' && from !== 'oracle') {
-    s = s.replace(/\bUNIQUEIDENTIFIER\b|\bUUID\b/gi, () => { notes.add('UUID/UNIQUEIDENTIFIER → RAW(16)'); return 'RAW(16)'; });
-    s = s.replace(/\bN?VARCHAR\s*\(\s*MAX\s*\)|\bTEXT\b|\bLONGTEXT\b/gi, () => { notes.add('TEXT/VARCHAR(MAX) → CLOB'); return 'CLOB'; });
+function convertToTarget(seg: string, from: SqlDialect, to: SqlDialect, notes: Set<string>): string {
+  let s = seg;
+
+  if (to === 'tsql') {
+    s = s.replace(/\bUUID\b|\bRAW\s*\(\s*16\s*\)|\bCHAR\s*\(\s*36\s*\)/gi, () => { notes.add('UUID → UNIQUEIDENTIFIER'); return 'UNIQUEIDENTIFIER'; });
+    s = s.replace(/\bBOOLEAN\b|\bBOOL\b|\bTINYINT\s*\(\s*1\s*\)|\bNUMBER\s*\(\s*1\s*\)/gi, () => { notes.add('BOOLEAN → BIT'); return 'BIT'; });
+    s = s.replace(/\bTIMESTAMPTZ\b|\bTIMESTAMP_TZ\b|\bTIMESTAMP\s+WITH\s+TIME\s+ZONE\b/gi, () => { notes.add('TIMESTAMPTZ → DATETIMEOFFSET'); return 'DATETIMEOFFSET'; });
+    s = s.replace(/\bTIMESTAMP_NTZ\b|\bTIMESTAMP\b/gi, () => { notes.add('TIMESTAMP → DATETIME2'); return 'DATETIME2'; });
+    s = s.replace(/\b(?:BIGSERIAL|NUMBER\s*\(\s*19\s*\)\s+GENERATED[\s\S]*?IDENTITY)\b/gi, () => { notes.add('BIGSERIAL/IDENTITY → BIGINT IDENTITY(1,1)'); return 'BIGINT IDENTITY(1,1)'; });
+    s = s.replace(/\bSERIAL\b/gi, () => { notes.add('SERIAL → INT IDENTITY(1,1)'); return 'INT IDENTITY(1,1)'; });
+    s = s.replace(/\b(?:INTEGER|INT|BIGINT|NUMBER\s*\(\s*\d+\s*\))\s+GENERATED\s+(?:ALWAYS|BY\s+DEFAULT(?:\s+ON\s+NULL)?)\s+AS\s+IDENTITY\b/gi, m => {
+      notes.add('GENERATED AS IDENTITY → IDENTITY(1,1)');
+      return `${/BIGINT|19/i.test(m) ? 'BIGINT' : 'INT'} IDENTITY(1,1)`;
+    });
+    s = s.replace(/\b(?:AUTO_?INCREMENT|AUTOINCREMENT)\b/gi, () => { notes.add('AUTO_INCREMENT → IDENTITY(1,1)'); return 'IDENTITY(1,1)'; });
+    s = s.replace(/\b(?:N?CLOB|LONGTEXT|TEXT|VARIANT)\b/gi, () => { notes.add('TEXT/CLOB → NVARCHAR(MAX)'); return 'NVARCHAR(MAX)'; });
+    s = s.replace(/\b(?:NVARCHAR2|VARCHAR2|VARCHAR)\s*\(/gi, () => { notes.add('VARCHAR/VARCHAR2 → NVARCHAR('); return 'NVARCHAR('; });
+    s = s.replace(/\bSTRING\b/gi, () => { notes.add('STRING → NVARCHAR(MAX)'); return 'NVARCHAR(MAX)'; });
+    s = s.replace(/\bNUMBER\s*\(\s*19\s*\)/gi, () => 'BIGINT');
+    s = s.replace(/\bNUMBER\s*\(\s*10\s*\)|\bINT64\b/gi, m => /64/i.test(m) ? 'BIGINT' : 'INT');
+    s = s.replace(/\bNUMBER\s*\(/gi, () => { notes.add('NUMBER → DECIMAL'); return 'DECIMAL('; });
+    s = s.replace(/\b(?:IFNULL|NVL|COALESCE)\s*\(/gi, () => { notes.add('COALESCE/IFNULL/NVL → ISNULL'); return 'ISNULL('; });
+    s = s.replace(/\b(?:NOW|CURRENT_TIMESTAMP|SYSTIMESTAMP)\s*\(\s*\)|\b(?:SYSTIMESTAMP|SYSDATE)\b/gi, () => { notes.add('Timestamp func → GETUTCDATE()'); return 'GETUTCDATE()'; });
+    s = s.replace(/\b(?:gen_random_uuid|UUID|SYS_GUID|GENERATE_UUID|UUID_STRING)\s*\(\s*\)/gi, () => { notes.add('UUID generator → NEWID()'); return 'NEWID()'; });
+    s = s.replace(/\b(?:CHAR_LENGTH|LENGTH)\s*\(/gi, () => { notes.add('LENGTH() → LEN()'); return 'LEN('; });
+    return s;
+  }
+
+  if (to === 'postgres') {
+    s = s.replace(/\bUNIQUEIDENTIFIER\b|\bRAW\s*\(\s*16\s*\)|\bCHAR\s*\(\s*36\s*\)/gi, () => { notes.add('UUID type → UUID'); return 'UUID'; });
+    s = s.replace(/\bBIT\b|\bBOOL\b|\bTINYINT\s*\(\s*1\s*\)|\bNUMBER\s*\(\s*1\s*\)/gi, () => { notes.add('BIT/TINYINT(1) → BOOLEAN'); return 'BOOLEAN'; });
+    s = s.replace(/\bDATETIMEOFFSET\b|\bTIMESTAMP_TZ\b|\bTIMESTAMP\s+WITH\s+TIME\s+ZONE\b/gi, () => { notes.add('DATETIMEOFFSET → TIMESTAMPTZ'); return 'TIMESTAMPTZ'; });
+    s = s.replace(/\bDATETIME2?(?:\s*\(\s*\d+\s*\))?|\bTIMESTAMP_NTZ\b/gi, () => { notes.add('DATETIME → TIMESTAMP'); return 'TIMESTAMP'; });
+    s = s.replace(/\b(?:N?VARCHAR\s*\(\s*MAX\s*\)|N?CLOB|LONGTEXT|STRING)\b/gi, () => { notes.add('MAX/CLOB/STRING → TEXT'); return 'TEXT'; });
+    s = s.replace(/\b(?:NVARCHAR2?|VARCHAR2)\s*\(/gi, () => { notes.add('NVARCHAR/VARCHAR2 → VARCHAR('); return 'VARCHAR('; });
+    s = s.replace(/\b(?:INT|BIGINT)\s+IDENTITY\s*\(\s*\d+\s*,\s*\d+\s*\)/gi, m => {
+      notes.add('IDENTITY(1,1) → GENERATED ALWAYS AS IDENTITY');
+      return `${/^BIGINT/i.test(m) ? 'BIGINT' : 'INTEGER'} GENERATED ALWAYS AS IDENTITY`;
+    });
+    s = s.replace(/\b(?:AUTO_?INCREMENT|AUTOINCREMENT)\b/gi, () => { notes.add('AUTO_INCREMENT → GENERATED ALWAYS AS IDENTITY'); return 'GENERATED ALWAYS AS IDENTITY'; });
+    s = s.replace(/\bNUMBER\s*\(\s*19\s*\)|\bINT64\b/gi, () => 'BIGINT');
+    s = s.replace(/\bNUMBER\s*\(\s*\d+\s*\)/gi, () => 'INTEGER');
+    s = s.replace(/\bNUMBER\s*\(/gi, () => 'NUMERIC(');
+    s = s.replace(/\bVARIANT\b/gi, () => { notes.add('VARIANT → JSONB'); return 'JSONB'; });
+    s = s.replace(/\b(?:ISNULL|IFNULL|NVL)\s*\(/gi, () => { notes.add('ISNULL/IFNULL/NVL → COALESCE'); return 'COALESCE('; });
+    s = s.replace(/\b(?:GETUTCDATE|GETDATE|SYSDATETIMEOFFSET)\s*\(\s*\)|\b(?:SYSTIMESTAMP|SYSDATE)\b/gi, () => { notes.add('Clock func → NOW()'); return 'NOW()'; });
+    s = s.replace(/\b(?:NEWID|UUID|SYS_GUID|GENERATE_UUID|UUID_STRING)\s*\(\s*\)/gi, () => { notes.add('UUID generator → gen_random_uuid()'); return 'gen_random_uuid()'; });
+    s = s.replace(/\b(?:LEN|CHAR_LENGTH)\s*\(/gi, () => { notes.add('LEN() → LENGTH()'); return 'LENGTH('; });
+    return s;
+  }
+
+  if (to === 'mysql' || to === 'mariadb') {
+    const isMaria = to === 'mariadb';
+    s = s.replace(/\bUNIQUEIDENTIFIER\b|\bRAW\s*\(\s*16\s*\)/gi, () => isMaria ? 'UUID' : 'CHAR(36)');
+    if (!isMaria) s = s.replace(/\bUUID\b/gi, () => 'CHAR(36)');
+    s = s.replace(/\bBIT\b|\bBOOL(?:EAN)?\b|\bNUMBER\s*\(\s*1\s*\)/gi, () => { notes.add('BOOL → ' + (isMaria ? 'BOOLEAN' : 'TINYINT(1)')); return isMaria ? 'BOOLEAN' : 'TINYINT(1)'; });
+    s = s.replace(/\bDATETIMEOFFSET\b|\bTIMESTAMPTZ\b|\bTIMESTAMP_TZ\b|\bTIMESTAMP_NTZ\b|\bDATETIME2?(?:\s*\(\s*\d+\s*\))?/gi, () => { notes.add('Temporal → DATETIME'); return 'DATETIME'; });
+    s = s.replace(/\bN?VARCHAR\s*\(\s*MAX\s*\)|\bN?CLOB\b|\bSTRING\b/gi, () => 'LONGTEXT');
+    s = s.replace(/\b(?:NVARCHAR2?|VARCHAR2)\s*\(/gi, () => 'VARCHAR(');
+    s = s.replace(/\b(?:INT|BIGINT|INTEGER)\s+IDENTITY\s*\(\s*\d+\s*,\s*\d+\s*\)/gi, m => {
+      notes.add('IDENTITY → AUTO_INCREMENT');
+      return `${/^BIGINT/i.test(m) ? 'BIGINT' : 'INT'} AUTO_INCREMENT`;
+    });
+    s = s.replace(/\bGENERATED\s+(?:ALWAYS|BY\s+DEFAULT(?:\s+ON\s+NULL)?)\s+AS\s+IDENTITY\b/gi, () => 'AUTO_INCREMENT');
+    s = s.replace(/\bBIGSERIAL\b/gi, () => 'BIGINT AUTO_INCREMENT');
+    s = s.replace(/\bSERIAL\b/gi, () => 'INT AUTO_INCREMENT');
+    s = s.replace(/\bAUTOINCREMENT\b/gi, () => 'AUTO_INCREMENT');
+    s = s.replace(/\bNUMBER\s*\(\s*19\s*\)|\bINT64\b/gi, () => 'BIGINT');
+    s = s.replace(/\bNUMBER\s*\(\s*\d+\s*\)/gi, () => 'INT');
+    s = s.replace(/\bNUMBER\s*\(/gi, () => 'DECIMAL(');
+    s = s.replace(/\bJSONB\b|\bVARIANT\b/gi, () => isMaria ? 'LONGTEXT' : 'JSON');
+    s = s.replace(/\b(?:ISNULL|NVL)\s*\(/gi, () => { notes.add('ISNULL/NVL → IFNULL'); return 'IFNULL('; });
+    s = s.replace(/\b(?:GETUTCDATE|GETDATE|SYSDATETIMEOFFSET)\s*\(\s*\)|\b(?:SYSTIMESTAMP|SYSDATE)\b/gi, () => { notes.add('Timestamp func → NOW()'); return 'NOW()'; });
+    s = s.replace(/\b(?:NEWID|gen_random_uuid|SYS_GUID|GENERATE_UUID|UUID_STRING)\s*\(\s*\)/gi, () => { notes.add('UUID generator → UUID()'); return 'UUID()'; });
+    s = s.replace(/\b(?:LEN)\s*\(/gi, () => { notes.add('LEN() → CHAR_LENGTH()'); return 'CHAR_LENGTH('; });
+    return s;
+  }
+
+  if (to === 'oracle') {
+    s = s.replace(/\bUNIQUEIDENTIFIER\b|\bUUID\b|\bCHAR\s*\(\s*36\s*\)/gi, () => { notes.add('UUID/UNIQUEIDENTIFIER → RAW(16)'); return 'RAW(16)'; });
+    s = s.replace(/\bN?VARCHAR\s*\(\s*MAX\s*\)|\bTEXT\b|\bLONGTEXT\b|\bSTRING\b/gi, () => { notes.add('TEXT/VARCHAR(MAX) → CLOB'); return 'CLOB'; });
     s = s.replace(/\bNVARCHAR\s*\(/gi, () => { notes.add('NVARCHAR → NVARCHAR2'); return 'NVARCHAR2('; });
     s = s.replace(/\bVARCHAR\s*\(/gi, () => { notes.add('VARCHAR → VARCHAR2'); return 'VARCHAR2('; });
     s = s.replace(/\bBIT\b|\bBOOLEAN\b|\bBOOL\b|\bTINYINT\s*\(\s*1\s*\)/gi, () => { notes.add('BOOL/BIT → NUMBER(1)'); return 'NUMBER(1)'; });
@@ -68,193 +186,67 @@ function convertDataTypesAndFunctions(seg: string, from: DialectTarget, to: Dial
       notes.add('IDENTITY/SERIAL → NUMBER(10) GENERATED BY DEFAULT AS IDENTITY');
       return 'NUMBER(10) GENERATED BY DEFAULT AS IDENTITY';
     });
-    s = s.replace(/\bAUTO_?INCREMENT\b/gi, () => {
-      notes.add('AUTO_INCREMENT → GENERATED BY DEFAULT AS IDENTITY');
-      return 'GENERATED BY DEFAULT AS IDENTITY';
-    });
-    s = s.replace(/\b(?:BIGINT)\b/gi, () => { notes.add('BIGINT → NUMBER(19)'); return 'NUMBER(19)'; });
+    s = s.replace(/\b(?:AUTO_?INCREMENT|AUTOINCREMENT)\b/gi, () => { notes.add('AUTO_INCREMENT → GENERATED BY DEFAULT AS IDENTITY'); return 'GENERATED BY DEFAULT AS IDENTITY'; });
+    s = s.replace(/\b(?:BIGINT|INT64)\b/gi, () => { notes.add('BIGINT → NUMBER(19)'); return 'NUMBER(19)'; });
     s = s.replace(/\b(?:INT|INTEGER)\b/gi, () => { notes.add('INT → NUMBER(10)'); return 'NUMBER(10)'; });
     s = s.replace(/\b(?:DECIMAL|NUMERIC)\s*\(/gi, () => { notes.add('DECIMAL/NUMERIC → NUMBER'); return 'NUMBER('; });
-    s = s.replace(/\bDATETIMEOFFSET\b|\bTIMESTAMPTZ\b/gi, () => {
-      notes.add('TIMESTAMPTZ/DATETIMEOFFSET → TIMESTAMP WITH TIME ZONE');
-      return 'TIMESTAMP WITH TIME ZONE';
-    });
-    s = s.replace(/\bDATETIME2?(?:\s*\(\s*\d+\s*\))?/gi, () => { notes.add('DATETIME → TIMESTAMP'); return 'TIMESTAMP'; });
+    s = s.replace(/\bDATETIMEOFFSET\b|\bTIMESTAMPTZ\b|\bTIMESTAMP_TZ\b/gi, () => { notes.add('TIMESTAMPTZ → TIMESTAMP WITH TIME ZONE'); return 'TIMESTAMP WITH TIME ZONE'; });
+    s = s.replace(/\bDATETIME2?(?:\s*\(\s*\d+\s*\))?|\bTIMESTAMP_NTZ\b/gi, () => { notes.add('DATETIME → TIMESTAMP'); return 'TIMESTAMP'; });
     s = s.replace(/\b(?:ISNULL|IFNULL)\s*\(/gi, () => { notes.add('ISNULL/IFNULL() → NVL()'); return 'NVL('; });
-    s = s.replace(/\b(?:GETUTCDATE|GETDATE|SYSDATETIMEOFFSET|NOW)\s*\(\s*\)/gi, () => {
-      notes.add('NOW()/GETDATE() → SYSTIMESTAMP');
-      return 'SYSTIMESTAMP';
-    });
-    s = s.replace(/\b(?:NEWID|gen_random_uuid|UUID)\s*\(\s*\)/gi, () => {
-      notes.add('UUID generator → SYS_GUID()');
-      return 'SYS_GUID()';
-    });
-    s = s.replace(/\s+WITH\s*\(\s*NOLOCK\s*\)/gi, () => {
-      notes.add('Removed SQL Server WITH (NOLOCK) table hint');
-      return '';
-    });
+    s = s.replace(/\b(?:GETUTCDATE|GETDATE|SYSDATETIMEOFFSET|NOW|CURRENT_TIMESTAMP)\s*\(\s*\)/gi, () => { notes.add('Clock func → SYSTIMESTAMP'); return 'SYSTIMESTAMP'; });
+    s = s.replace(/\b(?:NEWID|gen_random_uuid|UUID|GENERATE_UUID|UUID_STRING)\s*\(\s*\)/gi, () => { notes.add('UUID generator → SYS_GUID()'); return 'SYS_GUID()'; });
     return s;
   }
 
-  if (from === 'oracle' && to !== 'oracle') {
-    s = s.replace(/\bNVARCHAR2\s*\(/gi, () => {
-      notes.add('NVARCHAR2 → ' + (to === 'tsql' ? 'NVARCHAR' : 'VARCHAR'));
-      return to === 'tsql' ? 'NVARCHAR(' : 'VARCHAR(';
-    });
-    s = s.replace(/\bVARCHAR2\s*\(/gi, () => {
-      notes.add('VARCHAR2 → ' + (to === 'tsql' ? 'NVARCHAR' : 'VARCHAR'));
-      return to === 'tsql' ? 'NVARCHAR(' : 'VARCHAR(';
-    });
-    s = s.replace(/\bN?CLOB\b/gi, () => {
-      notes.add('CLOB → ' + (to === 'tsql' ? 'NVARCHAR(MAX)' : 'TEXT'));
-      return to === 'tsql' ? 'NVARCHAR(MAX)' : 'TEXT';
-    });
-    s = s.replace(/\bRAW\s*\(\s*16\s*\)/gi, () => {
-      notes.add('RAW(16) → UUID/UNIQUEIDENTIFIER');
-      return to === 'tsql' ? 'UNIQUEIDENTIFIER' : to === 'postgres' ? 'UUID' : to === 'mysql' ? 'CHAR(36)' : 'TEXT';
-    });
-    s = s.replace(/\bNUMBER\s*\(\s*1\s*\)/gi, () => {
-      notes.add('NUMBER(1) → BOOLEAN/BIT');
-      return to === 'tsql' ? 'BIT' : to === 'postgres' ? 'BOOLEAN' : to === 'mysql' ? 'TINYINT(1)' : 'INTEGER';
-    });
-    s = s.replace(/\bNUMBER\s*\(\s*19\s*\)/gi, () => { notes.add('NUMBER(19) → BIGINT'); return to === 'sqlite' ? 'INTEGER' : 'BIGINT'; });
-    s = s.replace(/\bNUMBER\s*\(\s*\d+\s*\)/gi, () => { notes.add('NUMBER(n) → INT'); return 'INTEGER'; });
-    s = s.replace(/\bNUMBER\s*\(/gi, () => { notes.add('NUMBER(p,s) → DECIMAL'); return to === 'postgres' ? 'NUMERIC(' : 'DECIMAL('; });
-    s = s.replace(/\bTIMESTAMP\s+WITH\s+TIME\s+ZONE\b/gi, () => {
-      notes.add('TIMESTAMP WITH TIME ZONE → ' + (to === 'postgres' ? 'TIMESTAMPTZ' : to === 'tsql' ? 'DATETIMEOFFSET' : 'DATETIME'));
-      return to === 'postgres' ? 'TIMESTAMPTZ' : to === 'tsql' ? 'DATETIMEOFFSET' : to === 'mysql' ? 'DATETIME' : 'TEXT';
-    });
-    s = s.replace(/\bGENERATED\s+(?:ALWAYS|BY\s+DEFAULT(?:\s+ON\s+NULL)?)\s+AS\s+IDENTITY\b/gi, () => {
-      if (to === 'tsql') { notes.add('GENERATED AS IDENTITY → IDENTITY(1,1)'); return 'IDENTITY(1,1)'; }
-      if (to === 'mysql') { notes.add('GENERATED AS IDENTITY → AUTO_INCREMENT'); return 'AUTO_INCREMENT'; }
-      if (to === 'sqlite') { notes.add('GENERATED AS IDENTITY → AUTOINCREMENT'); return 'AUTOINCREMENT'; }
-      return 'GENERATED BY DEFAULT AS IDENTITY';
-    });
-    s = s.replace(/\bNVL\s*\(/gi, () => {
-      notes.add('NVL() → ' + (to === 'tsql' ? 'ISNULL()' : 'COALESCE()'));
-      return to === 'tsql' ? 'ISNULL(' : 'COALESCE(';
-    });
-    s = s.replace(/\b(?:SYSTIMESTAMP|SYSDATE)\b/gi, () => {
-      notes.add('SYSDATE/SYSTIMESTAMP → ' + (to === 'tsql' ? 'GETUTCDATE()' : to === 'sqlite' ? 'CURRENT_TIMESTAMP' : 'NOW()'));
-      return to === 'tsql' ? 'GETUTCDATE()' : to === 'sqlite' ? 'CURRENT_TIMESTAMP' : 'NOW()';
-    });
-    s = s.replace(/\bSYS_GUID\s*\(\s*\)/gi, () => {
-      notes.add('SYS_GUID() → ' + (to === 'tsql' ? 'NEWID()' : to === 'postgres' ? 'gen_random_uuid()' : 'UUID()'));
-      return to === 'tsql' ? 'NEWID()' : to === 'postgres' ? 'gen_random_uuid()' : to === 'mysql' ? 'UUID()' : 'lower(hex(randomblob(16)))';
-    });
+  if (to === 'sqlite') {
+    s = s.replace(/\bUNIQUEIDENTIFIER\b|\bUUID\b|\bRAW\s*\(\s*16\s*\)/gi, () => { notes.add('UUID → TEXT'); return 'TEXT'; });
+    s = s.replace(/\bN?VARCHAR(?:2)?\s*\([^)]*\)|\bLONGTEXT\b|\bCLOB\b|\bJSONB?\b|\bVARIANT\b|\bSTRING\b/gi, () => 'TEXT');
+    s = s.replace(/\b(?:BIT|BOOLEAN|BOOL|TINYINT\s*\(\s*1\s*\)|NUMBER\s*\(\s*1\s*\)|BIGINT|BIGSERIAL|SERIAL|INT64)\b/gi, () => 'INTEGER');
+    s = s.replace(/\b(?:INT|INTEGER)\s+IDENTITY\s*\(\s*\d+\s*,\s*\d+\s*\)/gi, () => 'INTEGER AUTOINCREMENT');
+    s = s.replace(/\bGENERATED\s+(?:ALWAYS|BY\s+DEFAULT(?:\s+ON\s+NULL)?)\s+AS\s+IDENTITY\b|\bAUTO_?INCREMENT\b/gi, () => 'AUTOINCREMENT');
+    s = s.replace(/\b(?:DECIMAL|NUMERIC|DOUBLE\s+PRECISION|FLOAT64)\b/gi, () => 'REAL');
+    s = s.replace(/\b(?:DATETIMEOFFSET|TIMESTAMPTZ|DATETIME2?|TIMESTAMP(?:\s+WITH\s+TIME\s+ZONE)?)\b/gi, () => 'TEXT');
+    s = s.replace(/\b(?:ISNULL|IFNULL|NVL)\s*\(/gi, () => { notes.add('Null check → COALESCE'); return 'COALESCE('; });
+    s = s.replace(/\b(?:GETUTCDATE|GETDATE|SYSDATETIMEOFFSET|NOW)\s*\(\s*\)|\b(?:SYSTIMESTAMP|SYSDATE)\b/gi, () => { notes.add('Clock func → CURRENT_TIMESTAMP'); return 'CURRENT_TIMESTAMP'; });
+    s = s.replace(/\b(?:NEWID|gen_random_uuid|UUID|SYS_GUID|GENERATE_UUID|UUID_STRING)\s*\(\s*\)/gi, () => { notes.add('UUID → SQLite randomblob hex'); return 'lower(hex(randomblob(16)))'; });
     return s;
   }
 
-  if (from === 'tsql' && to !== 'tsql') {
-    s = s.replace(/\bUNIQUEIDENTIFIER\b/gi, () => {
-      notes.add(to === 'postgres' ? 'UNIQUEIDENTIFIER → UUID' : to === 'mysql' ? 'UNIQUEIDENTIFIER → CHAR(36)' : 'UNIQUEIDENTIFIER → TEXT');
-      return to === 'postgres' ? 'UUID' : to === 'mysql' ? 'CHAR(36)' : 'TEXT';
-    });
-    s = s.replace(/\bN?VARCHAR\s*\(\s*MAX\s*\)/gi, () => {
-      notes.add('NVARCHAR/VARCHAR(MAX) → TEXT');
-      return 'TEXT';
-    });
-    s = s.replace(/\bNVARCHAR\s*\(/gi, () => {
-      notes.add('NVARCHAR → VARCHAR');
-      return to === 'sqlite' ? 'TEXT(' : 'VARCHAR(';
-    });
-    s = s.replace(/\bBIT\b/gi, () => {
-      notes.add(to === 'postgres' ? 'BIT → BOOLEAN' : to === 'mysql' ? 'BIT → TINYINT(1)' : 'BIT → INTEGER');
-      return to === 'postgres' ? 'BOOLEAN' : to === 'mysql' ? 'TINYINT(1)' : 'INTEGER';
-    });
-    s = s.replace(/\bDATETIMEOFFSET\b/gi, () => {
-      notes.add('DATETIMEOFFSET → ' + (to === 'postgres' ? 'TIMESTAMPTZ' : to === 'mysql' ? 'DATETIME' : 'TEXT'));
-      return to === 'postgres' ? 'TIMESTAMPTZ' : to === 'mysql' ? 'DATETIME' : 'TEXT';
-    });
-    s = s.replace(/\bDATETIME2?(?:\s*\(\s*\d+\s*\))?/gi, () => {
-      notes.add('DATETIME → ' + (to === 'postgres' ? 'TIMESTAMP' : to === 'mysql' ? 'DATETIME' : 'TEXT'));
-      return to === 'postgres' ? 'TIMESTAMP' : to === 'mysql' ? 'DATETIME' : 'TEXT';
-    });
-    s = s.replace(/\b(?:INT|BIGINT)\s+IDENTITY\s*\(\s*\d+\s*,\s*\d+\s*\)/gi, (full) => {
-      const isBig = /^BIGINT/i.test(full);
-      if (to === 'postgres') {
-        notes.add('IDENTITY(1,1) → GENERATED ALWAYS AS IDENTITY');
-        return `${isBig ? 'BIGINT' : 'INTEGER'} GENERATED ALWAYS AS IDENTITY`;
-      }
-      if (to === 'mysql') {
-        notes.add('IDENTITY(1,1) → AUTO_INCREMENT');
-        return `${isBig ? 'BIGINT' : 'INT'} AUTO_INCREMENT`;
-      }
-      notes.add('IDENTITY(1,1) → AUTOINCREMENT');
-      return 'INTEGER AUTOINCREMENT';
-    });
-    s = s.replace(/\bISNULL\s*\(/gi, () => {
-      notes.add(to === 'mysql' ? 'ISNULL() → IFNULL()' : 'ISNULL() → COALESCE()');
-      return to === 'mysql' ? 'IFNULL(' : 'COALESCE(';
-    });
-    s = s.replace(/\b(?:GETUTCDATE|GETDATE|SYSDATETIMEOFFSET)\s*\(\s*\)/gi, () => {
-      notes.add('GETDATE()/GETUTCDATE() → ' + (to === 'sqlite' ? 'CURRENT_TIMESTAMP' : 'NOW()'));
-      return to === 'sqlite' ? 'CURRENT_TIMESTAMP' : 'NOW()';
-    });
-    s = s.replace(/\bNEWID\s*\(\s*\)/gi, () => {
-      notes.add('NEWID() → ' + (to === 'postgres' ? 'gen_random_uuid()' : to === 'mysql' ? 'UUID()' : 'lower(hex(randomblob(16)))'));
-      return to === 'postgres' ? 'gen_random_uuid()' : to === 'mysql' ? 'UUID()' : 'lower(hex(randomblob(16)))';
-    });
-    s = s.replace(/\bLEN\s*\(/gi, () => {
-      notes.add(to === 'mysql' ? 'LEN() → CHAR_LENGTH()' : 'LEN() → LENGTH()');
-      return to === 'mysql' ? 'CHAR_LENGTH(' : 'LENGTH(';
-    });
-    s = s.replace(/\s+WITH\s*\(\s*NOLOCK\s*\)/gi, () => {
-      notes.add('Removed SQL Server WITH (NOLOCK) table hint');
-      return '';
-    });
-  } else if (to === 'tsql' && from !== 'tsql') {
-    s = s.replace(/\bUUID\b|\bCHAR\s*\(\s*36\s*\)/gi, () => {
-      notes.add('UUID/CHAR(36) → UNIQUEIDENTIFIER');
-      return 'UNIQUEIDENTIFIER';
-    });
-    s = s.replace(/\bBOOLEAN\b|\bTINYINT\s*\(\s*1\s*\)/gi, () => {
-      notes.add('BOOLEAN → BIT');
-      return 'BIT';
-    });
-    s = s.replace(/\bTIMESTAMPTZ\b/gi, () => { notes.add('TIMESTAMPTZ → DATETIMEOFFSET'); return 'DATETIMEOFFSET'; });
-    s = s.replace(/\bTIMESTAMP\b/gi, () => { notes.add('TIMESTAMP → DATETIME2'); return 'DATETIME2'; });
-    s = s.replace(/\b(?:BIGSERIAL|SERIAL)\b/gi, (m) => {
-      notes.add('SERIAL → INT IDENTITY(1,1)');
-      return m.toUpperCase() === 'BIGSERIAL' ? 'BIGINT IDENTITY(1,1)' : 'INT IDENTITY(1,1)';
-    });
-    s = s.replace(/\b(?:INTEGER|INT|BIGINT)\s+GENERATED\s+(?:ALWAYS|BY\s+DEFAULT)\s+AS\s+IDENTITY/gi, (m) => {
-      notes.add('GENERATED AS IDENTITY → IDENTITY(1,1)');
-      return `${/^BIGINT/i.test(m) ? 'BIGINT' : 'INT'} IDENTITY(1,1)`;
-    });
-    s = s.replace(/\bAUTO_?INCREMENT\b/gi, () => { notes.add('AUTO_INCREMENT → IDENTITY(1,1)'); return 'IDENTITY(1,1)'; });
-    s = s.replace(/\bTEXT\b/gi, () => { notes.add('TEXT → NVARCHAR(MAX)'); return 'NVARCHAR(MAX)'; });
-    s = s.replace(/\bVARCHAR\s*\(/gi, () => { notes.add('VARCHAR → NVARCHAR'); return 'NVARCHAR('; });
-    s = s.replace(/\b(?:IFNULL|COALESCE)\s*\(/gi, () => { notes.add('COALESCE/IFNULL → ISNULL'); return 'ISNULL('; });
-    s = s.replace(/\bNOW\s*\(\s*\)/gi, () => { notes.add('NOW() → GETUTCDATE()'); return 'GETUTCDATE()'; });
-    s = s.replace(/\b(?:gen_random_uuid|UUID)\s*\(\s*\)/gi, () => { notes.add('UUID generator → NEWID()'); return 'NEWID()'; });
-    s = s.replace(/\b(?:CHAR_LENGTH|LENGTH)\s*\(/gi, () => { notes.add('LENGTH() → LEN()'); return 'LEN('; });
-  } else if (from !== to) {
-    // Postgres <-> MySQL <-> SQLite direct helpers
-    if (to === 'postgres') {
-      s = s.replace(/\bIFNULL\s*\(/gi, () => { notes.add('IFNULL() → COALESCE()'); return 'COALESCE('; });
-      s = s.replace(/\bAUTO_?INCREMENT\b/gi, () => { notes.add('AUTO_INCREMENT → GENERATED ALWAYS AS IDENTITY'); return 'GENERATED ALWAYS AS IDENTITY'; });
-      s = s.replace(/\bAUTOINCREMENT\b/gi, () => { notes.add('AUTOINCREMENT → GENERATED ALWAYS AS IDENTITY'); return 'GENERATED ALWAYS AS IDENTITY'; });
-      s = s.replace(/\bTINYINT\s*\(\s*1\s*\)/gi, () => { notes.add('TINYINT(1) → BOOLEAN'); return 'BOOLEAN'; });
-    } else if (to === 'mysql') {
-      s = s.replace(/\bBOOLEAN\b/gi, () => { notes.add('BOOLEAN → TINYINT(1)'); return 'TINYINT(1)'; });
-      s = s.replace(/\bUUID\b/gi, () => { notes.add('UUID → CHAR(36)'); return 'CHAR(36)'; });
-      s = s.replace(/\bSERIAL\b/gi, () => { notes.add('SERIAL → INT AUTO_INCREMENT'); return 'INT AUTO_INCREMENT'; });
-      s = s.replace(/\bAUTOINCREMENT\b/gi, () => { notes.add('AUTOINCREMENT → AUTO_INCREMENT'); return 'AUTO_INCREMENT'; });
-      s = s.replace(/\bgen_random_uuid\s*\(\s*\)/gi, () => { notes.add('gen_random_uuid() → UUID()'); return 'UUID()'; });
-    } else if (to === 'sqlite') {
-      s = s.replace(/\bBOOLEAN\b|\bTINYINT\s*\(\s*1\s*\)/gi, () => { notes.add('BOOL → INTEGER'); return 'INTEGER'; });
-      s = s.replace(/\bAUTO_?INCREMENT\b/gi, () => { notes.add('AUTO_INCREMENT → AUTOINCREMENT'); return 'AUTOINCREMENT'; });
-      s = s.replace(/\bUUID\b/gi, () => { notes.add('UUID → TEXT'); return 'TEXT'; });
-      s = s.replace(/\bNOW\s*\(\s*\)/gi, () => { notes.add('NOW() → CURRENT_TIMESTAMP'); return 'CURRENT_TIMESTAMP'; });
-    }
+  if (to === 'snowflake') {
+    s = s.replace(/\bUNIQUEIDENTIFIER\b|\bUUID\b|\bRAW\s*\(\s*16\s*\)/gi, () => 'VARCHAR(36)');
+    s = s.replace(/\bN?VARCHAR\s*\(\s*MAX\s*\)|\bTEXT\b|\bN?CLOB\b|\bLONGTEXT\b|\bSTRING\b/gi, () => 'VARCHAR');
+    s = s.replace(/\bNVARCHAR2?\s*\(|\bVARCHAR2\s*\(/gi, () => 'VARCHAR(');
+    s = s.replace(/\bBIT\b|\bTINYINT\s*\(\s*1\s*\)|\bNUMBER\s*\(\s*1\s*\)|\bBOOL\b/gi, () => 'BOOLEAN');
+    s = s.replace(/\bDATETIMEOFFSET\b|\bTIMESTAMPTZ\b|\bTIMESTAMP\s+WITH\s+TIME\s+ZONE\b/gi, () => 'TIMESTAMP_TZ');
+    s = s.replace(/\bDATETIME2?(?:\s*\(\s*\d+\s*\))?\b/gi, () => 'TIMESTAMP_NTZ');
+    s = s.replace(/\b(?:INT|INTEGER)\s+IDENTITY\s*\(\s*\d+\s*,\s*\d+\s*\)|\b(?:SERIAL|BIGSERIAL|INT64)\b/gi, () => 'NUMBER(38,0) AUTOINCREMENT');
+    s = s.replace(/\bJSONB?\b|\bSTRUCT\b/gi, () => 'VARIANT');
+    s = s.replace(/\b(?:ISNULL|NVL|IFNULL)\s*\(/gi, () => 'COALESCE(');
+    s = s.replace(/\b(?:NEWID|gen_random_uuid|UUID|SYS_GUID|GENERATE_UUID)\s*\(\s*\)/gi, () => 'UUID_STRING()');
+    s = s.replace(/\b(?:GETUTCDATE|GETDATE|NOW)\s*\(\s*\)|\b(?:SYSTIMESTAMP|SYSDATE)\b/gi, () => 'CURRENT_TIMESTAMP()');
+    return s;
+  }
+
+  if (to === 'bigquery') {
+    s = s.replace(/\bUNIQUEIDENTIFIER\b|\bUUID\b|\bRAW\s*\(\s*16\s*\)|\bN?VARCHAR(?:2)?\s*\([^)]*\)|\bTEXT\b|\bN?CLOB\b|\bLONGTEXT\b/gi, () => 'STRING');
+    s = s.replace(/\bBIT\b|\bBOOLEAN\b|\bTINYINT\s*\(\s*1\s*\)|\bNUMBER\s*\(\s*1\s*\)/gi, () => 'BOOL');
+    s = s.replace(/\b(?:BIGSERIAL|SERIAL|INT|INTEGER|BIGINT|SMALLINT|TINYINT)\b/gi, () => 'INT64');
+    s = s.replace(/\b(?:DOUBLE\s+PRECISION|DOUBLE|FLOAT)\b/gi, () => 'FLOAT64');
+    s = s.replace(/\bDECIMAL\s*\(/gi, () => 'NUMERIC(');
+    s = s.replace(/\bDATETIMEOFFSET\b|\bTIMESTAMPTZ\b|\bTIMESTAMP\s+WITH\s+TIME\s+ZONE\b|\bTIMESTAMP_TZ\b/gi, () => 'TIMESTAMP');
+    s = s.replace(/\bJSONB?\b|\bVARIANT\b/gi, () => 'JSON');
+    s = s.replace(/\b(?:ISNULL|NVL|IFNULL)\s*\(/gi, () => 'COALESCE(');
+    s = s.replace(/\b(?:NEWID|gen_random_uuid|UUID|SYS_GUID|UUID_STRING)\s*\(\s*\)/gi, () => 'GENERATE_UUID()');
+    s = s.replace(/\b(?:GETUTCDATE|GETDATE|NOW)\s*\(\s*\)|\b(?:SYSTIMESTAMP|SYSDATE)\b/gi, () => 'CURRENT_TIMESTAMP()');
+    return s;
   }
 
   return s;
 }
 
-function convertTopLimit(sql: string, from: DialectTarget, to: DialectTarget, notes: Set<string>): string {
-  if (to === 'oracle' && from !== 'oracle') {
+function convertTopLimit(sql: string, from: SqlDialect, to: SqlDialect, notes: Set<string>): string {
+  const usesFetchFirst = (d: SqlDialect) => d === 'oracle';
+  if (usesFetchFirst(to) && !usesFetchFirst(from)) {
     if (from === 'tsql') {
       return sql.replace(/\bSELECT\s+(DISTINCT\s+)?TOP\s+\(?\s*(\d+)\s*\)?\s+([\s\S]*?)(;|$)/gi, (full, dist, n, body, end) => {
         if (/\bFETCH\s+FIRST\b/i.test(body)) return full;
@@ -267,7 +259,7 @@ function convertTopLimit(sql: string, from: DialectTarget, to: DialectTarget, no
       return `FETCH FIRST ${n} ROWS ONLY${end}`;
     });
   }
-  if (from === 'oracle' && to !== 'oracle') {
+  if (usesFetchFirst(from) && !usesFetchFirst(to)) {
     return sql.replace(/\bSELECT\s+(DISTINCT\s+)?([\s\S]*?)\s+FETCH\s+(?:FIRST|NEXT)\s+(\d+)\s+ROWS?\s+ONLY\s*(;|$)/gi, (_, dist, body, n, end) => {
       if (to === 'tsql') {
         notes.add(`FETCH FIRST ${n} ROWS ONLY → SELECT TOP ${n}`);
@@ -293,25 +285,30 @@ function convertTopLimit(sql: string, from: DialectTarget, to: DialectTarget, no
   return sql;
 }
 
-/** Translates SQL queries and DDL across SQL Server, PostgreSQL, MySQL, SQLite, and Oracle. */
+/** Translates SQL queries and DDL any-to-any across SQL Server, PostgreSQL, MySQL, MariaDB, Oracle, SQLite, Snowflake, and BigQuery. */
 export function convertSqlDialect(
   sql: string,
-  from: DialectTarget,
-  to: DialectTarget,
+  from: SqlDialect,
+  to: SqlDialect,
   pretty = true
 ): DialectConversionResult {
-  if (!sql.trim()) return { sql: '', notes: [] };
+  if (!sql.trim()) return { sql: '', notes: [], warnings: [] };
   if (from === to) {
     return {
       sql: pretty ? formatSql(sql, { keywordCase: 'upper', indent: '2', blankLinesBetweenStatements: true }) : sql,
       notes: ['Source and target dialects are identical.'],
+      warnings: [],
     };
   }
 
   const notes = new Set<string>();
+  const warnings = new Set<string>();
+
   let out = mapOutsideStringsAndComments(sql, seg => {
+    detectUnconvertibleWarnings(seg, from, to, warnings);
     let next = convertIdentifiers(seg, to, notes);
-    next = convertDataTypesAndFunctions(next, from, to, notes);
+    next = normalizeIntermediate(next, from, notes);
+    next = convertToTarget(next, from, to, notes);
     return next;
   });
 
@@ -320,5 +317,6 @@ export function convertSqlDialect(
   return {
     sql: pretty ? formatSql(out, { keywordCase: 'upper', indent: '2', blankLinesBetweenStatements: true }) : out.trim(),
     notes: Array.from(notes),
+    warnings: Array.from(warnings),
   };
 }
