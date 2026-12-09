@@ -9,12 +9,19 @@ import { downloadTextFile } from '../../shared/download';
 import { EditorPanelComponent } from '../../shared/editor-panel';
 import { HandoffTarget, readShareState, ToolHandoffService } from '../../shared/tool-handoff';
 import { ToolShellComponent } from '../../shared/tool-shell';
-import { generateSqlFromJson, JsonToSqlMode, SqlDialect } from '../sql-tools.util';
+import { generateSqlFromStructuredInput, JsonToSqlMode, SqlDialect } from '../sql-tools.util';
+import type { CsvDelimiter } from '../../shared/csv.util';
 
 const SAMPLE_JSON = JSON.stringify([
   { id: 1, name: "Alice O'Reilly", email: 'alice@example.com', active: true, score: 98.5, created_at: '2026-01-15T10:30:00Z' },
   { id: 2, name: 'Bob Smith', email: 'bob@example.com', active: false, score: null, created_at: '2026-02-01T14:00:00Z' },
 ], null, 2);
+
+const SAMPLE_CSV = [
+  'id,name,email,active,score,created_at',
+  "1,\"Alice O'Reilly\",alice@example.com,true,98.5,2026-01-15T10:30:00Z",
+  '2,Bob Smith,bob@example.com,false,,2026-02-01T14:00:00Z',
+].join('\n');
 
 @Component({
   selector: 'app-sql-insert',
@@ -39,9 +46,21 @@ export class SqlInsertTool implements AfterViewInit {
   readonly batchInsert = signal(true);
   readonly ifNotExists = signal(false);
   readonly snakeCaseColumns = signal(false);
+  readonly inputFormat = signal<'auto' | 'json' | 'csv'>('auto');
+  readonly csvDelimiter = signal<CsvDelimiter | 'auto'>('auto');
+  readonly detectedFormat = signal<'json' | 'csv'>('json');
+  readonly rowCount = signal(0);
   readonly parseError = signal('');
   readonly output = signal('');
   readonly copied = signal(false);
+
+  readonly delimiters: { value: CsvDelimiter | 'auto'; label: string }[] = [
+    { value: 'auto', label: 'Auto' },
+    { value: ',',    label: 'Comma (,)' },
+    { value: '\t',   label: 'Tab' },
+    { value: ';',    label: 'Semicolon (;)' },
+    { value: '|',    label: 'Pipe (|)' },
+  ];
 
   readonly modes: { value: JsonToSqlMode; label: string }[] = [
     { value: 'both',   label: 'CREATE + INSERT' },
@@ -73,6 +92,8 @@ export class SqlInsertTool implements AfterViewInit {
       batchInsert?: boolean;
       ifNotExists?: boolean;
       snakeCaseColumns?: boolean;
+      inputFormat?: 'auto' | 'json' | 'csv';
+      csvDelimiter?: CsvDelimiter | 'auto';
     }>();
     if (sharedState?.mode) this.mode.set(sharedState.mode);
     if (sharedState?.dialect) this.dialect.set(sharedState.dialect);
@@ -81,6 +102,8 @@ export class SqlInsertTool implements AfterViewInit {
     if (sharedState?.batchInsert !== undefined) this.batchInsert.set(sharedState.batchInsert);
     if (sharedState?.ifNotExists !== undefined) this.ifNotExists.set(sharedState.ifNotExists);
     if (sharedState?.snakeCaseColumns !== undefined) this.snakeCaseColumns.set(sharedState.snakeCaseColumns);
+    if (sharedState?.inputFormat) this.inputFormat.set(sharedState.inputFormat);
+    if (sharedState?.csvDelimiter) this.csvDelimiter.set(sharedState.csvDelimiter);
     const initial = incoming ?? sharedState?.json ?? '';
     if (initial && !this.rawJson) {
       this.rawJson = initial;
@@ -143,6 +166,16 @@ export class SqlInsertTool implements AfterViewInit {
     this.generate();
   }
 
+  setInputFormat(format: 'auto' | 'json' | 'csv'): void {
+    this.inputFormat.set(format);
+    this.generate();
+  }
+
+  setCsvDelimiter(delim: CsvDelimiter | 'auto'): void {
+    this.csvDelimiter.set(delim);
+    this.generate();
+  }
+
   onPanelPaste(text: string): void {
     this.rawJson = text;
     if (this.jsonPre?.nativeElement) this.jsonPre.nativeElement.innerText = text;
@@ -150,6 +183,15 @@ export class SqlInsertTool implements AfterViewInit {
   }
 
   onPanelFileLoad(payload: { filename: string; content: string }): void {
+    const lower = payload.filename.toLowerCase();
+    if (lower.endsWith('.tsv')) {
+      this.inputFormat.set('csv');
+      this.csvDelimiter.set('\t');
+    } else if (lower.endsWith('.csv')) {
+      this.inputFormat.set('csv');
+    } else if (lower.endsWith('.json')) {
+      this.inputFormat.set('json');
+    }
     this.onPanelPaste(payload.content);
   }
 
@@ -161,9 +203,13 @@ export class SqlInsertTool implements AfterViewInit {
     this.generate();
   }
 
-  loadExample(el: HTMLElement): void {
-    el.innerText = SAMPLE_JSON;
-    this.rawJson = SAMPLE_JSON;
+  loadExample(el?: HTMLElement | null, preset: 'json' | 'csv' = 'json'): void {
+    const sample = preset === 'csv' ? SAMPLE_CSV : SAMPLE_JSON;
+    if (el) el.innerText = sample;
+    else if (this.jsonPre?.nativeElement) this.jsonPre.nativeElement.innerText = sample;
+    this.rawJson = sample;
+    if (preset === 'csv' && this.inputFormat() === 'json') this.inputFormat.set('auto');
+    if (preset === 'json' && this.inputFormat() === 'csv') this.inputFormat.set('auto');
     this.generate();
   }
 
@@ -172,6 +218,7 @@ export class SqlInsertTool implements AfterViewInit {
     if (this.jsonPre?.nativeElement) this.jsonPre.nativeElement.innerText = '';
     this.output.set('');
     this.parseError.set('');
+    this.rowCount.set(0);
   }
 
   async copy(): Promise<void> {
@@ -189,24 +236,29 @@ export class SqlInsertTool implements AfterViewInit {
     if (!this.rawJson.trim()) {
       this.output.set('');
       this.parseError.set('');
+      this.rowCount.set(0);
       return;
     }
     try {
-      this.output.set(
-        generateSqlFromJson(this.rawJson, {
-          dialect: this.dialect(),
-          tableName: this.tableName(),
-          mode: this.mode(),
-          batchInsert: this.batchInsert(),
-          whereKey: this.whereKey(),
-          ifNotExists: this.ifNotExists(),
-          snakeCaseColumns: this.snakeCaseColumns(),
-        })
-      );
+      const res = generateSqlFromStructuredInput(this.rawJson, {
+        dialect: this.dialect(),
+        tableName: this.tableName(),
+        mode: this.mode(),
+        batchInsert: this.batchInsert(),
+        whereKey: this.whereKey(),
+        ifNotExists: this.ifNotExists(),
+        snakeCaseColumns: this.snakeCaseColumns(),
+        inputFormat: this.inputFormat(),
+        delimiter: this.csvDelimiter(),
+      });
+      this.output.set(res.sql);
+      this.detectedFormat.set(res.detectedFormat);
+      this.rowCount.set(res.rowCount);
       this.parseError.set('');
     } catch (e: unknown) {
-      this.parseError.set(e instanceof Error ? e.message : 'Invalid JSON');
+      this.parseError.set(e instanceof Error ? e.message : 'Invalid JSON or CSV input');
       this.output.set('');
+      this.rowCount.set(0);
     }
   }
 }

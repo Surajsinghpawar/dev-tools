@@ -415,15 +415,15 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   'sql-insert': {
     path: 'sql-insert',
     category: 'SQL & Databases',
-    title: 'JSON → SQL / DDL',
+    title: 'JSON / CSV → SQL / DDL',
     icon: 'table_chart',
-    summary: 'Generate SQL Server, PostgreSQL, MySQL, or SQLite CREATE TABLE DDL, INSERTs, or UPDATEs from JSON data.',
+    summary: 'Generate SQL Server, PostgreSQL, MySQL, or SQLite CREATE TABLE DDL, INSERTs, UPSERTs, or UPDATEs from JSON or CSV.',
     howToUse: [
-      'Keep SQL Server selected or switch dialect, enter a table name, and choose CREATE + INSERT, DDL, INSERT, or UPDATE.',
-      'Paste a JSON object or array of rows on the left (or click Example).'
+      'Choose SQL mode and dialect, then paste JSON or CSV (comma, tab, semicolon, or pipe) or drop a .json/.csv file.',
+      'Configure table name, delimiter, IF NOT EXISTS, or snake_case columns in Script Options.'
     ],
-    formats: ['CREATE TABLE DDL', 'Batch / Single INSERT', 'UPDATE by Key', 'SQL Server Default'],
-    tip: 'Nullability and column types (INT, DECIMAL, BIT, DATETIMEOFFSET, NVARCHAR) are inferred across all JSON rows.'
+    formats: ['JSON Array / Object', 'CSV / TSV with Auto Delimiter', 'CREATE TABLE DDL', 'Batch INSERT / MERGE / UPDATE'],
+    tip: 'Nullability and column types (INT, DECIMAL, BIT, TIMESTAMPTZ/DATETIME2, NVARCHAR/VARCHAR) are inferred across all JSON and CSV rows.'
   },
   'sql-ddl-model': {
     path: 'sql-ddl-model',
@@ -468,15 +468,15 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
   'csharp-ts': {
     path: 'csharp-ts',
     category: 'Frameworks',
-    title: 'C# ↔ TypeScript DTO Converter',
+    title: 'C# Class ↔ TypeScript Interface',
     icon: 'sync_alt',
-    summary: 'Convert C# classes, records, and DTOs directly into Angular TypeScript interfaces or generate C# models from TS.',
+    summary: 'Convert C# classes, properties, fields, records, and enums into Angular TypeScript interfaces or generate C# models from TS interfaces and classes.',
     howToUse: [
-      'Choose C# → TypeScript or TypeScript → C# and configure camelCase, nullable style, or C# Records.',
-      'Paste models on the left (or click Example) and copy the syntax-highlighted output.'
+      'Choose C# → TypeScript or TypeScript → C# and configure interface/type, camelCase, nullable style, or C# Records.',
+      'Paste classes, records, interfaces, or fields on the left (or click Load Sample) and copy the highlighted output.'
     ],
-    formats: ['C# Class & Record', 'List<T> / Dictionary', 'Guid / DateTimeOffset', '[JsonPropertyName]'],
-    tip: 'Use Swap to quickly verify round-trip fidelity between your .NET API contract and Angular model.'
+    formats: ['C# Class, Field & Record', 'TS Interface, Class & Type', 'List<T> / Dictionary / Tuple', '[JsonPropertyName]'],
+    tip: 'Use Swap to verify round-trip fidelity between your .NET API contract and TypeScript interfaces.'
   },
   'appsettings-env': {
     path: 'appsettings-env',

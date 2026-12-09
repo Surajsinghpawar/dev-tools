@@ -68,7 +68,7 @@
 
   <div class="io-row">
     <app-editor-panel
-      [title]="direction() === 'cs-to-ts' ? 'C# Classes / Records' : 'TypeScript Interfaces / Types'"
+      [title]="direction() === 'cs-to-ts' ? 'C# Classes / Records / Fields' : 'TypeScript Interfaces / Classes / Types'"
       mode="input"
       [text]="rawInput()"
       [hasContent]="!!rawInput()"
@@ -104,7 +104,7 @@
     </app-editor-panel>
 
     <app-editor-panel
-      [title]="direction() === 'cs-to-ts' ? 'TypeScript Output' : 'C# Output'"
+      [title]="direction() === 'cs-to-ts' ? (tsKind() === 'type' ? 'TypeScript Type Output' : 'TypeScript Interface Output') : 'C# Output'"
       mode="output"
       [text]="output()"
       [hasContent]="!!output()"

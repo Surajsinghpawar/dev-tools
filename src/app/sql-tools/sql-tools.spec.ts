@@ -473,4 +473,77 @@ describe('SQL Param Builder stored procedure (EXEC) and UI workflows', () => {
     expect(comp.output()).toContain('userId = 42');
     expect(comp.output()).not.toContain('userId = "42"');
   }, 15000);
+
+  it('extracts and updates literal-valued EXEC args like exec sp_test @userID=null, empId=45 on right side', async () => {
+    const sql = 'exec sp_test @userID=null, empId=45';
+    const inspected = sqlToolsUtil.inspectSqlParameters(sql, true);
+    expect(inspected.map(i => i.key)).toEqual(['@userID', 'empId']);
+    expect(inspected[0].hasInlineValue).toBe(true);
+    expect(inspected[0].defaultValue).toBeNull();
+    expect(inspected[1].defaultValue).toBe(45);
+
+    await TestBed.configureTestingModule({
+      imports: [SqlParamsTool],
+      providers: [provideRouter([])],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(SqlParamsTool);
+    const comp = fixture.componentInstance;
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const sqlEl = fixture.nativeElement.querySelector('pre.editable') as HTMLElement;
+    sqlEl.innerText = sql;
+    comp.onSqlInput({ target: sqlEl } as unknown as Event);
+    await new Promise(r => setTimeout(r, 15));
+    fixture.detectChanges();
+
+    expect(comp.detectedParams()).toEqual(['@userID', 'empId']);
+    const inputs = Array.from(
+      fixture.nativeElement.querySelectorAll('.param-builder-grid input.param-input')
+    ) as HTMLInputElement[];
+    expect(inputs).toHaveLength(2);
+    expect(inputs[0].value).toBe('null');
+    expect(inputs[1].value).toBe('45');
+
+    inputs[0].value = '101';
+    comp.onParamFieldInput('@userID', { target: inputs[0] } as unknown as Event);
+    inputs[1].value = '99';
+    comp.onParamFieldInput('empId', { target: inputs[1] } as unknown as Event);
+    fixture.detectChanges();
+
+    expect(comp.output()).toContain('@userID = 101');
+    expect(comp.output()).toContain('empId = 99');
+    expect(comp.boundCount()).toBe(2);
+    expect(comp.missingParams()).toEqual([]);
+  }, 15000);
+
+  it('generates SQL CREATE TABLE + INSERT from CSV and auto-detects JSON vs CSV in SqlInsert', () => {
+    const csv = [
+      'id,fullName,is_active,score,joined_at,notes',
+      '1,"Ada, Lovelace",true,99.5,2026-01-15T10:30:00Z,',
+      '2,Alan Turing,false,88,2026-02-01T12:00:00Z,Pioneer',
+    ].join('\n');
+
+    const res = sqlToolsUtil.generateSqlFromStructuredInput(csv, {
+      dialect: 'postgres',
+      tableName: 'scientists',
+      mode: 'both',
+      batchInsert: true,
+      snakeCaseColumns: true,
+      inputFormat: 'auto',
+      delimiter: 'auto',
+    });
+
+    expect(res.detectedFormat).toBe('csv');
+    expect(res.rowCount).toBe(2);
+    expect(res.sql).toContain('CREATE TABLE "scientists"');
+    expect(res.sql).toContain('"full_name" VARCHAR(100) NOT NULL');
+    expect(res.sql).toContain('"is_active" BOOLEAN NOT NULL');
+    expect(res.sql).toContain('"score" DOUBLE PRECISION NOT NULL');
+    expect(res.sql).toContain('"joined_at" TIMESTAMPTZ NOT NULL');
+    expect(res.sql).toContain('"notes" VARCHAR(100)');
+    expect(res.sql).not.toContain('"notes" VARCHAR(100) NOT NULL');
+    expect(res.sql).toContain(`(1, 'Ada, Lovelace', TRUE, 99.5, '2026-01-15T10:30:00Z', NULL)`);
+  });
 });

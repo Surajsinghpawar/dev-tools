@@ -230,11 +230,14 @@
           <button type="button" class="sd-tab-btn" (click)="downloadPngDiagram()" [disabled]="schemaModel().tables.length === 0" title="Download PNG diagram">
             PNG
           </button>
-          <button type="button" class="sd-tab-btn icon-only" (click)="adjustZoom(-0.1)" title="Zoom out">
+          <button type="button" class="sd-tab-btn" (click)="cycleWheelMode()" [title]="wheelTooltip()">
+            {{ wheelLabel() }}
+          </button>
+          <button type="button" class="sd-tab-btn icon-only" (click)="adjustZoom(-0.1)" title="Zoom out (- or scroll)">
             <mat-icon>remove</mat-icon>
           </button>
           <span class="zoom-pct">{{ (zoom() * 100).toFixed(0) }}%</span>
-          <button type="button" class="sd-tab-btn icon-only" (click)="adjustZoom(0.1)" title="Zoom in">
+          <button type="button" class="sd-tab-btn icon-only" (click)="adjustZoom(0.1)" title="Zoom in (+ or scroll)">
             <mat-icon>add</mat-icon>
           </button>
           <button type="button" class="sd-tab-btn icon-only" (click)="fitToView()" [disabled]="schemaModel().tables.length === 0" title="Fit diagram to viewport">
@@ -256,6 +259,8 @@
       <div
         #canvasViewport
         class="erd-viewport"
+        [style.background-position]="panX() + 'px ' + panY() + 'px'"
+        [style.background-size]="(16 * zoom()) + 'px ' + (16 * zoom()) + 'px'"
         (pointerdown)="startCanvasPan($event)"
         (contextmenu)="openCanvasContextMenu($event)">
         @if (schemaModel().tables.length === 0) {

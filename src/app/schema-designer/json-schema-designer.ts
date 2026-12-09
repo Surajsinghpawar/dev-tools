@@ -4,11 +4,13 @@ import {
   computed,
   DestroyRef,
   effect,
+  ElementRef,
   HostListener,
   inject,
   model,
   output,
   signal,
+  ViewChild,
 } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
@@ -24,6 +26,14 @@ import { buildSendToSubmenu } from '../shared/tool-context-menu';
 import { buildCompressedShareUrl, HandoffTarget, ToolHandoffService } from '../shared/tool-handoff';
 import { nextDesignerId } from './db-schema.util';
 import { DesignerHistory } from './history.util';
+import {
+  CanvasWheelController,
+  createCanvasViewportState,
+  cycleCanvasWheelMode,
+  wheelModeLabel,
+  wheelModeTooltip,
+  zoomCanvasAtPoint,
+} from './canvas-viewport.util';
 import {
   autoLayoutJsonSchemaGraph,
   buildJsonSchemaGraph,
@@ -114,6 +124,36 @@ export class JsonSchemaDesignerComponent {
   readonly importError = signal('');
   readonly shareFeedback = signal('');
 
+  private readonly vpState = createCanvasViewportState();
+  readonly zoom = this.vpState.zoom;
+  readonly panX = this.vpState.panX;
+  readonly panY = this.vpState.panY;
+  readonly wheelMode = this.vpState.wheelMode;
+  readonly wheelLabel = computed(() => wheelModeLabel(this.wheelMode()));
+  readonly wheelTooltip = computed(() => wheelModeTooltip(this.wheelMode()));
+  private readonly wheelCtrl = new CanvasWheelController();
+  private wheelCleanup: (() => void) | null = null;
+  private activePointers = new Map<number, { x: number; y: number }>();
+  private pinchStartDist = 0;
+  private pinchStartZoom = 1;
+
+  private _graphViewport?: ElementRef<HTMLElement>;
+  @ViewChild('graphViewport')
+  set graphViewport(ref: ElementRef<HTMLElement> | undefined) {
+    if (this._graphViewport?.nativeElement === ref?.nativeElement) return;
+    this.wheelCleanup?.();
+    this.wheelCleanup = null;
+    this._graphViewport = ref;
+    const el = ref?.nativeElement;
+    if (!el || typeof el.addEventListener !== 'function') return;
+    const onWheel = (event: WheelEvent) => this.wheelCtrl.handleWheel(event, el, this.vpState);
+    el.addEventListener('wheel', onWheel, { passive: false });
+    this.wheelCleanup = () => el.removeEventListener('wheel', onWheel);
+  }
+  get graphViewport(): ElementRef<HTMLElement> | undefined {
+    return this._graphViewport;
+  }
+
   private readonly history = new DesignerHistory<JsonSchemaDocument>(50);
   readonly historyTick = signal(0);
   private activeCleanup: (() => void) | null = null;
@@ -132,6 +172,7 @@ export class JsonSchemaDesignerComponent {
     this.destroyRef.onDestroy(() => {
       this.ctxMenu.close();
       this.activeCleanup?.();
+      this.wheelCleanup?.();
       if (this.dragRafId !== null && typeof cancelAnimationFrame === 'function') {
         cancelAnimationFrame(this.dragRafId);
       }
@@ -146,6 +187,8 @@ export class JsonSchemaDesignerComponent {
         { id: 'js-wrap-arr', label: 'JSON Schema: Wrap Selected in Array', icon: 'data_array', category: 'JSON Schema', disabled: !sel || sel.depth === 0, run: () => { if (sel) this.wrapNodeInArray(sel.node.id); } },
         { id: 'js-extract-def', label: 'JSON Schema: Extract Selected to $defs', icon: 'bookmark_add', category: 'JSON Schema', disabled: !sel || sel.depth === 0, run: () => { if (sel) this.extractToDefs(sel.node.id); } },
         { id: 'js-auto-layout', label: 'JSON Schema: Auto Layout Graph', icon: 'auto_awesome', category: 'JSON Schema', run: () => this.autoLayoutGraph() },
+        { id: 'js-reset-zoom', label: 'JSON Schema: Reset Zoom & Pan', icon: 'center_focus_strong', category: 'JSON Schema', run: () => this.resetView() },
+        { id: 'js-fit-view', label: 'JSON Schema: Fit Graph to Viewport', icon: 'fit_screen', category: 'JSON Schema', run: () => this.fitToView() },
         { id: 'js-toggle-view', label: 'JSON Schema: Toggle Graph / Tree View', icon: 'account_tree', category: 'JSON Schema', run: () => this.stageView.update(v => (v === 'graph' ? 'tree' : 'graph')) },
         { id: 'js-fullscreen', label: this.isFullscreen() ? 'JSON Schema: Exit Full Screen' : 'JSON Schema: Full Screen Design', icon: this.isFullscreen() ? 'fullscreen_exit' : 'fullscreen', shortcut: 'F', category: 'JSON Schema', run: () => this.isFullscreen.update(v => !v) },
         { id: 'js-inspector', label: this.inspectorCollapsed() ? 'JSON Schema: Show Inspector' : 'JSON Schema: Hide Inspector', icon: 'view_sidebar', category: 'JSON Schema', run: () => this.inspectorCollapsed.update(v => !v) },
@@ -262,6 +305,17 @@ export class JsonSchemaDesignerComponent {
       if (sel && sel.parentId && !sel.isArrayItem) {
         event.preventDefault();
         this.deleteNode(sel.node.id);
+      }
+    } else if (!event.ctrlKey && !event.metaKey && !event.altKey) {
+      if (event.key === '+' || event.key === '=') {
+        event.preventDefault();
+        this.adjustZoom(0.15);
+      } else if (event.key === '-') {
+        event.preventDefault();
+        this.adjustZoom(-0.15);
+      } else if (event.key === '0') {
+        event.preventDefault();
+        this.resetView();
       }
     }
   }
@@ -422,6 +476,101 @@ export class JsonSchemaDesignerComponent {
 
   autoLayoutGraph(): void {
     this.mutateDoc(d => autoLayoutJsonSchemaGraph(d));
+    this.resetView();
+  }
+
+  adjustZoom(delta: number): void {
+    const rect = this.graphViewport?.nativeElement.getBoundingClientRect();
+    const cx = rect && rect.width > 0 ? rect.width / 2 : 360;
+    const cy = rect && rect.height > 0 ? rect.height / 2 : 260;
+    zoomCanvasAtPoint(this.vpState, cx, cy, this.zoom() + delta);
+  }
+
+  cycleWheelMode(): void {
+    this.wheelMode.update(cycleCanvasWheelMode);
+  }
+
+  resetView(): void {
+    this.zoom.set(1);
+    this.panX.set(0);
+    this.panY.set(0);
+  }
+
+  fitToView(): void {
+    const nodes = this.graph().nodes;
+    if (!nodes.length) {
+      this.resetView();
+      return;
+    }
+    const minX = Math.min(...nodes.map(n => n.x));
+    const minY = Math.min(...nodes.map(n => n.y));
+    const maxX = Math.max(...nodes.map(n => n.x + JSON_GRAPH_NODE_WIDTH));
+    const maxY = Math.max(...nodes.map(n => n.y + JSON_GRAPH_HEADER_HEIGHT + Math.max(1, n.fields.length) * JSON_GRAPH_ROW_HEIGHT + 24));
+    const boxW = Math.max(200, maxX - minX);
+    const boxH = Math.max(160, maxY - minY);
+    const vpRect = this.graphViewport?.nativeElement.getBoundingClientRect();
+    const viewW = vpRect?.width || 720;
+    const viewH = vpRect?.height || 520;
+    const nextZoom = Math.min(1.4, Math.max(0.25, Number(Math.min((viewW - 48) / boxW, (viewH - 48) / boxH).toFixed(2))));
+    this.zoom.set(nextZoom);
+    this.panX.set(Math.round((viewW - boxW * nextZoom) / 2 - minX * nextZoom));
+    this.panY.set(Math.round((viewH - boxH * nextZoom) / 2 - minY * nextZoom));
+  }
+
+  startCanvasPan(event: PointerEvent): void {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    this.ctxMenu.close();
+    if ((event.target as HTMLElement).closest('.graph-card')) return;
+    event.preventDefault();
+    if (typeof window === 'undefined') return;
+
+    this.activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (this.activePointers.size === 2) {
+      const pts = Array.from(this.activePointers.values());
+      this.pinchStartDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      this.pinchStartZoom = this.zoom();
+    }
+
+    const startClientX = event.clientX;
+    const startClientY = event.clientY;
+    const origPanX = this.panX();
+    const origPanY = this.panY();
+
+    const onMove = (ev: PointerEvent) => {
+      if (this.activePointers.has(ev.pointerId)) {
+        this.activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      }
+      if (this.activePointers.size >= 2 && this.pinchStartDist > 0) {
+        const pts = Array.from(this.activePointers.values());
+        const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+        const rect = this.graphViewport?.nativeElement.getBoundingClientRect();
+        const midX = (pts[0].x + pts[1].x) / 2 - (rect?.left ?? 0);
+        const midY = (pts[0].y + pts[1].y) / 2 - (rect?.top ?? 0);
+        zoomCanvasAtPoint(this.vpState, midX, midY, this.pinchStartZoom * (dist / this.pinchStartDist));
+        return;
+      }
+      this.panX.set(origPanX + (ev.clientX - startClientX));
+      this.panY.set(origPanY + (ev.clientY - startClientY));
+    };
+
+    const cleanup = () => {
+      this.activePointers.delete(event.pointerId);
+      if (this.activePointers.size < 2) this.pinchStartDist = 0;
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+      this.activeCleanup = null;
+    };
+    const onUp = (ev: PointerEvent) => {
+      this.activePointers.delete(ev.pointerId);
+      cleanup();
+    };
+
+    this.activeCleanup?.();
+    this.activeCleanup = cleanup;
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
   }
 
   loadSample(): void {
@@ -503,6 +652,7 @@ export class JsonSchemaDesignerComponent {
 
     const startX = event.clientX;
     const startY = event.clientY;
+    const scale = this.zoom();
     const origX = node.x;
     const origY = node.y;
 
@@ -510,8 +660,8 @@ export class JsonSchemaDesignerComponent {
     const flushMove = () => {
       this.dragRafId = null;
       if (!pendingEv) return;
-      const nextX = Math.max(12, Math.round((origX + (pendingEv.clientX - startX)) / 16) * 16);
-      const nextY = Math.max(12, Math.round((origY + (pendingEv.clientY - startY)) / 16) * 16);
+      const nextX = Math.max(12, Math.round((origX + (pendingEv.clientX - startX) / scale) / 16) * 16);
+      const nextY = Math.max(12, Math.round((origY + (pendingEv.clientY - startY) / scale) / 16) * 16);
       this.schemaDoc.update(doc => ({
         ...doc,
         nodePositions: { ...doc.nodePositions, [node.id]: { x: nextX, y: nextY } },

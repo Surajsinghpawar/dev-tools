@@ -5,6 +5,7 @@ import { routes } from '../app.routes';
 import { validateAgainstSchema } from '../json-schema/json-schema.util';
 import { buildCompressedShareUrl, readShareStateAsync } from '../shared/tool-handoff';
 import { TOOL_CATALOG } from '../shared/tool-catalog';
+import { CanvasWheelController, createCanvasViewportState, zoomCanvasAtPoint } from './canvas-viewport.util';
 import {
   applyDiagnosticQuickFix,
   computeRelationGeometry,
@@ -420,5 +421,109 @@ describe('Schema Designer Utilities, Correctness Checks & Components', () => {
     fixture.detectChanges();
     expect(comp.mode()).toBe('json');
     expect(fixture.nativeElement.querySelectorAll('.graph-card').length).toBeGreaterThanOrEqual(1);
+  }, 15000);
+
+  it('supports trackpad pan, mouse scroll wheel zoom, pinch-zoom, and Schema Designer auto-save toggle', async () => {
+    const vpState = createCanvasViewportState();
+    const ctrl = new CanvasWheelController();
+    const fakeEl = {
+      getBoundingClientRect: () => ({ left: 100, top: 50, width: 800, height: 600 } as DOMRect),
+    } as HTMLElement;
+
+    // Trackpad 2-finger pan (fine deltas / deltaX)
+    ctrl.handleWheel(
+      new WheelEvent('wheel', { deltaX: 14, deltaY: 8, deltaMode: 0, clientX: 300, clientY: 200 }),
+      fakeEl,
+      vpState
+    );
+    expect(vpState.panX()).toBe(-14);
+    expect(vpState.panY()).toBe(-8);
+    expect(vpState.zoom()).toBe(1);
+
+    // Trackpad pinch-to-zoom (ctrlKey + wheel) anchored at cursor
+    ctrl.handleWheel(
+      new WheelEvent('wheel', { deltaX: 0, deltaY: -40, ctrlKey: true, deltaMode: 0, clientX: 500, clientY: 350 }),
+      fakeEl,
+      vpState
+    );
+    expect(vpState.zoom()).toBeGreaterThan(1);
+
+    // Explicit zoom reset then discrete mouse scroll wheel zoom in after gesture gap
+    vpState.zoom.set(1);
+    vpState.panX.set(0);
+    vpState.panY.set(0);
+    vpState.wheelMode.set('zoom');
+    ctrl.handleWheel(
+      new WheelEvent('wheel', { deltaX: 0, deltaY: -120, deltaMode: 0, clientX: 500, clientY: 350 }),
+      fakeEl,
+      vpState
+    );
+    expect(vpState.zoom()).toBeGreaterThan(1);
+
+    // Cursor anchor test
+    zoomCanvasAtPoint(vpState, 400, 300, 1.5);
+    expect(vpState.zoom()).toBe(1.5);
+
+    // Auto-save persistence in SchemaDesignerTool (provide in-memory Storage in Node test runner when absent)
+    const mem = new Map<string, string>();
+    const origDesc = Object.getOwnPropertyDescriptor(window, 'localStorage');
+    const hasNativeStorage = typeof window.localStorage?.getItem === 'function';
+    if (!hasNativeStorage) {
+      Object.defineProperty(window, 'localStorage', {
+        configurable: true,
+        value: {
+          getItem: (k: string) => mem.get(k) ?? null,
+          setItem: (k: string, v: string) => { mem.set(k, String(v)); },
+          removeItem: (k: string) => { mem.delete(k); },
+          clear: () => mem.clear(),
+          key: (i: number) => Array.from(mem.keys())[i] ?? null,
+          get length() { return mem.size; },
+        },
+      });
+    }
+    window.localStorage.removeItem('dev-tools-draft:schema-designer');
+    window.localStorage.removeItem('dev-tools-draft:json-schema-designer');
+    window.localStorage.removeItem('dev-tools-schema-autosave');
+
+    try {
+      TestBed.resetTestingModule();
+      await TestBed.configureTestingModule({
+        imports: [SchemaDesignerTool],
+        providers: [
+          provideRouter([]),
+          { provide: ActivatedRoute, useValue: { snapshot: { data: { mode: 'sql' } } } },
+        ],
+      }).compileComponents();
+
+      const fixture = TestBed.createComponent(SchemaDesignerTool);
+      const comp = fixture.componentInstance;
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(comp.autoSaveEnabled()).toBe(true);
+      comp.toggleAutoSave();
+      expect(comp.autoSaveEnabled()).toBe(false);
+      expect(window.localStorage.getItem('dev-tools-schema-autosave')).toBe('false');
+
+      comp.dialect.set('postgres');
+      fixture.detectChanges();
+      expect(comp.hasUnsavedChanges()).toBe(true);
+      expect(comp.autoSaveStatus()).toContain('Paused');
+
+      comp.saveNow();
+      expect(comp.hasUnsavedChanges()).toBe(false);
+      expect(comp.autoSaveStatus()).toContain('Saved ');
+      const saved = JSON.parse(window.localStorage.getItem('dev-tools-draft:schema-designer') || '{}');
+      expect(saved.dialect).toBe('postgres');
+
+      comp.toggleAutoSave();
+      expect(comp.autoSaveEnabled()).toBe(true);
+    } finally {
+      if (!hasNativeStorage) {
+        if (origDesc) Object.defineProperty(window, 'localStorage', origDesc);
+        else delete (window as unknown as Record<string, unknown>)['localStorage'];
+      }
+    }
   }, 15000);
 });

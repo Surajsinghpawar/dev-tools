@@ -58,3 +58,28 @@
 
   mat-icon { font-size: 15px; width: 15px; height: 15px; }
 }
+
+.autosave-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  mat-icon { font-size: 15px; width: 15px; height: 15px; }
+}
+
+.autosave-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: s.$surface-2;
+  border: 1px solid s.$border;
+  color: s.$text-muted;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  &.unsaved {
+    border-color: var(--dt-warning-border);
+    background: var(--dt-warning-bg);
+    color: var(--dt-warning);
+  }
+}

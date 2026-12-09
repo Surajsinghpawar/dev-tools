@@ -99,6 +99,24 @@
       <div class="sd-card-title">
         <span>Schema Structure ({{ flatRows().length }} nodes)</span>
         <div class="sd-btn-row push-right">
+          @if (stageView() === 'graph') {
+            <button type="button" class="sd-tab-btn" (click)="cycleWheelMode()" [title]="wheelTooltip()">
+              {{ wheelLabel() }}
+            </button>
+            <button type="button" class="sd-tab-btn icon-only" (click)="adjustZoom(-0.1)" title="Zoom out (- or scroll)">
+              <mat-icon>remove</mat-icon>
+            </button>
+            <span class="zoom-pct">{{ (zoom() * 100).toFixed(0) }}%</span>
+            <button type="button" class="sd-tab-btn icon-only" (click)="adjustZoom(0.1)" title="Zoom in (+ or scroll)">
+              <mat-icon>add</mat-icon>
+            </button>
+            <button type="button" class="sd-tab-btn icon-only" (click)="fitToView()" title="Fit graph to viewport">
+              <mat-icon>fit_screen</mat-icon>
+            </button>
+            <button type="button" class="sd-tab-btn icon-only" (click)="resetView()" title="Reset zoom & pan (0)">
+              <mat-icon>center_focus_strong</mat-icon>
+            </button>
+          }
           <button type="button" class="sd-tab-btn" [class.active]="stageView() === 'graph'" (click)="stageView.set('graph')">
             <mat-icon>hub</mat-icon> Visual Graph
           </button>
@@ -116,8 +134,18 @@
       </div>
 
       @if (stageView() === 'graph') {
-        <div class="graph-viewport" (contextmenu)="openGraphContextMenu($event)">
-          <div class="graph-stage" [style.width.px]="graphBounds().width" [style.height.px]="graphBounds().height">
+        <div
+          #graphViewport
+          class="graph-viewport"
+          [style.background-position]="panX() + 'px ' + panY() + 'px'"
+          [style.background-size]="(20 * zoom()) + 'px ' + (20 * zoom()) + 'px'"
+          (pointerdown)="startCanvasPan($event)"
+          (contextmenu)="openGraphContextMenu($event)">
+          <div
+            class="graph-stage"
+            [style.width.px]="graphBounds().width"
+            [style.height.px]="graphBounds().height"
+            [style.transform]="'translate(' + panX() + 'px, ' + panY() + 'px) scale(' + zoom() + ')'">
             <svg class="graph-svg" [attr.width]="graphBounds().width" [attr.height]="graphBounds().height">
               @for (edge of graph().edges; track edge.id) {
                 <path class="graph-edge" [class.is-array]="edge.isArray" [attr.d]="edge.path" />

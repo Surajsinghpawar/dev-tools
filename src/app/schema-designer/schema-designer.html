@@ -31,6 +31,24 @@
     }
 
     <div class="sd-btn-row" style="margin-left:auto">
+      <button
+        type="button"
+        class="sd-flag-chip autosave-chip"
+        [class.on]="autoSaveEnabled()"
+        [attr.aria-pressed]="autoSaveEnabled()"
+        (click)="toggleAutoSave()"
+        title="Automatically save DB ERD and JSON Schema changes to browser storage">
+        <mat-icon>{{ autoSaveEnabled() ? 'cloud_done' : 'pause_circle_outline' }}</mat-icon>
+        <span>Auto-save: {{ autoSaveEnabled() ? 'On' : 'Off' }}</span>
+      </button>
+      <span class="autosave-status" [class.unsaved]="hasUnsavedChanges() && !autoSaveEnabled()" role="status">
+        {{ autoSaveStatus() }}
+      </span>
+      @if (!autoSaveEnabled()) {
+        <button type="button" class="sd-ghost-btn" (click)="saveNow()" title="Save both schema drafts manually right now">
+          <mat-icon>save</mat-icon> Save Now
+        </button>
+      }
       <button type="button" class="sd-ghost-btn" (click)="exportProjectWorkspace()" title="Export combined ERD + JSON Schema + Sample JSON workspace file">
         <mat-icon>inventory_2</mat-icon> Export Workspace
       </button>

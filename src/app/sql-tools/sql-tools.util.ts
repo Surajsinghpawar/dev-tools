@@ -1,3 +1,4 @@
+import { CsvDelimiter, detectCsvDelimiter, inferSqlScalarFromCsvCell, parseCsvRows } from '../shared/csv.util';
 import { repairWrappedSql } from './sql-formatter.util';
 
 export type SqlDialect = 'postgres' | 'mysql' | 'tsql' | 'sqlite';
@@ -162,6 +163,11 @@ export interface JsonToSqlOptions {
   snakeCaseColumns?: boolean;
 }
 
+export interface CsvToSqlOptions extends JsonToSqlOptions {
+  delimiter?: CsvDelimiter | 'auto';
+  inputFormat?: 'auto' | 'json' | 'csv';
+}
+
 function toSnakeCaseCol(name: string): string {
   return name
     .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
@@ -218,16 +224,13 @@ function inferSqlColumnType(values: unknown[], dialect: SqlDialect): string {
   return 'TEXT';
 }
 
-/** Converts JSON object(s) into CREATE TABLE DDL, INSERT statements, or UPDATE statements. */
-export function generateSqlFromJson(rawJson: string, opts: JsonToSqlOptions): string {
-  const parsed = JSON.parse(rawJson);
-  const rowsRaw = Array.isArray(parsed) ? parsed : [parsed];
-  const rows = rowsRaw.filter((r): r is Record<string, unknown> => r !== null && typeof r === 'object' && !Array.isArray(r));
-  if (!rows.length) {
-    throw new Error('JSON must be an object or non-empty array of objects');
+/** Converts normalized row objects into CREATE TABLE DDL, INSERT, UPDATE, MERGE/UPSERT, or DELETE SQL. */
+export function generateSqlFromRecords(rows: Record<string, unknown>[], opts: JsonToSqlOptions, colsOverride?: string[]): string {
+  if (!rows.length && !colsOverride?.length) {
+    throw new Error('Input has no columns or rows to generate SQL from');
   }
 
-  const colSet = new Set<string>();
+  const colSet = new Set<string>(colsOverride ?? []);
   for (const row of rows) {
     for (const key of Object.keys(row)) colSet.add(key);
   }
@@ -245,7 +248,7 @@ export function generateSqlFromJson(rawJson: string, opts: JsonToSqlOptions): st
   if (opts.mode === 'ddl' || opts.mode === 'both') {
     const colDefs = cols.map((col, idx) => {
       const values = rows.map(r => r[col]);
-      const nullable = values.some(v => v === null || v === undefined);
+      const nullable = rows.length ? values.some(v => v === null || v === undefined) : true;
       const sqlType = inferSqlColumnType(values, opts.dialect);
       return `  ${quotedCols[idx]} ${sqlType}${nullable ? '' : ' NOT NULL'}`;
     });
@@ -385,11 +388,111 @@ export function generateSqlFromJson(rawJson: string, opts: JsonToSqlOptions): st
   return sections.join('\n\n');
 }
 
+function parseJsonRowsForSql(rawJson: string): Record<string, unknown>[] {
+  const parsed = JSON.parse(rawJson);
+  const rowsRaw = Array.isArray(parsed) ? parsed : [parsed];
+  const rows = rowsRaw.filter((r): r is Record<string, unknown> => r !== null && typeof r === 'object' && !Array.isArray(r));
+  if (!rows.length) {
+    throw new Error('JSON must be an object or non-empty array of objects');
+  }
+  return rows;
+}
+
+function parseCsvRowsForSql(
+  rawCsv: string,
+  opts: Pick<CsvToSqlOptions, 'delimiter' | 'mode'>
+): { rows: Record<string, unknown>[]; cols: string[] } {
+  const trimmed = rawCsv.trim();
+  if (!trimmed) {
+    throw new Error('Paste CSV rows with a header row first');
+  }
+  const delimiter = !opts.delimiter || opts.delimiter === 'auto' ? detectCsvDelimiter(trimmed) : opts.delimiter;
+  const matrix = parseCsvRows(trimmed, delimiter);
+  if (!matrix.length || !matrix[0].some(c => c.trim().length > 0)) {
+    throw new Error('CSV must include a non-empty header row');
+  }
+
+  const seenHeaders = new Map<string, number>();
+  const headers = matrix[0].map((rawH, idx) => {
+    const base = rawH.trim() || `col_${idx + 1}`;
+    const safe = base === '__proto__' || base === 'constructor' || base === 'prototype' ? `col_${idx + 1}` : base;
+    const count = seenHeaders.get(safe) ?? 0;
+    seenHeaders.set(safe, count + 1);
+    return count > 0 ? `${safe}_${count + 1}` : safe;
+  });
+
+  const dataRows = matrix.slice(1);
+  if (!dataRows.length && opts.mode !== 'ddl') {
+    throw new Error('CSV must include a header row and at least one data row');
+  }
+
+  const records = dataRows.map(cells => {
+    const obj: Record<string, unknown> = {};
+    headers.forEach((h, i) => {
+      obj[h] = i < cells.length ? inferSqlScalarFromCsvCell(cells[i]) : null;
+    });
+    return obj;
+  });
+  return { rows: records, cols: headers };
+}
+
+/** Converts JSON object(s) into CREATE TABLE DDL, INSERT statements, or UPDATE statements. */
+export function generateSqlFromJson(rawJson: string, opts: JsonToSqlOptions): string {
+  return generateSqlFromRecords(parseJsonRowsForSql(rawJson), opts);
+}
+
+/** Converts CSV (auto-detecting delimiter and SQL column types) into CREATE TABLE DDL and/or DML scripts. */
+export function generateSqlFromCsv(rawCsv: string, opts: CsvToSqlOptions): string {
+  const { rows, cols } = parseCsvRowsForSql(rawCsv, opts);
+  return generateSqlFromRecords(rows, opts, cols);
+}
+
+/** Auto-detects JSON vs CSV (or uses explicit `inputFormat`) and emits typed SQL DDL/DML. */
+export function generateSqlFromStructuredInput(
+  rawInput: string,
+  opts: CsvToSqlOptions
+): { sql: string; detectedFormat: 'json' | 'csv'; rowCount: number; colCount: number } {
+  const trimmed = rawInput.trim();
+  const format = opts.inputFormat ?? 'auto';
+  const useJson = format === 'json' || (format === 'auto' && (trimmed.startsWith('{') || trimmed.startsWith('[')));
+
+  if (useJson) {
+    const rows = parseJsonRowsForSql(rawInput);
+    const colSet = new Set<string>();
+    for (const r of rows) for (const k of Object.keys(r)) colSet.add(k);
+    return {
+      sql: generateSqlFromRecords(rows, opts),
+      detectedFormat: 'json',
+      rowCount: rows.length,
+      colCount: colSet.size,
+    };
+  }
+
+  const { rows, cols } = parseCsvRowsForSql(rawInput, opts);
+  return {
+    sql: generateSqlFromRecords(rows, opts, cols),
+    detectedFormat: 'csv',
+    rowCount: rows.length,
+    colCount: cols.length,
+  };
+}
+
 export interface ParsedSqlParams {
   named: Record<string, unknown>;
   namedLower: Record<string, unknown>;
   positional: unknown[];
   isPurePositional: boolean;
+}
+
+export interface TransformSqlParamsOptions {
+  onAssignedExecArg?: (argName: string, rawValueSpan: string, parsedDefault: unknown) => string;
+}
+
+export interface ExtractedSqlParamInfo {
+  key: string;
+  hasInlineValue: boolean;
+  defaultValue?: unknown;
+  rawDefault?: string;
 }
 
 const EXEC_BREAK_KEYWORDS = new Set([
@@ -399,13 +502,91 @@ const EXEC_BREAK_KEYWORDS = new Set([
   'EXEC', 'EXECUTE', 'UNION', 'INTERSECT', 'EXCEPT'
 ]);
 
+function scanExecAssignedRhs(
+  sql: string,
+  eqIdx: number
+): { isPlaceholder: boolean; valStart: number; valEnd: number; rawValue: string } | null {
+  let valStart = eqIdx + 1;
+  while (valStart < sql.length && /\s/.test(sql[valStart])) valStart++;
+  if (valStart >= sql.length) return null;
+
+  const ch = sql[valStart];
+  const next = sql[valStart + 1] ?? '';
+  if (
+    (ch === '@' && next !== '@' && /[A-Za-z0-9_]/.test(next)) ||
+    (ch === '$' && /[A-Za-z0-9_]/.test(next)) ||
+    (ch === ':' && next !== ':' && /[A-Za-z0-9_]/.test(next)) ||
+    (ch === '?' && next !== '?')
+  ) {
+    return { isPlaceholder: true, valStart, valEnd: valStart, rawValue: '' };
+  }
+  if (ch === ',' || ch === ';') return null;
+
+  let k = valStart;
+  let parenDepth = 0;
+  while (k < sql.length) {
+    const c = sql[k];
+    if (c === '-' && sql[k + 1] === '-') break;
+    if (c === '/' && sql[k + 1] === '*') break;
+    if ((c === 'N' || c === 'n') && sql[k + 1] === "'") {
+      k += 2;
+      while (k < sql.length) {
+        if (sql[k] === "'" && sql[k + 1] === "'") { k += 2; continue; }
+        if (sql[k] === "'") { k++; break; }
+        k++;
+      }
+      continue;
+    }
+    if (c === "'" || c === '"') {
+      const q = c;
+      k++;
+      while (k < sql.length) {
+        if (sql[k] === q && sql[k + 1] === q) { k += 2; continue; }
+        if (sql[k] === q) { k++; break; }
+        k++;
+      }
+      continue;
+    }
+    if (c === '(') {
+      parenDepth++;
+      k++;
+      continue;
+    }
+    if (c === ')') {
+      if (parenDepth === 0) break;
+      parenDepth--;
+      k++;
+      continue;
+    }
+    if (parenDepth === 0 && (c === ',' || c === ';')) break;
+    if (parenDepth === 0 && /[A-Za-z_]/.test(c)) {
+      const prev = k > valStart ? sql[k - 1] : ' ';
+      if (/\s/.test(prev)) {
+        let wEnd = k + 1;
+        while (wEnd < sql.length && /[A-Za-z0-9_]/.test(sql[wEnd])) wEnd++;
+        const word = sql.slice(k, wEnd).toUpperCase();
+        if (EXEC_BREAK_KEYWORDS.has(word)) break;
+        k = wEnd;
+        continue;
+      }
+    }
+    k++;
+  }
+
+  let valEnd = k;
+  while (valEnd > valStart && /\s/.test(sql[valEnd - 1])) valEnd--;
+  if (valEnd <= valStart) return null;
+  return { isPlaceholder: false, valStart, valEnd, rawValue: sql.slice(valStart, valEnd) };
+}
+
 /**
  * Walks SQL outside strings, brackets, and comments while understanding T-SQL EXEC/EXECUTE
  * named-argument labels (`EXEC sp @p = @val`, `EXEC @rc = sp`), `DECLARE @var`, and `@@globals`.
  */
 export function transformSqlParameters(
   rawSql: string,
-  onParam: (token: string, isPositionalQuestion: boolean) => string
+  onParam: (token: string, isPositionalQuestion: boolean) => string,
+  options?: TransformSqlParamsOptions
 ): string {
   const sql = repairWrappedSql(rawSql).sql;
   let out = '';
@@ -415,10 +596,10 @@ export function transformSqlParameters(
   let execExpectLabel = false;
   let declareExpectName = false;
 
-  const peekNextNonSpaceChar = (idx: number): string => {
+  const findNextEqualsIdx = (idx: number): number => {
     let k = idx;
     while (k < sql.length && /\s/.test(sql[k])) k++;
-    return sql[k] ?? '';
+    return sql[k] === '=' ? k : -1;
   };
 
   for (let i = 0; i < sql.length; i++) {
@@ -529,17 +710,28 @@ export function transformSqlParameters(
       let j = i + 1;
       while (j < sql.length && /[A-Za-z0-9_]/.test(sql[j])) j++;
       const token = sql.slice(i, j);
-      const nextChar = peekNextNonSpaceChar(j);
+      const eqIdx = findNextEqualsIdx(j);
+      const hasEquals = eqIdx !== -1;
 
       if (ch === '@') {
-        if (stmtMode === 'exec' && execState === 'head' && parenDepth === 0 && nextChar === '=') {
+        if (stmtMode === 'exec' && execState === 'head' && parenDepth === 0 && hasEquals) {
           // Return-code receiver: EXEC @ret = dbo.sp_test ...
           out += token;
           i = j - 1;
           continue;
         }
-        if (stmtMode === 'exec' && execState === 'args' && parenDepth === 0 && execExpectLabel && nextChar === '=') {
-          // Formal SP parameter label: EXEC sp_test @userId = @val (or = 42)
+        if (stmtMode === 'exec' && execState === 'args' && parenDepth === 0 && execExpectLabel && hasEquals) {
+          // Formal SP parameter label: EXEC sp_test @userId = @val (or = 42 / = null)
+          if (options?.onAssignedExecArg) {
+            const rhs = scanExecAssignedRhs(sql, eqIdx);
+            if (rhs && !rhs.isPlaceholder) {
+              const replacement = options.onAssignedExecArg(token, rhs.rawValue, parseParamScalar(rhs.rawValue));
+              execExpectLabel = false;
+              out += token + sql.slice(j, rhs.valStart) + replacement;
+              i = rhs.valEnd - 1;
+              continue;
+            }
+          }
           execExpectLabel = false;
           out += token;
           i = j - 1;
@@ -598,6 +790,19 @@ export function transformSqlParameters(
             execState = 'args';
             execExpectLabel = true;
           }
+        } else if (stmtMode === 'exec' && execState === 'args' && execExpectLabel) {
+          const eqIdx = findNextEqualsIdx(j);
+          if (eqIdx !== -1 && options?.onAssignedExecArg) {
+            const rhs = scanExecAssignedRhs(sql, eqIdx);
+            if (rhs && !rhs.isPlaceholder) {
+              const replacement = options.onAssignedExecArg(word, rhs.rawValue, parseParamScalar(rhs.rawValue));
+              execExpectLabel = false;
+              out += word + sql.slice(j, rhs.valStart) + replacement;
+              i = rhs.valEnd - 1;
+              continue;
+            }
+          }
+          execExpectLabel = false;
         }
       }
 
@@ -613,19 +818,51 @@ export function transformSqlParameters(
 }
 
 /** Extracts parameter placeholder names from SQL while ignoring strings, comments, and SP argument labels. */
-export function extractSqlParameters(rawSql: string): string[] {
-  const found: string[] = [];
-  const seen = new Set<string>();
+export function extractSqlParameters(rawSql: string, includeAssignedExecValues = false): string[] {
+  return inspectSqlParameters(rawSql, includeAssignedExecValues).map(p => p.key);
+}
+
+/**
+ * Extracts SQL parameter metadata including optional inline literal EXEC/EXECUTE argument
+ * values (e.g. `exec sp_test @userID=null, empId=45`) so the UI can inspect and update them.
+ */
+export function inspectSqlParameters(
+  rawSql: string,
+  includeAssignedExecValues = true
+): ExtractedSqlParamInfo[] {
+  const found: ExtractedSqlParamInfo[] = [];
+  const byKey = new Map<string, ExtractedSqlParamInfo>();
   let posIndex = 0;
 
-  transformSqlParameters(rawSql, (token, isPositionalQuestion) => {
-    const key = isPositionalQuestion ? String(++posIndex) : token;
-    if (!seen.has(key)) {
-      seen.add(key);
-      found.push(key);
-    }
-    return token;
-  });
+  transformSqlParameters(
+    rawSql,
+    (token, isPositionalQuestion) => {
+      const key = isPositionalQuestion ? String(++posIndex) : token;
+      if (!byKey.has(key)) {
+        const info: ExtractedSqlParamInfo = { key, hasInlineValue: false };
+        byKey.set(key, info);
+        found.push(info);
+      }
+      return token;
+    },
+    includeAssignedExecValues
+      ? {
+          onAssignedExecArg: (argName, rawValue, parsedDefault) => {
+            if (!byKey.has(argName)) {
+              const info: ExtractedSqlParamInfo = {
+                key: argName,
+                hasInlineValue: true,
+                defaultValue: parsedDefault,
+                rawDefault: rawValue,
+              };
+              byKey.set(argName, info);
+              found.push(info);
+            }
+            return rawValue;
+          },
+        }
+      : undefined
+  );
 
   return found;
 }
@@ -873,7 +1110,8 @@ export function resolveParamLookup(
 export function bindSqlParameters(
   rawSql: string,
   rawParams: string,
-  dialect: SqlDialect = 'postgres'
+  dialect: SqlDialect = 'postgres',
+  opts?: { includeAssignedExecValues?: boolean }
 ): { boundSql: string; boundCount: number; missing: string[] } {
   const parsed = parseSqlParamInput(rawParams);
   let posIdx = 0;
@@ -882,54 +1120,69 @@ export function bindSqlParameters(
   const missingSet = new Set<string>();
   const namedPosMap = new Map<string, number>();
 
-  const boundSql = transformSqlParameters(rawSql, (token, isPositionalQuestion) => {
-    if (isPositionalQuestion) {
-      const numKey = String(posIdx + 1);
-      if (posIdx < parsed.positional.length) {
-        boundCount++;
-        const outVal = serializeSqlLiteral(parsed.positional[posIdx], dialect);
+  const boundSql = transformSqlParameters(
+    rawSql,
+    (token, isPositionalQuestion) => {
+      if (isPositionalQuestion) {
+        const numKey = String(posIdx + 1);
+        if (posIdx < parsed.positional.length) {
+          boundCount++;
+          const outVal = serializeSqlLiteral(parsed.positional[posIdx], dialect);
+          posIdx++;
+          return outVal;
+        }
+        if (Object.hasOwn(parsed.named, numKey)) {
+          boundCount++;
+          posIdx++;
+          return serializeSqlLiteral(parsed.named[numKey], dialect);
+        }
+        missingSet.add(`? (#${posIdx + 1})`);
         posIdx++;
-        return outVal;
+        return '?';
       }
-      if (Object.hasOwn(parsed.named, numKey)) {
-        boundCount++;
-        posIdx++;
-        return serializeSqlLiteral(parsed.named[numKey], dialect);
-      }
-      missingSet.add(`? (#${posIdx + 1})`);
-      posIdx++;
-      return '?';
-    }
 
-    const looked = resolveParamLookup(parsed, token);
-    if (looked.found) {
-      boundCount++;
-      return serializeSqlLiteral(looked.value, dialect);
-    }
-
-    const bare = token.slice(1);
-    if (token.startsWith('$') && /^\d+$/.test(bare)) {
-      const idx = Number(bare) - 1;
-      if (idx >= 0 && idx < parsed.positional.length) {
+      const looked = resolveParamLookup(parsed, token);
+      if (looked.found) {
         boundCount++;
-        return serializeSqlLiteral(parsed.positional[idx], dialect);
+        return serializeSqlLiteral(looked.value, dialect);
       }
-    } else if (parsed.isPurePositional && parsed.positional.length > 0) {
-      const mapKey = bare.toLowerCase();
-      let idx = namedPosMap.get(mapKey);
-      if (idx === undefined) {
-        idx = namedPosCursor++;
-        namedPosMap.set(mapKey, idx);
-      }
-      if (idx < parsed.positional.length) {
-        boundCount++;
-        return serializeSqlLiteral(parsed.positional[idx], dialect);
-      }
-    }
 
-    missingSet.add(token);
-    return token;
-  });
+      const bare = token.slice(1);
+      if (token.startsWith('$') && /^\d+$/.test(bare)) {
+        const idx = Number(bare) - 1;
+        if (idx >= 0 && idx < parsed.positional.length) {
+          boundCount++;
+          return serializeSqlLiteral(parsed.positional[idx], dialect);
+        }
+      } else if (parsed.isPurePositional && parsed.positional.length > 0) {
+        const mapKey = bare.toLowerCase();
+        let idx = namedPosMap.get(mapKey);
+        if (idx === undefined) {
+          idx = namedPosCursor++;
+          namedPosMap.set(mapKey, idx);
+        }
+        if (idx < parsed.positional.length) {
+          boundCount++;
+          return serializeSqlLiteral(parsed.positional[idx], dialect);
+        }
+      }
+
+      missingSet.add(token);
+      return token;
+    },
+    opts?.includeAssignedExecValues
+      ? {
+          onAssignedExecArg: (argName, rawValueSpan) => {
+            const looked = resolveParamLookup(parsed, argName);
+            boundCount++;
+            if (looked.found) {
+              return serializeSqlLiteral(looked.value, dialect);
+            }
+            return rawValueSpan;
+          },
+        }
+      : undefined
+  );
 
   return { boundSql, boundCount, missing: Array.from(missingSet) };
 }

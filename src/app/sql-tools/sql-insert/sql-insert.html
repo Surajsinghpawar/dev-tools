@@ -3,7 +3,12 @@
   [hasOptions]="true"
   [hasExtraOptions]="true"
   extraOptionsLabel="Script Options"
-  extraOptionsTitle="Configure batching, IF NOT EXISTS, snake_case column naming, and match key">
+  extraOptionsTitle="Configure input format (JSON/CSV), delimiter, batching, IF NOT EXISTS, snake_case column naming, and match key">
+
+  <div shellHeaderActions class="dt-header-actions">
+    <button type="button" class="dt-btn-secondary" (click)="loadExample(jsonPre, 'json')">Sample JSON</button>
+    <button type="button" class="dt-btn-secondary" (click)="loadExample(jsonPre, 'csv')">Sample CSV</button>
+  </div>
 
   <ng-container toolOptions>
     <div class="seg-group" role="radiogroup" aria-label="SQL generation mode">
@@ -27,6 +32,26 @@
   </ng-container>
 
   <ng-container toolExtraOptions>
+    <div class="opt-group" role="radiogroup" aria-label="Input format">
+      <span class="opt-label">Input</span>
+      <div class="seg-group">
+        <button type="button" role="radio" [attr.aria-checked]="inputFormat() === 'auto'" class="seg-btn" [class.active]="inputFormat() === 'auto'" (click)="setInputFormat('auto')">Auto</button>
+        <button type="button" role="radio" [attr.aria-checked]="inputFormat() === 'json'" class="seg-btn" [class.active]="inputFormat() === 'json'" (click)="setInputFormat('json')">JSON</button>
+        <button type="button" role="radio" [attr.aria-checked]="inputFormat() === 'csv'" class="seg-btn" [class.active]="inputFormat() === 'csv'" (click)="setInputFormat('csv')">CSV</button>
+      </div>
+    </div>
+
+    @if (inputFormat() === 'csv' || (inputFormat() === 'auto' && detectedFormat() === 'csv' && rawJson.trim())) {
+      <div class="opt-group" role="radiogroup" aria-label="CSV delimiter">
+        <span class="opt-label">Delimiter</span>
+        <div class="seg-group">
+          @for (dl of delimiters; track dl.value) {
+            <button type="button" role="radio" [attr.aria-checked]="csvDelimiter() === dl.value" class="seg-btn" [class.active]="csvDelimiter() === dl.value" (click)="setCsvDelimiter(dl.value)">{{ dl.label }}</button>
+          }
+        </div>
+      </div>
+    }
+
     <label class="field-label">
       <span>Table</span>
       <input type="text" class="text-input" [value]="tableName()" (input)="onTableInput($event)" />
@@ -64,15 +89,15 @@
 
   <div class="io-row">
     <app-editor-panel
-      title="JSON Input (Object or Array)"
+      title="JSON / CSV Input"
       mode="input"
       [text]="rawJson"
       [hasContent]="!!rawJson"
       [error]="parseError()"
       [valid]="!!rawJson.trim() && !parseError()"
-      validLabel="Valid JSON"
-      emptyHint="Paste JSON object or array of rows"
-      accept=".json,.txt"
+      [validLabel]="'Valid ' + detectedFormat().toUpperCase() + (rowCount() ? ' · ' + rowCount() + ' rows' : '')"
+      emptyHint="Paste JSON array/object or CSV rows with header"
+      accept=".json,.csv,.tsv,.txt"
       [showPaste]="true"
       [showUpload]="true"
       [showClear]="true"
@@ -80,18 +105,18 @@
       (pasteText)="onPanelPaste($event)"
       (fileLoad)="onPanelFileLoad($event)"
       (clearClick)="clear()"
-      (exampleClick)="loadExample(jsonPre)">
+      (exampleClick)="loadExample(jsonPre, inputFormat() === 'csv' ? 'csv' : 'json')">
       <pre
         #jsonPre
         contenteditable="true"
         spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"
         data-gramm="false" data-gramm_editor="false" data-enable-grammarly="false"
         class="editable"
-        [appSyntaxHighlightInput]="'json'"
+        [appSyntaxHighlightInput]="detectedFormat() === 'json' || !rawJson.trim() ? 'json' : null"
         [class.has-error]="parseError()"
         (input)="onInput($event)"
         (paste)="onPaste($event)"
-        [attr.data-placeholder]="'Paste JSON object or array of rows...'"></pre>
+        [attr.data-placeholder]="'Paste JSON object/array or CSV rows with header...'"></pre>
     </app-editor-panel>
 
     <app-editor-panel
@@ -114,17 +139,19 @@
         whereKey: whereKey(),
         batchInsert: batchInsert(),
         ifNotExists: ifNotExists(),
-        snakeCaseColumns: snakeCaseColumns()
+        snakeCaseColumns: snakeCaseColumns(),
+        inputFormat: inputFormat(),
+        csvDelimiter: csvDelimiter()
       }"
       [targets]="sendTargets"
-      (exampleClick)="loadExample(jsonPre)">
+      (exampleClick)="loadExample(jsonPre, inputFormat() === 'csv' ? 'csv' : 'json')">
       @if (output()) {
         <pre>@for (part of output() | syntaxHighlight:'sql'; track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
       } @else {
         <div class="dt-empty-state">
           <mat-icon>table_chart</mat-icon>
-          <span>Paste a JSON array of objects on the left to generate CREATE TABLE &amp; INSERT statements.</span>
-          <button type="button" class="dt-btn-secondary" (click)="loadExample(jsonPre)">
+          <span>Paste a JSON array of objects or CSV with a header row on the left to generate CREATE TABLE &amp; INSERT statements.</span>
+          <button type="button" class="dt-btn-secondary" (click)="loadExample(jsonPre, inputFormat() === 'csv' ? 'csv' : 'json')">
             <mat-icon>auto_fix_high</mat-icon> Load Sample
           </button>
         </div>

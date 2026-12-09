@@ -1,8 +1,9 @@
-import { ChangeDetectionStrategy, Component, effect, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, effect, inject, OnInit, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
+import { getSafeStorage } from '../shared/clipboard';
 import { downloadTextFile } from '../shared/download';
-import { readShareStateAsync, readToolDraft, saveToolDraft, ToolHandoffService } from '../shared/tool-handoff';
+import { notifyDraftSaved, readShareStateAsync } from '../shared/tool-handoff';
 import { DbErdDesignerComponent } from './db-erd-designer';
 import { ToolShellComponent } from '../shared/tool-shell';
 import { createSampleDbSchema, DbSchemaModel, DbSqlDialect, DbTable, parseSqlDdlToSchema } from './db-schema.util';
@@ -17,8 +18,33 @@ import {
   parseJsonSchemaOrDataToDoc,
 } from './json-schema-designer.util';
 import { SchemaSnapshot } from './schema-exports.util';
+import { ToolHandoffService } from '../shared/tool-handoff';
+
+function hasHashState(): boolean {
+  return typeof window !== 'undefined' && window.location.hash.includes('?');
+}
 
 export type SchemaDesignerMode = 'sql' | 'json';
+
+const SCHEMA_AUTOSAVE_PREF_KEY = 'dev-tools-schema-autosave';
+const DB_DRAFT_KEY = 'dev-tools-draft:schema-designer';
+const JSON_DRAFT_KEY = 'dev-tools-draft:json-schema-designer';
+
+function readAutoSavePref(): boolean {
+  try {
+    return getSafeStorage()?.getItem(SCHEMA_AUTOSAVE_PREF_KEY) !== 'false';
+  } catch {
+    return true;
+  }
+}
+
+function formatSavedClock(ts = Date.now()): string {
+  try {
+    return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  } catch {
+    return 'just now';
+  }
+}
 
 @Component({
   selector: 'app-schema-designer',
@@ -31,6 +57,7 @@ export type SchemaDesignerMode = 'sql' | 'json';
 export class SchemaDesignerTool implements OnInit {
   private readonly route = inject(ActivatedRoute, { optional: true });
   private readonly handoff = inject(ToolHandoffService);
+  private readonly destroyRef = inject(DestroyRef);
 
   readonly mode = signal<SchemaDesignerMode>('sql');
   readonly dialect = signal<DbSqlDialect>('tsql');
@@ -38,9 +65,14 @@ export class SchemaDesignerTool implements OnInit {
   readonly snapshots = signal<SchemaSnapshot[]>([]);
   readonly jsonDoc = signal<JsonSchemaDocument>(createSampleJsonSchemaDoc());
   readonly bridgeNote = signal('');
+  readonly autoSaveEnabled = signal<boolean>(readAutoSavePref());
+  readonly autoSaveStatus = signal<string>('Ready');
+  readonly hasUnsavedChanges = signal<boolean>(false);
 
   private initialized = false;
+  private dirtyPending = false;
   private noteTimer: ReturnType<typeof setTimeout> | null = null;
+  private saveTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
     effect(() => {
@@ -48,9 +80,31 @@ export class SchemaDesignerTool implements OnInit {
       const d = this.dialect();
       const snaps = this.snapshots();
       const jsonDoc = this.jsonDoc();
+      this.mode();
       if (!this.initialized) return;
-      saveToolDraft('schema-designer', JSON.stringify({ dialect: d, db, snapshots: snaps }));
-      saveToolDraft('json-schema-designer', JSON.stringify({ jsonDoc }));
+      this.dirtyPending = true;
+      this.hasUnsavedChanges.set(true);
+      if (!this.autoSaveEnabled()) {
+        this.autoSaveStatus.set('Paused (unsaved)');
+        return;
+      }
+      this.autoSaveStatus.set('Saving…');
+      if (this.saveTimer) clearTimeout(this.saveTimer);
+      this.saveTimer = setTimeout(() => {
+        this.saveTimer = null;
+        this.persistSchemas(d, db, snaps, jsonDoc);
+      }, 180);
+    });
+
+    this.destroyRef.onDestroy(() => {
+      if (this.noteTimer) clearTimeout(this.noteTimer);
+      if (this.saveTimer) {
+        clearTimeout(this.saveTimer);
+        this.saveTimer = null;
+      }
+      if (this.initialized && this.autoSaveEnabled() && this.dirtyPending) {
+        this.persistSchemas(this.dialect(), this.dbModel(), this.snapshots(), this.jsonDoc());
+      }
     });
   }
 
@@ -60,17 +114,21 @@ export class SchemaDesignerTool implements OnInit {
       this.mode.set(routeMode);
     }
 
-    const savedDbRaw = readToolDraft('schema-designer');
+    const storage = getSafeStorage();
+    const savedDbRaw = this.autoSaveEnabled() ? storage?.getItem(DB_DRAFT_KEY) ?? null : null;
+    let restoredAt: number | undefined;
     if (savedDbRaw) {
       try {
         const parsed = JSON.parse(savedDbRaw) as {
           dialect?: DbSqlDialect;
           db?: DbSchemaModel;
           snapshots?: SchemaSnapshot[];
+          savedAt?: number;
         };
         if (parsed.dialect) this.dialect.set(parsed.dialect);
         if (parsed.db?.tables && Array.isArray(parsed.db.tables)) {
           this.dbModel.set(parsed.db);
+          if (parsed.savedAt) restoredAt = parsed.savedAt;
         }
         if (Array.isArray(parsed.snapshots)) {
           this.snapshots.set(parsed.snapshots);
@@ -80,16 +138,23 @@ export class SchemaDesignerTool implements OnInit {
       }
     }
 
-    const savedJsonRaw = readToolDraft('json-schema-designer');
+    const savedJsonRaw = this.autoSaveEnabled() ? storage?.getItem(JSON_DRAFT_KEY) ?? null : null;
     if (savedJsonRaw) {
       try {
-        const parsed = JSON.parse(savedJsonRaw) as { jsonDoc?: JsonSchemaDocument };
+        const parsed = JSON.parse(savedJsonRaw) as { jsonDoc?: JsonSchemaDocument; savedAt?: number };
         if (parsed.jsonDoc?.root) {
           this.jsonDoc.set(parsed.jsonDoc);
+          if (parsed.savedAt && (!restoredAt || parsed.savedAt > restoredAt)) {
+            restoredAt = parsed.savedAt;
+          }
         }
       } catch {
         // Ignore corrupt draft
       }
+    }
+
+    if (!hasHashState()) {
+      this.initialized = true;
     }
 
     const shared = await readShareStateAsync<{
@@ -129,6 +194,59 @@ export class SchemaDesignerTool implements OnInit {
     }
 
     this.initialized = true;
+    if (restoredAt) {
+      this.autoSaveStatus.set(`Restored ${formatSavedClock(restoredAt)}`);
+    } else {
+      this.autoSaveStatus.set(this.autoSaveEnabled() ? 'Auto-save ready' : 'Auto-save paused');
+    }
+  }
+
+  toggleAutoSave(): void {
+    const next = !this.autoSaveEnabled();
+    this.autoSaveEnabled.set(next);
+    try {
+      getSafeStorage()?.setItem(SCHEMA_AUTOSAVE_PREF_KEY, String(next));
+    } catch {
+      // Ignore storage errors
+    }
+    if (next) {
+      this.saveNow();
+    } else {
+      if (this.saveTimer) {
+        clearTimeout(this.saveTimer);
+        this.saveTimer = null;
+      }
+      this.autoSaveStatus.set(this.hasUnsavedChanges() ? 'Paused (unsaved)' : 'Auto-save paused');
+    }
+  }
+
+  saveNow(): void {
+    if (this.saveTimer) {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+    }
+    this.persistSchemas(this.dialect(), this.dbModel(), this.snapshots(), this.jsonDoc());
+  }
+
+  private persistSchemas(
+    dialect: DbSqlDialect,
+    db: DbSchemaModel,
+    snapshots: SchemaSnapshot[],
+    jsonDoc: JsonSchemaDocument
+  ): void {
+    const storage = getSafeStorage();
+    if (!storage) return;
+    const savedAt = Date.now();
+    try {
+      storage.setItem(DB_DRAFT_KEY, JSON.stringify({ dialect, db, snapshots, savedAt }));
+      storage.setItem(JSON_DRAFT_KEY, JSON.stringify({ jsonDoc, savedAt }));
+      notifyDraftSaved();
+      this.dirtyPending = false;
+      this.hasUnsavedChanges.set(false);
+      this.autoSaveStatus.set(`Saved ${formatSavedClock(savedAt)}`);
+    } catch {
+      this.autoSaveStatus.set('Storage quota full');
+    }
   }
 
   setMode(next: SchemaDesignerMode): void {

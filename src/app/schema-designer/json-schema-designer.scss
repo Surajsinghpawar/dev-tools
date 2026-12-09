@@ -32,13 +32,15 @@
 
 .graph-viewport {
   height: clamp(560px, calc(100dvh - 245px), 840px);
-  overflow: auto; position: relative;
+  overflow: hidden; position: relative; cursor: grab; user-select: none; touch-action: none;
   background-color: var(--app-code-bg);
   background-image: radial-gradient(rgba(148, 163, 184, 0.2) 1px, transparent 1px);
   background-size: 20px 20px;
+  &:active { cursor: grabbing; }
   .fullscreen & { flex: 1; height: auto; min-height: 0; }
 }
-.graph-stage { position: relative; }
+.graph-stage { position: relative; transform-origin: 0 0; will-change: transform; }
+.zoom-pct { font-size: 12px; font-weight: 600; min-width: 38px; text-align: center; color: s.$text; }
 .graph-svg { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
 .graph-edge { fill: none; stroke: #64748b; stroke-width: 2; &.is-array { stroke-dasharray: 5 3; stroke: #38bdf8; } }
 .edge-pill {

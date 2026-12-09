@@ -11,6 +11,9 @@ import { JsonTreeComponent } from '../shared/json-tree';
 import { tryFixRelaxedJson } from '../shared/text-metrics.util';
 import { HandoffTarget, readShareState, ToolHandoffService } from '../shared/tool-handoff';
 import { ToolShellComponent } from '../shared/tool-shell';
+import { parseCsvRows } from '../shared/csv.util';
+
+export { parseCsvRows } from '../shared/csv.util';
 
 type ConvertMode = 'json-to-csv' | 'csv-to-json' | 'json-to-xml' | 'xml-to-json';
 
@@ -48,50 +51,6 @@ export function jsonToCsv(raw: string, delimiter = ','): string {
     headers.map(h => (row && typeof row === 'object' ? escapeCsvCell(row[h], delimiter) : '')).join(delimiter)
   );
   return [headers.map(h => escapeCsvCell(h, delimiter)).join(delimiter), ...rows].join('\n');
-}
-
-/** RFC-4180 compliant CSV parser supporting CRLF, escaped quotes, custom delimiters, and quoted newlines. */
-export function parseCsvRows(raw: string, delimiter = ','): string[][] {
-  const input = raw.replace(/\r\n?/g, '\n');
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let field = '';
-  let inQuotes = false;
-
-  for (let i = 0; i < input.length; i++) {
-    const ch = input[i];
-    if (inQuotes) {
-      if (ch === '"') {
-        if (input[i + 1] === '"') {
-          field += '"';
-          i++;
-        } else {
-          inQuotes = false;
-        }
-      } else {
-        field += ch;
-      }
-    } else if (ch === '"') {
-      inQuotes = true;
-    } else if (ch === delimiter) {
-      row.push(field);
-      field = '';
-    } else if (ch === '\n') {
-      row.push(field);
-      rows.push(row);
-      row = [];
-      field = '';
-    } else {
-      field += ch;
-    }
-  }
-  row.push(field);
-  rows.push(row);
-
-  while (rows.length > 0 && rows[rows.length - 1].length === 1 && rows[rows.length - 1][0] === '') {
-    rows.pop();
-  }
-  return rows;
 }
 
 function inferCsvCellValue(val: string): unknown {

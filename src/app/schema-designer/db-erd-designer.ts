@@ -25,6 +25,14 @@ import { buildSendToSubmenu } from '../shared/tool-context-menu';
 import { buildCompressedShareUrl, HandoffTarget, ToolHandoffService } from '../shared/tool-handoff';
 import { buildJsonSchemaObject, dbTableToJsonSchemaDoc } from './json-schema-designer.util';
 import {
+  CanvasWheelController,
+  createCanvasViewportState,
+  cycleCanvasWheelMode,
+  wheelModeLabel,
+  wheelModeTooltip,
+  zoomCanvasAtPoint,
+} from './canvas-viewport.util';
+import {
   applyDiagnosticQuickFix,
   autoLayoutDbTables,
   COMMON_SQL_TYPES,
@@ -104,7 +112,22 @@ export class DbErdDesignerComponent {
   private readonly ctxMenu = inject(ContextMenuService);
   private readonly toolActions = inject(ToolActionsService);
   private readonly monacoLoader = inject(MonacoLoaderService);
-  @ViewChild('canvasViewport') canvasViewport?: ElementRef<HTMLElement>;
+  private _canvasViewport?: ElementRef<HTMLElement>;
+  @ViewChild('canvasViewport')
+  set canvasViewport(ref: ElementRef<HTMLElement> | undefined) {
+    if (this._canvasViewport?.nativeElement === ref?.nativeElement) return;
+    this.wheelCleanup?.();
+    this.wheelCleanup = null;
+    this._canvasViewport = ref;
+    const el = ref?.nativeElement;
+    if (!el || typeof el.addEventListener !== 'function') return;
+    const onWheel = (event: WheelEvent) => this.wheelCtrl.handleWheel(event, el, this.vpState);
+    el.addEventListener('wheel', onWheel, { passive: false });
+    this.wheelCleanup = () => el.removeEventListener('wheel', onWheel);
+  }
+  get canvasViewport(): ElementRef<HTMLElement> | undefined {
+    return this._canvasViewport;
+  }
 
   readonly schemaModel = model.required<DbSchemaModel>();
   readonly dialect = model<DbSqlDialect>('tsql');
@@ -178,9 +201,15 @@ export class DbErdDesignerComponent {
   readonly diffTargetSnapshotId = signal<string>('__current__');
   readonly shareFeedback = signal('');
 
-  readonly zoom = signal(1);
-  readonly panX = signal(0);
-  readonly panY = signal(0);
+  private readonly vpState = createCanvasViewportState();
+  readonly zoom = this.vpState.zoom;
+  readonly panX = this.vpState.panX;
+  readonly panY = this.vpState.panY;
+  readonly wheelMode = this.vpState.wheelMode;
+  readonly wheelLabel = computed(() => wheelModeLabel(this.wheelMode()));
+  readonly wheelTooltip = computed(() => wheelModeTooltip(this.wheelMode()));
+  private readonly wheelCtrl = new CanvasWheelController();
+  private wheelCleanup: (() => void) | null = null;
 
   // FK Builder state (supports single & composite FKs + ON UPDATE)
   readonly relFromTableId = signal('');
@@ -226,6 +255,7 @@ export class DbErdDesignerComponent {
     this.destroyRef.onDestroy(() => {
       unregisterSqlCtx();
       this.activeCleanup?.();
+      this.wheelCleanup?.();
       this.ctxMenu.close();
       if (this.dragRafId !== null && typeof cancelAnimationFrame === 'function') {
         cancelAnimationFrame(this.dragRafId);
@@ -519,6 +549,17 @@ export class DbErdDesignerComponent {
     } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'y') {
       event.preventDefault();
       this.redo();
+    } else if (!event.ctrlKey && !event.metaKey && !event.altKey) {
+      if (event.key === '+' || event.key === '=') {
+        event.preventDefault();
+        this.adjustZoom(0.15);
+      } else if (event.key === '-') {
+        event.preventDefault();
+        this.adjustZoom(-0.15);
+      } else if (event.key === '0') {
+        event.preventDefault();
+        this.resetView();
+      }
     }
   }
 
@@ -1072,7 +1113,7 @@ export class DbErdDesignerComponent {
     const vpRect = this.canvasViewport?.nativeElement.getBoundingClientRect();
     const viewW = vpRect?.width || 720;
     const viewH = vpRect?.height || 540;
-    const nextZoom = Math.min(1.4, Math.max(0.5, Number((Math.min((viewW - 48) / boxW, (viewH - 48) / boxH)).toFixed(2))));
+    const nextZoom = Math.min(1.4, Math.max(0.25, Number((Math.min((viewW - 48) / boxW, (viewH - 48) / boxH)).toFixed(2))));
     this.zoom.set(nextZoom);
     this.panX.set(Math.round((viewW - boxW * nextZoom) / 2 - minX * nextZoom));
     this.panY.set(Math.round((viewH - boxH * nextZoom) / 2 - minY * nextZoom));
@@ -1578,7 +1619,14 @@ export class DbErdDesignerComponent {
   }
 
   adjustZoom(delta: number): void {
-    this.zoom.update(z => Math.min(1.6, Math.max(0.5, Number((z + delta).toFixed(2)))));
+    const rect = this.canvasViewport?.nativeElement.getBoundingClientRect();
+    const cx = rect && rect.width > 0 ? rect.width / 2 : 360;
+    const cy = rect && rect.height > 0 ? rect.height / 2 : 270;
+    zoomCanvasAtPoint(this.vpState, cx, cy, this.zoom() + delta);
+  }
+
+  cycleWheelMode(): void {
+    this.wheelMode.update(cycleCanvasWheelMode);
   }
 
   resetView(): void {
@@ -1751,8 +1799,10 @@ export class DbErdDesignerComponent {
       if (this.activePointers.size >= 2 && this.pinchStartDist > 0) {
         const pts = Array.from(this.activePointers.values());
         const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-        const nextZ = Math.min(1.6, Math.max(0.5, Number((this.pinchStartZoom * (dist / this.pinchStartDist)).toFixed(2))));
-        this.zoom.set(nextZ);
+        const rect = this.canvasViewport?.nativeElement.getBoundingClientRect();
+        const midX = (pts[0].x + pts[1].x) / 2 - (rect?.left ?? 0);
+        const midY = (pts[0].y + pts[1].y) / 2 - (rect?.top ?? 0);
+        zoomCanvasAtPoint(this.vpState, midX, midY, this.pinchStartZoom * (dist / this.pinchStartDist));
         return;
       }
       this.panX.set(origPanX + (ev.clientX - startClientX));

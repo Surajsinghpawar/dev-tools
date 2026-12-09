@@ -37,6 +37,43 @@ describe('dotnet & angular tools', () => {
     expect(roundTrip).toContain('public List<string> Tags { get; set; }');
   });
 
+  it('handles C# classes with public fields, expression properties, enums, [JsonIgnore], tuples, nested classes, and TS class reverse', () => {
+    const complexCs = `
+      namespace Billing;
+      public enum InvoiceStatus { Draft = 0, Paid = 1 }
+      public class InvoiceDto<T> where T : class
+      {
+          public int Id;
+          public readonly string Number = "INV-1";
+          public byte[] PdfBytes { get; set; } = [];
+          public (string Code, decimal Amount) Summary { get; set; }
+          public string DisplayLabel => $"{Number}";
+          [JsonIgnore] public string InternalSecret { get; set; }
+          public class LineItem {
+              public string Sku { get; set; }
+          }
+      }
+    `;
+    const ts = csharpToTypeScript(complexCs, { camelCaseProps: true, nullableStyle: 'optional' });
+    expect(ts).toContain('export enum InvoiceStatus');
+    expect(ts).toContain('export interface InvoiceDto<T>');
+    expect(ts).toContain('id: number;');
+    expect(ts).toContain('number: string;');
+    expect(ts).toContain('pdfBytes: string;');
+    expect(ts).toContain('summary: { code: string; amount: number };');
+    expect(ts).toContain('displayLabel: string;');
+    expect(ts).not.toContain('internalSecret');
+    expect(ts).toContain('export interface LineItem');
+
+    const csFromClass = typeScriptToCSharp(
+      `export class CustomerClass { readonly id!: string; total: number = 0; }`,
+      { useRecords: false, namespace: '' }
+    );
+    expect(csFromClass).toContain('public class CustomerClass');
+    expect(csFromClass).toContain('public string Id { get; set; }');
+    expect(csFromClass).toContain('public decimal Total { get; set; }');
+  });
+
   it('converts appsettings.json to .NET __ env vars, Azure JSON, and back', () => {
     const json = JSON.stringify({
       ConnectionStrings: { Default: 'Server=.;Database=App;' },
