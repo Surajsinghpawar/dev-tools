@@ -22,9 +22,9 @@ import {
 
       <ng-container toolOptions>
         <div class="seg-group" role="group" aria-label="Format presets">
-          <button type="button" class="pill-btn" (click)="loadPreset('yyyy-MM-dd HH:mm:ss')">ISO DateTime</button>
-          <button type="button" class="pill-btn" (click)="loadPreset('ddd, dd MMM yyyy hh:mm tt')">Readable</button>
-          <button type="button" class="pill-btn" (click)="loadPreset('yyyy-MM-ddTHH:mm:ss.fffK')">UTC Precision</button>
+          <button type="button" class="seg-btn" (click)="loadPreset('yyyy-MM-dd HH:mm:ss')">ISO DateTime</button>
+          <button type="button" class="seg-btn" (click)="loadPreset('ddd, dd MMM yyyy hh:mm tt')">Readable</button>
+          <button type="button" class="seg-btn" (click)="loadPreset('yyyy-MM-ddTHH:mm:ss.fffK')">UTC Precision</button>
         </div>
         <label class="field-label">
           <span>.NET Format</span>

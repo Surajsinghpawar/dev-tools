@@ -1,6 +1,6 @@
 {
   "name": "dev-tools",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
@@ -9,6 +9,9 @@
     "deploy": "ng deploy --base-href=/dev-tools/",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
+    "lint:styles": "stylelint \"src/**/*.scss\"",
+    "ui:check": "npm run lint:styles && node scripts/ui-audit.mjs --strict",
+    "ui:check:smoke": "npm run lint:styles && node scripts/ui-audit.mjs --strict --smoke",
     "serve:ssr:dev-tools": "node dist/dev-tools/server/server.mjs"
   },
   "private": true,
@@ -39,8 +42,13 @@
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
     "angular-cli-ghpages": "^3.1.2",
+    "axe-core": "^4.14.1",
     "jsdom": "^28.0.0",
+    "playwright-core": "^1.65.2",
+    "postcss-scss": "^4.0.9",
     "prettier": "^3.8.1",
+    "stylelint": "^18.2.0",
+    "stylelint-scss": "^7.5.0",
     "typescript": "~6.0.2",
     "vitest": "^4.0.8"
   }

@@ -34,7 +34,7 @@
   height: clamp(560px, calc(100dvh - 245px), 840px);
   overflow: hidden; position: relative; cursor: grab; user-select: none; touch-action: none;
   background-color: var(--dt-code-bg);
-  background-image: radial-gradient(rgba(148, 163, 184, 0.2) 1px, transparent 1px);
+  background-image: radial-gradient(var(--dt-diagram-grid) 1px, transparent 1px);
   background-size: 20px 20px;
   &:active { cursor: grabbing; }
   .fullscreen & { flex: 1; height: auto; min-height: 0; }
@@ -42,52 +42,52 @@
 .graph-stage { position: relative; transform-origin: 0 0; will-change: transform; }
 .zoom-pct { font-size: 12px; font-weight: 600; min-width: 38px; text-align: center; color: s.$text; }
 .graph-svg { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
-.graph-edge { fill: none; stroke: #64748b; stroke-width: 2; &.is-array { stroke-dasharray: 5 3; stroke: #38bdf8; } }
+.graph-edge { fill: none; stroke: var(--dt-diagram-edge); stroke-width: 2; &.is-array { stroke-dasharray: 5 3; stroke: var(--dt-diagram-edge-preview); } }
 .edge-pill {
   position: absolute; transform: translate(-50%, -50%); padding: 1px 7px; border-radius: 999px;
-  background: #0f172a; border: 1px solid rgba(148, 163, 184, 0.35); color: #cbd5e1;
+  background: var(--dt-diagram-pill-bg); border: 1px solid var(--dt-diagram-pill-border); color: var(--dt-diagram-pill-fg);
   font-size: 12px; font-weight: 600; pointer-events: none;
 }
 
 .graph-card {
-  position: absolute; border-radius: 10px; background: rgba(15, 23, 42, 0.94);
-  border: 1px solid rgba(148, 163, 184, 0.25); box-shadow: 0 10px 24px rgba(0, 0, 0, 0.38);
-  color: #e2e8f0; overflow: hidden; z-index: 2;
+  position: absolute; border-radius: 10px; background: var(--dt-diagram-card-bg);
+  border: 1px solid var(--dt-diagram-card-border); box-shadow: var(--dt-shadow-popover);
+  color: var(--dt-diagram-card-fg); overflow: hidden; z-index: 2;
   &.selected { border-color: var(--dt-accent); box-shadow: 0 0 0 2px var(--dt-focus-ring); }
 }
 .graph-card-head {
   height: 38px; padding: 2px 8px 0 11px; display: flex; align-items: center; gap: 6px; cursor: move;
-  background: rgba(255, 255, 255, 0.05); border-bottom: 1px solid rgba(148, 163, 184, 0.18);
-  box-shadow: inset 0 3px 0 0 var(--node-accent, #3b82f6);
+  background: var(--dt-diagram-card-head); border-bottom: 1px solid var(--dt-diagram-card-divider);
+  box-shadow: inset 0 3px 0 0 var(--node-accent, var(--dt-primary-bg));
 }
 .node-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
 .node-title { font-size: 12px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.node-sub { font-size: 12px; color: #94a3b8; margin-left: auto; white-space: nowrap; }
+.node-sub { font-size: 12px; color: var(--dt-diagram-muted); margin-left: auto; white-space: nowrap; }
 .node-add-btn {
   width: 24px; height: 24px; padding: 0; border-radius: 6px; cursor: pointer; flex-shrink: 0;
-  border: 1px solid rgba(148, 163, 184, 0.24);
-  background: rgba(15, 23, 42, 0.55); color: #cbd5e1;
+  border: 1px solid var(--dt-diagram-pill-border);
+  background: var(--dt-diagram-btn-bg); color: var(--dt-diagram-pill-fg);
   display: inline-flex; align-items: center; justify-content: center;
   transition: background 0.14s, border-color 0.14s, color 0.14s, transform 0.12s;
   mat-icon { font-size: 15px; width: 15px; height: 15px; line-height: 15px; }
   &:hover {
-    background: rgba(96, 165, 250, 0.22);
-    border-color: rgba(96, 165, 250, 0.65);
-    color: #fff;
+    background: var(--dt-diagram-btn-hover);
+    border-color: var(--dt-diagram-btn-hover-border);
+    color: var(--dt-primary-fg);
   }
   &:active { transform: scale(0.94); }
 }
 .graph-field-row {
   height: 27px; padding: 0 10px; display: flex; align-items: center; gap: 6px;
-  font-size: 12px; cursor: pointer; border-bottom: 1px solid rgba(148, 163, 184, 0.08);
-  &:hover { background: rgba(255, 255, 255, 0.05); }
+  font-size: 12px; cursor: pointer; border-bottom: 1px solid var(--dt-gutter-border);
+  &:hover { background: var(--dt-diagram-card-head); }
   &.selected { background: var(--dt-accent-soft); }
 }
 .gf-name { flex: 1; font-family: s.$code-font; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.req-star { color: #f87171; font-style: normal; margin-left: 2px; font-weight: 700; }
-.gf-fmt { font-size: 12px; padding: 0 5px; border-radius: 4px; background: rgba(56, 189, 248, 0.18); color: #7dd3fc; font-weight: 700; }
-.gf-type { font-size: 12px; color: #94a3b8; font-family: s.$code-font; }
-.graph-empty-fields { padding: 12px; font-size: 12px; color: #94a3b8; text-align: center; }
+.req-star { color: var(--dt-diagram-req-star); font-style: normal; margin-left: 2px; font-weight: 700; }
+.gf-fmt { font-size: 12px; padding: 0 5px; border-radius: 4px; background: var(--dt-diagram-fk-bg); color: var(--dt-diagram-fk-fg); font-weight: 700; }
+.gf-type { font-size: 12px; color: var(--dt-diagram-muted); font-family: s.$code-font; }
+.graph-empty-fields { padding: 12px; font-size: 12px; color: var(--dt-diagram-muted); text-align: center; }
 
 .tree-list {
   height: clamp(560px, calc(100dvh - 245px), 840px);
@@ -111,16 +111,16 @@
 }
 .tree-node-row {
   display: flex; align-items: center; gap: 8px; padding: 6px 12px; cursor: pointer; font-size: 12.5px;
-  &:hover { background: rgba(255, 255, 255, 0.05); }
-  &.selected { background: rgba(59, 130, 246, 0.2); }
+  &:hover { background: var(--dt-diagram-card-head); }
+  &.selected { background: var(--dt-accent-soft); }
 }
 .tree-type-badge {
   font-size: 12px; font-weight: 700; padding: 1px 6px; border-radius: 4px; font-family: s.$code-font;
-  background: rgba(148, 163, 184, 0.18); color: #cbd5e1;
-  &[data-type='object'] { background: rgba(139, 92, 246, 0.25); color: #ddd6fe; }
-  &[data-type='array'] { background: rgba(56, 189, 248, 0.22); color: #bae6fd; }
-  &[data-type='string'] { background: rgba(16, 185, 129, 0.22); color: #a7f3d0; }
-  &[data-type='integer'], &[data-type='number'] { background: rgba(245, 158, 11, 0.22); color: #fde68a; }
+  background: var(--dt-diagram-card-divider); color: var(--dt-diagram-pill-fg);
+  &[data-type='object'] { background: var(--dt-diagram-uq-bg); color: var(--dt-diagram-uq-fg); }
+  &[data-type='array'] { background: var(--dt-diagram-fk-bg); color: var(--dt-diagram-fk-fg); }
+  &[data-type='string'] { background: var(--dt-success-bg); color: var(--dt-success); }
+  &[data-type='integer'], &[data-type='number'] { background: var(--dt-diagram-pk-bg); color: var(--dt-diagram-pk-fg); }
 }
 .tree-node-name { flex: 1; font-family: s.$code-font; }
 .tree-row-actions { display: inline-flex; gap: 3px; }

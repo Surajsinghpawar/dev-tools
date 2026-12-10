@@ -4,6 +4,21 @@ All notable changes to **Dev Tools** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.4.1] - 2026-12-10
+
+### Added
+- **PWA Update Prompt (`dev-tools-pwa-v6`)**: Service Worker `SKIP_WAITING` handshake and non-intrusive `"New version available"` banner with `Reload` and `Dismiss` actions in the app shell.
+- **Automated UI & Style Regression Suite**: Added `.stylelintrc.json` (`npm run lint:styles`), Playwright + `axe-core` multi-viewport/theme audit (`npm run ui:check` / `npm run ui:check:smoke`), and `UI-CHECKLIST.md`.
+
+### Changed
+- **Diff Viewer Result Controls**: Moved `Inline | Split | Key Table | IDE Diff` mode switching and `Compare Rules` / `Text Rules` drawer into the `Difference Result` panel header.
+- **Responsive Toolbars & Global Inline-Tool Spacing**: Regrouped UUID Generator options cleanly across rows, removed redundant non-wrapping `.opt-group` overrides across SQL/JSON tool styles, and moved `.field-label`, `.opt-group`, `.io-row`, and code surface styling into global `src/styles.scss` so inline-template tools share uniform spacing and 2-column desktop grids.
+- **Single-Source Design Tokens & Performance**: Extracted remaining syntax, diagram canvas, highlight, backdrop, and selection colors into `src/_tokens.scss`, added `font-display: swap` + `preconnect` hints for Material Symbols, and added a 60,000-char guard in `SyntaxHighlightPipe`.
+
+### Fixed
+- **Accessibility & WCAG AA Contrast (0 Axe Violations across 64 Routes)**: Added numeric `aria-valuenow` defaults on resize separators, auto-labeled unlabeled editor `<textarea>`/`<input>` controls and made scrollable `<pre>`/`.card` output regions keyboard-focusable in `EditorAssistDirective`, fixed `role="group"` filter chips and star/arrow contrast on `tools-hub`, fixed `.match-index` contrast in light theme on `regex`, and added explicit labels on `chmod`, `semver`, `hash`, `uuid`, and `schema-designer` controls.
+- **Mobile Clipping & Touch Targets**: Fixed `.brand-home` negative left margin clipping, `.dt-panel-title` wrapping on narrow cards, `.mode-switch` / `.sd-field-grid-2` wrapping at `360px`, and expanded `>= 40px` mobile touch targets with safe-area insets.
+
 ## [1.4.0] - 2026-12-10
 
 ### Added

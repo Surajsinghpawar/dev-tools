@@ -18,9 +18,11 @@
 .mode-switch {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
+  max-width: 100%;
   gap: 6px;
   padding: 4px;
-  border-radius: 999px;
+  border-radius: var(--dt-radius-card);
   border: 1px solid s.$border;
   background: s.$surface;
 }
@@ -29,6 +31,9 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
   padding: 6px 14px;
   border: 1px solid transparent;
   border-radius: 999px;

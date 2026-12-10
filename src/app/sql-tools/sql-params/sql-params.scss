@@ -2,18 +2,6 @@
 
 :host { display: block; font-family: s.$font; }
 
-.opt-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.opt-label {
-  font-size: var(--dt-font-xs, 12px);
-  font-weight: 600;
-  color: s.$text-muted;
-}
-
 .io-row { @include s.two-col-grid(); }
 
 .param-builder-grid {

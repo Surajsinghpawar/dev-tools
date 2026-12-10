@@ -35,7 +35,7 @@ import { buildTypeComparisonSnippet, filterSqlTypeMatrix, SQL_TYPE_MATRIX, SqlTy
           (input)="query.set($any($event.target).value)"
           placeholder="Filter SQL, C#, TS type (e.g. UUID, UNIQUEIDENTIFIER, DateOnly)..."
           aria-label="Filter data types"
-          style="min-width: 240px;" />
+          style="min-width: 240px; max-width: 100%; flex: 1 1 240px;" />
       </ng-container>
 
       <div class="dt-workspace-grid">

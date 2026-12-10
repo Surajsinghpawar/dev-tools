@@ -83,9 +83,9 @@
   flex: 0 0 auto;
 }
 
-.header-indicator, .header-dot { background: #ff9a62; }
-.payload-indicator, .payload-dot { background: #a68cff; }
-.signature-indicator, .signature-dot { background: #67a8ff; }
+.header-indicator, .header-dot { background: var(--dt-jwt-header); }
+.payload-indicator, .payload-dot { background: var(--dt-jwt-payload); }
+.signature-indicator, .signature-dot { background: var(--dt-jwt-sig); }
 
 .output-pre {
   @include s.code-pre(140px);
@@ -122,7 +122,7 @@
   box-sizing: border-box;
   overflow-x: auto;
   white-space: pre;
-  color: #67a8ff;
+  color: var(--dt-jwt-sig);
   &:not(.has-signature) { color: s.$text-muted; font: var(--dt-font-xs, 12px) s.$font; }
 }
 

@@ -39,7 +39,7 @@ import { HandoffTarget, ToolHandoffService } from './tool-handoff';
       display: inline-flex;
       align-items: center;
       gap: 4px;
-      height: var(--dt-ctrl-h-sm, 28px);
+      min-height: var(--dt-ctrl-h-sm, 28px);
       padding: 0 10px;
       border-radius: var(--dt-radius-pill, 999px);
       border: 1px solid var(--dt-border);
@@ -53,6 +53,11 @@ import { HandoffTarget, ToolHandoffService } from './tool-handoff';
       text-transform: none;
       letter-spacing: 0;
       transition: border-color 0.15s, color 0.15s, background-color 0.15s;
+    }
+    @media (max-width: 760px) {
+      .send-btn {
+        min-height: var(--dt-touch-min, 40px);
+      }
     }
     .send-btn mat-icon { font-size: 14px; width: 14px; height: 14px; }
     .send-btn .caret { font-size: 15px; width: 15px; height: 15px; margin-left: -2px; }

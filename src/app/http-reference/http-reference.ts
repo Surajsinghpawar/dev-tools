@@ -25,7 +25,7 @@ import { HTTP_HEADERS_REF, HTTP_STATUS_CODES } from './http-reference.util';
         <input
           type="search"
           class="text-input"
-          style="min-width:240px;"
+          style="min-width:240px; max-width:100%; flex:1 1 240px;"
           [value]="query()"
           (input)="query.set($any($event.target).value)"
           placeholder="Search status (404, 422), header (ETag, CORS), or .NET constant..."

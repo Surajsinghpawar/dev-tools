@@ -85,9 +85,9 @@ export function evaluateXPathQuery(rawXml: string, expr: string): {
           <input type="text" class="text-input" style="width:100%;" [value]="xpath()" (input)="xpath.set($any($event.target).value)" placeholder="//book[@category='dotnet']/title" />
         </label>
         <div class="seg-group" role="group" aria-label="XPath presets">
-          <button type="button" class="pill-btn" (click)="xpath.set('//book/title/text()')">All Titles</button>
-          <button type="button" class="pill-btn" (click)="xpath.set('//book[price > 40]')">Price &gt; 40</button>
-          <button type="button" class="pill-btn" (click)="xpath.set('count(//book)')">Count</button>
+          <button type="button" class="seg-btn" (click)="xpath.set('//book/title/text()')">All Titles</button>
+          <button type="button" class="seg-btn" (click)="xpath.set('//book[price > 40]')">Price &gt; 40</button>
+          <button type="button" class="seg-btn" (click)="xpath.set('count(//book)')">Count</button>
         </div>
       </ng-container>
 

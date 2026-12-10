@@ -2,22 +2,6 @@
 
 :host { display: block; font-family: s.$font; }
 
-.opt-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.opt-label,
-.field-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--dt-font-xs, 12px);
-  font-weight: 600;
-  color: s.$text-muted;
-}
-
 .text-input {
   @include s.text-input();
   padding: 5px 9px;
@@ -47,7 +31,7 @@
   white-space: pre-wrap;
   overflow-wrap: break-word;
   word-break: normal;
-  &::placeholder { color: var(--dt-placeholder-code, #9aa5be); }
+  &::placeholder { color: var(--dt-placeholder-code); }
 }
 
 pre {

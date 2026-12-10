@@ -35,8 +35,22 @@
 .result-header {
   height: auto;
   min-height: 44px;
-  padding: 6px 14px;
+  padding: 8px 14px;
   flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.diff-rules-btn.active {
+  background: var(--dt-accent-soft);
+  color: var(--dt-accent-text);
+  border-color: var(--dt-accent-border);
+}
+
+.diff-rules-drawer {
+  padding: 10px 14px;
+  background: var(--dt-surface-2);
+  border-top: none;
+  border-bottom: 1px solid var(--dt-border);
 }
 
 .identical-pill {
@@ -100,7 +114,7 @@ pre.editable {
   white-space: pre-wrap;
   overflow-wrap: break-word;
   word-break: normal;
-  &::placeholder { color: var(--dt-placeholder-code, #9aa5be); }
+  &::placeholder { color: var(--dt-placeholder-code); }
 }
 
 .no-diff {

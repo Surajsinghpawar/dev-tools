@@ -172,6 +172,63 @@ html {
   --app-success-bg: var(--dt-success-bg);
   --app-warning: var(--dt-warning);
   --app-warning-bg: var(--dt-warning-bg);
+
+  // Extended Accent, Syntax & Canvas Tokens (Light + Shared Dark Code Surface)
+  --dt-star: #d97706;
+  --dt-backdrop: rgba(2, 4, 12, 0.56);
+  --dt-ambient-1: rgba(59, 130, 246, 0.08);
+  --dt-ambient-2: rgba(99, 102, 241, 0.06);
+  --dt-surface-faint: rgba(255, 255, 255, 0.03);
+  --dt-surface-faint-hover: rgba(255, 255, 255, 0.06);
+  --dt-code-highlight-bg: rgba(245, 158, 11, 0.24);
+  --dt-code-highlight-fg: #fde68a;
+  --dt-code-highlight-border: #f59e0b;
+  --dt-code-selection: rgba(255, 255, 255, 0.28);
+  --dt-code-lint-bg: rgba(245, 158, 11, 0.18);
+  --dt-code-lint-border: rgba(245, 158, 11, 0.70);
+  --dt-syntax-key: #a8d98b;
+  --dt-syntax-string: #8bd5a8;
+  --dt-syntax-number: #79b8ff;
+  --dt-syntax-boolean: #ff9a62;
+  --dt-syntax-punct: #d3d3df;
+  --dt-syntax-keyword: #d094ff;
+  --dt-syntax-type: #82aaff;
+  --dt-syntax-fn: #67e8f9;
+  --dt-syntax-param: #ffcb6b;
+  --dt-syntax-comment: #8f9bb8;
+  --dt-syntax-error: #ff8b83;
+  --dt-jwt-header: #ff9a62;
+  --dt-jwt-payload: #a68cff;
+  --dt-jwt-sig: #67a8ff;
+  --dt-diff-char-fg: #ffffff;
+  --dt-diff-collapse-bg: rgba(56, 139, 255, 0.14);
+  --dt-diff-collapse-hover: rgba(56, 139, 255, 0.24);
+  --dt-diff-collapse-fg: #93c5fd;
+  --dt-diagram-grid: rgba(148, 163, 184, 0.22);
+  --dt-diagram-edge: #64748b;
+  --dt-diagram-edge-active: #60a5fa;
+  --dt-diagram-edge-preview: #38bdf8;
+  --dt-diagram-card-bg: rgba(15, 23, 42, 0.94);
+  --dt-diagram-card-border: rgba(148, 163, 184, 0.25);
+  --dt-diagram-card-fg: #e2e8f0;
+  --dt-diagram-card-head: rgba(255, 255, 255, 0.05);
+  --dt-diagram-card-divider: rgba(148, 163, 184, 0.18);
+  --dt-diagram-muted: #94a3b8;
+  --dt-diagram-pill-bg: #0f172a;
+  --dt-diagram-pill-fg: #cbd5e1;
+  --dt-diagram-pill-border: rgba(148, 163, 184, 0.35);
+  --dt-diagram-overlay-bg: rgba(9, 13, 24, 0.86);
+  --dt-diagram-btn-bg: rgba(15, 23, 42, 0.55);
+  --dt-diagram-btn-hover: rgba(96, 165, 250, 0.22);
+  --dt-diagram-btn-hover-border: rgba(96, 165, 250, 0.65);
+  --dt-diagram-pk-bg: rgba(250, 204, 21, 0.18);
+  --dt-diagram-pk-fg: #fde047;
+  --dt-diagram-fk-bg: rgba(56, 189, 248, 0.18);
+  --dt-diagram-fk-fg: #7dd3fc;
+  --dt-diagram-uq-bg: rgba(167, 139, 250, 0.20);
+  --dt-diagram-uq-fg: #c4b5fd;
+  --dt-diagram-req-star: #f87171;
+  --dt-diagram-minimap-vp-bg: rgba(96, 165, 250, 0.14);
 }
 
 html.dark-theme {
@@ -256,4 +313,7 @@ html.dark-theme {
   --dt-nav-group-border: rgba(132, 182, 255, 0.28);
   --dt-scroll-thumb: rgba(255, 255, 255, 0.20);
   --dt-scroll-thumb-hover: rgba(255, 255, 255, 0.34);
+  --dt-star: #f59e0b;
+  --dt-ambient-1: rgba(56, 139, 255, 0.14);
+  --dt-ambient-2: rgba(99, 102, 241, 0.12);
 }

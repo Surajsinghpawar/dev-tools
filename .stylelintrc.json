@@ -1,0 +1,30 @@
+{
+  "customSyntax": "postcss-scss",
+  "ignoreFiles": [
+    "src/_tokens.scss",
+    "dist/**",
+    "node_modules/**"
+  ],
+  "rules": {
+    "color-no-hex": [
+      true,
+      {
+        "message": "Use CSS custom properties (--dt-*) from src/_tokens.scss instead of hard-coded hex colors."
+      }
+    ],
+    "function-disallowed-list": [
+      ["rgb", "rgba", "hsl", "hsla"],
+      {
+        "message": "Use CSS custom properties (--dt-*) from src/_tokens.scss instead of hard-coded rgb/hsl colors."
+      }
+    ],
+    "declaration-property-value-disallowed-list": [
+      {
+        "/^font(-size)?$/": "/(?:^|[\\s:])(?:[0-9]|1[01])(?:\\.\\d+)?px\\b/"
+      },
+      {
+        "message": "Minimum font size is 12px. Use var(--dt-font-xs) (12px) or larger."
+      }
+    ]
+  }
+}

@@ -137,6 +137,48 @@ export class EditorAssistDirective implements OnChanges, AfterViewInit, OnDestro
   private enhanceEditors(): void {
     this.disableSpellcheckAndGrammarly();
     this.syncAutoChromeAndMetrics();
+    this.ensureAccessibleRegions();
+  }
+
+  private ensureAccessibleRegions(): void {
+    const root = this.el.nativeElement;
+    // Label unlabeled editor textareas/inputs inside panel cards from panel title or placeholder
+    const inputs = root.querySelectorAll(
+      '.dt-editor-panel textarea, .dt-editor-panel input:not([type="file"]):not([type="hidden"]), .io-card textarea, .json-card textarea, .text-card textarea'
+    );
+    for (const node of Array.from(inputs)) {
+      if (!(node instanceof HTMLElement)) continue;
+      const hasLabel = Boolean(
+        node.getAttribute('aria-label') ||
+          node.getAttribute('aria-labelledby') ||
+          node.closest('label') ||
+          (node.id && root.querySelector(`label[for="${node.id}"]`))
+      );
+      if (hasLabel) continue;
+      const card = node.closest('.dt-editor-panel, .io-card, .json-card, .text-card');
+      const titleText = card?.querySelector('.dt-panel-title, .card-title, .json-title')?.textContent?.trim();
+      const ph = node.getAttribute('placeholder')?.trim();
+      const label = titleText || ph || 'Code editor input';
+      this.renderer.setAttribute(node, 'aria-label', label);
+    }
+
+    // Make scrollable read-only <pre>, table cards, and list output containers keyboard-focusable (WCAG scrollable-region-focusable)
+    const scrollables = root.querySelectorAll(
+      'pre:not([contenteditable="true"]):not([aria-hidden="true"]):not(.token-preview):not(.faint-preview), .dt-panel-body > .match-list, .io-card > .diff-view, .json-card > .paths-list, div.card[style*="overflow"]'
+    );
+    for (const el of Array.from(scrollables)) {
+      if (!(el instanceof HTMLElement)) continue;
+      if (el.closest('.monaco-editor')) continue;
+      if (!el.hasAttribute('tabindex')) {
+        this.renderer.setAttribute(el, 'tabindex', '0');
+      }
+      if (!el.getAttribute('aria-label') && !el.getAttribute('aria-labelledby')) {
+        const card = el.closest('.dt-editor-panel, .io-card, .json-card, .text-card, .out-card');
+        const titleText = card?.querySelector('.dt-panel-title, .card-title, .json-title')?.textContent?.trim();
+        this.renderer.setAttribute(el, 'role', 'region');
+        this.renderer.setAttribute(el, 'aria-label', titleText ? `${titleText} output` : 'Scrollable output');
+      }
+    }
   }
 
   private disableSpellcheckAndGrammarly(): void {
@@ -222,7 +264,12 @@ export class EditorAssistDirective implements OnChanges, AfterViewInit, OnDestro
         const bar = this.renderer.createElement('div') as HTMLElement;
         this.renderer.addClass(bar, 'editor-resize-bar');
         this.renderer.setAttribute(bar, 'role', 'separator');
+        this.renderer.setAttribute(bar, 'tabindex', '0');
         this.renderer.setAttribute(bar, 'aria-orientation', 'horizontal');
+        this.renderer.setAttribute(bar, 'aria-label', 'Resize editor panel');
+        this.renderer.setAttribute(bar, 'aria-valuemin', '140');
+        this.renderer.setAttribute(bar, 'aria-valuemax', '640');
+        this.renderer.setAttribute(bar, 'aria-valuenow', '260');
         this.renderer.setAttribute(bar, 'title', 'Drag up or down to resize');
         const grip = this.renderer.createElement('span') as HTMLElement;
         this.renderer.appendChild(bar, grip);
@@ -243,6 +290,7 @@ export class EditorAssistDirective implements OnChanges, AfterViewInit, OnDestro
 
           const onMove = (mEv: MouseEvent) => {
             const nextH = Math.max(140, Math.min(640, Math.round(startH + (mEv.clientY - startY))));
+            bar.setAttribute('aria-valuenow', String(nextH));
             if (siblingCards.length > 1 && rowEl) {
               rowEl.dataset['resizedHeight'] = String(nextH);
             } else {

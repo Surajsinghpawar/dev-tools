@@ -38,10 +38,11 @@
 .hub-badge mat-icon, .hub-clear-btn mat-icon { font-size: 13px; width: 13px; height: 13px; }
 .hub-workflow-pill mat-icon, .hub-resume-btn mat-icon, .hub-card-arrow, .hub-card-icon.small mat-icon { font-size: 15px; width: 15px; height: 15px; }
 .hub-card-title { font-size: 13.5px; font-weight: 600; color: var(--dt-text); }
-.hub-star-btn { width: 24px; height: 24px; padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; opacity: 0.25; transition: opacity 0.14s, color 0.14s; mat-icon { font-size: 16px; width: 16px; height: 16px; font-variation-settings: 'FILL' 0; } &:hover, &.favorited { opacity: 1; color: #f59e0b; } &.favorited mat-icon { font-variation-settings: 'FILL' 1; } }
+.hub-star-btn { width: 24px; height: 24px; padding: 0; border: 0; background: transparent; color: var(--dt-text-muted); cursor: pointer; opacity: 1; transition: opacity 0.14s, color 0.14s; mat-icon { font-size: 16px; width: 16px; height: 16px; font-variation-settings: 'FILL' 0; } &:hover, &.favorited { opacity: 1; color: var(--dt-star); } &.favorited mat-icon { font-variation-settings: 'FILL' 1; } }
+@media (max-width: 760px) { .hub-star-btn { min-width: var(--dt-touch-min); min-height: var(--dt-touch-min); } .hub-workflow-pill, .hub-resume-btn, .hub-chips .pill-btn { min-height: var(--dt-touch-min); } }
 .hub-card-desc { flex: 1; margin: 0; font-size: 12px; line-height: 1.45; }
 .hub-card-foot { padding-top: 6px; border-top: 1px solid var(--dt-border); font-size: 12px; }
 .hub-card-route { font-family: var(--dt-code-font); opacity: 0.85; }
-.hub-card-arrow { opacity: 0.45; }
+.hub-card-arrow { opacity: 0.9; color: var(--dt-text-muted); }
 .hub-empty { align-items: center; gap: 10px; padding: 36px 16px !important; mat-icon { font-size: 32px; width: 32px; height: 32px; } }
 .hub-footer-note { text-align: center; font-size: 12px; padding: 4px 0 8px; }

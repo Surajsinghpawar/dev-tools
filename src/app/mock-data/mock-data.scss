@@ -42,7 +42,7 @@
   white-space: pre-wrap;
   overflow-wrap: break-word;
   word-break: normal;
-  &::placeholder { color: var(--dt-placeholder-code, #9aa5be); }
+  &::placeholder { color: var(--dt-placeholder-code); }
 }
 
 pre {

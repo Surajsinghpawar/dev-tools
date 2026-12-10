@@ -18,12 +18,14 @@
   </div>
 
   <ng-container toolOptions>
-    <div class="seg-group" role="radiogroup" aria-label="Token format">
-      @for (f of formats; track f.value) {
-        <button type="button" role="radio" [attr.aria-checked]="format() === f.value" class="seg-btn" [class.active]="format() === f.value" (click)="setFormat(f.value)">
-          {{ f.label }}
-        </button>
-      }
+    <div class="uuid-format-row">
+      <div class="seg-group" role="radiogroup" aria-label="Token format">
+        @for (f of formats; track f.value) {
+          <button type="button" role="radio" [attr.aria-checked]="format() === f.value" class="seg-btn" [class.active]="format() === f.value" (click)="setFormat(f.value)">
+            {{ f.label }}
+          </button>
+        }
+      </div>
     </div>
 
     <div class="len-group">
@@ -85,6 +87,7 @@
       <input
         type="text"
         class="secret-input inspect-input"
+        aria-label="UUID or ULID to inspect"
         [value]="inspectInput()"
         placeholder="Paste any UUID (v1-v7 / GUID) or ULID to inspect version, variant, URN, Base64 &amp; timestamp..."
         (input)="onInspectInput($event)" />

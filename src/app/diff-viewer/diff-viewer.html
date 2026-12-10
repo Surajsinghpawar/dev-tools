@@ -1,9 +1,7 @@
 <app-tool-shell
   toolPath="diff"
   [hasOptions]="true"
-  [hasExtraOptions]="true"
-  [extraOptionsLabel]="mode() === 'json' ? 'Compare Rules' : 'Text Rules'"
-  extraOptionsTitle="Configure ignore rules, array order, type changes, or whitespace matching">
+  [hasExtraOptions]="false">
   <div shellHeaderActions class="dt-header-actions">
     <button type="button" class="dt-btn-ghost" [disabled]="!canUndo()" (click)="undo()" title="Undo (Ctrl+Z)" aria-label="Undo last edit">
       <mat-icon>undo</mat-icon>
@@ -39,15 +37,6 @@
       <button type="button" role="radio" [attr.aria-checked]="mode() === 'text'" class="seg-btn" [class.active]="mode() === 'text'" (click)="setMode('text')">Text</button>
     </div>
 
-    <div class="seg-group" role="radiogroup" aria-label="Diff view style">
-      <button type="button" role="radio" [attr.aria-checked]="viewMode() === 'line'" class="seg-btn" [class.active]="viewMode() === 'line'" (click)="viewMode.set('line')">Inline</button>
-      <button type="button" role="radio" [attr.aria-checked]="viewMode() === 'side'" class="seg-btn" [class.active]="viewMode() === 'side'" (click)="viewMode.set('side')">Split</button>
-      @if (mode() === 'json') {
-        <button type="button" role="radio" [attr.aria-checked]="viewMode() === 'table'" class="seg-btn" [class.active]="viewMode() === 'table'" (click)="viewMode.set('table')">Key Table</button>
-      }
-      <button type="button" role="radio" [attr.aria-checked]="viewMode() === 'monaco'" class="seg-btn" [class.active]="viewMode() === 'monaco'" (click)="viewMode.set('monaco')" title="VS Code Monaco diff editor">IDE Diff</button>
-    </div>
-
     <button type="button" class="sql-opt-pill toggle-pill" [class.active]="showSame()" [attr.aria-pressed]="showSame()" (click)="showSame.set(!showSame())">
       <span class="pill-dot" [class.on]="showSame()" aria-hidden="true"></span>
       Unchanged
@@ -63,50 +52,6 @@
         <span class="pill-dot" [class.on]="sortKeys()" aria-hidden="true"></span>
         Sort keys
       </button>
-    }
-  </ng-container>
-
-  <ng-container toolExtraOptions>
-    <label class="dt-toggle" title="Use Monaco IDE editors for A &amp; B">
-      <input type="checkbox" [checked]="useMonacoInputs()" (change)="useMonacoInputs.set(!useMonacoInputs())" />
-      <span class="dt-toggle-track"></span>
-      <span class="dt-toggle-label">IDE editors (A &amp; B)</span>
-    </label>
-    @if (mode() === 'json') {
-      <label class="dt-toggle">
-        <input type="checkbox" [checked]="ignoreArrayOrder()" (change)="ignoreArrayOrder.set(!ignoreArrayOrder())" />
-        <span class="dt-toggle-track"></span>
-        <span class="dt-toggle-label">Ignore array order</span>
-      </label>
-      <label class="dt-toggle" title="Show explicit type badges when e.g. string &quot;3&quot; changes to number 3">
-        <input type="checkbox" [checked]="showTypeChanges()" (change)="showTypeChanges.set(!showTypeChanges())" />
-        <span class="dt-toggle-track"></span>
-        <span class="dt-toggle-label">Show type changes</span>
-      </label>
-      <label class="inline-opt">
-        <span>Ignore keys/paths</span>
-        <input type="text" class="opt-input" [value]="ignoreKeysInput()" (input)="onIgnoreInput($event)" placeholder="e.g. _id, meta.timestamp" />
-      </label>
-      <label class="inline-opt">
-        <span>Number tolerance</span>
-        <input type="number" min="0" step="any" class="opt-input narrow" [value]="toleranceInput()" (input)="onToleranceInput($event)" placeholder="e.g. 0.001" />
-      </label>
-    } @else {
-      <label class="dt-toggle">
-        <input type="checkbox" [checked]="ignoreCase()" (change)="ignoreCase.set(!ignoreCase())" />
-        <span class="dt-toggle-track"></span>
-        <span class="dt-toggle-label">Ignore case</span>
-      </label>
-      <label class="dt-toggle">
-        <input type="checkbox" [checked]="ignoreWhitespace()" (change)="ignoreWhitespace.set(!ignoreWhitespace())" />
-        <span class="dt-toggle-track"></span>
-        <span class="dt-toggle-label">Ignore extra whitespace</span>
-      </label>
-      <label class="dt-toggle">
-        <input type="checkbox" [checked]="ignoreBlankLines()" (change)="ignoreBlankLines.set(!ignoreBlankLines())" />
-        <span class="dt-toggle-track"></span>
-        <span class="dt-toggle-label">Ignore blank lines</span>
-      </label>
     }
   </ng-container>
 
@@ -234,23 +179,51 @@
     </app-editor-panel>
   </div>
 
-  @if (diffBusy()) {
-    <mat-card class="result-card">
-      <div class="dt-empty-state">
-        <mat-icon>hourglass_top</mat-icon>
-        <span>Computing large diff in background Web Worker…</span>
-      </div>
-    </mat-card>
-  } @else if (viewMode() === 'monaco') {
-    <mat-card class="result-card" #diffResultEl>
-      <div class="dt-panel-header result-header">
-        <span class="dt-panel-title">Monaco IDE Diff</span>
+  <mat-card class="result-card" #diffResultEl>
+    <div class="dt-panel-header result-header">
+      <span class="dt-panel-title">
+        {{ viewMode() === 'monaco' ? 'Monaco IDE Diff' : viewMode() === 'table' && mode() === 'json' ? 'Key Diff Table' : 'Difference Result' }}
+      </span>
+
+      @if (!diffBusy() && (viewMode() === 'monaco' || leftRaw().trim() || rightRaw().trim())) {
         <div class="stats-chips">
           <span class="stat-chip added">+{{ stats().added }} added</span>
           <span class="stat-chip removed">-{{ stats().removed }} removed</span>
+          @if (mode() === 'json' && viewMode() === 'table' && stats().changed > 0) {
+            <span class="stat-chip changed">~{{ stats().changed }} changed</span>
+          }
           <span class="stat-chip same">{{ stats().same }} unchanged</span>
+          @if (sortKeys() && mode() === 'json' && viewMode() !== 'table' && viewMode() !== 'monaco') {
+            <span class="sort-note" title="Sorted keys reorder lines relative to the raw editors">Keys sorted · line numbers differ from raw inputs</span>
+          }
+          @if (!hasDifferences() && (leftRaw().trim() || rightRaw().trim())) {
+            <span class="identical-pill">Identical</span>
+          }
         </div>
-        <div class="dt-panel-actions">
+      }
+
+      <div class="dt-panel-actions">
+        <div class="seg-group" role="radiogroup" aria-label="Diff view style">
+          <button type="button" role="radio" [attr.aria-checked]="viewMode() === 'line'" class="seg-btn" [class.active]="viewMode() === 'line'" (click)="viewMode.set('line')">Inline</button>
+          <button type="button" role="radio" [attr.aria-checked]="viewMode() === 'side'" class="seg-btn" [class.active]="viewMode() === 'side'" (click)="viewMode.set('side')">Split</button>
+          @if (mode() === 'json') {
+            <button type="button" role="radio" [attr.aria-checked]="viewMode() === 'table'" class="seg-btn" [class.active]="viewMode() === 'table'" (click)="viewMode.set('table')">Key Table</button>
+          }
+          <button type="button" role="radio" [attr.aria-checked]="viewMode() === 'monaco'" class="seg-btn" [class.active]="viewMode() === 'monaco'" (click)="viewMode.set('monaco')" title="VS Code Monaco diff editor">IDE Diff</button>
+        </div>
+
+        <button
+          type="button"
+          class="dt-btn-ghost diff-rules-btn"
+          [class.active]="showCompareOptions()"
+          [attr.aria-expanded]="showCompareOptions()"
+          title="Configure ignore rules, array order, type changes, or whitespace matching"
+          (click)="showCompareOptions.set(!showCompareOptions())">
+          <mat-icon>tune</mat-icon>
+          <span>{{ mode() === 'json' ? 'Compare Rules' : 'Text Rules' }}</span>
+        </button>
+
+        @if (!diffBusy() && viewMode() === 'monaco') {
           <button type="button" class="dt-btn-secondary" (click)="monacoSideBySide.set(!monacoSideBySide())">
             <mat-icon>view_column</mat-icon>
             {{ monacoSideBySide() ? 'Side-by-Side' : 'Unified' }}
@@ -261,56 +234,7 @@
             [copyVariants]="diffCopyVariants"
             [showDownload]="false"
             [targets]="sendTargets" />
-        </div>
-      </div>
-      <app-monaco-diff-editor
-        [original]="leftRaw()"
-        (originalChange)="onMonacoSideChange('left', $event)"
-        [modified]="rightRaw()"
-        (modifiedChange)="onMonacoSideChange('right', $event)"
-        [language]="mode() === 'json' ? 'json' : 'plaintext'"
-        [renderSideBySide]="monacoSideBySide()"
-        [hideUnchanged]="!showSame()"
-        height="460px" />
-    </mat-card>
-  } @else if (!leftRaw().trim() && !rightRaw().trim()) {
-    <mat-card class="result-card">
-      <div class="dt-empty-state">
-        <mat-icon>difference</mat-icon>
-        <span>Paste JSON or text into A and B above, or load a sample pair to compare.</span>
-        <button type="button" class="dt-btn-secondary" (click)="loadExample()">
-          <mat-icon>auto_fix_high</mat-icon> Load Sample
-        </button>
-      </div>
-    </mat-card>
-  } @else if (lineDiff().length && !hasDifferences() && !showSame()) {
-    <mat-card class="result-card">
-      <div class="no-diff">
-        <mat-icon>check_circle</mat-icon>
-        <span>No differences found — inputs are identical</span>
-      </div>
-    </mat-card>
-  } @else if (lineDiff().length || (mode() === 'json' && viewMode() === 'table' && tableDiff().length)) {
-    <mat-card class="result-card" #diffResultEl>
-      <div class="dt-panel-header result-header">
-        <span class="dt-panel-title">{{ viewMode() === 'table' && mode() === 'json' ? 'Key Diff Table' : 'Diff Result' }}</span>
-
-        <div class="stats-chips">
-          <span class="stat-chip added">+{{ stats().added }} added</span>
-          <span class="stat-chip removed">-{{ stats().removed }} removed</span>
-          @if (mode() === 'json' && viewMode() === 'table' && stats().changed > 0) {
-            <span class="stat-chip changed">~{{ stats().changed }} changed</span>
-          }
-          <span class="stat-chip same">{{ stats().same }} unchanged</span>
-          @if (sortKeys() && mode() === 'json' && viewMode() !== 'table') {
-            <span class="sort-note" title="Sorted keys reorder lines relative to the raw editors">Keys sorted · line numbers differ from raw inputs</span>
-          }
-          @if (!hasDifferences()) {
-            <span class="identical-pill">Identical</span>
-          }
-        </div>
-
-        <div class="dt-panel-actions">
+        } @else if (!diffBusy() && (leftRaw().trim() || rightRaw().trim()) && (hasDifferences() || showSame()) && (lineDiff().length || (mode() === 'json' && viewMode() === 'table' && tableDiff().length))) {
           @if (viewMode() !== 'table' && collapsibleIds().length > 0) {
             <button type="button" class="dt-btn-ghost" (click)="toggleExpandAll()">
               <mat-icon>{{ anyHunkCollapsed() ? 'unfold_more' : 'unfold_less' }}</mat-icon>
@@ -336,8 +260,85 @@
             [copyVariants]="diffCopyVariants"
             [showDownload]="false"
             [targets]="sendTargets" />
-        </div>
+        }
       </div>
+    </div>
+
+    @if (showCompareOptions()) {
+      <div class="dt-toolbar-drawer diff-rules-drawer">
+        <label class="dt-toggle" title="Use Monaco IDE editors for A &amp; B">
+          <input type="checkbox" [checked]="useMonacoInputs()" (change)="useMonacoInputs.set(!useMonacoInputs())" />
+          <span class="dt-toggle-track"></span>
+          <span class="dt-toggle-label">IDE editors (A &amp; B)</span>
+        </label>
+        @if (mode() === 'json') {
+          <label class="dt-toggle">
+            <input type="checkbox" [checked]="ignoreArrayOrder()" (change)="ignoreArrayOrder.set(!ignoreArrayOrder())" />
+            <span class="dt-toggle-track"></span>
+            <span class="dt-toggle-label">Ignore array order</span>
+          </label>
+          <label class="dt-toggle" title="Show explicit type badges when e.g. string &quot;3&quot; changes to number 3">
+            <input type="checkbox" [checked]="showTypeChanges()" (change)="showTypeChanges.set(!showTypeChanges())" />
+            <span class="dt-toggle-track"></span>
+            <span class="dt-toggle-label">Show type changes</span>
+          </label>
+          <label class="inline-opt">
+            <span>Ignore keys/paths</span>
+            <input type="text" class="opt-input" [value]="ignoreKeysInput()" (input)="onIgnoreInput($event)" placeholder="e.g. _id, meta.timestamp" />
+          </label>
+          <label class="inline-opt">
+            <span>Number tolerance</span>
+            <input type="number" min="0" step="any" class="opt-input narrow" [value]="toleranceInput()" (input)="onToleranceInput($event)" placeholder="e.g. 0.001" />
+          </label>
+        } @else {
+          <label class="dt-toggle">
+            <input type="checkbox" [checked]="ignoreCase()" (change)="ignoreCase.set(!ignoreCase())" />
+            <span class="dt-toggle-track"></span>
+            <span class="dt-toggle-label">Ignore case</span>
+          </label>
+          <label class="dt-toggle">
+            <input type="checkbox" [checked]="ignoreWhitespace()" (change)="ignoreWhitespace.set(!ignoreWhitespace())" />
+            <span class="dt-toggle-track"></span>
+            <span class="dt-toggle-label">Ignore extra whitespace</span>
+          </label>
+          <label class="dt-toggle">
+            <input type="checkbox" [checked]="ignoreBlankLines()" (change)="ignoreBlankLines.set(!ignoreBlankLines())" />
+            <span class="dt-toggle-track"></span>
+            <span class="dt-toggle-label">Ignore blank lines</span>
+          </label>
+        }
+      </div>
+    }
+
+    @if (diffBusy()) {
+      <div class="dt-empty-state">
+        <mat-icon>hourglass_top</mat-icon>
+        <span>Computing large diff in background Web Worker…</span>
+      </div>
+    } @else if (viewMode() === 'monaco') {
+      <app-monaco-diff-editor
+        [original]="leftRaw()"
+        (originalChange)="onMonacoSideChange('left', $event)"
+        [modified]="rightRaw()"
+        (modifiedChange)="onMonacoSideChange('right', $event)"
+        [language]="mode() === 'json' ? 'json' : 'plaintext'"
+        [renderSideBySide]="monacoSideBySide()"
+        [hideUnchanged]="!showSame()"
+        height="460px" />
+    } @else if (!leftRaw().trim() && !rightRaw().trim()) {
+      <div class="dt-empty-state">
+        <mat-icon>difference</mat-icon>
+        <span>Paste JSON or text into A and B above, or load a sample pair to compare.</span>
+        <button type="button" class="dt-btn-secondary" (click)="loadExample()">
+          <mat-icon>auto_fix_high</mat-icon> Load Sample
+        </button>
+      </div>
+    } @else if (lineDiff().length && !hasDifferences() && !showSame()) {
+      <div class="no-diff">
+        <mat-icon>check_circle</mat-icon>
+        <span>No differences found — inputs are identical</span>
+      </div>
+    } @else if (lineDiff().length || (mode() === 'json' && viewMode() === 'table' && tableDiff().length)) {
 
       @if (mode() === 'json' && viewMode() === 'table') {
         <div class="diff-table">
@@ -406,6 +407,6 @@
           }
         </div>
       }
-    </mat-card>
-  }
+    }
+  </mat-card>
 </app-tool-shell>

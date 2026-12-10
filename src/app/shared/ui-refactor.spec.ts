@@ -6,6 +6,7 @@ import { JsonConverter } from '../json-converter/json-converter';
 import { SqlFormatterTool } from '../sql-tools/sql-formatter/sql-formatter';
 import { EditorPanelComponent } from './editor-panel';
 import { ToolShellComponent } from './tool-shell';
+import { UuidGenerator } from '../uuid-generator/uuid-generator';
 
 describe('UI Refactor Shared Shell, Tool Upgrades & Navigation', () => {
   it('renders ToolShellComponent with integrated header guide toggle and EditorPanelComponent status bar', async () => {
@@ -140,4 +141,34 @@ describe('UI Refactor Shared Shell, Tool Upgrades & Navigation', () => {
     expect(fixture.nativeElement.textContent).toContain('Quick Actions');
     expect(fixture.nativeElement.textContent).toContain('Switch to Light Theme');
   }, 15000);
+
+  it('places Diff Viewer view-mode and Compare Rules inside the result panel and wraps UUID options', async () => {
+    await TestBed.configureTestingModule({
+      imports: [DiffViewerTool, UuidGenerator],
+      providers: [provideRouter([])],
+    }).compileComponents();
+
+    const diffFixture = TestBed.createComponent(DiffViewerTool);
+    diffFixture.detectChanges();
+    const diffEl = diffFixture.nativeElement as HTMLElement;
+    const topToolbar = diffEl.querySelector('.dt-toolbar-row');
+    const resultCard = diffEl.querySelector('.result-card');
+    expect(topToolbar?.textContent).not.toContain('IDE Diff');
+    expect(topToolbar?.textContent).not.toContain('Compare Rules');
+    expect(resultCard?.textContent).toContain('Inline');
+    expect(resultCard?.textContent).toContain('Split');
+    expect(resultCard?.textContent).toContain('IDE Diff');
+    expect(resultCard?.textContent).toContain('Compare Rules');
+    expect(resultCard?.querySelector('.diff-rules-drawer')).toBeNull();
+
+    (resultCard?.querySelector('.diff-rules-btn') as HTMLButtonElement).click();
+    diffFixture.detectChanges();
+    expect(resultCard?.querySelector('.diff-rules-drawer')).toBeTruthy();
+
+    const uuidFixture = TestBed.createComponent(UuidGenerator);
+    uuidFixture.detectChanges();
+    const uuidEl = uuidFixture.nativeElement as HTMLElement;
+    expect(uuidEl.querySelector('.dt-toolbar-row .uuid-format-row')).toBeTruthy();
+    expect(uuidEl.querySelector('.dt-toolbar-row .dt-toolbar-more')?.textContent).toContain('Inspector & Format');
+  });
 });

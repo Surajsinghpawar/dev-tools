@@ -492,11 +492,13 @@
                     <input
                       type="text"
                       class="col-name-inp"
+                      aria-label="Column name"
                       [value]="col.name"
                       placeholder="column_name"
                       (input)="updateColumn(tbl.id, col.id, { name: $any($event.target).value })" />
                     <select
                       class="col-type-sel"
+                      aria-label="Column data type"
                       [value]="col.type"
                       (change)="updateColumn(tbl.id, col.id, { type: $any($event.target).value })">
                       @for (t of sqlTypes; track t) {
@@ -509,6 +511,7 @@
                     <input
                       type="text"
                       class="col-len-inp"
+                      aria-label="Column length or precision"
                       [value]="col.length || ''"
                       placeholder="len"
                       title="Length / Precision (e.g. 120 or 18,2)"
@@ -523,6 +526,7 @@
                     <input
                       type="text"
                       class="col-def-inp"
+                      aria-label="Column default value"
                       [value]="col.defaultValue || ''"
                       placeholder="DEFAULT"
                       (input)="updateColumn(tbl.id, col.id, { defaultValue: $any($event.target).value })" />
@@ -550,7 +554,7 @@
             @for (ix of tbl.indexes; track ix.id) {
               <div class="idx-card">
                 <div class="idx-head">
-                  <input type="text" class="idx-name-inp" [value]="ix.name" (input)="updateIndex(tbl.id, ix.id, { name: $any($event.target).value })" />
+                  <input type="text" class="idx-name-inp" aria-label="Index name" [value]="ix.name" (input)="updateIndex(tbl.id, ix.id, { name: $any($event.target).value })" />
                   <button type="button" class="sd-flag-chip" [class.on]="ix.unique" (click)="updateIndex(tbl.id, ix.id, { unique: !ix.unique })">UNIQUE</button>
                   <button type="button" class="sd-mini-icon-btn danger" (click)="deleteIndex(tbl.id, ix.id)" title="Remove index" aria-label="Remove index">
                     <mat-icon>close</mat-icon>

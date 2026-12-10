@@ -112,7 +112,7 @@ import { HandoffTarget } from './tool-handoff';
           aria-label="Resize editor panel"
           [attr.aria-valuemin]="minHeight()"
           [attr.aria-valuemax]="maxHeight()"
-          [attr.aria-valuenow]="panelHeightValue()"
+          [attr.aria-valuenow]="panelHeightValue() ?? height() ?? 260"
           title="Drag or use Up/Down arrows to resize panel"
           (mousedown)="startResize($event)"
           (keydown)="onResizeKeydown($event)">
@@ -177,8 +177,10 @@ import { HandoffTarget } from './tool-handoff';
       overflow: visible !important;
     }
     .dt-panel-title {
-      white-space: nowrap;
-      flex-shrink: 0;
+      min-width: 0;
+      white-space: normal;
+      overflow-wrap: break-word;
+      flex: 1 1 auto;
     }
     .dt-panel-body {
       position: relative;

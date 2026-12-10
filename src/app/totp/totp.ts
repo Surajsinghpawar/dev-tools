@@ -24,7 +24,7 @@ import { buildOtpAuthUri, generateTotpCode, TotpAlgorithm } from './totp.util';
         </div>
         <label class="field-label">
           <span>Base32 Secret</span>
-          <input type="text" class="text-input" style="min-width:220px;" [value]="secret()" (input)="secret.set($any($event.target).value); refresh()" />
+          <input type="text" class="text-input" style="min-width:220px; max-width:100%;" [value]="secret()" (input)="secret.set($any($event.target).value); refresh()" />
         </label>
         <label class="field-label">
           <span>Verify Code</span>

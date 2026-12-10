@@ -7,6 +7,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    version: '1.4.1',
+    date: '2026-12-10',
+    title: 'UI Consistency, Accessibility (0 Axe Violations), PWA Update Prompt & Regression Guards',
+    highlights: [
+      'Moved Diff Viewer view modes (Inline, Split, Key Table, IDE Diff) and Compare Rules drawer directly into the Difference Result panel header.',
+      'Fixed toolbar option wrapping across UUID Generator, SQL tools, Regex Tester, and Schema Designers so all controls stay visible at 360px, 768px, 1280px, and 1920px without clipping.',
+      'Unified global .field-label/.opt-group/.io-row spacing across inline-template tools and consolidated remaining hard-coded colors into src/_tokens.scss.',
+      'Resolved all WCAG AA contrast and ARIA accessibility issues across all 64 routes (auto-labeled editor inputs, focusable output regions, resize separator values, and Tools Hub contrast).',
+      'Added PWA update-available notification banner (dev-tools-pwa-v6), font display=swap optimization, 60k-char syntax highlight guard, Stylelint rules, UI-CHECKLIST.md, and npm run ui:check.',
+    ],
+  },
+  {
     version: '1.4.0',
     date: '2026-12-10',
     title: 'Unified SQL Multi-DB Engine, Design System Tokens & 22 New Tools',

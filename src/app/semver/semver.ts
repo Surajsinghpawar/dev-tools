@@ -42,7 +42,13 @@ import { compareSemver, parseSemver, satisfiesSemverRange } from './semver.util'
           (pasteText)="listInput.set($event)"
           (clearClick)="listInput.set('')"
           (exampleClick)="loadSample()">
-          <textarea class="text-area" spellcheck="false" [value]="listInput()" (input)="listInput.set($any($event.target).value)"></textarea>
+          <textarea
+            class="text-area"
+            aria-label="Multi-Version List (one per line)"
+            placeholder="1.0.0&#10;2.4.0-rc.2&#10;3.0.0"
+            spellcheck="false"
+            [value]="listInput()"
+            (input)="listInput.set($any($event.target).value)"></textarea>
         </app-editor-panel>
 
         <app-editor-panel

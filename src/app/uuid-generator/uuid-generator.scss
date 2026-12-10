@@ -2,11 +2,20 @@
 
 :host { display: block; font-family: s.$font; }
 
+.uuid-format-row {
+  flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-width: 0;
+}
+
 .len-group {
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
+  max-width: 100%;
 }
 
 .ctrl-label {

@@ -15,7 +15,7 @@
       <button type="button" class="app-version" style="cursor:pointer;font-family:inherit" [attr.title]="versionSummary() + ' · Click for changelog & feedback'" (click)="changelogOpen.set(true)">v{{ version }}</button>
       @if (activeToolLabel(); as activeTool) {
         <span class="top-crumb" aria-hidden="true">/</span>
-        <span class="top-active-tool">{{ activeTool }}</span>
+        <span class="top-active-tool" [attr.title]="activeTool">{{ activeTool }}</span>
       }
     </span>
     <a class="cmd-trigger top-hub-link" routerLink="/tools" routerLinkActive="active" title="Browse all tools by category">
@@ -343,6 +343,17 @@
     </div>
   }
 
+  @if (swUpdateWorker()) {
+    <div class="sw-update-toast" role="status" aria-live="polite">
+      <mat-icon aria-hidden="true">system_update</mat-icon>
+      <span>New version available</span>
+      <button type="button" class="dt-btn-primary sw-reload-btn" (click)="reloadForUpdate()">Reload</button>
+      <button type="button" class="dt-btn-ghost sw-dismiss-btn" aria-label="Dismiss update notification" (click)="dismissSwUpdate()">
+        <mat-icon aria-hidden="true">close</mat-icon>
+      </button>
+    </div>
+  }
+
   <div class="workspace" [class.sidebar-collapsed]="sidebarCollapsed()">
     @if (sidebarOpen()) {
       <button type="button" class="sidebar-backdrop" aria-label="Close tool navigation" (click)="closeSidebar()"></button>
@@ -408,7 +419,7 @@
               (click)="closeSidebar()"
               (contextmenu)="openSidebarToolContextMenu($event, tab)">
               <mat-icon>{{ tab.icon }}</mat-icon>
-              <span>{{ tab.label }}</span>
+              <span [attr.title]="tab.label">{{ tab.label }}</span>
               @if (tab.isNew) {
                 <span class="nav-new-badge" aria-label="New">New</span>
               }
@@ -437,7 +448,7 @@
               [attr.aria-controls]="'group-links-' + sec.id"
               (click)="toggleGroupExpanded(sec.id)">
               <mat-icon>{{ sec.icon }}</mat-icon>
-              <span>{{ sec.label }}</span>
+              <span [attr.title]="sec.label">{{ sec.label }}</span>
               <span class="section-count">{{ sec.items.length }}</span>
               <mat-icon class="section-chevron" [class.expanded]="isGroupExpanded(sec.id)">expand_more</mat-icon>
             </button>

@@ -96,6 +96,8 @@ export class App implements OnInit {
   readonly changelogEntries = CHANGELOG_ENTRIES;
   readonly draftsClearedNote = signal('');
   readonly settingsNote = signal('');
+  readonly swUpdateWorker = signal<ServiceWorker | null>(null);
+  private previousFocusEl: HTMLElement | null = null;
   readonly feedbackUrl = computed(() => buildFeedbackIssueUrl(this.version, this.canonicalPath(), 'bug'));
   readonly featureRequestUrl = computed(() => buildFeedbackIssueUrl(this.version, this.canonicalPath(), 'feature'));
   readonly repoUrl = REPO_URL;
@@ -495,6 +497,9 @@ export class App implements OnInit {
   }
 
   openCommandPalette(): void {
+    if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+      this.previousFocusEl = document.activeElement;
+    }
     this.paletteQuery.set('');
     this.paletteIndex.set(0);
     this.paletteOpen.set(true);
@@ -503,6 +508,11 @@ export class App implements OnInit {
 
   closeCommandPalette(): void {
     this.paletteOpen.set(false);
+    const prev = this.previousFocusEl;
+    this.previousFocusEl = null;
+    if (prev && prev.isConnected) {
+      setTimeout(() => prev.focus(), 0);
+    }
   }
 
   onPaletteQuery(event: Event): void {
@@ -748,6 +758,11 @@ export class App implements OnInit {
           else if (key === 's') { event.preventDefault(); this.toggleRememberDrafts(); }
         }
       };
+      const onSwUpdate = (ev: Event) => {
+        const detail = (ev as CustomEvent<ServiceWorker>).detail;
+        if (detail) this.swUpdateWorker.set(detail);
+      };
+      window.addEventListener('dt-sw-update', onSwUpdate);
       window.document.addEventListener('click', onDocClick, true);
       window.document.addEventListener('keydown', onGlobalKey);
       const unsubCopy = onCopySuccess(({ length }) => this.triggerCopyFeedback(length));
@@ -758,6 +773,7 @@ export class App implements OnInit {
       });
       this.destroyRef.onDestroy(() => {
         this.ctxMenu.close();
+        window.removeEventListener('dt-sw-update', onSwUpdate);
         window.document.removeEventListener('click', onDocClick, true);
         window.document.removeEventListener('keydown', onGlobalKey);
         unsubCopy();
@@ -775,5 +791,18 @@ export class App implements OnInit {
         console.warn('Teams SDK initialization failed.', error);
       }
     }
+  }
+
+  reloadForUpdate(): void {
+    const worker = this.swUpdateWorker();
+    if (worker) {
+      worker.postMessage({ type: 'SKIP_WAITING' });
+    } else if (typeof window !== 'undefined') {
+      window.location.reload();
+    }
+  }
+
+  dismissSwUpdate(): void {
+    this.swUpdateWorker.set(null);
   }
 }

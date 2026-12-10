@@ -106,6 +106,10 @@ export class SyntaxHighlightPipe implements PipeTransform {
 
   transform(source: string | null | undefined, language: SyntaxLanguage = 'json'): SyntaxToken[] {
     if (!source) return [];
+    // Guard large payloads so huge generated outputs never stall DOM span creation
+    if (source.length > 60_000) {
+      return [{ text: source, type: 'identifier' }];
+    }
     if (language === 'json') return this.tokenizeJson(source);
     if (language === 'sql') return this.tokenizeSqlSyntax(source);
     if (language === 'connstr') return this.tokenizeConnectionString(source);

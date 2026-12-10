@@ -45,7 +45,11 @@ import { ChmodState, chmodToOctal, chmodToSymbolic, parseChmodOctal } from './ch
                   @for (perm of perms; track perm) {
                     <td style="padding:8px;">
                       <label class="dt-toggle">
-                        <input type="checkbox" [checked]="state()[scope][perm]" (change)="toggleBit(scope, perm)" />
+                        <input
+                          type="checkbox"
+                          [checked]="state()[scope][perm]"
+                          [attr.aria-label]="scope + ' ' + (perm === 'r' ? 'read' : perm === 'w' ? 'write' : 'execute')"
+                          (change)="toggleBit(scope, perm)" />
                         <span class="dt-toggle-track"></span>
                       </label>
                     </td>

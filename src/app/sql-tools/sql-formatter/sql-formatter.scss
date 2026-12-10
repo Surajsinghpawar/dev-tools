@@ -9,25 +9,6 @@
   @include s.two-col-grid(16px);
 }
 
-.opt-group {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  white-space: nowrap;
-
-  @media (max-width: 960px) {
-    flex-wrap: wrap;
-    white-space: normal;
-    max-width: 100%;
-  }
-}
-
-.opt-label {
-  font-size: var(--dt-font-xs, 12px);
-  font-weight: 600;
-  color: s.$text-muted;
-}
-
 pre {
   @include s.code-pre();
   height: 100%;
