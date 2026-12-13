@@ -1,0 +1,1555 @@
+<app-tool-shell toolPath="validation-rules" [hasOptions]="false">
+  <div shellHeaderActions class="dt-header-actions">
+    <button
+      type="button"
+      class="dt-btn-secondary"
+      [disabled]="!canUndo()"
+      (click)="undo()"
+      aria-label="Undo"
+      title="Undo (Ctrl+Z)">
+      <mat-icon>undo</mat-icon>
+      <span>Undo</span>
+    </button>
+    <button
+      type="button"
+      class="dt-btn-secondary"
+      [disabled]="!canRedo()"
+      (click)="redo()"
+      aria-label="Redo"
+      title="Redo (Ctrl+Y)">
+      <mat-icon>redo</mat-icon>
+      <span>Redo</span>
+    </button>
+    <button
+      type="button"
+      class="dt-btn-secondary"
+      (click)="autoLayout()"
+      title="Auto-arrange Condition → Group → Effect → Target blocks">
+      <mat-icon>auto_awesome_mosaic</mat-icon>
+      <span>Auto Layout</span>
+    </button>
+    <button
+      type="button"
+      class="dt-btn-secondary"
+      (click)="centerView.set('sql')"
+      title="Generate DB tables and dynamic INSERT/UPDATE SQL from this rule graph">
+      <mat-icon>storage</mat-icon>
+      <span>SQL DB Query</span>
+    </button>
+    <button
+      type="button"
+      class="dt-btn-primary"
+      (click)="centerView.set('angular')"
+      title="Copy or download generic Angular validation rule service (.ts)">
+      <mat-icon>code</mat-icon>
+      <span>Angular Service</span>
+    </button>
+  </div>
+
+  <div class="vr-shell" [class.fullscreen]="isFullscreen()">
+    <!-- Compact Unified Bar -->
+    <mat-card class="vr-top-card">
+      <div class="vr-row between vr-top-pad">
+        <div class="vr-row">
+          <label class="vr-inline-field">
+            <span>Rule Set</span>
+            <input
+              type="text"
+              class="vr-name-input"
+              [value]="doc().name"
+              (input)="updateRuleSetName($any($event.target).value)"
+              placeholder="Rule set name"
+              aria-label="Rule set name" />
+          </label>
+
+          <label class="vr-inline-field">
+            <span>Preset</span>
+            <select
+              class="vr-preset-select"
+              [value]="selectedPresetId()"
+              (change)="loadPreset($any($event.target).value)"
+              aria-label="Load validation preset">
+              @for (preset of presets; track preset.id) {
+                <option [value]="preset.id">{{ preset.name }}</option>
+              }
+            </select>
+          </label>
+        </div>
+
+        <div class="vr-row">
+          @if (copyNote()) {
+            <span class="vr-copy-badge" role="status">{{ copyNote() }}</span>
+          }
+          <button type="button" class="pill-btn" (click)="openIoDrawer('import-fields')" title="Import fields from sample JSON, JSON Schema, or SQL CREATE TABLE DDL">
+            <mat-icon>schema</mat-icon>
+            <span>Import Fields</span>
+          </button>
+          <button type="button" class="pill-btn" (click)="openIoDrawer('import-rules')" title="Import Validation Rules JSON">
+            <mat-icon>upload_file</mat-icon>
+            <span>Import JSON</span>
+          </button>
+          <button type="button" class="pill-btn" (click)="openIoDrawer('export-rules')" title="View, copy, or download Validation Rules JSON">
+            <mat-icon>download</mat-icon>
+            <span>Export JSON</span>
+          </button>
+          <button
+            type="button"
+            class="pill-btn"
+            (click)="toggleFullscreen()"
+            [title]="isFullscreen() ? 'Exit Full Screen (Esc or F)' : 'Expand Designer Full Screen (F)'">
+            <mat-icon>{{ isFullscreen() ? 'fullscreen_exit' : 'fullscreen' }}</mat-icon>
+            <span>{{ isFullscreen() ? 'Exit Full Screen' : 'Full Screen' }}</span>
+          </button>
+        </div>
+      </div>
+
+      @if (ioDrawer() !== 'none') {
+        <div class="vr-io-drawer">
+          <div class="dt-panel-header vr-io-head">
+            <span class="dt-panel-title">
+              @if (ioDrawer() === 'import-rules') { Import Validation Rules JSON }
+              @else if (ioDrawer() === 'import-fields') { Import Fields (SQL CREATE TABLE DDL, JSON Schema, or JSON) }
+              @else if (ioDrawer() === 'import-baseline') { Load Baseline v1 Rules JSON (for Version Diff) }
+              @else { Export Validation Rules JSON }
+            </span>
+            <div class="vr-row">
+              @if (ioDrawer() === 'import-rules') {
+                <button type="button" class="dt-btn-primary" (click)="applyRulesJsonImport()">Apply Rules JSON</button>
+              } @else if (ioDrawer() === 'import-fields') {
+                <button type="button" class="dt-btn-primary" (click)="applyFieldsJsonImport()">Load Schema / DDL Fields</button>
+              } @else if (ioDrawer() === 'import-baseline') {
+                <button type="button" class="dt-btn-primary" (click)="applyBaselineImport()">Load Baseline v1</button>
+              } @else {
+                <button type="button" class="dt-btn-secondary" (click)="copyRulesJson()">Copy JSON</button>
+                <button type="button" class="dt-btn-primary" (click)="downloadRulesJson()">Download .json</button>
+              }
+              <button type="button" class="dt-btn-secondary" (click)="ioDrawer.set('none')">Close</button>
+            </div>
+          </div>
+          <div class="vr-io-body">
+            @if (ioDrawer() === 'export-rules') {
+              <app-code-editor
+                [value]="exportedJson()"
+                [readOnly]="true"
+                language="json"
+                height="190px"
+                ariaLabel="Exported validation rules JSON" />
+            } @else {
+              <app-code-editor
+                [(value)]="importText"
+                [language]="ioDrawer() === 'import-fields' ? 'plaintext' : 'json'"
+                height="190px"
+                ariaLabel="Import schema or rules editor" />
+              @if (importError()) {
+                <div class="vr-error-bar" role="alert">{{ importError() }}</div>
+              }
+            }
+          </div>
+        </div>
+      }
+    </mat-card>
+
+    <!-- Main Three-Pane Responsive Workspace -->
+    <div
+      class="vr-workspace"
+      [class.fields-collapsed]="fieldsCollapsed()"
+      [class.inspector-collapsed]="inspectorCollapsed()">
+
+      @if (!fieldsCollapsed()) {
+        <mat-card class="vr-fields-card">
+          <div class="dt-panel-header vr-panel-head">
+            <span class="dt-panel-title">Schema Fields ({{ doc().fields.length }})</span>
+            <button
+              type="button"
+              class="vr-mini-btn"
+              (click)="fieldsCollapsed.set(true)"
+              aria-label="Hide Fields panel"
+              title="Collapse Fields panel for wider canvas">
+              <mat-icon>chevron_left</mat-icon>
+            </button>
+          </div>
+          <app-schema-field-panel
+            #fieldPanel
+            [fields]="doc().fields"
+            [fieldStates]="evalResult().fieldStates"
+            [selectedFieldId]="selectedFieldId()"
+            (fieldSelected)="selectedFieldId.set($event)"
+            (addConditionForField)="addBlock('condition', { fieldId: $event })"
+            (addTargetForField)="addBlock('target', { fieldId: $event })"
+            (createField)="addField($event)"
+            (updateField)="updateField($event)"
+            (removeField)="removeField($event)"
+            (fieldContextMenu)="openFieldContextMenu($event)" />
+        </mat-card>
+      }
+
+      <!-- Center Panel: Visual Canvas | Table View | SQL DB | Angular Service | Server & Tests -->
+      <mat-card class="vr-center-card" [class.codegen-active]="centerView() === 'sql' || centerView() === 'angular' || centerView() === 'server'">
+        <div class="dt-panel-header vr-center-head">
+          <div class="vr-row">
+            @if (fieldsCollapsed()) {
+              <button
+                type="button"
+                class="vr-mini-btn"
+                (click)="fieldsCollapsed.set(false)"
+                aria-label="Show Fields panel"
+                title="Show Schema Fields panel">
+                <mat-icon>view_list</mat-icon>
+              </button>
+            }
+            <div class="seg-group" role="tablist" aria-label="Rule designer views">
+              <button
+                type="button"
+                role="tab"
+                class="seg-btn"
+                [class.active]="centerView() === 'canvas'"
+                [attr.aria-selected]="centerView() === 'canvas'"
+                (click)="centerView.set('canvas')">
+                Canvas
+              </button>
+              <button
+                type="button"
+                role="tab"
+                class="seg-btn"
+                [class.active]="centerView() === 'table'"
+                [attr.aria-selected]="centerView() === 'table'"
+                (click)="centerView.set('table')">
+                Table ({{ tableRows().length }})
+              </button>
+              <button
+                type="button"
+                role="tab"
+                class="seg-btn"
+                [class.active]="centerView() === 'sql'"
+                [attr.aria-selected]="centerView() === 'sql'"
+                (click)="centerView.set('sql')">
+                SQL DB
+              </button>
+              <button
+                type="button"
+                role="tab"
+                class="seg-btn"
+                [class.active]="centerView() === 'angular'"
+                [attr.aria-selected]="centerView() === 'angular'"
+                (click)="centerView.set('angular')">
+                Angular
+              </button>
+              <button
+                type="button"
+                role="tab"
+                class="seg-btn"
+                [class.active]="centerView() === 'server'"
+                [attr.aria-selected]="centerView() === 'server'"
+                (click)="centerView.set('server')">
+                Server &amp; Tests
+              </button>
+            </div>
+          </div>
+
+          <div class="vr-row push-right">
+            @if (centerView() === 'canvas') {
+              <button type="button" class="seg-btn" (click)="cycleWheelMode()" [title]="wheelTooltip()">
+                {{ wheelLabel() }}
+              </button>
+              <button type="button" class="vr-mini-btn" (click)="adjustZoom(-0.1)" aria-label="Zoom out" title="Zoom out">
+                <mat-icon>remove</mat-icon>
+              </button>
+              <span class="vr-zoom-pct">{{ (zoom() * 100).toFixed(0) }}%</span>
+              <button type="button" class="vr-mini-btn" (click)="adjustZoom(0.1)" aria-label="Zoom in" title="Zoom in">
+                <mat-icon>add</mat-icon>
+              </button>
+              <button type="button" class="vr-mini-btn" (click)="fitToView()" aria-label="Fit graph to view" title="Fit entire graph in view">
+                <mat-icon>fit_screen</mat-icon>
+              </button>
+              <button type="button" class="vr-mini-btn" (click)="resetView()" aria-label="Reset zoom and pan" title="Reset zoom & pan (100%)">
+                <mat-icon>center_focus_strong</mat-icon>
+              </button>
+            }
+
+            <button
+              type="button"
+              class="pill-btn vr-warn-pill"
+              [class.has-warn]="errorOrWarningCount() > 0"
+              (click)="inspectorCollapsed.set(false); rightTab.set('diagnostics')"
+              title="Inspect conflicts & cycle warnings">
+              <mat-icon>{{ errorOrWarningCount() > 0 ? 'warning_amber' : 'check_circle' }}</mat-icon>
+              <span>{{ errorOrWarningCount() }} Audit</span>
+            </button>
+
+            <button
+              type="button"
+              class="vr-mini-btn"
+              [class.active]="!inspectorCollapsed()"
+              (click)="inspectorCollapsed.set(!inspectorCollapsed())"
+              [attr.aria-label]="inspectorCollapsed() ? 'Show Inspector panel' : 'Hide Inspector panel'"
+              [title]="inspectorCollapsed() ? 'Show Inspector & Live Test' : 'Hide Inspector panel'">
+              <mat-icon>view_sidebar</mat-icon>
+            </button>
+          </div>
+        </div>
+
+        @if (centerView() === 'canvas' || centerView() === 'table') {
+          @if (quickRuleOpen()) {
+            <div class="vr-quick-drawer" aria-label="One-click quick rule builder">
+              <div class="vr-row">
+                <input
+                  type="text"
+                  class="vr-ctrl vr-quick-english-input"
+                  [value]="quickEnglishText()"
+                  (input)="quickEnglishText.set($any($event.target).value)"
+                  (keydown.enter)="buildFromEnglishSentence()"
+                  placeholder='Plain English: e.g. "billingCountry is required when accountType is current"'
+                  aria-label="Plain English quick rule" />
+                <button type="button" class="dt-btn-primary" (click)="buildFromEnglishSentence()">
+                  <mat-icon>auto_fix_high</mat-icon>
+                  <span>Build from Text</span>
+                </button>
+              </div>
+
+              <div class="vr-row">
+                <span class="vr-q-word">When</span>
+                <select
+                  class="vr-ctrl"
+                  [value]="quickSourceFieldId()"
+                  (change)="onQuickSourceFieldChange($any($event.target).value)"
+                  aria-label="Quick rule driving field">
+                  @for (f of doc().fields; track f.id) {
+                    <option [value]="f.id">{{ f.label }}</option>
+                  }
+                </select>
+                <select
+                  class="vr-ctrl"
+                  [value]="quickOperator()"
+                  (change)="quickOperator.set($any($event.target).value)"
+                  aria-label="Quick rule operator">
+                  @for (op of quickSourceOperators(); track op.value) {
+                    <option [value]="op.value">{{ op.label }}</option>
+                  }
+                </select>
+                @if (quickNeedsValue()) {
+                  <select
+                    class="vr-ctrl"
+                    [value]="quickCompareMode()"
+                    (change)="quickCompareMode.set($any($event.target).value)"
+                    aria-label="Quick rule comparison target mode">
+                    <option value="constant">Value</option>
+                    <option value="field">Field</option>
+                  </select>
+                  @if (quickCompareMode() === 'field') {
+                    <select
+                      class="vr-ctrl"
+                      [value]="quickCompareFieldId()"
+                      (change)="quickCompareFieldId.set($any($event.target).value)"
+                      aria-label="Quick rule right-hand comparison field">
+                      @for (f of doc().fields; track f.id) {
+                        <option [value]="f.id">{{ f.label }}</option>
+                      }
+                    </select>
+                  } @else if (quickSourceField()?.enumValues?.length) {
+                    <select
+                      class="vr-ctrl"
+                      [value]="quickValue()"
+                      (change)="quickValue.set($any($event.target).value)"
+                      aria-label="Quick rule comparison value">
+                      @for (c of quickSourceField()!.enumValues!; track c) {
+                        <option [value]="c">{{ c }}</option>
+                      }
+                    </select>
+                  } @else {
+                    <input
+                      type="text"
+                      class="vr-ctrl vr-inline-input"
+                      [value]="quickValue()"
+                      (input)="quickValue.set($any($event.target).value)"
+                      placeholder="Value"
+                      aria-label="Quick rule comparison value" />
+                  }
+                }
+                <span class="vr-q-word">make</span>
+                <select
+                  class="vr-ctrl"
+                  [value]="quickTargetFieldId()"
+                  (change)="quickTargetFieldId.set($any($event.target).value)"
+                  aria-label="Quick rule target field">
+                  @for (f of doc().fields; track f.id) {
+                    <option [value]="f.id">{{ f.label }}</option>
+                  }
+                </select>
+                <select
+                  class="vr-ctrl"
+                  [value]="quickEffectType()"
+                  (change)="quickEffectType.set($any($event.target).value)"
+                  aria-label="Quick rule effect">
+                  <option value="required">Required</option>
+                  <option value="disabled">Disabled</option>
+                  <option value="hidden">Hidden</option>
+                  <option value="setValue">Set Value</option>
+                  <option value="clearValue">Clear Value</option>
+                  <option value="min">Min Value</option>
+                  <option value="max">Max Value</option>
+                  <option value="pattern">Regex Pattern</option>
+                  <option value="customError">Custom Error</option>
+                </select>
+                @if (quickEffectType() === 'setValue' || quickEffectType() === 'min' || quickEffectType() === 'max' || quickEffectType() === 'pattern' || quickEffectType() === 'customError') {
+                  <input
+                    type="text"
+                    class="vr-inline-input"
+                    [value]="quickSetValue()"
+                    (input)="quickSetValue.set($any($event.target).value)"
+                    [placeholder]="quickEffectType() === 'customError' ? 'Error message' : quickEffectType() === 'pattern' ? 'Regex pattern' : 'Value'"
+                    aria-label="Quick rule effect argument" />
+                }
+                <button type="button" class="dt-btn-primary" (click)="addQuickRule()">
+                  <mat-icon>add_task</mat-icon>
+                  <span>Add &amp; Wire</span>
+                </button>
+              </div>
+              @if (quickRuleError()) {
+                <div class="vr-error-bar" role="alert">{{ quickRuleError() }}</div>
+              }
+            </div>
+          }
+        }
+
+        @if (centerView() === 'canvas') {
+          <!-- Docked Block Creation Palette -->
+          <div class="vr-canvas-palette" aria-label="Add rule blocks">
+            <button
+              type="button"
+              class="vr-add-chip quick"
+              [class.active]="quickRuleOpen()"
+              (click)="toggleQuickRuleBar()"
+              title="Open 1-click Quick Rule &amp; Plain English rule builder">
+              <mat-icon>bolt</mat-icon>
+              <span>{{ quickRuleOpen() ? 'Close Quick Rule' : '+ Quick Rule' }}</span>
+            </button>
+            <button type="button" class="vr-add-chip cond" (click)="addBlock('condition')" title="Add a driving Condition block">
+              + Condition
+            </button>
+            <button type="button" class="vr-add-chip grp" (click)="addBlock('group', { combinator: 'AND' })" title="Add nested AND group">
+              + AND Group
+            </button>
+            <button type="button" class="vr-add-chip grp" (click)="addBlock('group', { combinator: 'OR' })" title="Add nested OR group">
+              + OR Group
+            </button>
+            <button type="button" class="vr-add-chip eff" (click)="addBlock('effect', { effectType: 'required' })" title="Add Required effect">
+              + Required
+            </button>
+            <button type="button" class="vr-add-chip eff" (click)="addBlock('effect', { effectType: 'disabled' })" title="Add Disabled effect">
+              + Disabled
+            </button>
+            <button type="button" class="vr-add-chip eff" (click)="addBlock('effect', { effectType: 'hidden' })" title="Add Hidden effect">
+              + Hidden
+            </button>
+            <button type="button" class="vr-add-chip eff" (click)="addBlock('effect', { effectType: 'setValue' })" title="Add Set Value effect">
+              + Set Value
+            </button>
+            <button type="button" class="vr-add-chip eff" (click)="addBlock('effect', { effectType: 'clearValue' })" title="Add Clear Value effect">
+              + Clear
+            </button>
+            <button type="button" class="vr-add-chip tgt" (click)="addBlock('target')" title="Add Target Field block">
+              + Target
+            </button>
+            @if (doc().nodes.length > 0) {
+              <select
+                class="vr-jump-select"
+                [value]="selectedNodeId()"
+                (change)="jumpToBlock($any($event.target).value)"
+                aria-label="Jump to rule block on canvas"
+                title="Jump directly to any block on canvas">
+                @for (n of doc().nodes; track n.id) {
+                  <option [value]="n.id">{{ n.kind.toUpperCase() }}: {{ nodeSummaryTitle(n) }}</option>
+                }
+              </select>
+            }
+            <span class="vr-canvas-tip">
+              @if (wiringFromNodeId()) {
+                <strong>Wiring active:</strong> Click a highlighted ○ in port (or Esc)
+              } @else {
+                Drag blocks · Click out → in to wire · {{ activeConditionCount() }}/{{ totalConditionCount() }} conditions active
+              }
+            </span>
+          </div>
+
+          @if (wireFeedback()) {
+            <div class="vr-wire-alert" role="status">
+              <mat-icon>info</mat-icon>
+              <span>{{ wireFeedback() }}</span>
+            </div>
+          }
+
+          <div
+            #canvasViewport
+            class="vr-canvas-viewport graph-viewport"
+            [style.background-position]="panX() + 'px ' + panY() + 'px'"
+            [style.background-size]="(20 * zoom()) + 'px ' + (20 * zoom()) + 'px'"
+            (pointerdown)="startCanvasPan($event)"
+            (contextmenu)="openCanvasContextMenu($event)"
+            (click)="onCanvasClick()">
+            <div
+              class="vr-canvas-stage"
+              [style.width.px]="stageBounds().width"
+              [style.height.px]="stageBounds().height"
+              [style.transform]="'translate(' + panX() + 'px, ' + panY() + 'px) scale(' + zoom() + ')'">
+              <svg class="vr-svg-layer" [attr.width]="stageBounds().width" [attr.height]="stageBounds().height">
+                @for (wire of renderedWires(); track wire.id) {
+                  <path
+                    class="vr-wire"
+                    [class.active]="wire.active"
+                    [class.error]="wire.error"
+                    [class.muted]="wire.muted"
+                    [class.chain-hit]="wire.chainHit"
+                    [attr.d]="wire.path"
+                    (contextmenu)="openEdgeContextMenu($event, wire.id)"
+                    (click)="removeEdge(wire.id, $event)" />
+                }
+                @if (previewWirePath(); as pPath) {
+                  <path class="vr-wire preview" [attr.d]="pPath" />
+                }
+              </svg>
+
+              @for (wire of renderedWires(); track wire.id) {
+                <button
+                  type="button"
+                  class="vr-edge-del"
+                  [style.left.px]="wire.midX - 10"
+                  [style.top.px]="wire.midY - 10"
+                  (contextmenu)="openEdgeContextMenu($event, wire.id)"
+                  (click)="removeEdge(wire.id, $event)"
+                  aria-label="Disconnect rule wire"
+                  title="Disconnect wire (Right-click for wire options)">
+                  <mat-icon>close</mat-icon>
+                </button>
+              }
+
+              @for (node of doc().nodes; track node.id) {
+                @let nState = evalResult().nodeStates[node.id];
+                @let inDiag = diagnosticNodeIds().has(node.id);
+                <div
+                  [class]="'vr-node kind-' + node.kind"
+                  [class.selected]="selectedNodeId() === node.id"
+                  [class.chain-hit]="selectedChainIds().nodes.has(node.id) && selectedNodeId() !== node.id"
+                  [class.state-true]="nState?.evaluated && nState?.active"
+                  [class.state-false]="nState?.evaluated && !nState?.active"
+                  [class.state-error]="inDiag || nState?.inCycle"
+                  [class.state-muted]="node.kind === 'effect' && node.effect?.enabled === false"
+                  [class.wire-ready]="canAcceptWire(node)"
+                  [style.left.px]="node.x"
+                  [style.top.px]="node.y"
+                  [style.width.px]="nodeWidth"
+                  (pointerdown)="onNodePointerDown(node, $event)"
+                  (contextmenu)="openNodeContextMenu($event, node)"
+                  (click)="$event.stopPropagation(); selectedNodeId.set(node.id)">
+                  <div class="vr-node-head">
+                    <mat-icon class="vr-node-ico">{{ nodeIcon(node) }}</mat-icon>
+                    <span class="vr-node-title" [attr.title]="nodeSummaryTitle(node)">{{ nodeSummaryTitle(node) }}</span>
+                    <span
+                      class="vr-state-badge"
+                      [class.true]="nState?.active"
+                      [class.muted]="node.kind === 'effect' && node.effect?.enabled === false">
+                      @if (nState?.inCycle) { CYCLE }
+                      @else if (node.kind === 'effect' && node.effect?.enabled === false) { MUTED }
+                      @else if (node.kind === 'target') { {{ nState?.active ? 'APPLIED' : 'IDLE' }} }
+                      @else if (nState?.evaluated) { {{ nState?.active ? 'TRUE' : 'FALSE' }} }
+                      @else { UNWIRED }
+                    </span>
+                    <button
+                      type="button"
+                      class="vr-node-del"
+                      aria-label="Delete rule block"
+                      title="Delete block"
+                      (click)="removeNode(node.id, $event)">
+                      <mat-icon>close</mat-icon>
+                    </button>
+                  </div>
+
+                  <div class="vr-node-sub-row">
+                    <div class="vr-node-sub" [attr.title]="nodeSubtitle(node)">{{ nodeSubtitle(node) }}</div>
+                    @if (node.kind === 'effect' && node.effect) {
+                      <button
+                        type="button"
+                        class="vr-node-prio-chip"
+                        [class.muted]="node.effect.enabled === false"
+                        (click)="toggleEffectMuted(node.id, $event)"
+                        [title]="(node.effect.enabled === false ? 'Unmute' : 'Mute') + ' rule · Priority ' + (node.effect.priority ?? 100)">
+                        P{{ node.effect.priority ?? 100 }}
+                      </button>
+                    }
+                  </div>
+
+                  <div class="vr-node-ports">
+                    @if (node.kind !== 'condition') {
+                      <button
+                        type="button"
+                        class="vr-port in"
+                        [class.ready]="canAcceptWire(node)"
+                        (click)="completeWiring(node.id, $event)"
+                        [attr.aria-label]="'Connect input to ' + nodeSummaryTitle(node)"
+                        title="Input port (click after selecting upstream output)">
+                        <span class="vr-port-dot"></span>
+                        <span>in</span>
+                      </button>
+                    } @else {
+                      <span class="vr-kind-pill">Condition</span>
+                    }
+
+                    @if (node.kind !== 'target') {
+                      <button
+                        type="button"
+                        class="vr-port out"
+                        [class.wiring]="wiringFromNodeId() === node.id"
+                        (click)="startWiring(node.id, $event)"
+                        [attr.aria-label]="'Start wire from ' + nodeSummaryTitle(node)"
+                        title="Output port (click to wire downstream)">
+                        <span>out</span>
+                        <span class="vr-port-dot"></span>
+                      </button>
+                    } @else {
+                      <span class="vr-kind-pill">Target</span>
+                    }
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+        } @else if (centerView() === 'table') {
+          <div class="vr-table-toolbar">
+            <button
+              type="button"
+              class="vr-add-chip quick"
+              [class.active]="quickRuleOpen()"
+              (click)="toggleQuickRuleBar()">
+              <mat-icon>bolt</mat-icon>
+              <span>{{ quickRuleOpen() ? 'Hide Quick Rule' : '+ Add Quick Rule' }}</span>
+            </button>
+            <input
+              type="search"
+              class="vr-inline-input"
+              [value]="tableSearch()"
+              (input)="tableSearch.set($any($event.target).value)"
+              placeholder="Filter rules, fields, messages…"
+              aria-label="Filter rules table" />
+            <div class="seg-group" role="tablist" aria-label="Filter rules by status">
+              <button type="button" class="seg-btn" [class.active]="tableFilter() === 'all'" (click)="tableFilter.set('all')">All ({{ tableRows().length }})</button>
+              <button type="button" class="seg-btn" [class.active]="tableFilter() === 'active'" (click)="tableFilter.set('active')">True</button>
+              <button type="button" class="seg-btn" [class.active]="tableFilter() === 'muted'" (click)="tableFilter.set('muted')">Muted</button>
+              <button type="button" class="seg-btn" [class.active]="tableFilter() === 'warnings'" (click)="tableFilter.set('warnings')">Audit</button>
+            </div>
+            <div class="vr-row push-right">
+              <button type="button" class="vr-table-btn" (click)="setAllEffectsEnabled(true)">Enable All</button>
+              <button type="button" class="vr-table-btn" (click)="setAllEffectsEnabled(false)">Mute All</button>
+            </div>
+          </div>
+          <div class="vr-table-wrap">
+            <table class="vr-table">
+              <thead>
+                <tr>
+                  <th>On</th>
+                  <th>Condition (When)</th>
+                  <th>Effect &amp; Value</th>
+                  <th>Target Field</th>
+                  <th>Prio</th>
+                  <th>Live State</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of filteredTableRows(); track row.id) {
+                  <tr [class.row-active]="row.active" [class.row-warn]="row.warningCount > 0">
+                    <td>
+                      <input
+                        type="checkbox"
+                        [checked]="row.enabled"
+                        (change)="updateEffectNode(row.effectNodeId, { enabled: $any($event.target).checked })"
+                        [attr.aria-label]="'Enable rule for ' + row.targetFieldLabel" />
+                    </td>
+                    <td>
+                      @if (row.isSingleCondition && row.primaryConditionNodeId) {
+                        <div class="vr-row">
+                          <select
+                            class="vr-ctrl vr-inline-select"
+                            [value]="row.primaryFieldId"
+                            (change)="updateConditionNodeById(row.primaryConditionNodeId!, { fieldId: $any($event.target).value })"
+                            [attr.aria-label]="'Condition field for ' + row.targetFieldLabel">
+                            @for (f of doc().fields; track f.id) {
+                              <option [value]="f.id">{{ f.label }}</option>
+                            }
+                          </select>
+                          <select
+                            class="vr-ctrl vr-inline-select"
+                            [value]="row.primaryOperator"
+                            (change)="updateConditionNodeById(row.primaryConditionNodeId!, { operator: $any($event.target).value })"
+                            [attr.aria-label]="'Condition operator for ' + row.targetFieldLabel">
+                            @for (op of getOperatorsForFieldId(row.primaryFieldId); track op.value) {
+                              <option [value]="op.value">{{ op.label }}</option>
+                            }
+                          </select>
+                          @if (operatorNeedsValueFor(row.primaryOperator)) {
+                            @let tblCondFld = getFieldById(row.primaryFieldId);
+                            <select
+                              class="vr-ctrl vr-inline-select"
+                              [value]="row.primaryCompareMode ?? 'constant'"
+                              (change)="updateConditionNodeById(row.primaryConditionNodeId!, { compareMode: $any($event.target).value, compareFieldId: row.primaryCompareFieldId || doc().fields[0]?.id })"
+                              [attr.aria-label]="'Compare mode for ' + row.targetFieldLabel">
+                              <option value="constant">Val</option>
+                              <option value="field">Fld</option>
+                            </select>
+                            @if (row.primaryCompareMode === 'field') {
+                              <select
+                                class="vr-ctrl vr-inline-select"
+                                [value]="row.primaryCompareFieldId"
+                                (change)="updateConditionNodeById(row.primaryConditionNodeId!, { compareFieldId: $any($event.target).value })"
+                                [attr.aria-label]="'Compare field for ' + row.targetFieldLabel">
+                                @for (cf of doc().fields; track cf.id) {
+                                  <option [value]="cf.id">{{ cf.label }}</option>
+                                }
+                              </select>
+                            } @else if (tblCondFld?.enumValues?.length && row.primaryOperator !== 'in' && row.primaryOperator !== 'notIn') {
+                              <select
+                                class="vr-ctrl vr-inline-select"
+                                [value]="row.primaryValue"
+                                (change)="updateConditionNodeById(row.primaryConditionNodeId!, { value: $any($event.target).value })"
+                                [attr.aria-label]="'Condition value for ' + row.targetFieldLabel">
+                                @for (c of tblCondFld!.enumValues!; track c) {
+                                  <option [value]="c">{{ c }}</option>
+                                }
+                              </select>
+                            } @else {
+                              <input
+                                type="text"
+                                class="vr-ctrl vr-inline-input"
+                                [value]="row.primaryValue"
+                                (input)="updateConditionNodeById(row.primaryConditionNodeId!, { value: $any($event.target).value })"
+                                [attr.aria-label]="'Condition value for ' + row.targetFieldLabel" />
+                            }
+                          }
+                        </div>
+                      } @else {
+                        <span class="vr-table-cond" [attr.title]="row.conditionText">{{ row.conditionText }}</span>
+                      }
+                      @if (row.warningCount > 0) {
+                        <div class="vr-table-warn" [attr.title]="row.warningText">{{ row.warningText }}</div>
+                      }
+                    </td>
+                    <td>
+                      <div class="vr-row">
+                        <select
+                          class="vr-ctrl vr-inline-select"
+                          [value]="row.effectType"
+                          (change)="updateEffectNode(row.effectNodeId, { effectType: $any($event.target).value })"
+                          [attr.aria-label]="'Effect for ' + row.targetFieldLabel">
+                          <option value="required">required</option>
+                          <option value="disabled">disabled</option>
+                          <option value="hidden">hidden</option>
+                          <option value="setValue">setValue</option>
+                          <option value="clearValue">clearValue</option>
+                          <option value="min">min</option>
+                          <option value="max">max</option>
+                          <option value="pattern">pattern</option>
+                          <option value="customError">customError</option>
+                        </select>
+                        @if (row.effectType === 'setValue' || row.effectType === 'min' || row.effectType === 'max' || row.effectType === 'pattern' || row.effectType === 'customError') {
+                          <input
+                            type="text"
+                            class="vr-inline-input vr-tbl-val"
+                            [value]="row.effectValue"
+                            (input)="updateEffectNode(row.effectNodeId, { setValue: $any($event.target).value })"
+                            [placeholder]="row.effectType === 'pattern' ? 'regex' : row.effectType === 'customError' ? 'error' : 'value'"
+                            [attr.aria-label]="'Effect argument for ' + row.targetFieldLabel" />
+                        }
+                        <input
+                          type="text"
+                          class="vr-inline-input vr-tbl-msg"
+                          [value]="row.message"
+                          (input)="updateEffectNode(row.effectNodeId, { message: $any($event.target).value })"
+                          placeholder="Reason / message…"
+                          [attr.aria-label]="'Rule message for ' + row.targetFieldLabel" />
+                      </div>
+                    </td>
+                    <td>
+                      <select
+                        class="vr-ctrl vr-inline-select"
+                        [value]="row.targetFieldId"
+                        (change)="updateTargetNodeById(row.targetNodeId, $any($event.target).value)"
+                        [attr.aria-label]="'Target field for rule ' + row.id">
+                        @for (f of doc().fields; track f.id) {
+                          <option [value]="f.id">{{ f.label }}</option>
+                        }
+                      </select>
+                    </td>
+                    <td>
+                      <input
+                        type="number"
+                        class="vr-prio-input"
+                        [value]="row.priority"
+                        (input)="updateEffectNode(row.effectNodeId, { priority: +$any($event.target).value || 100 })"
+                        [attr.aria-label]="'Priority for rule ' + row.id" />
+                    </td>
+                    <td>
+                      <span class="vr-live-pill" [class.on]="row.active">
+                        {{ !row.enabled ? 'MUTED' : row.active ? 'TRUE' : 'FALSE' }}
+                      </span>
+                    </td>
+                    <td>
+                      <div class="vr-row">
+                        <button
+                          type="button"
+                          class="vr-table-btn"
+                          (click)="focusNodeFromOutside(row.effectNodeId)">
+                          Inspect
+                        </button>
+                        <button
+                          type="button"
+                          class="vr-table-btn"
+                          (click)="cloneRule(row.effectNodeId)"
+                          title="Duplicate this rule chain">
+                          Clone
+                        </button>
+                        <button
+                          type="button"
+                          class="vr-table-btn"
+                          (click)="removeNode(row.effectNodeId)"
+                          title="Remove this rule effect">
+                          Delete
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td colspan="7" class="vr-empty-td">
+                      No complete rules yet. Click <strong>+ Add Quick Rule</strong> above or wire blocks on the Canvas.
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else if (centerView() === 'sql') {
+          <!-- Dynamic Database Table Structure + INSERT / UPDATE / MERGE SQL View -->
+          <div class="vr-codegen-pane">
+            <div class="vr-codegen-bar">
+              <div class="seg-group" role="radiogroup" aria-label="SQL dialect">
+                <button type="button" class="seg-btn" [class.active]="sqlDialect() === 'sqlserver'" (click)="sqlDialect.set('sqlserver')">SQL Server</button>
+                <button type="button" class="seg-btn" [class.active]="sqlDialect() === 'postgresql'" (click)="sqlDialect.set('postgresql')">PostgreSQL</button>
+                <button type="button" class="seg-btn" [class.active]="sqlDialect() === 'mysql'" (click)="sqlDialect.set('mysql')">MySQL</button>
+              </div>
+
+              <div class="seg-group" role="radiogroup" aria-label="SQL script scope">
+                <button type="button" class="seg-btn" [class.active]="sqlMode() === 'full'" (click)="sqlMode.set('full')">DDL + Upsert</button>
+                <button type="button" class="seg-btn" [class.active]="sqlMode() === 'ddl'" (click)="sqlMode.set('ddl')">CREATE Tables</button>
+                <button type="button" class="seg-btn" [class.active]="sqlMode() === 'upsert'" (click)="sqlMode.set('upsert')">INSERT / UPDATE</button>
+                <button type="button" class="seg-btn" [class.active]="sqlMode() === 'sp'" (click)="sqlMode.set('sp')" title="Stored procedure / function to fetch 1, multiple, or all rule sets in an API endpoint">Get Rule SP (API)</button>
+              </div>
+
+              <div class="vr-row push-right">
+                <button type="button" class="dt-btn-secondary" (click)="copySqlScript()">
+                  <mat-icon>content_copy</mat-icon>
+                  <span>Copy SQL</span>
+                </button>
+                <button type="button" class="dt-btn-primary" (click)="downloadSqlScript()">
+                  <mat-icon>download</mat-icon>
+                  <span>Download .sql</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="vr-codegen-editor">
+              <app-code-editor
+                [value]="generatedSqlScript()"
+                [readOnly]="true"
+                language="sql"
+                height="clamp(280px, calc(100dvh - 420px), 520px)"
+                ariaLabel="Generated SQL schema and dynamic upsert queries" />
+            </div>
+          </div>
+        } @else if (centerView() === 'angular') {
+          <!-- Generic Angular Service (.ts) Generator View -->
+          <div class="vr-codegen-pane">
+            <div class="vr-codegen-bar">
+              <label class="vr-inline-field">
+                <span>Service Class</span>
+                <input
+                  type="text"
+                  class="vr-name-input"
+                  [value]="serviceClassName()"
+                  (input)="serviceClassName.set($any($event.target).value)"
+                  placeholder="DynamicValidationRuleService"
+                  aria-label="Angular service class name" />
+              </label>
+
+              <label class="vr-check-row">
+                <input
+                  type="checkbox"
+                  [checked]="includePresetInService()"
+                  (change)="includePresetInService.set($any($event.target).checked)" />
+                <span>Embed current rule set constant</span>
+              </label>
+
+              <div class="vr-row push-right">
+                <button type="button" class="dt-btn-secondary" (click)="copyAngularService()">
+                  <mat-icon>content_copy</mat-icon>
+                  <span>Copy Service (.ts)</span>
+                </button>
+                <button type="button" class="dt-btn-primary" (click)="downloadAngularService()">
+                  <mat-icon>download</mat-icon>
+                  <span>Download .ts</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="vr-codegen-editor">
+              <app-code-editor
+                [value]="generatedAngularService()"
+                [readOnly]="true"
+                language="typescript"
+                height="clamp(280px, calc(100dvh - 420px), 520px)"
+                ariaLabel="Generated generic Angular validation rule service" />
+            </div>
+          </div>
+        } @else {
+          <!-- Backend Server Validators (TS / C#) & Unit Test Spec Export -->
+          <div class="vr-codegen-pane">
+            <div class="vr-codegen-bar">
+              <div class="seg-group" role="radiogroup" aria-label="Server validator or unit test export target">
+                <button type="button" class="seg-btn" [class.active]="serverTarget() === 'typescript'" (click)="serverTarget.set('typescript')">TypeScript Server</button>
+                <button type="button" class="seg-btn" [class.active]="serverTarget() === 'csharp'" (click)="serverTarget.set('csharp')">C# Validator</button>
+                <button type="button" class="seg-btn" [class.active]="serverTarget() === 'spec'" (click)="serverTarget.set('spec')">Form Tests (.spec.ts)</button>
+              </div>
+
+              @if (serverTarget() === 'csharp') {
+                <div class="seg-group" role="radiogroup" aria-label="C# validator style">
+                  <button type="button" class="seg-btn" [class.active]="csharpStyle() === 'validatable'" (click)="csharpStyle.set('validatable')">IValidatableObject</button>
+                  <button type="button" class="seg-btn" [class.active]="csharpStyle() === 'fluent'" (click)="csharpStyle.set('fluent')">+ FluentValidation</button>
+                </div>
+              }
+
+              <div class="vr-row push-right">
+                <button type="button" class="dt-btn-secondary" (click)="copyServerOrSpecCode()">
+                  <mat-icon>content_copy</mat-icon>
+                  <span>Copy Code</span>
+                </button>
+                <button type="button" class="dt-btn-primary" (click)="downloadServerOrSpecCode()">
+                  <mat-icon>download</mat-icon>
+                  <span>Download</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="vr-codegen-editor">
+              <app-code-editor
+                [value]="generatedServerOrSpecCode()"
+                [readOnly]="true"
+                [language]="serverTarget() === 'csharp' ? 'csharp' : 'typescript'"
+                height="clamp(280px, calc(100dvh - 420px), 520px)"
+                ariaLabel="Generated backend validator or unit test suite" />
+            </div>
+          </div>
+        }
+      </mat-card>
+
+      @if (!inspectorCollapsed()) {
+        <mat-card class="vr-right-card">
+          <div class="dt-panel-header vr-right-head">
+            <div class="seg-group" role="tablist" aria-label="Rule inspector tabs">
+              <button
+                type="button"
+                role="tab"
+                class="seg-btn"
+                [class.active]="rightTab() === 'inspector'"
+                [attr.aria-selected]="rightTab() === 'inspector'"
+                (click)="rightTab.set('inspector')">
+                Inspector
+              </button>
+              <button
+                type="button"
+                role="tab"
+                class="seg-btn"
+                [class.active]="rightTab() === 'test'"
+                [attr.aria-selected]="rightTab() === 'test'"
+                (click)="rightTab.set('test')">
+                Live Test
+              </button>
+              <button
+                type="button"
+                role="tab"
+                class="seg-btn"
+                [class.active]="rightTab() === 'diagnostics'"
+                [attr.aria-selected]="rightTab() === 'diagnostics'"
+                (click)="rightTab.set('diagnostics')">
+                Audit ({{ errorOrWarningCount() }})
+              </button>
+            </div>
+          </div>
+
+          <div class="vr-right-body">
+            @if (rightTab() === 'inspector') {
+              @if (selectedNode(); as sel) {
+                <div class="vr-inspector-box">
+                  <div class="vr-inspector-title">
+                    <mat-icon>{{ nodeIcon(sel) }}</mat-icon>
+                    <span>{{ nodeSummaryTitle(sel) }}</span>
+                  </div>
+
+                  @if (sel.kind === 'condition' && sel.condition) {
+                    <label class="vr-field-ctrl">
+                      <span>Driving Field</span>
+                      <select
+                        class="vr-ctrl"
+                        [value]="sel.condition.fieldId"
+                        (change)="updateSelectedCondition({ fieldId: $any($event.target).value })">
+                        @for (f of doc().fields; track f.id) {
+                          <option [value]="f.id">{{ f.label }} ({{ f.type }})</option>
+                        }
+                      </select>
+                    </label>
+
+                    <label class="vr-field-ctrl">
+                      <span>Operator</span>
+                      <select
+                        class="vr-ctrl"
+                        [value]="sel.condition.operator"
+                        (change)="updateSelectedCondition({ operator: $any($event.target).value })">
+                        @for (op of selectedConditionOperators(); track op.value) {
+                          <option [value]="op.value">{{ op.label }}</option>
+                        }
+                      </select>
+                    </label>
+
+                    @if (selectedConditionNeedsValue()) {
+                      <div class="vr-field-ctrl">
+                        <span>Compare Against</span>
+                        <div class="seg-group" role="radiogroup" aria-label="Condition comparison target mode">
+                          <button
+                            type="button"
+                            class="seg-btn"
+                            [class.active]="(sel.condition.compareMode ?? 'constant') === 'constant'"
+                            (click)="updateSelectedCondition({ compareMode: 'constant' })">
+                            Constant
+                          </button>
+                          <button
+                            type="button"
+                            class="seg-btn"
+                            [class.active]="sel.condition.compareMode === 'field'"
+                            (click)="updateSelectedCondition({ compareMode: 'field', compareFieldId: sel.condition.compareFieldId || doc().fields[0]?.id })">
+                            Other Field
+                          </button>
+                        </div>
+                      </div>
+
+                      @if (sel.condition.compareMode === 'field') {
+                        <label class="vr-field-ctrl">
+                          <span>Compare Target Field</span>
+                          <select
+                            class="vr-ctrl"
+                            [value]="sel.condition.compareFieldId || doc().fields[0]?.id"
+                            (change)="updateSelectedCondition({ compareFieldId: $any($event.target).value })">
+                            @for (cf of doc().fields; track cf.id) {
+                              <option [value]="cf.id">{{ cf.label }} ({{ cf.type }})</option>
+                            }
+                          </select>
+                        </label>
+                      } @else {
+                        @let cField = selectedConditionField();
+                        @if (cField?.type === 'enum' && cField?.enumValues?.length && (sel.condition.operator === 'in' || sel.condition.operator === 'notIn')) {
+                          <div class="vr-field-ctrl">
+                            <span>Pick Enum Values</span>
+                            <div class="vr-row">
+                              @for (choice of cField!.enumValues!; track choice) {
+                                <button
+                                  type="button"
+                                  class="vr-choice-chip"
+                                  [class.active]="isEnumChoiceSelected(choice)"
+                                  [attr.aria-pressed]="isEnumChoiceSelected(choice)"
+                                  (click)="toggleEnumChoiceInCondition(choice)">
+                                  {{ choice }}
+                                </button>
+                              }
+                            </div>
+                          </div>
+                        } @else if (cField?.type === 'enum' && cField?.enumValues?.length) {
+                          <label class="vr-field-ctrl">
+                            <span>Comparison Value</span>
+                            <select
+                              class="vr-ctrl"
+                              [value]="sel.condition.value"
+                              (change)="updateSelectedCondition({ value: $any($event.target).value })">
+                              @for (choice of cField!.enumValues!; track choice) {
+                                <option [value]="choice">{{ choice }}</option>
+                              }
+                            </select>
+                          </label>
+                        } @else if (cField?.type === 'boolean') {
+                          <label class="vr-field-ctrl">
+                            <span>Comparison Value</span>
+                            <select
+                              class="vr-ctrl"
+                              [value]="sel.condition.value || 'true'"
+                              (change)="updateSelectedCondition({ value: $any($event.target).value })">
+                              <option value="true">true</option>
+                              <option value="false">false</option>
+                            </select>
+                          </label>
+                        } @else {
+                          <label class="vr-field-ctrl">
+                            <span>Comparison Value</span>
+                            <input
+                              class="vr-ctrl"
+                              [type]="cField?.type === 'number' || cField?.type === 'integer' ? 'number' : cField?.type === 'date' ? 'date' : 'text'"
+                              [value]="sel.condition.value"
+                              (input)="updateSelectedCondition({ value: $any($event.target).value })" />
+                          </label>
+                        }
+                      }
+                    }
+
+                    <div class="vr-row">
+                      <button type="button" class="pill-btn" (click)="addBlock('group', { combinator: 'AND', connectFromId: sel.id })">
+                        → + AND Group
+                      </button>
+                      <button type="button" class="pill-btn" (click)="addBlock('group', { combinator: 'OR', connectFromId: sel.id })">
+                        → + OR Group
+                      </button>
+                      <button type="button" class="pill-btn" (click)="addBlock('effect', { effectType: 'required', connectFromId: sel.id })">
+                        → + Effect
+                      </button>
+                    </div>
+                  } @else if (sel.kind === 'group' && sel.group) {
+                    <div class="vr-field-ctrl">
+                      <span>Logic Combinator</span>
+                      <div class="seg-group" role="radiogroup" aria-label="Group combinator">
+                        <button
+                          type="button"
+                          class="seg-btn"
+                          [class.active]="sel.group.combinator === 'AND'"
+                          (click)="updateSelectedGroup({ combinator: 'AND' })">
+                          AND (All)
+                        </button>
+                        <button
+                          type="button"
+                          class="seg-btn"
+                          [class.active]="sel.group.combinator === 'OR'"
+                          (click)="updateSelectedGroup({ combinator: 'OR' })">
+                          OR (Any)
+                        </button>
+                      </div>
+                    </div>
+
+                    <label class="vr-check-row">
+                      <input
+                        type="checkbox"
+                        [checked]="!!sel.group.negate"
+                        (change)="updateSelectedGroup({ negate: $any($event.target).checked })" />
+                      <span>Negate result (NOT group)</span>
+                    </label>
+
+                    <label class="vr-field-ctrl">
+                      <span>Group Label</span>
+                      <input
+                        class="vr-ctrl"
+                        type="text"
+                        [value]="sel.group.label || ''"
+                        (input)="updateSelectedGroup({ label: $any($event.target).value })"
+                        placeholder="Optional group description" />
+                    </label>
+
+                    <div class="vr-row">
+                      <button type="button" class="pill-btn" (click)="addBlock('condition', { connectToId: sel.id })">
+                        + Nest Condition
+                      </button>
+                      <button type="button" class="pill-btn" (click)="addBlock('group', { combinator: 'OR', connectToId: sel.id })">
+                        + Nest Sub-Group
+                      </button>
+                      <button type="button" class="pill-btn" (click)="addBlock('effect', { effectType: 'required', connectFromId: sel.id })">
+                        → + Effect
+                      </button>
+                    </div>
+                  } @else if (sel.kind === 'effect' && sel.effect) {
+                    <div class="vr-field-ctrl">
+                      <span>Effect Applied to Target</span>
+                      <div class="seg-group vr-wrap-seg" role="radiogroup" aria-label="Effect type">
+                        <button type="button" class="seg-btn" [class.active]="sel.effect.effectType === 'required'" (click)="updateEffectNode(sel.id, { effectType: 'required' })">Required</button>
+                        <button type="button" class="seg-btn" [class.active]="sel.effect.effectType === 'disabled'" (click)="updateEffectNode(sel.id, { effectType: 'disabled' })">Disabled</button>
+                        <button type="button" class="seg-btn" [class.active]="sel.effect.effectType === 'hidden'" (click)="updateEffectNode(sel.id, { effectType: 'hidden' })">Hidden</button>
+                        <button type="button" class="seg-btn" [class.active]="sel.effect.effectType === 'setValue'" (click)="updateEffectNode(sel.id, { effectType: 'setValue' })">Set Value</button>
+                        <button type="button" class="seg-btn" [class.active]="sel.effect.effectType === 'clearValue'" (click)="updateEffectNode(sel.id, { effectType: 'clearValue' })">Clear</button>
+                        <button type="button" class="seg-btn" [class.active]="sel.effect.effectType === 'min'" (click)="updateEffectNode(sel.id, { effectType: 'min' })">Min</button>
+                        <button type="button" class="seg-btn" [class.active]="sel.effect.effectType === 'max'" (click)="updateEffectNode(sel.id, { effectType: 'max' })">Max</button>
+                        <button type="button" class="seg-btn" [class.active]="sel.effect.effectType === 'pattern'" (click)="updateEffectNode(sel.id, { effectType: 'pattern' })">Regex</button>
+                        <button type="button" class="seg-btn" [class.active]="sel.effect.effectType === 'customError'" (click)="updateEffectNode(sel.id, { effectType: 'customError' })">Error</button>
+                      </div>
+                    </div>
+
+                    <div class="vr-row between">
+                      <label class="vr-check-row">
+                        <input
+                          type="checkbox"
+                          [checked]="sel.effect.enabled !== false"
+                          (change)="updateEffectNode(sel.id, { enabled: $any($event.target).checked })" />
+                        <span>Rule Enabled</span>
+                      </label>
+                      <label class="vr-inline-field">
+                        <span>Priority</span>
+                        <input
+                          class="vr-ctrl vr-prio-input"
+                          type="number"
+                          [value]="sel.effect.priority ?? 100"
+                          (input)="updateEffectNode(sel.id, { priority: +$any($event.target).value || 100 })" />
+                      </label>
+                    </div>
+
+                    @if (sel.effect.effectType === 'setValue' || sel.effect.effectType === 'clearValue') {
+                      <div class="vr-row between">
+                        @if (sel.effect.effectType === 'setValue') {
+                          <label class="vr-check-row">
+                            <input
+                              type="checkbox"
+                              [checked]="!!sel.effect.onlyIfEmpty"
+                              (change)="updateEffectNode(sel.id, { onlyIfEmpty: $any($event.target).checked })" />
+                            <span>Only if empty</span>
+                          </label>
+                        }
+                        <label class="vr-check-row">
+                          <input
+                            type="checkbox"
+                            [checked]="!!sel.effect.resetOnFalse"
+                            (change)="updateEffectNode(sel.id, { resetOnFalse: $any($event.target).checked })" />
+                          <span>Reset when rule turns false</span>
+                        </label>
+                      </div>
+                    }
+
+                    @if (sel.effect.effectType === 'min' || sel.effect.effectType === 'max' || sel.effect.effectType === 'pattern' || sel.effect.effectType === 'customError') {
+                      <label class="vr-field-ctrl">
+                        <span>
+                          {{ sel.effect.effectType === 'pattern' ? 'Regex Pattern' : sel.effect.effectType === 'customError' ? 'Error Text' : 'Constraint Number' }}
+                        </span>
+                        <input
+                          class="vr-ctrl"
+                          [type]="sel.effect.effectType === 'min' || sel.effect.effectType === 'max' ? 'number' : 'text'"
+                          [value]="sel.effect.setValue ?? ''"
+                          (input)="updateEffectNode(sel.id, { setValue: $any($event.target).value })"
+                          placeholder="Constraint value…" />
+                      </label>
+                    }
+
+                      @if (sel.effect.effectType === 'setValue') {
+                        @let tField = selectedEffectTargetField();
+                        @if (tField?.type === 'boolean') {
+                          <label class="vr-field-ctrl">
+                            <span>Value to Assign ({{ tField!.label }})</span>
+                            <select
+                              class="vr-ctrl"
+                              [value]="sel.effect.setValue || 'true'"
+                              (change)="updateEffectNode(sel.id, { setValue: $any($event.target).value })">
+                              <option value="true">true</option>
+                              <option value="false">false</option>
+                            </select>
+                          </label>
+                        } @else if (tField?.type === 'enum' && tField?.enumValues?.length) {
+                          <label class="vr-field-ctrl">
+                            <span>Value to Assign ({{ tField!.label }})</span>
+                            <select
+                              class="vr-ctrl"
+                              [value]="sel.effect.setValue || tField!.enumValues![0]"
+                              (change)="updateEffectNode(sel.id, { setValue: $any($event.target).value })">
+                              @for (choice of tField!.enumValues!; track choice) {
+                                <option [value]="choice">{{ choice }}</option>
+                              }
+                            </select>
+                          </label>
+                        } @else {
+                          <label class="vr-field-ctrl">
+                            <span>Value to Assign</span>
+                            <input
+                              class="vr-ctrl"
+                              [type]="tField?.type === 'number' || tField?.type === 'integer' ? 'number' : tField?.type === 'date' ? 'date' : 'text'"
+                              [value]="sel.effect.setValue ?? ''"
+                              (input)="updateEffectNode(sel.id, { setValue: $any($event.target).value })"
+                              placeholder="Value assigned when rule fires…" />
+                          </label>
+                        }
+                      }
+
+                    <label class="vr-field-ctrl">
+                      <span>Validation / Helper Message</span>
+                      <input
+                        class="vr-ctrl"
+                        type="text"
+                        [value]="sel.effect.message || ''"
+                        (input)="updateEffectNode(sel.id, { message: $any($event.target).value })"
+                        placeholder="Reason shown when rule fires…" />
+                    </label>
+
+                    <div class="vr-row vr-quick-target-row">
+                      <select
+                        class="vr-ctrl"
+                        [value]="quickTargetFieldId()"
+                        (change)="quickTargetFieldId.set($any($event.target).value)"
+                        aria-label="Target field to connect">
+                        @for (f of doc().fields; track f.id) {
+                          <option [value]="f.id">{{ f.label }}</option>
+                        }
+                      </select>
+                      <button
+                        type="button"
+                        class="pill-btn"
+                        (click)="addBlock('target', { fieldId: quickTargetFieldId(), connectFromId: sel.id })">
+                        → + Target
+                      </button>
+                      <button
+                        type="button"
+                        class="pill-btn"
+                        (click)="cloneRule(sel.id)"
+                        title="Clone this entire rule chain">
+                        Clone Rule
+                      </button>
+                    </div>
+                  } @else if (sel.kind === 'target' && sel.target) {
+                    <label class="vr-field-ctrl">
+                      <span>Target Field</span>
+                      <select
+                        class="vr-ctrl"
+                        [value]="sel.target.fieldId"
+                        (change)="updateSelectedTargetField($any($event.target).value)">
+                        @for (f of doc().fields; track f.id) {
+                          <option [value]="f.id">{{ f.label }}</option>
+                        }
+                      </select>
+                    </label>
+                  }
+
+                  <div class="vr-english-box">
+                    <strong>Plain-English Preview</strong>
+                    <p>{{ selectedNodePlainEnglish() }}</p>
+                  </div>
+                </div>
+              }
+
+              <div class="vr-rules-english-list">
+                <strong>All Rules in Plain English ({{ ruleSummaries().length }})</strong>
+                @for (summary of ruleSummaries(); track summary.id) {
+                  <button
+                    type="button"
+                    class="vr-english-item"
+                    [class.active]="summary.active"
+                    [class.conflict]="summary.hasConflict"
+                    (click)="focusNodeFromOutside(summary.effectNodeId)">
+                    <span class="vr-live-pill" [class.on]="summary.active">{{ summary.active ? 'TRUE' : 'FALSE' }}</span>
+                    <span>{{ summary.sentence }}</span>
+                  </button>
+                } @empty {
+                  <div class="vr-muted-note">Connect Condition/Group → Effect → Target blocks to generate plain-English rules.</div>
+                }
+              </div>
+            } @else if (rightTab() === 'test') {
+              <div class="vr-row between vr-muted-meta">
+                <span class="vr-live-pill" [class.on]="liveValidationSummary().valid" [class.err]="!liveValidationSummary().valid">
+                  {{ liveValidationSummary().valid ? 'FORM VALID' : liveValidationSummary().totalErrors + ' ERROR(S)' }}
+                </span>
+                <span>Active: {{ evalResult().activeEffectCount }}</span>
+                <label class="vr-check-row">
+                  <input
+                    type="checkbox"
+                    [checked]="realFormMode()"
+                    (change)="realFormMode.set($any($event.target).checked)" />
+                  <span>Lock/Hide</span>
+                </label>
+                <button type="button" class="pill-btn" (click)="resetTestValues()">Reset</button>
+              </div>
+
+              @if (!liveValidationSummary().valid) {
+                <div class="vr-test-summary-errs" role="status">
+                  @for (fail of liveValidationSummary().failingFields; track fail.fieldId) {
+                    <div><strong>{{ fail.label }}:</strong> {{ fail.errors.join(' · ') }}</div>
+                  }
+                </div>
+              }
+
+              <div class="vr-row">
+                <input
+                  type="text"
+                  class="vr-ctrl vr-inline-input"
+                  [value]="newScenarioName()"
+                  (input)="newScenarioName.set($any($event.target).value)"
+                  placeholder="Save test case name…"
+                  aria-label="Test scenario name" />
+                <button type="button" class="pill-btn" (click)="saveCurrentScenario()">+ Save Case</button>
+                @for (sc of savedScenarios(); track sc.id) {
+                  <span class="vr-scenario-chip">
+                    <button type="button" class="vr-scenario-apply" (click)="applyScenario(sc.values)">{{ sc.name }}</button>
+                    <button type="button" class="vr-scenario-del" (click)="removeScenario(sc.id)" [attr.aria-label]="'Delete ' + sc.name">×</button>
+                  </span>
+                }
+              </div>
+
+              <div class="vr-test-fields">
+                @for (f of doc().fields; track f.id) {
+                  @if (!isArrayWildcardField(f.id)) {
+                  @let eff = evalResult().fieldStates[f.id];
+                  @let isLocked = realFormMode() && !!eff?.disabled;
+                  @let isConcealed = realFormMode() && !!eff?.hidden;
+                  <div
+                    class="vr-test-card"
+                    [class.is-req]="eff?.required"
+                    [class.is-dis]="eff?.disabled"
+                    [class.is-hid]="eff?.hidden"
+                    [class.is-conflict]="eff?.conflict">
+                    <div class="vr-row between vr-test-top">
+                      <label [attr.for]="'vr-test-' + f.id">
+                        {{ f.label }}@if (eff?.required) {<em class="vr-req-star">*</em>}
+                      </label>
+                      <div class="vr-test-chips">
+                        @if (eff?.required) { <span class="vr-chip req">Required</span> }
+                        @if (eff?.disabled) { <span class="vr-chip dis">Disabled</span> }
+                        @if (eff?.hidden) { <span class="vr-chip hid">Hidden</span> }
+                        @if (eff?.hasValueOverride) { <span class="vr-chip req">Auto-Set</span> }
+                        @if (eff?.conflict) { <span class="vr-chip conflict">Conflict</span> }
+                      </div>
+                    </div>
+
+                    @if (isConcealed) {
+                      <div class="vr-hidden-notice">Hidden by active rule (uncheck "Lock/Hide" above to inspect value)</div>
+                    } @else if (f.type === 'boolean') {
+                      <label class="vr-check-row">
+                        <input
+                          [id]="'vr-test-' + f.id"
+                          type="checkbox"
+                          [disabled]="isLocked"
+                          [checked]="!!(eff?.hasValueOverride ? eff!.assignedValue : doc().testValues[f.id])"
+                          (change)="setTestValue(f, $any($event.target).checked)" />
+                        <span>{{ (eff?.hasValueOverride ? eff!.assignedValue : doc().testValues[f.id]) ? 'Checked (true)' : 'Unchecked (false)' }}</span>
+                      </label>
+                    } @else if (f.type === 'enum' && f.enumValues?.length) {
+                      <select
+                        class="vr-ctrl"
+                        [id]="'vr-test-' + f.id"
+                        [disabled]="isLocked"
+                        [value]="eff?.hasValueOverride ? eff!.assignedValue : (doc().testValues[f.id] ?? '')"
+                        (change)="setTestValue(f, $any($event.target).value)">
+                        <option value="">-- Blank / Unset --</option>
+                        @for (opt of f.enumValues!; track opt) {
+                          <option [value]="opt">{{ opt }}</option>
+                        }
+                      </select>
+                    } @else {
+                      <input
+                        class="vr-ctrl"
+                        [id]="'vr-test-' + f.id"
+                        [disabled]="isLocked"
+                        [type]="f.type === 'number' || f.type === 'integer' ? 'number' : f.type === 'date' ? 'date' : 'text'"
+                        [value]="eff?.hasValueOverride ? eff!.assignedValue : (doc().testValues[f.id] ?? '')"
+                        (input)="setTestValue(f, $any($event.target).value)"
+                        [placeholder]="eff?.disabled ? 'Disabled by active rule' : eff?.hidden ? 'Hidden by active rule' : 'Enter test value…'" />
+                    }
+
+                    @if (eff?.messages?.length) {
+                      <div class="vr-test-msg">{{ eff!.messages.join(' • ') }}</div>
+                    }
+                    @if (eff?.validationErrors?.length) {
+                      <div class="vr-test-conflict">{{ eff!.validationErrors.join(' • ') }}</div>
+                    }
+                    @if (eff?.conflictDetail) {
+                      <div class="vr-test-conflict">{{ eff!.conflictDetail }}</div>
+                    }
+                  </div>
+                  }
+                }
+
+                @for (arrGrp of arrayFieldGroups(); track arrGrp.arrayKey) {
+                  @let rows = getArrayTestRows(arrGrp.arrayKey);
+                  <div class="vr-array-test-box">
+                    <div class="vr-row between vr-muted-meta">
+                      <strong>FormArray: {{ arrGrp.arrayKey }} ({{ rows.length }} rows)</strong>
+                      <button type="button" class="pill-btn" (click)="addArrayTestRow(arrGrp.arrayKey)">+ Add Row</button>
+                    </div>
+                    @for (rowObj of rows; track $index) {
+                      @let rowIdx = $index;
+                      @let rowEvalMap = evalResult().arrayRowStates?.[arrGrp.arrayKey]?.[rowIdx];
+                      <div class="vr-array-row-card">
+                        <div class="vr-row between">
+                          <span>Row #{{ rowIdx + 1 }}</span>
+                          <button type="button" class="vr-table-btn" (click)="removeArrayTestRow(arrGrp.arrayKey, rowIdx)">Remove</button>
+                        </div>
+                        @for (col of arrGrp.cols; track col.field.id) {
+                          @let cellEff = rowEvalMap?.[col.field.id];
+                          <div class="vr-field-ctrl">
+                            <span>
+                              {{ col.field.label }}@if (cellEff?.required) {<em class="vr-req-star">*</em>}
+                              @if (cellEff?.disabled) { (disabled) }
+                            </span>
+                            <input
+                              class="vr-ctrl"
+                              [type]="col.field.type === 'number' || col.field.type === 'integer' ? 'number' : 'text'"
+                              [disabled]="realFormMode() && !!cellEff?.disabled"
+                              [value]="rowObj[col.itemPath] ?? ''"
+                              (input)="updateArrayTestCell(arrGrp.arrayKey, rowIdx, col, $any($event.target).value)" />
+                            @if (cellEff?.validationErrors?.length) {
+                              <span class="vr-test-conflict">{{ cellEff!.validationErrors.join(' • ') }}</span>
+                            }
+                          </div>
+                        }
+                      </div>
+                    } @empty {
+                      <div class="vr-muted-note">Click "+ Add Row" to simulate FormArray items interactively.</div>
+                    }
+                  </div>
+                }
+              </div>
+            } @else {
+              <div class="vr-version-diff-box">
+                <div class="vr-row between">
+                  <strong>Version Diff vs Baseline</strong>
+                  <span class="vr-muted-note">
+                    {{ versionDiff().breakingCount }} breaking · {{ versionDiff().items.length }} total
+                  </span>
+                </div>
+                <div class="vr-row">
+                  <button type="button" class="pill-btn" (click)="captureBaseline()" title="Save current rules as the comparison baseline">
+                    Set Baseline
+                  </button>
+                  <button type="button" class="pill-btn" (click)="openIoDrawer('import-baseline')" title="Paste older v1 rule JSON to compare">
+                    Load v1 JSON
+                  </button>
+                  <button type="button" class="pill-btn" (click)="openVersionDiffInContractDiff()" title="Open baseline & current rule set side-by-side in Contract Diff">
+                    Contract Diff
+                  </button>
+                </div>
+                @for (item of versionDiff().items; track item.id) {
+                  <div [class]="'vr-diff-item sev-' + item.severity">
+                    <span class="vr-diag-badge">{{ item.severity.toUpperCase() }}</span>
+                    <div class="vr-diff-copy">
+                      <strong>{{ item.title }}</strong>
+                      <span>{{ item.detail }}</span>
+                    </div>
+                  </div>
+                } @empty {
+                  <div class="vr-muted-note">Matches baseline "{{ versionDiff().baseName }}" with 0 breaking changes.</div>
+                }
+              </div>
+
+              <div class="vr-diag-list">
+                @for (diag of diagnostics(); track diag.id) {
+                  <div [class]="'vr-diag-card sev-' + diag.severity">
+                    <div class="vr-diag-head">
+                      <span class="vr-diag-badge">{{ diag.severity.toUpperCase() }}</span>
+                      <strong>{{ diag.title }}</strong>
+                    </div>
+                    <p>{{ diag.detail }}</p>
+                    @if (diag.nodeIds.length > 0) {
+                      <button type="button" class="pill-btn" (click)="focusNodeFromOutside(diag.nodeIds[0])">
+                        Jump to Block
+                      </button>
+                    }
+                  </div>
+                } @empty {
+                  <div class="vr-muted-note">No conflicts, circular dependencies, or unwired blocks found.</div>
+                }
+              </div>
+            }
+          </div>
+        </mat-card>
+      }
+    </div>
+  </div>
+</app-tool-shell>

@@ -1,0 +1,215 @@
+<app-tool-shell toolPath="sql-playground" [hasOptions]="true">
+  <div shellHeaderActions class="dt-header-actions">
+    @for (sample of samples; track sample.id) {
+      <button type="button" class="dt-btn-secondary" (click)="loadSample(sample.id)" [title]="'Load ' + sample.label">
+        <mat-icon>auto_fix_high</mat-icon>
+        <span>{{ sample.label }}</span>
+      </button>
+    }
+    <button type="button" class="dt-btn-secondary" [disabled]="!sqlInput().trim()" (click)="formatQuery()" title="Format SQL keywords and indentation">
+      <mat-icon>format_align_left</mat-icon>
+      <span>Format</span>
+    </button>
+    <button type="button" class="dt-btn-primary" [disabled]="!sqlInput().trim()" (click)="runQuery()" title="Execute SQL in browser (Ctrl+Enter)">
+      <mat-icon>play_arrow</mat-icon>
+      <span>Run SQL</span>
+    </button>
+  </div>
+
+  <ng-container toolOptions>
+    <button
+      type="button"
+      class="pill-btn"
+      [class.active]="mountDrawerOpen()"
+      [attr.aria-pressed]="mountDrawerOpen()"
+      (click)="mountDrawerOpen.update(v => !v)">
+      <mat-icon>add_circle_outline</mat-icon>
+      <span>Mount JSON / CSV Table</span>
+    </button>
+
+    <div class="sp-tables-strip" aria-label="Mounted in-memory SQL tables">
+      @for (tbl of batchResult().tables.length ? batchResult().tables : mountedTables(); track tbl.name) {
+        <div class="sp-table-chip">
+          <button
+            type="button"
+            class="sp-chip-query"
+            (click)="insertSelectForTable(tbl.name)"
+            [title]="'Run SELECT * FROM ' + tbl.name + ' (' + tbl.columns.join(', ') + ')'">
+            <mat-icon>table_chart</mat-icon>
+            <span>{{ tbl.name }} ({{ tbl.rows.length }})</span>
+          </button>
+          <button
+            type="button"
+            class="sp-chip-del"
+            (click)="unmountTable(tbl.name)"
+            [attr.aria-label]="'Unmount ' + tbl.name"
+            title="Unmount table">
+            <mat-icon>close</mat-icon>
+          </button>
+        </div>
+      } @empty {
+        <span class="sp-muted-hint">No mounted JSON/CSV tables — mount one or run CREATE TABLE</span>
+      }
+    </div>
+  </ng-container>
+
+  @if (mountDrawerOpen()) {
+    <mat-card class="sp-mount-card">
+      <div class="dt-panel-header">
+        <span class="dt-panel-title">Mount JSON Array or CSV as SQL Table</span>
+      </div>
+      <div class="sp-mount-body">
+        <div class="sp-mount-controls">
+          <label class="field-label">
+            <span>Table Name</span>
+            <input type="text" class="text-input" [value]="mountTableName()" (input)="mountTableName.set($any($event.target).value)" placeholder="users" />
+          </label>
+          <button type="button" class="dt-btn-primary" (click)="mountCustomTable()">
+            <mat-icon>dataset</mat-icon>
+            <span>Mount &amp; Query</span>
+          </button>
+        </div>
+        <textarea
+          class="sp-mount-textarea"
+          aria-label="JSON or CSV dataset to mount as SQL table"
+          placeholder='Paste JSON array e.g. [{"id":1,"name":"Ada"}] or CSV with header row…'
+          [value]="mountRawData()"
+          (input)="mountRawData.set($any($event.target).value)"></textarea>
+        @if (mountError()) {
+          <div class="sp-err-banner">{{ mountError() }}</div>
+        }
+      </div>
+    </mat-card>
+  }
+
+  <div class="dt-workspace-grid sp-grid">
+    <app-editor-panel
+      title="SQL Query Editor (Ctrl+Enter to Run)"
+      mode="input"
+      [text]="sqlInput()"
+      [hasContent]="!!sqlInput().trim()"
+      [error]="batchResult().error || ''"
+      [valid]="!batchResult().error && !!activeResult()"
+      [validLabel]="activeResult()?.message || ''"
+      emptyHint="Write SELECT, JOIN, GROUP BY, CREATE TABLE, INSERT, UPDATE, or DELETE"
+      (pasteText)="onSqlChange($event)"
+      (exampleClick)="loadSample('orders-join')"
+      (clearClick)="clearQuery()">
+      <textarea
+        class="sp-sql-area"
+        aria-label="In-browser SQL query editor"
+        placeholder="SELECT * FROM users LIMIT 20;"
+        [value]="sqlInput()"
+        (input)="onSqlChange($any($event.target).value)"
+        (keydown)="onSqlKeydown($event)"></textarea>
+    </app-editor-panel>
+
+    <mat-card class="sp-result-card">
+      <div class="dt-panel-header sp-result-head">
+        <span class="dt-panel-title">Live Results &amp; Execution Plan</span>
+        <div class="sp-tabs" role="tablist" aria-label="SQL result view">
+          <button type="button" role="tab" class="seg-btn" [class.active]="resultTab() === 'table'" [attr.aria-selected]="resultTab() === 'table'" (click)="resultTab.set('table')">
+            Table ({{ activeResult()?.rows?.length || 0 }})
+          </button>
+          <button type="button" role="tab" class="seg-btn" [class.active]="resultTab() === 'json'" [attr.aria-selected]="resultTab() === 'json'" (click)="resultTab.set('json')">
+            JSON
+          </button>
+          <button type="button" role="tab" class="seg-btn" [class.active]="resultTab() === 'csv'" [attr.aria-selected]="resultTab() === 'csv'" (click)="resultTab.set('csv')">
+            CSV
+          </button>
+          <button type="button" role="tab" class="seg-btn" [class.active]="resultTab() === 'plan'" [attr.aria-selected]="resultTab() === 'plan'" (click)="resultTab.set('plan')">
+            Trace ({{ batchResult().results.length }})
+          </button>
+        </div>
+      </div>
+
+      <div class="sp-result-body">
+        @if (!activeResult() && !batchResult().error) {
+          <div class="sp-empty">
+            <mat-icon>query_stats</mat-icon>
+            <strong>Run live SQL directly in your browser</strong>
+            <span>Mount JSON/CSV files as SQL tables or run CREATE TABLE + INSERT + JOIN + GROUP BY with zero backend calls.</span>
+          </div>
+        } @else if (resultTab() === 'table') {
+          @if (activeResult(); as res) {
+            @if (res.columns.length > 0) {
+              <div class="sp-table-scroll" tabindex="0" role="region" aria-label="Query results table">
+                <table class="sp-table">
+                  <thead>
+                    <tr>
+                      <th scope="col" class="sp-row-num">#</th>
+                      @for (col of res.columns; track col) {
+                        <th scope="col">{{ col }}</th>
+                      }
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (row of res.rows; track $index) {
+                      <tr>
+                        <td class="sp-row-num">{{ $index + 1 }}</td>
+                        @for (col of res.columns; track col) {
+                          <td [class.is-null]="row[col] === null || row[col] === undefined">{{ formatCell(row[col]) }}</td>
+                        }
+                      </tr>
+                    } @empty {
+                      <tr>
+                        <td [attr.colspan]="res.columns.length + 1" class="sp-empty-row">0 rows matched query</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            } @else {
+              <div class="sp-status-msg">{{ res.message }}</div>
+            }
+          }
+        } @else if (resultTab() === 'json') {
+          <div class="sp-export-bar">
+            <button type="button" class="copy-btn" (click)="copyResults('json')">
+              <mat-icon>content_copy</mat-icon>
+              <span>Copy JSON</span>
+            </button>
+            <button type="button" class="copy-btn" (click)="downloadResults('json')">
+              <mat-icon>download</mat-icon>
+              <span>Download .json</span>
+            </button>
+            <button type="button" class="copy-btn" (click)="sendJsonTo('json-models')">
+              <mat-icon>code_blocks</mat-icon>
+              <span>Generate TS / C#</span>
+            </button>
+          </div>
+          <pre class="sp-code-pre">{{ jsonOutput() }}</pre>
+        } @else if (resultTab() === 'csv') {
+          <div class="sp-export-bar">
+            <button type="button" class="copy-btn" (click)="copyResults('csv')">
+              <mat-icon>content_copy</mat-icon>
+              <span>Copy CSV</span>
+            </button>
+            <button type="button" class="copy-btn" (click)="downloadResults('csv')">
+              <mat-icon>download</mat-icon>
+              <span>Download .csv</span>
+            </button>
+          </div>
+          <pre class="sp-code-pre">{{ csvOutput() || 'No tabular columns in last statement.' }}</pre>
+        } @else {
+          <div class="sp-plan-list">
+            @for (r of batchResult().results; track $index) {
+              <div class="sp-plan-card">
+                <div class="sp-plan-head">
+                  <span class="sp-plan-badge">{{ r.kind.toUpperCase() }}</span>
+                  <strong>{{ r.message }}</strong>
+                  <span class="sp-plan-ms">{{ r.durationMs }}ms</span>
+                </div>
+                <ol class="sp-plan-steps">
+                  @for (step of r.planSteps; track $index) {
+                    <li>{{ step }}</li>
+                  }
+                </ol>
+              </div>
+            }
+          </div>
+        }
+      </div>
+    </mat-card>
+  </div>
+</app-tool-shell>

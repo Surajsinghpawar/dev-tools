@@ -1,0 +1,205 @@
+<app-tool-shell toolPath="time-travel" [hasOptions]="true">
+  <div shellHeaderActions class="dt-header-actions">
+    <button type="button" class="dt-btn-secondary" (click)="seedDemoTimeline()" title="Add sample transformation snapshots to explore">
+      <mat-icon>auto_fix_high</mat-icon>
+      <span>Load Demo History</span>
+    </button>
+    <button type="button" class="dt-btn-secondary" [disabled]="snapshots().length === 0" (click)="clearUnpinned()" title="Clear unpinned snapshots">
+      <mat-icon>delete_sweep</mat-icon>
+      <span>Clear Unpinned</span>
+    </button>
+    <button type="button" class="dt-btn-primary" [disabled]="!selectedSnapshot()" (click)="restoreSelected()" title="Restore selected snapshot directly into its original tool">
+      <mat-icon>restore</mat-icon>
+      <span>Restore into Tool</span>
+    </button>
+  </div>
+
+  <ng-container toolOptions>
+    <button
+      type="button"
+      class="pill-btn"
+      [class.active]="enabled()"
+      [attr.aria-pressed]="enabled()"
+      (click)="toggleEnabled()"
+      title="Automatically capture snapshots when saving drafts or copying tool outputs">
+      <mat-icon>history</mat-icon>
+      <span>{{ enabled() ? 'Auto-Capture ON' : 'Auto-Capture OFF' }}</span>
+    </button>
+
+    <button
+      type="button"
+      class="pill-btn"
+      [class.active]="pinnedOnly()"
+      [attr.aria-pressed]="pinnedOnly()"
+      (click)="pinnedOnly.update(v => !v)">
+      <mat-icon>push_pin</mat-icon>
+      <span>Pinned Only</span>
+    </button>
+
+    <label class="field-label">
+      <span>Tool</span>
+      <select class="text-input" [value]="toolFilter()" (change)="toolFilter.set($any($event.target).value)">
+        <option value="all">All Tools ({{ snapshots().length }})</option>
+        @for (t of distinctTools(); track t.path) {
+          <option [value]="t.path">{{ t.label }}</option>
+        }
+      </select>
+    </label>
+
+    <label class="field-label">
+      <span>Filter</span>
+      <input
+        type="search"
+        class="text-input tt-search-input"
+        placeholder="Search snapshot text…"
+        [value]="searchQuery()"
+        (input)="searchQuery.set($any($event.target).value)" />
+    </label>
+  </ng-container>
+
+  @if (filteredSnapshots().length > 1) {
+    <mat-card class="tt-scrubber-card">
+      <div class="tt-scrubber-row">
+        <span class="tt-scrubber-label">
+          <mat-icon>timeline</mat-icon>
+          <span>Timeline Scrubber ({{ selectedIndex() + 1 }} / {{ filteredSnapshots().length }})</span>
+        </span>
+        <input
+          type="range"
+          class="tt-scrubber-range"
+          aria-label="Scrub transformation timeline"
+          min="0"
+          [max]="filteredSnapshots().length - 1"
+          [value]="selectedIndex()"
+          (input)="scrubToIndex($any($event.target).value)" />
+      </div>
+    </mat-card>
+  }
+
+  <div class="tt-layout">
+    <mat-card class="tt-list-card">
+      <div class="dt-panel-header">
+        <span class="dt-panel-title">Captured Snapshots ({{ filteredSnapshots().length }})</span>
+      </div>
+      <div class="tt-list-body">
+        @for (snap of filteredSnapshots(); track snap.id) {
+          <div class="tt-item" [class.active]="selectedSnapshot()?.id === snap.id">
+            <button
+              type="button"
+              class="tt-item-select"
+              [attr.aria-pressed]="selectedSnapshot()?.id === snap.id"
+              (click)="selectedId.set(snap.id)">
+              <span class="tt-item-top">
+                <span class="tt-tool-badge">{{ snap.toolLabel }}</span>
+                <span class="tt-kind-badge" [class]="'tt-kind-badge ' + snap.kind">{{ snap.kind }}</span>
+                <span class="tt-time">{{ formatTime(snap.createdAt) }}</span>
+              </span>
+              <code class="tt-preview" [attr.title]="snap.preview">{{ snap.preview }}</code>
+              <span class="tt-meta">{{ snap.lines }} lines · {{ snap.chars }} chars</span>
+            </button>
+            <div class="tt-item-actions">
+              <button
+                type="button"
+                class="tt-icon-btn"
+                [class.pinned]="snap.pinned"
+                [attr.aria-label]="snap.pinned ? 'Unpin snapshot' : 'Pin snapshot'"
+                [title]="snap.pinned ? 'Unpin snapshot' : 'Pin snapshot'"
+                (click)="togglePin(snap.id, $event)">
+                <mat-icon>push_pin</mat-icon>
+              </button>
+              <button
+                type="button"
+                class="tt-icon-btn del"
+                aria-label="Delete snapshot"
+                title="Delete snapshot"
+                (click)="removeSnapshot(snap.id, $event)">
+                <mat-icon>close</mat-icon>
+              </button>
+            </div>
+          </div>
+        } @empty {
+          <div class="tt-empty">
+            <mat-icon>history</mat-icon>
+            <strong>No snapshots captured yet</strong>
+            <span>Use any tool in Dev Tools (edits &amp; copies are captured automatically), or click Load Demo History above.</span>
+          </div>
+        }
+      </div>
+    </mat-card>
+
+    <mat-card class="tt-detail-card">
+      <div class="dt-panel-header tt-detail-head">
+        <span class="dt-panel-title">
+          {{ selectedSnapshot() ? (selectedSnapshot()!.toolLabel + ' Snapshot') : 'Snapshot Inspector' }}
+        </span>
+        <div class="tt-tabs" role="tablist" aria-label="Snapshot inspector views">
+          <button type="button" role="tab" class="seg-btn" [class.active]="activeTab() === 'payload'" [attr.aria-selected]="activeTab() === 'payload'" (click)="activeTab.set('payload')">
+            Payload
+          </button>
+          <button type="button" role="tab" class="seg-btn" [class.active]="activeTab() === 'diff'" [attr.aria-selected]="activeTab() === 'diff'" (click)="activeTab.set('diff')">
+            Diff vs Baseline (+{{ diffSummary().added }} / -{{ diffSummary().removed }})
+          </button>
+        </div>
+      </div>
+
+      <div class="tt-detail-body">
+        @if (!selectedSnapshot()) {
+          <div class="tt-empty">
+            <mat-icon>restore</mat-icon>
+            <strong>Select a snapshot to inspect, diff, or roll back</strong>
+          </div>
+        } @else if (activeTab() === 'payload') {
+          @let sel = selectedSnapshot()!;
+          <div class="tt-action-bar">
+            <button type="button" class="dt-btn-primary" (click)="restoreSelected()">
+              <mat-icon>restore</mat-icon>
+              <span>Restore into {{ sel.toolLabel }}</span>
+            </button>
+            <button type="button" class="copy-btn" (click)="sendToXray()">
+              <mat-icon>biotech</mat-icon>
+              <span>Inspect in X-Ray</span>
+            </button>
+            <button type="button" class="copy-btn" (click)="copyPayload(sel.payload)">
+              <mat-icon>content_copy</mat-icon>
+              <span>Copy</span>
+            </button>
+            <button type="button" class="copy-btn" (click)="downloadSnapshot()">
+              <mat-icon>download</mat-icon>
+              <span>Download</span>
+            </button>
+          </div>
+          <pre class="tt-code-pre" tabindex="0" role="region" aria-label="Snapshot payload content">{{ sel.payload }}</pre>
+        } @else {
+          @if (!baselineSnapshot()) {
+            <div class="tt-empty">
+              <span>Need at least 2 snapshots in the filtered list to compute a diff.</span>
+            </div>
+          } @else {
+            <div class="tt-action-bar">
+              <label class="field-label">
+                <span>Compare Against</span>
+                <select class="text-input" [value]="baselineSnapshot()?.id || ''" (change)="compareId.set($any($event.target).value)">
+                  @for (opt of filteredSnapshots(); track opt.id) {
+                    @if (opt.id !== selectedSnapshot()?.id) {
+                      <option [value]="opt.id">{{ opt.toolLabel }} · {{ formatTime(opt.createdAt) }} ({{ opt.kind }})</option>
+                    }
+                  }
+                </select>
+              </label>
+            </div>
+            <div class="tt-diff-lines" tabindex="0" role="region" aria-label="Snapshot diff comparison">
+              @for (line of diffSummary().lines; track $index) {
+                <div class="tt-diff-row" [class]="'tt-diff-row ' + line.type">
+                  <span class="tt-diff-sign">{{ line.type === 'added' ? '+' : line.type === 'removed' ? '-' : ' ' }}</span>
+                  <span class="tt-diff-lnum">{{ line.lineA ?? '' }}</span>
+                  <span class="tt-diff-lnum">{{ line.lineB ?? '' }}</span>
+                  <code class="tt-diff-text">{{ line.text }}</code>
+                </div>
+              }
+            </div>
+          }
+        }
+      </div>
+    </mat-card>
+  </div>
+</app-tool-shell>

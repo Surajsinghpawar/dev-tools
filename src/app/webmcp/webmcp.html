@@ -1,0 +1,135 @@
+<app-tool-shell toolPath="webmcp" [hasOptions]="true">
+  <div shellHeaderActions class="dt-header-actions">
+    <button type="button" class="dt-btn-secondary" (click)="copyManifest()" title="Copy full WebMCP JSON tool manifest">
+      <mat-icon>content_copy</mat-icon>
+      <span>Copy Manifest</span>
+    </button>
+    <button type="button" class="dt-btn-secondary" (click)="downloadManifest()" title="Download webmcp-manifest.json">
+      <mat-icon>download</mat-icon>
+      <span>Download Manifest</span>
+    </button>
+    <button type="button" class="dt-btn-primary" [disabled]="running()" (click)="runSelectedTool()" title="Execute selected WebMCP tool locally">
+      <mat-icon>play_arrow</mat-icon>
+      <span>Run Tool</span>
+    </button>
+  </div>
+
+  <ng-container toolOptions>
+    <button
+      type="button"
+      class="pill-btn"
+      [class.active]="mcp.enabled()"
+      [attr.aria-pressed]="mcp.enabled()"
+      (click)="toggleEnabled()"
+      title="Register or unregister tools on navigator.modelContext and window.__devToolsMcp">
+      <mat-icon>smart_toy</mat-icon>
+      <span>{{ mcp.enabled() ? 'WebMCP Bridge ON' : 'WebMCP Bridge OFF' }}</span>
+    </button>
+
+    <span class="wm-status-pill" [class.native]="mcp.nativeApiAvailable()">
+      <mat-icon>{{ mcp.nativeApiAvailable() ? 'verified' : 'terminal' }}</mat-icon>
+      <span>{{ mcp.nativeApiAvailable() ? 'navigator.modelContext Active' : 'window.__devToolsMcp Ready' }}</span>
+    </span>
+
+    <span class="wm-count-pill">
+      {{ mcp.registeredNames().length }} / {{ mcp.tools.length }} tools exposed
+    </span>
+  </ng-container>
+
+  <div class="wm-layout">
+    <mat-card class="wm-list-card">
+      <div class="dt-panel-header">
+        <span class="dt-panel-title">Registered WebMCP Tools ({{ mcp.tools.length }})</span>
+      </div>
+      <div class="wm-tool-list" role="listbox" aria-label="Registered WebMCP tools">
+        @for (tool of mcp.tools; track tool.name) {
+          <button
+            type="button"
+            role="option"
+            class="wm-tool-item"
+            [class.active]="selectedTool().name === tool.name"
+            [attr.aria-selected]="selectedTool().name === tool.name"
+            (click)="selectTool(tool)">
+            <div class="wm-tool-top">
+              <strong [attr.title]="tool.name">{{ tool.name }}</strong>
+              <span class="wm-ro-badge" [class.ro]="tool.readOnly">{{ tool.readOnly ? 'readOnly' : 'action' }}</span>
+            </div>
+            <span class="wm-tool-desc">{{ tool.description }}</span>
+          </button>
+        }
+      </div>
+    </mat-card>
+
+    <mat-card class="wm-runner-card">
+      <div class="dt-panel-header wm-runner-head">
+        <span class="dt-panel-title">{{ selectedTool().title }}</span>
+        <div class="wm-tabs" role="tablist" aria-label="WebMCP inspector views">
+          <button type="button" role="tab" class="seg-btn" [class.active]="activeTab() === 'output'" [attr.aria-selected]="activeTab() === 'output'" (click)="activeTab.set('output')">
+            Runner &amp; Output
+          </button>
+          <button type="button" role="tab" class="seg-btn" [class.active]="activeTab() === 'schema'" [attr.aria-selected]="activeTab() === 'schema'" (click)="activeTab.set('schema')">
+            JSON Schema
+          </button>
+          <button type="button" role="tab" class="seg-btn" [class.active]="activeTab() === 'logs'" [attr.aria-selected]="activeTab() === 'logs'" (click)="activeTab.set('logs')">
+            Call Log ({{ mcp.callLogs().length }})
+          </button>
+        </div>
+      </div>
+
+      <div class="wm-runner-body">
+        @if (activeTab() === 'output') {
+          <div class="wm-args-bar">
+            <span>Input Arguments (JSON)</span>
+            <button type="button" class="copy-btn" (click)="selectTool(selectedTool())">
+              <mat-icon>restart_alt</mat-icon>
+              <span>Reset Sample</span>
+            </button>
+          </div>
+          <textarea
+            class="wm-args-area"
+            aria-label="WebMCP JSON input arguments"
+            [value]="argsJson()"
+            (input)="argsJson.set($any($event.target).value)"></textarea>
+
+          <div class="wm-args-bar">
+            <span>Tool Result (MCP Text Content)</span>
+            <button type="button" class="copy-btn" [disabled]="!resultText()" (click)="copyText(resultText())">
+              <mat-icon>content_copy</mat-icon>
+              <span>Copy Output</span>
+            </button>
+          </div>
+
+          @if (resultError()) {
+            <div class="wm-err-box">{{ resultError() }}</div>
+          } @else {
+            <pre class="wm-code-pre" tabindex="0" role="region" aria-label="WebMCP tool output">{{ resultText() || 'Click Run Tool to invoke locally.' }}</pre>
+          }
+        } @else if (activeTab() === 'schema') {
+          <div class="wm-args-bar">
+            <span>Input JSON Schema ({{ selectedTool().name }})</span>
+            <button type="button" class="copy-btn" (click)="copyText(selectedSchemaJson())">
+              <mat-icon>content_copy</mat-icon>
+              <span>Copy Schema</span>
+            </button>
+          </div>
+          <pre class="wm-code-pre tall" tabindex="0" role="region" aria-label="WebMCP JSON schema">{{ selectedSchemaJson() }}</pre>
+        } @else {
+          <div class="wm-logs-list">
+            @for (log of mcp.callLogs(); track log.id) {
+              <div class="wm-log-card" [class.err]="!log.ok">
+                <div class="wm-log-head">
+                  <strong>{{ log.toolName }}</strong>
+                  <span class="wm-log-meta">{{ log.ok ? 'OK' : 'ERROR' }} · {{ log.durationMs }}ms · {{ log.timestamp }}</span>
+                </div>
+                <code class="wm-log-args" [attr.title]="log.argsPreview">{{ log.argsPreview }}</code>
+                <div class="wm-log-res" [attr.title]="log.resultPreview">{{ log.resultPreview }}</div>
+              </div>
+            } @empty {
+              <div class="wm-empty-logs">No WebMCP invocations recorded yet. Run any tool or invoke via `window.__devToolsMcp.callTool(...)`.</div>
+            }
+          </div>
+        }
+      </div>
+    </mat-card>
+  </div>
+</app-tool-shell>

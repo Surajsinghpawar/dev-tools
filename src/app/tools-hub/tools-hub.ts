@@ -37,6 +37,19 @@ interface WorkflowShortcut {
 }
 
 const FEATURED_WORKFLOWS: WorkflowShortcut[] = [
+  { id: 'xray', label: 'X-Ray Omni-Paste', desc: 'Peel nested logs, JWT, Base64, cURL & redact secrets', path: '/xray', icon: 'biotech' },
+  { id: 'node-pipeline', label: 'Visual Node Pipeline', desc: 'Branching node graph chaining JSON, SQL, Regex & Codegen', path: '/node-pipeline', icon: 'device_hub' },
+  { id: 'fullstack-slice', label: 'Full-Stack .zip Slice', desc: 'One DDL or JSON → SQL + .NET + Angular .zip bundle', path: '/fullstack-slice', icon: 'folder_zip' },
+  { id: 'sql-playground', label: 'In-Browser SQL Playground', desc: 'Query JSON & CSV live with JOIN, GROUP BY & DDL', path: '/sql-playground', icon: 'query_stats' },
+  { id: 'war-room', label: 'P2P War Room', desc: 'Zero-server WebRTC + QR synced diff & scratchpad', path: '/war-room', icon: 'podcasts' },
+  { id: 'webmcp', label: 'WebMCP Agent Bridge', desc: 'Expose deterministic tools via navigator.modelContext', path: '/webmcp', icon: 'smart_toy' },
+  { id: 'time-travel', label: 'Time-Travel History', desc: 'Scrub snapshots, diff revisions & roll back 1-click', path: '/time-travel', icon: 'history' },
+  { id: 'validation-rules', label: 'Validation Rule Designer', desc: 'Visual AND/OR rules, live test & conflict/cycle audit', path: '/validation-rules', icon: 'rule_folder' },
+  { id: 'mock-api', label: 'HAR & Mock API Studio', desc: 'Inspect .har waterfalls, infer contracts & simulate mocks', path: '/mock-api', icon: 'waterfall_chart' },
+  { id: 'contract-diff', label: 'Contract Diff Auditor', desc: 'Detect v1->v2 breaking changes, SemVer bumps & migrations', path: '/contract-diff', icon: 'published_with_changes' },
+  { id: 'data-shield', label: 'PII Scrubber & Seed Factory', desc: 'Pseudonymize PII across JSON/SQL/CSV & synthesize FK seeds', path: '/data-shield', icon: 'enhanced_encryption' },
+  { id: 'sidecar', label: 'Swiss-Army Sidecar', desc: 'Embed in VS Code, Chrome DevTools & Teams with host SDKs', path: '/sidecar', icon: 'picture_in_picture' },
+  { id: 'sql-advisor', label: 'SQL Index Advisor', desc: 'Audit queries & procs for SARGability, FKs & CREATE INDEX', path: '/sql-advisor', icon: 'speed' },
   { id: 'json', label: 'Format & Rename JSON', desc: 'Case keys, repair JSON & tree inspect', path: '/converter', icon: 'data_object' },
   { id: 'diff', label: 'Compare Payloads', desc: 'Structural JSON & line diff viewer', path: '/diff', icon: 'difference' },
   { id: 'jwt', label: 'Decode JWT / Certs', desc: 'Inspect claims, verify & PEM X.509', path: '/jwt', icon: 'verified_user' },

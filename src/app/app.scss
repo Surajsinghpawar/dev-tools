@@ -237,3 +237,33 @@ $font: var(--dt-font);
   .sw-reload-btn { min-height: 28px; padding: 0 10px; font-size: var(--dt-font-xs); }
   .sw-dismiss-btn { min-height: 28px; padding: 0 6px; }
 }
+
+.embed-host-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 2px 8px;
+  border-radius: var(--dt-radius-pill);
+  border: 1px solid var(--dt-accent);
+  background: var(--dt-accent-soft);
+  color: var(--dt-accent-text);
+  font-size: var(--dt-font-xs);
+  font-weight: 700;
+}
+
+.shell.embed-mode {
+  .top-bar {
+    height: 42px;
+    padding: 0 10px;
+    gap: 6px;
+  }
+
+  .top-hub-link,
+  .app-version {
+    display: none;
+  }
+}
+
+.workspace.embed-workspace {
+  grid-template-columns: minmax(0, 1fr) !important;
+}

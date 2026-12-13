@@ -4,6 +4,22 @@ All notable changes to **Dev Tools** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.5.0] - 2026-12-13
+
+### Added
+- **Visual Validation Rule Designer (`validation-rules`)**: Complete interactive Condition → Group (`AND`/`OR`/`NOT`) → Effect → Target visual rule graph with Quick Rule & compound plain-English builder, inline editable Rule Table (filtering, mute/priority, inline arguments & messages), right-click context menus, cycle/contradiction diagnostics, interactive Live Test (`FormArray` row editor, Lock/Hide simulation, saved scenarios), SQL DDL/MERGE/Stored Procedure codegen & round-trip import (`sqlserver`, `postgresql`, `mysql`), self-contained Angular `ValidationRuleEngineService` (`.ts`), C# (`IValidatableObject` + `FluentValidation`), zero-dependency TypeScript server validator, `.spec.ts` generator, SQL `CREATE TABLE` DDL field import, and baseline Version Diffing.
+- **New Architect, DB & Integration Tools**:
+  - **Contract Diff Auditor (`contract-diff`)**: Compare `v1` vs `v2` OpenAPI, JSON Schema, SQL DDL, or JSON payloads for breaking changes, SemVer bump recommendations, changelogs, and SQL/TS/C# migrations.
+  - **PII Scrubber & Seed Factory (`data-shield`)**: Deterministically mask and pseudonymize PII across JSON, SQL INSERT, CSV, and logs, or synthesize FK-ordered SQL, EF Core `HasData`, and TypeScript relational seed data from DDL.
+  - **SQL Index Advisor & Proc Linter (`sql-advisor`)**: Cross-check `CREATE TABLE` DDL with queries/stored procedures for missing composite indexes, non-SARGable predicates, and SQL injection risks.
+  - **Embeddable Swiss-Army Sidecar (`sidecar`)**: Live `?embed=1` chromeless sidecar simulator and scaffold generator for VS Code Webviews, Chrome DevTools MV3, Microsoft Teams, and portal widgets.
+  - **Full-Stack Slice Generator (`fullstack-slice`)**: Generate SQL CRUD, EF Core, FluentValidation, ASP.NET Minimal API, Angular form/service, and `.http` tests as a `.zip` bundle.
+  - **Visual Node Pipeline (`node-pipeline`)**, **In-Browser SQL Playground (`sql-playground`)**, **HAR & Mock API Studio (`mock-api`)**, **X-Ray Omni-Paste (`xray`)**, **Zero-Server P2P War Room (`war-room`)**, **WebMCP Agent Bridge (`webmcp`)**, and **Time-Travel History (`time-travel`)**.
+
+### Changed
+- **Monaco Dark & Light Contrast Polish**: Refined custom Monaco editor theme palettes for WCAG AA contrast across dark and light modes, plus `?embed=1` host theme synchronization and cross-tool Contract Diff handoff.
+- **Service Worker**: Bumped PWA cache version to `dev-tools-pwa-v7`.
+
 ## [1.4.1] - 2026-12-10
 
 ### Added

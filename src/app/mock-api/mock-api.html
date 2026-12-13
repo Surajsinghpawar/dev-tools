@@ -1,0 +1,398 @@
+<app-tool-shell toolPath="mock-api" [hasOptions]="false">
+  <div shellHeaderActions class="dt-header-actions">
+    <button type="button" class="dt-btn-secondary" (click)="addNewRoute()" title="Create a new mock endpoint rule">
+      <mat-icon>add</mat-icon>
+      <span>New Route</span>
+    </button>
+    <button type="button" class="dt-btn-secondary" (click)="importOpen.set(!importOpen())" title="Paste HAR JSON, OpenAPI spec, or cURL command">
+      <mat-icon>upload_file</mat-icon>
+      <span>Import HAR / Spec</span>
+    </button>
+    <label class="dt-btn-secondary ma-file-btn" title="Open a .har or OpenAPI .json file from disk">
+      <mat-icon>folder_open</mat-icon>
+      <span>Open .har File</span>
+      <input type="file" accept=".har,.json,.yaml,.yml" hidden (change)="onHarFilePicked($event)" />
+    </label>
+    <button type="button" class="dt-btn-primary" (click)="runSimulation(true)" title="Execute simulated API call against mock routes">
+      <mat-icon>play_arrow</mat-icon>
+      <span>{{ simBusy() ? 'Simulating…' : 'Simulate Request' }}</span>
+    </button>
+  </div>
+
+  <div class="ma-shell">
+    <mat-card class="ma-top-card">
+      <div class="ma-top-row">
+        <div class="ma-meta-row">
+          <label class="ma-inline-field">
+            <span>Preset</span>
+            <select
+              [value]="selectedPresetId()"
+              (change)="loadPreset($any($event.target).value)"
+              aria-label="Load HAR or OpenAPI preset">
+              @for (p of presets; track p.id) {
+                <option [value]="p.id">{{ p.name }}</option>
+              }
+            </select>
+          </label>
+
+          <span class="ma-stat-pill">{{ routes().length }} routes</span>
+          <span class="ma-stat-pill">Window: {{ totalDurationMs() }}ms</span>
+          <span class="ma-stat-pill">Payload: {{ formatBytes(totalBytes()) }}</span>
+          @if (slowRouteCount() > 0) {
+            <span class="ma-stat-pill warn">{{ slowRouteCount() }} slow (&ge;400ms)</span>
+          }
+        </div>
+
+        <div class="ma-top-actions">
+          @if (copyNote()) {
+            <span class="ma-copy-badge" role="status">{{ copyNote() }}</span>
+          }
+          @for (tgt of sendTargets; track tgt.path) {
+            <button type="button" class="pill-btn" (click)="sendPayloadTo(tgt.path)" [title]="'Send selected JSON response to ' + tgt.label">
+              <mat-icon>{{ tgt.icon }}</mat-icon>
+              <span>{{ tgt.label }}</span>
+            </button>
+          }
+        </div>
+      </div>
+
+      @if (importOpen()) {
+        <div class="ma-import-drawer">
+          <div class="ma-import-head">
+            <span>Paste Chrome/Edge <code>.har</code> trace, <code>OpenAPI 3</code> JSON/YAML, or <code>cURL</code> command</span>
+            <label class="ma-check-row">
+              <input type="checkbox" [checked]="apiOnlyImport()" (change)="apiOnlyImport.set($any($event.target).checked)" />
+              <span>API / XHR only (skip JS/CSS/images)</span>
+            </label>
+            <div class="ma-btn-row push-right">
+              <button type="button" class="dt-btn-primary" (click)="tryApplyImportedText(importText())">Parse &amp; Load Routes</button>
+              <button type="button" class="dt-btn-secondary" (click)="importOpen.set(false)">Close</button>
+            </div>
+          </div>
+          <app-code-editor
+            [(value)]="importText"
+            language="json"
+            height="180px"
+            placeholder='{"log":{"version":"1.2","entries":[...]}}'
+            ariaLabel="HAR or OpenAPI import editor" />
+          @if (importError()) {
+            <div class="ma-error-bar" role="alert">{{ importError() }}</div>
+          }
+        </div>
+      }
+    </mat-card>
+
+    <div
+      class="ma-workspace"
+      [class.routes-collapsed]="routesCollapsed()"
+      [class.sim-collapsed]="simulatorCollapsed()">
+
+      @if (!routesCollapsed()) {
+        <mat-card class="ma-routes-card">
+          <div class="dt-panel-header ma-panel-head">
+            <span class="dt-panel-title">Routes &amp; Waterfall ({{ filteredRoutes().length }})</span>
+            <button type="button" class="ma-mini-btn" (click)="routesCollapsed.set(true)" aria-label="Hide routes panel" title="Hide routes panel">
+              <mat-icon>chevron_left</mat-icon>
+            </button>
+          </div>
+
+          <div class="ma-filter-bar">
+            <input
+              type="search"
+              [value]="routeFilter()"
+              (input)="routeFilter.set($any($event.target).value)"
+              placeholder="Filter path, method, status…"
+              aria-label="Filter captured API routes" />
+          </div>
+
+          <div class="ma-routes-list">
+            @for (r of filteredRoutes(); track r.id) {
+              <div
+                class="ma-route-row"
+                [class.selected]="selectedRoute()?.id === r.id"
+                [class.disabled-route]="!r.enabled"
+                (contextmenu)="openRouteContextMenu($event, r)">
+                <div class="ma-route-top">
+                  <button
+                    type="button"
+                    class="ma-route-btn"
+                    (click)="selectRoute(r)"
+                    [attr.title]="r.method + ' ' + r.pathTemplate">
+                    <span [class]="'ma-method method-' + r.method.toLowerCase()">{{ r.method }}</span>
+                    <span class="ma-path" [attr.title]="r.pathTemplate">{{ r.pathTemplate }}</span>
+                  </button>
+                  <button
+                    type="button"
+                    class="ma-mini-btn danger"
+                    aria-label="Remove route"
+                    title="Delete route"
+                    (click)="removeRoute(r.id, $event)">
+                    <mat-icon>close</mat-icon>
+                  </button>
+                </div>
+
+                <div class="ma-route-meta">
+                  <span class="ma-status-pill" [class.err]="r.status >= 400">{{ r.status }}</span>
+                  <span class="ma-ms" [class.slow]="r.traceMeta?.isSlow">{{ r.delayMs }}ms</span>
+                  @if (r.traceMeta?.isSlow) {
+                    <span class="ma-slow-tag">SLOW</span>
+                  }
+                  <label class="ma-enable-toggle">
+                    <input type="checkbox" [checked]="r.enabled" (change)="toggleRouteEnabled(r.id, $event)" />
+                    <span>On</span>
+                  </label>
+                </div>
+
+                <div class="ma-wf-track">
+                  <div
+                    class="ma-wf-bar"
+                    [class.slow]="r.traceMeta?.isSlow"
+                    [class.err]="r.status >= 400"
+                    [style.left.%]="waterfallLeftPct(r)"
+                    [style.width.%]="waterfallWidthPct(r)"></div>
+                </div>
+              </div>
+            } @empty {
+              <div class="ma-empty-note">No matching routes. Click + New Route or import a .har trace.</div>
+            }
+          </div>
+        </mat-card>
+      }
+
+      <!-- Center Panel -->
+      <mat-card class="ma-center-card">
+        <div class="dt-panel-header ma-center-head">
+          <div class="ma-center-left">
+            @if (routesCollapsed()) {
+              <button type="button" class="ma-mini-btn" (click)="routesCollapsed.set(false)" aria-label="Show routes panel" title="Show captured routes panel">
+                <mat-icon>view_list</mat-icon>
+              </button>
+            }
+            <div class="seg-group" role="tablist" aria-label="Mock Studio center views">
+              <button type="button" role="tab" class="seg-btn" [class.active]="centerTab() === 'waterfall'" [attr.aria-selected]="centerTab() === 'waterfall'" (click)="centerTab.set('waterfall')">
+                Trace &amp; Waterfall
+              </button>
+              <button type="button" role="tab" class="seg-btn" [class.active]="centerTab() === 'editor'" [attr.aria-selected]="centerTab() === 'editor'" (click)="centerTab.set('editor')">
+                Mock Editor
+              </button>
+              <button type="button" role="tab" class="seg-btn" [class.active]="centerTab() === 'contracts'" [attr.aria-selected]="centerTab() === 'contracts'" (click)="centerTab.set('contracts')">
+                Contracts
+              </button>
+              <button type="button" role="tab" class="seg-btn" [class.active]="centerTab() === 'export'" [attr.aria-selected]="centerTab() === 'export'" (click)="centerTab.set('export')">
+                Export Backend
+              </button>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            class="ma-mini-btn"
+            [class.active]="!simulatorCollapsed()"
+            (click)="simulatorCollapsed.set(!simulatorCollapsed())"
+            [attr.aria-label]="simulatorCollapsed() ? 'Show simulator panel' : 'Hide simulator panel'"
+            [title]="simulatorCollapsed() ? 'Show API Simulator' : 'Hide API Simulator'">
+            <mat-icon>view_sidebar</mat-icon>
+          </button>
+        </div>
+
+        <div class="ma-center-body">
+          @if (centerTab() === 'waterfall') {
+            @if (selectedRoute(); as sel) {
+              <div class="ma-trace-summary">
+                <span [class]="'ma-method method-' + sel.method.toLowerCase()">{{ sel.method }}</span>
+                <strong class="ma-trace-path" [attr.title]="sel.pathTemplate">{{ sel.pathTemplate }}</strong>
+                <span class="ma-status-pill" [class.err]="sel.status >= 400">HTTP {{ sel.status }}</span>
+                <span class="ma-stat-pill">{{ sel.delayMs }}ms</span>
+                @if (sel.traceMeta) {
+                  <span class="ma-stat-pill">{{ formatBytes(sel.traceMeta.sizeBytes) }}</span>
+                }
+              </div>
+
+              <div class="ma-wf-table">
+                @for (r of routes(); track r.id) {
+                  <button
+                    type="button"
+                    class="ma-wf-row"
+                    [class.active]="sel.id === r.id"
+                    (click)="selectRoute(r)">
+                    <span class="ma-wf-label" [attr.title]="r.method + ' ' + r.pathTemplate">{{ r.method }} {{ r.pathTemplate }}</span>
+                    <span class="ma-wf-lane">
+                      <span
+                        class="ma-wf-bar"
+                        [class.slow]="r.traceMeta?.isSlow"
+                        [class.err]="r.status >= 400"
+                        [style.left.%]="waterfallLeftPct(r)"
+                        [style.width.%]="waterfallWidthPct(r)"></span>
+                    </span>
+                    <span class="ma-wf-ms">{{ r.delayMs }}ms</span>
+                  </button>
+                }
+              </div>
+
+              <div class="ma-editor-section">
+                <div class="ma-sec-head">
+                  <strong>Captured Response Payload</strong>
+                  <button type="button" class="pill-btn" (click)="copyText(sel.responseBody, 'Response copied')">Copy JSON</button>
+                </div>
+                <app-code-editor
+                  [value]="sel.responseBody"
+                  [readOnly]="true"
+                  language="json"
+                  height="clamp(220px, calc(100dvh - 510px), 420px)"
+                  ariaLabel="Captured route response JSON" />
+              </div>
+            }
+          } @else if (centerTab() === 'editor') {
+            @if (selectedRoute(); as sel) {
+              <div class="ma-edit-grid">
+                <label class="ma-field">
+                  <span>HTTP Method</span>
+                  <select [value]="sel.method" (change)="updateSelectedRoute({ method: $any($event.target).value })">
+                    @for (m of httpMethods; track m) {
+                      <option [value]="m">{{ m }}</option>
+                    }
+                  </select>
+                </label>
+
+                <label class="ma-field span-2">
+                  <span>Route Template (use &#123;id&#125; for params)</span>
+                  <input type="text" [value]="sel.pathTemplate" (input)="updateSelectedRoute({ pathTemplate: $any($event.target).value })" />
+                </label>
+
+                <label class="ma-field">
+                  <span>Status Code</span>
+                  <input type="number" [value]="sel.status" (input)="updateSelectedRoute({ status: +$any($event.target).value || 200 })" />
+                </label>
+
+                <label class="ma-field">
+                  <span>Latency (ms)</span>
+                  <input type="number" min="0" [value]="sel.delayMs" (input)="updateSelectedRoute({ delayMs: +$any($event.target).value || 0 })" />
+                </label>
+
+                <label class="ma-field">
+                  <span>Chaos Fail Rate (%)</span>
+                  <input type="number" min="0" max="100" [value]="sel.failRatePct" (input)="updateSelectedRoute({ failRatePct: +$any($event.target).value || 0 })" />
+                </label>
+              </div>
+
+              <div class="ma-editor-section">
+                <div class="ma-sec-head">
+                  <strong>Dynamic Response JSON Template</strong>
+                  <span class="ma-tpl-hint">Tokens: {{ '{{params.id}} {{query.page}} {{uuid}} {{now}}' }}</span>
+                </div>
+                <app-code-editor
+                  [value]="sel.responseBody"
+                  (valueChange)="updateSelectedRoute({ responseBody: $event })"
+                  language="json"
+                  height="clamp(250px, calc(100dvh - 455px), 470px)"
+                  ariaLabel="Editable mock route JSON template" />
+              </div>
+            }
+          } @else if (centerTab() === 'contracts') {
+            <div class="ma-subbar">
+              <div class="seg-group" role="tablist" aria-label="Inferred contract languages">
+                <button type="button" role="tab" class="seg-btn" [class.active]="contractLang() === 'ts'" (click)="contractLang.set('ts')">TypeScript</button>
+                <button type="button" role="tab" class="seg-btn" [class.active]="contractLang() === 'csharp'" (click)="contractLang.set('csharp')">C# DTO</button>
+                <button type="button" role="tab" class="seg-btn" [class.active]="contractLang() === 'schema'" (click)="contractLang.set('schema')">JSON Schema</button>
+              </div>
+              <button type="button" class="dt-btn-primary push-right" (click)="copyText(activeContractCode(), 'Contract copied')">
+                <mat-icon>content_copy</mat-icon>
+                <span>Copy Contract</span>
+              </button>
+            </div>
+            <app-code-editor
+              [value]="activeContractCode()"
+              [readOnly]="true"
+              [language]="contractLang() === 'csharp' ? 'csharp' : contractLang() === 'schema' ? 'json' : 'typescript'"
+              height="clamp(330px, calc(100dvh - 375px), 600px)"
+              ariaLabel="Inferred API contract code" />
+          } @else {
+            <div class="ma-subbar">
+              <div class="seg-group" role="radiogroup" aria-label="Mock backend export format">
+                <button type="button" class="seg-btn" [class.active]="exportTarget() === 'msw'" (click)="exportTarget.set('msw')">MSW v2</button>
+                <button type="button" class="seg-btn" [class.active]="exportTarget() === 'angular-interceptor'" (click)="exportTarget.set('angular-interceptor')">Angular</button>
+                <button type="button" class="seg-btn" [class.active]="exportTarget() === 'dotnet-minimal'" (click)="exportTarget.set('dotnet-minimal')">.NET Minimal API</button>
+                <button type="button" class="seg-btn" [class.active]="exportTarget() === 'express'" (click)="exportTarget.set('express')">Express</button>
+                <button type="button" class="seg-btn" [class.active]="exportTarget() === 'openapi'" (click)="exportTarget.set('openapi')">OpenAPI 3.0</button>
+              </div>
+              <div class="ma-btn-row push-right">
+                <button type="button" class="dt-btn-secondary" (click)="copyText(exportedCode(), 'Mock backend copied')">Copy</button>
+                <button type="button" class="dt-btn-primary" (click)="downloadExportCode()">Download</button>
+              </div>
+            </div>
+            <app-code-editor
+              [value]="exportedCode()"
+              [readOnly]="true"
+              [language]="exportTarget() === 'dotnet-minimal' ? 'csharp' : exportTarget() === 'openapi' ? 'json' : 'typescript'"
+              height="clamp(330px, calc(100dvh - 375px), 600px)"
+              ariaLabel="Exported mock server code" />
+          }
+        </div>
+      </mat-card>
+
+      @if (!simulatorCollapsed()) {
+        <mat-card class="ma-sim-card">
+          <div class="dt-panel-header ma-panel-head">
+            <span class="dt-panel-title">In-Browser API Simulator</span>
+          </div>
+
+          <div class="ma-sim-body">
+            <div class="ma-sim-bar">
+              <select [value]="simMethod()" (change)="simMethod.set($any($event.target).value)" aria-label="Simulated request method">
+                @for (m of httpMethods; track m) {
+                  <option [value]="m">{{ m }}</option>
+                }
+              </select>
+              <input
+                type="text"
+                [value]="simUrl()"
+                (input)="simUrl.set($any($event.target).value)"
+                placeholder="/api/orders/1042"
+                aria-label="Simulated request URL path" />
+              <button type="button" class="dt-btn-primary" (click)="runSimulation(false)">Send</button>
+            </div>
+
+            @if (simMethod() === 'POST' || simMethod() === 'PUT' || simMethod() === 'PATCH') {
+              <label class="ma-field">
+                <span>Request JSON Body</span>
+                <textarea
+                  class="ma-req-ta"
+                  rows="3"
+                  [value]="simReqBody()"
+                  (input)="simReqBody.set($any($event.target).value)"
+                  placeholder='{"code": "SAVE20"}'></textarea>
+              </label>
+            }
+
+            @if (simResult(); as res) {
+              <div class="ma-sim-result">
+                <div class="ma-sim-res-head">
+                  <span class="ma-status-pill" [class.err]="res.status >= 400">HTTP {{ res.status }}</span>
+                  <span class="ma-stat-pill">{{ res.latencyMs }}ms</span>
+                  @if (res.matched) {
+                    <span class="ma-stat-pill ok">Matched</span>
+                  } @else {
+                    <span class="ma-stat-pill warn">404 Unmatched</span>
+                  }
+                  <button type="button" class="pill-btn push-right" (click)="copyText(res.body, 'Simulated response copied')">Copy</button>
+                </div>
+                <pre class="ma-sim-pre">{{ res.body }}</pre>
+              </div>
+            }
+
+            <div class="ma-log-section">
+              <strong>Simulator Call Log ({{ simLog().length }})</strong>
+              @for (entry of simLog(); track entry.timestamp + $index) {
+                <div class="ma-log-row">
+                  <span [class]="'ma-method method-' + entry.method.toLowerCase()">{{ entry.method }}</span>
+                  <span class="ma-log-url" [attr.title]="entry.url">{{ entry.url }}</span>
+                  <span class="ma-status-pill" [class.err]="entry.status >= 400">{{ entry.status }}</span>
+                </div>
+              }
+            </div>
+          </div>
+        </mat-card>
+      }
+    </div>
+  </div>
+</app-tool-shell>

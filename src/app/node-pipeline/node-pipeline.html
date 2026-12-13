@@ -1,0 +1,344 @@
+<app-tool-shell toolPath="node-pipeline" [hasOptions]="true">
+  <div shellHeaderActions class="dt-header-actions">
+    <button type="button" class="dt-btn-secondary" (click)="autoLayout()" title="Arrange nodes cleanly left-to-right">
+      <mat-icon>auto_awesome_mosaic</mat-icon>
+      <span>Auto-Layout</span>
+    </button>
+    <button type="button" class="dt-btn-primary" (click)="shareGraphUrl()" title="Copy compressed URL containing this pipeline graph">
+      <mat-icon>share</mat-icon>
+      <span>{{ shareNote() || 'Share Graph' }}</span>
+    </button>
+  </div>
+
+  <ng-container toolOptions>
+    <div class="np-presets-strip" aria-label="Pipeline presets">
+      @for (preset of presets; track preset.id) {
+        <button
+          type="button"
+          class="pill-btn"
+          (click)="loadPreset(preset.id)"
+          [title]="preset.desc">
+          <mat-icon>hub</mat-icon>
+          <span>{{ preset.name }}</span>
+        </button>
+      }
+    </div>
+
+    <div class="seg-group" role="tablist" aria-label="Node palette categories">
+      @for (cat of categories; track cat.id) {
+        <button
+          type="button"
+          role="tab"
+          class="seg-btn"
+          [class.active]="selectedCategory() === cat.id"
+          [attr.aria-selected]="selectedCategory() === cat.id"
+          (click)="selectedCategory.set(cat.id)">
+          {{ cat.label }}
+        </button>
+      }
+    </div>
+
+    <div class="np-palette-strip" aria-label="Add pipeline node">
+      @for (def of paletteNodes(); track def.id) {
+        <button
+          type="button"
+          class="pill-btn np-add-pill"
+          (click)="addNodeAndAutoConnect(def)"
+          [title]="def.summary + ' (Click to add & connect downstream from selected node)'">
+          <mat-icon>{{ def.icon }}</mat-icon>
+          <span>+ {{ def.label }}</span>
+        </button>
+      }
+    </div>
+  </ng-container>
+
+  <div class="np-layout">
+    <mat-card class="np-canvas-card">
+      <div class="dt-panel-header np-canvas-head">
+        <span class="dt-panel-title">Visual DAG Canvas (Drag nodes · Click ● output then ○ input to wire)</span>
+        <span class="np-canvas-hint">
+          @if (wiringFromNodeId()) {
+            <strong>Wiring active:</strong> Click any highlighted ○ input port (or canvas to cancel)
+          } @else {
+            {{ graph().nodes.length }} nodes · {{ graph().edges.length }} wires
+          }
+        </span>
+      </div>
+
+      <div
+        #canvasRef
+        class="np-canvas-scroll graph-viewport"
+        (click)="onCanvasClick()">
+        <div
+          class="np-canvas-stage"
+          [style.width.px]="canvasBounds().width"
+          [style.height.px]="canvasBounds().height">
+          <svg class="np-svg-layer" [attr.width]="canvasBounds().width" [attr.height]="canvasBounds().height">
+            @for (edge of renderedEdges(); track edge.id) {
+              <path
+                class="np-wire"
+                [class.active]="edge.active"
+                [class.error]="edge.error"
+                [attr.d]="edge.path"
+                (click)="removeEdge(edge.id, $event)" />
+            }
+            @if (previewWirePath(); as pPath) {
+              <path class="np-wire preview" [attr.d]="pPath" />
+            }
+          </svg>
+
+          @for (edge of renderedEdges(); track edge.id) {
+            <button
+              type="button"
+              class="np-edge-del"
+              [style.left.px]="edge.midX - 10"
+              [style.top.px]="edge.midY - 10"
+              (click)="removeEdge(edge.id, $event)"
+              aria-label="Disconnect wire"
+              title="Disconnect wire">
+              <mat-icon>close</mat-icon>
+            </button>
+          }
+
+          @for (node of graph().nodes; track node.id) {
+            @let def = getDef(node.defId);
+            @let res = execResult().results[node.id];
+            <div
+              class="np-node"
+              [class.selected]="selectedNodeId() === node.id"
+              [class.status-ok]="res?.status === 'ok'"
+              [class.status-error]="res?.status === 'error'"
+              [class.wire-target]="canAcceptWireFromSelected(node)"
+              [style.left.px]="node.x"
+              [style.top.px]="node.y"
+              (pointerdown)="onNodePointerDown(node, $event)"
+              (click)="$event.stopPropagation(); selectedNodeId.set(node.id)">
+              <div class="np-node-head">
+                <mat-icon class="np-node-ico">{{ def?.icon || 'extension' }}</mat-icon>
+                <span class="np-node-title" [attr.title]="def?.label || node.defId">{{ def?.label || node.defId }}</span>
+                @if (graph().nodes.length > 1) {
+                  <button
+                    type="button"
+                    class="np-node-del"
+                    aria-label="Remove node"
+                    title="Remove node"
+                    (click)="removeNode(node.id, $event)">
+                    <mat-icon>close</mat-icon>
+                  </button>
+                }
+              </div>
+
+              <div class="np-node-ports">
+                @if (def?.inputType) {
+                  <button
+                    type="button"
+                    class="np-port in"
+                    [class.ready]="canAcceptWireFromSelected(node)"
+                    (click)="completeWiring(node.id, $event)"
+                    [attr.aria-label]="'Input port (' + def?.inputType + ')'"
+                    [title]="'Input: ' + def?.inputType + ' (Click to connect)'">
+                    <span class="np-port-dot"></span>
+                    <span>{{ def?.inputType }}</span>
+                  </button>
+                } @else {
+                  <span class="np-port-tag">source</span>
+                }
+
+                <span class="np-node-ms">
+                  @if (res?.status === 'ok') { {{ res.durationMs }}ms }
+                  @else if (res?.status === 'error') { error }
+                  @else { idle }
+                </span>
+
+                <button
+                  type="button"
+                  class="np-port out"
+                  [class.wiring]="wiringFromNodeId() === node.id"
+                  (click)="startWiring(node.id, $event)"
+                  [attr.aria-label]="'Output port (' + (def?.outputType || 'any') + ')'"
+                  [title]="'Output: ' + (def?.outputType || 'any') + ' (Click to start wire)'">
+                  <span>{{ def?.outputType || 'any' }}</span>
+                  <span class="np-port-dot"></span>
+                </button>
+              </div>
+
+              <div class="np-node-preview" [attr.title]="res?.error || res?.output || ''">
+                @if (res?.error) {
+                  <span class="np-err-text">{{ res.error }}</span>
+                } @else if (res?.output) {
+                  <code [attr.title]="res?.output || ''">{{ previewSnippet(res.output) }}</code>
+                } @else {
+                  <span class="np-muted-text">Waiting for input…</span>
+                }
+              </div>
+            </div>
+          }
+        </div>
+      </div>
+    </mat-card>
+
+    <mat-card class="np-inspector-card">
+      <div class="dt-panel-header np-inspector-head">
+        <span class="dt-panel-title">Node Inspector &amp; Live Output</span>
+        <div class="seg-group" role="tablist" aria-label="Inspector view">
+          <button
+            type="button"
+            role="tab"
+            class="seg-btn"
+            [class.active]="inspectorTab() === 'selected'"
+            [attr.aria-selected]="inspectorTab() === 'selected'"
+            (click)="inspectorTab.set('selected')">
+            Selected Node
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="seg-btn"
+            [class.active]="inspectorTab() === 'leaves'"
+            [attr.aria-selected]="inspectorTab() === 'leaves'"
+            (click)="inspectorTab.set('leaves')">
+            All Outputs ({{ leafOutputs().length }})
+          </button>
+        </div>
+      </div>
+
+      <div class="np-inspector-body">
+        @if (inspectorTab() === 'selected' && selectedNode(); as sel) {
+          @let def = selectedNodeDef();
+          @let res = selectedNodeResult();
+
+          <div class="np-sel-header">
+            <div class="np-sel-title">
+              <mat-icon>{{ def?.icon || 'extension' }}</mat-icon>
+              <div>
+                <strong>{{ def?.label || sel.defId }}</strong>
+                <span>{{ def?.summary }}</span>
+              </div>
+            </div>
+            @if (def?.handoffTool && res?.output) {
+              <button
+                type="button"
+                class="copy-btn"
+                (click)="openNodeInTool(sel.defId, res!.output)"
+                title="Open this node's output in the dedicated tool">
+                <mat-icon>shortcut</mat-icon>
+                <span>Open Tool</span>
+              </button>
+            }
+          </div>
+
+          @if (sel.defId === 'source-input') {
+            <div class="np-source-editor">
+              <div class="np-source-bar">
+                <span>Source Input Payload</span>
+                <div class="btn-group">
+                  <button type="button" class="copy-btn" (click)="pasteIntoSource()">
+                    <mat-icon>content_paste</mat-icon>
+                    <span>Paste</span>
+                  </button>
+                  <button type="button" class="copy-btn" (click)="updateSelectedConfig('text', '')">
+                    <mat-icon>clear</mat-icon>
+                    <span>Clear</span>
+                  </button>
+                </div>
+              </div>
+              <textarea
+                class="np-source-textarea"
+                aria-label="Pipeline source input"
+                placeholder="Paste JSON, CSV, YAML, SQL, URL, or escaped logs…"
+                [value]="$any(sel.config['text'] || '')"
+                (input)="updateSelectedConfig('text', $any($event.target).value)"></textarea>
+            </div>
+          } @else if (def && def.configFields.length > 0) {
+            <div class="np-config-grid">
+              @for (field of def.configFields; track field.key) {
+                @if (field.type === 'boolean') {
+                  <label class="np-cfg-check">
+                    <input
+                      type="checkbox"
+                      [checked]="!!sel.config[field.key]"
+                      (change)="updateSelectedConfig(field.key, $any($event.target).checked)" />
+                    <span>{{ field.label }}</span>
+                  </label>
+                } @else if (field.type === 'select') {
+                  <label class="np-cfg-field">
+                    <span>{{ field.label }}</span>
+                    <select
+                      class="text-input"
+                      [value]="'' + (sel.config[field.key] ?? '')"
+                      (change)="updateSelectedConfig(field.key, $any($event.target).value)">
+                      @for (opt of field.options ?? []; track opt.value) {
+                        <option [value]="opt.value">{{ opt.label }}</option>
+                      }
+                    </select>
+                  </label>
+                } @else {
+                  <label class="np-cfg-field">
+                    <span>{{ field.label }}</span>
+                    <input
+                      type="text"
+                      class="text-input"
+                      [placeholder]="field.placeholder || ''"
+                      [value]="'' + (sel.config[field.key] ?? '')"
+                      (input)="updateSelectedConfig(field.key, $any($event.target).value)" />
+                  </label>
+                }
+              }
+            </div>
+          }
+
+          <div class="np-out-wrap">
+            <div class="np-source-bar">
+              <span>Node Output ({{ res?.outputType || 'any' }})</span>
+              <div class="btn-group">
+                <button type="button" class="copy-btn" [disabled]="!res?.output" (click)="copyOutput(res?.output || '')">
+                  <mat-icon>content_copy</mat-icon>
+                  <span>Copy</span>
+                </button>
+                <button type="button" class="copy-btn" [disabled]="!res?.output" (click)="downloadOutput(sel.id, res?.output || '')">
+                  <mat-icon>download</mat-icon>
+                  <span>Download</span>
+                </button>
+              </div>
+            </div>
+            @if (res?.error) {
+              <div class="np-error-box">{{ res?.error }}</div>
+            } @else {
+              <pre class="np-out-pre">{{ res?.output || 'Connect an upstream node or edit input to see live output.' }}</pre>
+            }
+          </div>
+        } @else {
+          <div class="np-leaves-grid">
+            @for (item of leafOutputs(); track item.node.id) {
+              <div class="np-leaf-card">
+                <div class="np-leaf-head">
+                  <mat-icon>{{ item.def?.icon || 'extension' }}</mat-icon>
+                  <strong>{{ item.def?.label || item.node.defId }}</strong>
+                  <div class="btn-group">
+                    <button type="button" class="copy-btn" [disabled]="!item.result?.output" (click)="copyOutput(item.result?.output || '')">
+                      <mat-icon>content_copy</mat-icon>
+                      <span>Copy</span>
+                    </button>
+                    @if (item.def?.handoffTool && item.result?.output) {
+                      <button type="button" class="copy-btn" (click)="openNodeInTool(item.node.defId, item.result!.output)">
+                        <mat-icon>shortcut</mat-icon>
+                        <span>Open</span>
+                      </button>
+                    }
+                  </div>
+                </div>
+                @if (item.result?.error) {
+                  <div class="np-error-box">{{ item.result?.error }}</div>
+                } @else {
+                  <pre class="np-leaf-pre">{{ item.result?.output || 'Idle' }}</pre>
+                }
+              </div>
+            } @empty {
+              <div class="np-empty-leaves">Add downstream transform nodes to inspect branched outputs side-by-side.</div>
+            }
+          </div>
+        }
+      </div>
+    </mat-card>
+  </div>
+</app-tool-shell>

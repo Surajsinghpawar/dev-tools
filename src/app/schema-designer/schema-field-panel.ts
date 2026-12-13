@@ -1,0 +1,320 @@
+import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import { MatIconModule } from '@angular/material/icon';
+import {
+  FieldEffectiveState,
+  formatFieldLabel,
+  RuleFieldDef,
+  RuleFieldType,
+} from '../validation-rules/validation-rules.util';
+
+@Component({
+  selector: 'app-schema-field-panel',
+  standalone: true,
+  imports: [MatIconModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  styleUrl: './schema-field-panel.scss',
+  template: `
+    <div class="sfp-panel">
+      <div class="sfp-search-row">
+        <input
+          type="search"
+          class="sfp-search-input"
+          [value]="filterQuery()"
+          (input)="filterQuery.set($any($event.target).value)"
+          placeholder="Filter fields…"
+          aria-label="Filter schema fields" />
+        <button
+          type="button"
+          class="sfp-action-btn"
+          (click)="addOpen.set(!addOpen())"
+          aria-label="Add custom field"
+          title="Add a new schema field">
+          <mat-icon>add</mat-icon>
+          <span>Field</span>
+        </button>
+      </div>
+
+      @if (addOpen()) {
+        <div class="sfp-add-drawer">
+          <div class="sfp-add-grid">
+            <input
+              type="text"
+              [value]="newFieldName()"
+              (input)="newFieldName.set($any($event.target).value)"
+              placeholder="fieldName or items[*].qty"
+              aria-label="New field name" />
+            <select
+              [value]="newFieldType()"
+              (change)="newFieldType.set($any($event.target).value)"
+              aria-label="New field type">
+              <option value="string">string</option>
+              <option value="number">number</option>
+              <option value="integer">integer</option>
+              <option value="boolean">boolean</option>
+              <option value="enum">enum</option>
+              <option value="date">date</option>
+              <option value="array">array</option>
+            </select>
+          </div>
+          @if (newFieldType() === 'enum') {
+            <input
+              type="text"
+              class="sfp-search-input"
+              [value]="newFieldEnumCsv()"
+              (input)="newFieldEnumCsv.set($any($event.target).value)"
+              placeholder="Enum choices: basic, pro, enterprise"
+              aria-label="Enum values comma separated" />
+          }
+          <label class="sfp-check-line">
+            <input
+              type="checkbox"
+              [checked]="newFieldRequired()"
+              (change)="newFieldRequired.set($any($event.target).checked)" />
+            <span>Always required</span>
+          </label>
+          <div class="sfp-add-actions">
+            <button type="button" class="sfp-action-btn" (click)="submitNewField()">Add to Schema</button>
+            <button type="button" class="sfp-action-btn" (click)="addOpen.set(false)">Cancel</button>
+          </div>
+        </div>
+      }
+
+      <div class="sfp-list">
+        @for (field of filteredFields(); track field.id) {
+          @let eff = fieldStates()[field.id];
+          <div
+            class="sfp-row"
+            [class.selected]="selectedFieldId() === field.id"
+            [class.is-hidden]="eff?.hidden"
+            [class.is-conflict]="eff?.conflict"
+            (contextmenu)="fieldContextMenu.emit({ event: $event, field })">
+            <div class="sfp-row-head">
+              <button
+                type="button"
+                class="sfp-select-btn"
+                (click)="fieldSelected.emit(field.id)"
+                [attr.title]="field.label + ' (' + field.name + ')'">
+                <span class="sfp-type-badge">{{ field.type }}</span>
+                <span class="sfp-name" [attr.title]="field.name">
+                  {{ field.name }}@if (eff?.required ?? field.required) {<em class="sfp-req-star">*</em>}
+                </span>
+              </button>
+                <button
+                  type="button"
+                  class="sfp-action-btn"
+                  aria-label="Edit field"
+                  title="Edit field label, type & enum choices"
+                  (click)="startEditField(field)">
+                  <mat-icon>edit</mat-icon>
+                </button>
+                @if (fields().length > 1) {
+                <button
+                  type="button"
+                  class="sfp-action-btn danger"
+                  aria-label="Remove field"
+                  title="Remove field from schema"
+                  (click)="removeField.emit(field.id)">
+                  <mat-icon>close</mat-icon>
+                </button>
+              }
+            </div>
+
+            @if (field.enumValues?.length || eff?.required || eff?.disabled || eff?.hidden || eff?.hasValueOverride || eff?.conflict) {
+              <div class="sfp-badges">
+                @if (field.enumValues?.length) {
+                  <span class="sfp-chip">enum({{ field.enumValues!.length }})</span>
+                }
+                @if (eff?.required) {
+                  <span class="sfp-chip req">Required</span>
+                }
+                @if (eff?.disabled) {
+                  <span class="sfp-chip dis">Disabled</span>
+                }
+                @if (eff?.hidden) {
+                  <span class="sfp-chip hid">Hidden</span>
+                }
+                @if (eff?.hasValueOverride) {
+                  <span class="sfp-chip req">Auto-Set</span>
+                }
+                @if (eff?.conflict) {
+                  <span class="sfp-chip conflict">Conflict</span>
+                }
+              </div>
+            }
+
+            @if (editingFieldId() === field.id) {
+              <div class="sfp-edit-box">
+                <div class="sfp-add-grid">
+                  <input
+                    type="text"
+                    [value]="editLabel()"
+                    (input)="editLabel.set($any($event.target).value)"
+                    placeholder="Display label"
+                    aria-label="Edit field label" />
+                  <select
+                    [value]="editType()"
+                    (change)="editType.set($any($event.target).value)"
+                    aria-label="Edit field type">
+                    <option value="string">string</option>
+                    <option value="number">number</option>
+                    <option value="integer">integer</option>
+                    <option value="boolean">boolean</option>
+                    <option value="enum">enum</option>
+                    <option value="date">date</option>
+                    <option value="array">array</option>
+                  </select>
+                </div>
+                @if (editType() === 'enum') {
+                  <input
+                    type="text"
+                    class="sfp-search-input"
+                    [value]="editEnumCsv()"
+                    (input)="editEnumCsv.set($any($event.target).value)"
+                    placeholder="current, saving, business"
+                    aria-label="Edit enum values comma separated" />
+                }
+                <label class="sfp-check-line">
+                  <input
+                    type="checkbox"
+                    [checked]="editRequired()"
+                    (change)="editRequired.set($any($event.target).checked)" />
+                  <span>Always required</span>
+                </label>
+                <div class="sfp-add-actions">
+                  <button type="button" class="sfp-action-btn" (click)="saveFieldEdit(field)">Save</button>
+                  <button type="button" class="sfp-action-btn" (click)="editingFieldId.set(null)">Cancel</button>
+                </div>
+              </div>
+            }
+
+            <div class="sfp-row-actions">
+              <button
+                type="button"
+                class="sfp-action-btn"
+                (click)="addConditionForField.emit(field.id)"
+                title="Add Condition block driven by this field">
+                + Condition
+              </button>
+              <button
+                type="button"
+                class="sfp-action-btn"
+                (click)="addTargetForField.emit(field.id)"
+                title="Add Target block affected by rules">
+                + Target
+              </button>
+            </div>
+          </div>
+        } @empty {
+          <div class="sfp-empty">No matching fields. Add a field or import JSON / Schema.</div>
+        }
+      </div>
+    </div>
+  `,
+})
+export class SchemaFieldPanelComponent {
+  readonly fields = input.required<readonly RuleFieldDef[]>();
+  readonly fieldStates = input<Record<string, FieldEffectiveState>>({});
+  readonly selectedFieldId = input<string | null>(null);
+
+  readonly fieldSelected = output<string>();
+  readonly addConditionForField = output<string>();
+  readonly addTargetForField = output<string>();
+  readonly createField = output<RuleFieldDef>();
+  readonly updateField = output<RuleFieldDef>();
+  readonly removeField = output<string>();
+  readonly fieldContextMenu = output<{ event: MouseEvent; field: RuleFieldDef }>();
+
+  readonly filterQuery = signal('');
+  readonly addOpen = signal(false);
+  readonly newFieldName = signal('');
+  readonly newFieldType = signal<RuleFieldType>('string');
+  readonly newFieldEnumCsv = signal('');
+  readonly newFieldRequired = signal(false);
+
+  readonly editingFieldId = signal<string | null>(null);
+  readonly editLabel = signal('');
+  readonly editType = signal<RuleFieldType>('string');
+  readonly editEnumCsv = signal('');
+  readonly editRequired = signal(false);
+
+  readonly filteredFields = computed(() => {
+    const q = this.filterQuery().trim().toLowerCase();
+    const all = this.fields();
+    if (!q) return all;
+    return all.filter(
+      f =>
+        f.name.toLowerCase().includes(q) ||
+        f.label.toLowerCase().includes(q) ||
+        f.type.toLowerCase().includes(q)
+    );
+  });
+
+  submitNewField(): void {
+    const rawName = this.newFieldName().trim();
+    if (!rawName) return;
+    const cleanId = rawName.replace(/\s+/g, '_');
+    const type = this.newFieldType();
+    const enums =
+      type === 'enum'
+        ? this.newFieldEnumCsv()
+            .split(',')
+            .map(s => s.trim())
+            .filter(Boolean)
+        : undefined;
+
+    this.createField.emit({
+      id: cleanId,
+      name: cleanId,
+      label: formatFieldLabel(cleanId),
+      type,
+      required: this.newFieldRequired(),
+      enumValues: enums && enums.length > 0 ? enums : type === 'enum' ? ['optionA', 'optionB'] : undefined,
+      defaultValue: type === 'boolean' ? false : type === 'number' || type === 'integer' ? 0 : enums?.[0] ?? '',
+    });
+
+    this.newFieldName.set('');
+    this.newFieldEnumCsv.set('');
+    this.newFieldRequired.set(false);
+    this.addOpen.set(false);
+  }
+
+  startEditField(field: RuleFieldDef): void {
+    if (this.editingFieldId() === field.id) {
+      this.editingFieldId.set(null);
+      return;
+    }
+    this.editingFieldId.set(field.id);
+    this.editLabel.set(field.label);
+    this.editType.set(field.type);
+    this.editEnumCsv.set(field.enumValues?.join(', ') ?? '');
+    this.editRequired.set(Boolean(field.required));
+  }
+
+  saveFieldEdit(original: RuleFieldDef): void {
+    const type = this.editType();
+    const enums =
+      type === 'enum'
+        ? this.editEnumCsv()
+            .split(',')
+            .map(s => s.trim())
+            .filter(Boolean)
+        : undefined;
+
+    this.updateField.emit({
+      ...original,
+      label: this.editLabel().trim() || original.label,
+      type,
+      required: this.editRequired(),
+      enumValues: enums && enums.length > 0 ? enums : type === 'enum' ? ['optionA', 'optionB'] : undefined,
+      defaultValue:
+        type === 'boolean'
+          ? Boolean(original.defaultValue)
+          : type === 'number' || type === 'integer'
+            ? typeof original.defaultValue === 'number'
+              ? original.defaultValue
+              : 0
+            : enums?.[0] ?? (typeof original.defaultValue === 'string' ? original.defaultValue : ''),
+    });
+    this.editingFieldId.set(null);
+  }
+}

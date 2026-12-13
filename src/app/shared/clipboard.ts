@@ -1,5 +1,6 @@
 export interface CopyFeedbackEvent {
   length: number;
+  text?: string;
 }
 
 type CopyFeedbackListener = (event: CopyFeedbackEvent) => void;
@@ -14,9 +15,9 @@ export function onCopySuccess(listener: CopyFeedbackListener): () => void {
   };
 }
 
-function notifyCopySuccess(length: number): void {
+function notifyCopySuccess(length: number, text?: string): void {
   for (const listener of listeners) {
-    listener({ length });
+    listener({ length, text });
   }
 }
 
@@ -26,7 +27,7 @@ export async function copyToClipboard(text: string): Promise<boolean> {
   try {
     if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(text);
-      notifyCopySuccess(text.length);
+      notifyCopySuccess(text.length, text);
       return true;
     }
   } catch {
@@ -44,7 +45,7 @@ export async function copyToClipboard(text: string): Promise<boolean> {
     const ok = document.execCommand('copy');
     document.body.removeChild(textarea);
     if (ok) {
-      notifyCopySuccess(text.length);
+      notifyCopySuccess(text.length, text);
     }
     return ok;
   } catch {

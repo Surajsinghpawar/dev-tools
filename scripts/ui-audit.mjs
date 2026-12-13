@@ -46,6 +46,9 @@ function findBrowserExecutable() {
 }
 
 function getCatalogRoutes() {
+  if (process.env.UI_CHECK_ROUTES) {
+    return process.env.UI_CHECK_ROUTES.split(',').map(r => r.trim()).filter(Boolean);
+  }
   const catalogFile = fs.readFileSync(
     path.join(process.cwd(), 'src', 'app', 'shared', 'tool-catalog.ts'),
     'utf8'

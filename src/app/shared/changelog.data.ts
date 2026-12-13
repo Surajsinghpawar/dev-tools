@@ -7,6 +7,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    version: '1.5.0',
+    date: '2026-12-13',
+    title: 'Validation Rule Designer, Contract Diff, PII Seed Factory, SQL Advisor & Embeddable Sidecar',
+    highlights: [
+      'Launched Visual Validation Rule Designer with compound plain-English Quick Rules, nested AND/OR/NOT canvas & chain highlighting, inline Table editor, SQL DDL/MERGE/Stored Proc sync, zero-dependency Angular & TypeScript validators, C# IValidatableObject/FluentValidation, FormArray row rules, Live Test scenarios, .spec.ts codegen, and baseline Version Diff.',
+      'Added Contract Diff Auditor (/contract-diff), PII Scrubber & FK Seed Factory (/data-shield), SQL Index Advisor & Proc Linter (/sql-advisor), and Embeddable Swiss-Army Sidecar (/sidecar) with ?embed=1 chromeless mode.',
+      'Added Full-Stack Slice Generator (.zip), Visual Node Pipeline, In-Browser SQL Playground, HAR & Mock API Studio, X-Ray Omni-Paste, Zero-Server P2P War Room, WebMCP Agent Bridge, and Time-Travel History.',
+      'Updated PWA cache (dev-tools-pwa-v7), Monaco light/dark contrast tokens, and Contract Diff cross-tool v1/v2 handoff.',
+    ],
+  },
+  {
     version: '1.4.1',
     date: '2026-12-10',
     title: 'UI Consistency, Accessibility (0 Axe Violations), PWA Update Prompt & Regression Guards',

@@ -33,7 +33,9 @@ import {
   ToolGroupId,
   toolSupportsEditorPrefs,
 } from './shared/tool-catalog';
-import { onDraftSaved, isDraftMemoryEnabled, setDraftMemoryEnabled } from './shared/tool-handoff';
+import { onDraftSaved, isDraftMemoryEnabled, setDraftMemoryEnabled, ToolHandoffService } from './shared/tool-handoff';
+import { isValidSidecarMessage, SIDECAR_CHANNEL, SidecarHostId } from './sidecar/sidecar.util';
+import { WebMcpService } from './webmcp/webmcp.service';
 
 @Component({
   selector: 'app-root',
@@ -63,6 +65,8 @@ export class App implements OnInit {
   readonly sidebarOpen = signal(false);
   readonly sidebarCollapsed = signal(false);
   readonly sidebarCompact = signal(false);
+  readonly embedMode = signal(false);
+  readonly embedHost = signal<SidecarHostId>('widget');
   readonly favoritesOnly = signal(false);
   readonly toolQuery = signal('');
   readonly expandedGroups = signal<Record<ToolGroupId, boolean>>({
@@ -108,6 +112,8 @@ export class App implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly ctxMenu = inject(ContextMenuService);
   private readonly lineNumberSettings = inject(LineNumberSettings);
+  private readonly handoff = inject(ToolHandoffService);
+  private readonly webMcp = inject(WebMcpService);
   private lastCopyButton: { el: HTMLElement; time: number } | null = null;
   private toastLeaveTimer: ReturnType<typeof setTimeout> | null = null;
   private toastHideTimer: ReturnType<typeof setTimeout> | null = null;
@@ -167,6 +173,64 @@ export class App implements OnInit {
       shortcut?: string;
       run: () => void;
     }> = [
+      {
+        id: 'qa-xray',
+        icon: 'biotech',
+        label: 'X-Ray Omni-Paste (Inspect Clipboard)',
+        keywords: 'xray omni paste forensic decode clipboard jwt base64 log',
+        shortcut: 'Alt+X',
+        run: () => void this.openXrayFromClipboard(),
+      },
+      {
+        id: 'qa-time-travel',
+        icon: 'history',
+        label: 'Open Transformation Time-Travel History',
+        keywords: 'time travel history snapshots undo rollback diff timeline',
+        shortcut: 'Alt+H',
+        run: () => void this.router.navigateByUrl('/time-travel'),
+      },
+      {
+        id: 'qa-validation-rules',
+        icon: 'rule_folder',
+        label: 'Open Validation Rule Designer',
+        keywords: 'validation rules conditional visual and or group conflict cycle',
+        run: () => void this.router.navigateByUrl('/validation-rules'),
+      },
+      {
+        id: 'qa-mock-api',
+        icon: 'waterfall_chart',
+        label: 'Open HAR & Mock API Studio',
+        keywords: 'har openapi swagger curl mock api simulator waterfall msw interceptor',
+        run: () => void this.router.navigateByUrl('/mock-api'),
+      },
+      {
+        id: 'qa-contract-diff',
+        icon: 'published_with_changes',
+        label: 'Open Contract Diff Auditor',
+        keywords: 'contract diff breaking change semver openapi json schema sql ddl alter changelog',
+        run: () => void this.router.navigateByUrl('/contract-diff'),
+      },
+      {
+        id: 'qa-data-shield',
+        icon: 'enhanced_encryption',
+        label: 'Open PII Scrubber & Seed Factory',
+        keywords: 'pii gdpr hipaa scrub anonymize pseudonymize fk seed sql insert ef core',
+        run: () => void this.router.navigateByUrl('/data-shield'),
+      },
+      {
+        id: 'qa-sidecar',
+        icon: 'picture_in_picture',
+        label: 'Open Swiss-Army Sidecar Studio',
+        keywords: 'sidecar embed vscode extension chrome devtools teams widget postmessage',
+        run: () => void this.router.navigateByUrl('/sidecar'),
+      },
+      {
+        id: 'qa-sql-advisor',
+        icon: 'speed',
+        label: 'Open SQL Index Advisor & Proc Linter',
+        keywords: 'sql index advisor sargable stored procedure injection fk create index',
+        run: () => void this.router.navigateByUrl('/sql-advisor'),
+      },
       {
         id: 'qa-theme',
         icon: this.isDark() ? 'light_mode' : 'dark_mode',
@@ -359,6 +423,7 @@ export class App implements OnInit {
         this.ctxMenu.close();
         this.closeCommandPalette();
         this.closeSidebar();
+        this.syncEmbedQueryParams(event.urlAfterRedirects);
         const path = this.pathFromUrl(event.urlAfterRedirects);
         this.currentPath.set(path);
         const canonical = normalizeToolPath(path);
@@ -554,6 +619,24 @@ export class App implements OnInit {
     this.router.navigateByUrl('/' + path);
   }
 
+  async openXrayFromClipboard(): Promise<void> {
+    let text = '';
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.readText) {
+        text = (await navigator.clipboard.readText()) ?? '';
+      }
+    } catch {
+      // Clipboard read permission may be unavailable; open /xray directly.
+    }
+    this.closeCommandPalette();
+    this.closeSidebar();
+    if (text.trim()) {
+      this.handoff.send('xray', text);
+    } else {
+      void this.router.navigateByUrl('/xray');
+    }
+  }
+
   private recordRecent(path: string): void {
     this.prefs.recordRecentTool(path);
   }
@@ -682,10 +765,48 @@ export class App implements OnInit {
     }
   }
 
+  private syncEmbedQueryParams(url?: string): void {
+    const queryStr = url && url.includes('?')
+      ? url.slice(url.indexOf('?') + 1).split('#', 1)[0]
+      : (typeof window !== 'undefined' ? window.location.search : '');
+    if (!queryStr && !url) return;
+    const params = new URLSearchParams(queryStr);
+    const isEmbed = params.get('embed') === '1' || params.get('sidecar') === '1';
+    this.embedMode.set(isEmbed);
+    const hostParam = params.get('host');
+    if (hostParam === 'vscode' || hostParam === 'chrome' || hostParam === 'teams' || hostParam === 'widget') {
+      this.embedHost.set(hostParam);
+    }
+    const themeParam = params.get('theme');
+    if (themeParam === 'light' || themeParam === 'dark') {
+      this.setTheme(themeParam === 'dark', false);
+    }
+  }
+
+  exitEmbedMode(): void {
+    this.embedMode.set(false);
+    void this.router.navigate(['/' + (this.canonicalPath() || 'tools')]);
+  }
+
   async ngOnInit(): Promise<void> {
+    this.webMcp.init();
     if (typeof window !== 'undefined') {
       const storage = getSafeStorage();
       this.setTheme(storage?.getItem('dev-tools-theme') !== 'light', false);
+      this.syncEmbedQueryParams();
+      if (this.embedMode() && window.parent && window.parent !== window) {
+        window.parent.postMessage(
+          {
+            channel: SIDECAR_CHANNEL,
+            version: 1,
+            type: 'dev-tools:ready',
+            host: this.embedHost(),
+            tool: this.canonicalPath(),
+            timestamp: new Date().toISOString(),
+          },
+          '*'
+        );
+      }
       if (storage?.getItem('dev-tools-sidebar-collapsed') === 'true') this.sidebarCollapsed.set(true);
       if (storage?.getItem('dev-tools-sidebar-compact') === 'true') this.sidebarCompact.set(true);
       try {
@@ -756,28 +877,83 @@ export class App implements OnInit {
           if (key === 'l' && this.canToggleLineNumbers()) { event.preventDefault(); this.toggleLineNumbers(); }
           else if (key === 'w' && this.canToggleLineNumbers()) { event.preventDefault(); this.toggleWrap(); }
           else if (key === 's') { event.preventDefault(); this.toggleRememberDrafts(); }
+          else if (key === 'x') { event.preventDefault(); void this.openXrayFromClipboard(); }
+          else if (key === 'h') { event.preventDefault(); this.closeCommandPalette(); this.closeSidebar(); void this.router.navigateByUrl('/time-travel'); }
         }
+      };
+      const onGlobalPaste = (event: ClipboardEvent) => {
+        if (
+          this.paletteOpen() ||
+          this.prefsOpen() ||
+          this.changelogOpen() ||
+          this.toolActions.shortcutSheetOpen() ||
+          this.canonicalPath() === 'xray'
+        ) {
+          return;
+        }
+        const target = event.target as HTMLElement | null;
+        if (target?.closest('input, textarea, select, [contenteditable], .monaco-editor')) {
+          return;
+        }
+        const text = event.clipboardData?.getData('text/plain') ?? '';
+        if (text.trim().length < 8) return;
+        event.preventDefault();
+        this.handoff.send('xray', text);
       };
       const onSwUpdate = (ev: Event) => {
         const detail = (ev as CustomEvent<ServiceWorker>).detail;
         if (detail) this.swUpdateWorker.set(detail);
       };
+      const onSidecarMessage = (ev: MessageEvent) => {
+        if (!isValidSidecarMessage(ev.data)) return;
+        const msg = ev.data;
+        if (msg.type === 'dev-tools:theme' && (msg.theme === 'dark' || msg.theme === 'light')) {
+          this.setTheme(msg.theme === 'dark', false);
+        } else if (msg.type === 'dev-tools:navigate' && msg.tool) {
+          void this.router.navigate(['/' + msg.tool], { queryParamsHandling: 'preserve' });
+        } else if (msg.type === 'dev-tools:set-payload' && typeof msg.payload === 'string') {
+          const targetTool = msg.tool || this.canonicalPath() || 'xray';
+          this.handoff.send(targetTool, msg.payload, { from: 'sidecar', host: msg.host ?? this.embedHost() });
+        }
+      };
+      window.addEventListener('message', onSidecarMessage);
       window.addEventListener('dt-sw-update', onSwUpdate);
       window.document.addEventListener('click', onDocClick, true);
       window.document.addEventListener('keydown', onGlobalKey);
-      const unsubCopy = onCopySuccess(({ length }) => this.triggerCopyFeedback(length));
-      const unsubDraft = onDraftSaved(() => {
+      window.document.addEventListener('paste', onGlobalPaste);
+      let ttDraftTimer: ReturnType<typeof setTimeout> | null = null;
+      const unsubCopy = onCopySuccess(({ length, text }) => {
+        this.triggerCopyFeedback(length);
+        if (text && text.trim()) {
+          const toolPath = this.canonicalPath();
+          void import('./time-travel/time-travel.util').then(m => {
+            m.recordTimeTravelSnapshot({ toolPath, kind: 'copy', payload: text });
+          });
+        }
+      });
+      const unsubDraft = onDraftSaved(ev => {
         this.draftSavedRecently.set(true);
         if (this.draftSaveTimer) clearTimeout(this.draftSaveTimer);
         this.draftSaveTimer = setTimeout(() => this.draftSavedRecently.set(false), 2200);
+        if (ev?.path && ev.value.trim()) {
+          if (ttDraftTimer) clearTimeout(ttDraftTimer);
+          ttDraftTimer = setTimeout(() => {
+            void import('./time-travel/time-travel.util').then(m => {
+              m.recordTimeTravelSnapshot({ toolPath: ev.path, kind: 'draft', payload: ev.value });
+            });
+          }, 1200);
+        }
       });
       this.destroyRef.onDestroy(() => {
         this.ctxMenu.close();
+        window.removeEventListener('message', onSidecarMessage);
         window.removeEventListener('dt-sw-update', onSwUpdate);
         window.document.removeEventListener('click', onDocClick, true);
         window.document.removeEventListener('keydown', onGlobalKey);
+        window.document.removeEventListener('paste', onGlobalPaste);
         unsubCopy();
         unsubDraft();
+        if (ttDraftTimer) clearTimeout(ttDraftTimer);
         if (this.draftSaveTimer) clearTimeout(this.draftSaveTimer);
         if (this.draftsClearedTimer) clearTimeout(this.draftsClearedTimer);
         this.clearToastTimers();
@@ -787,6 +963,13 @@ export class App implements OnInit {
       try {
         const microsoftTeams = await import('@microsoft/teams-js');
         await microsoftTeams.app.initialize();
+        const ctx = await microsoftTeams.app.getContext();
+        if (ctx.app?.theme) {
+          this.setTheme(ctx.app.theme !== 'default', false);
+        }
+        microsoftTeams.app.registerOnThemeChangeHandler(nextTheme => {
+          this.setTheme(nextTheme !== 'default', false);
+        });
       } catch (error) {
         console.warn('Teams SDK initialization failed.', error);
       }

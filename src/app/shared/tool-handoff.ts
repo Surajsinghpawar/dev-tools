@@ -11,17 +11,22 @@ export interface HandoffTarget {
 const DRAFT_PREFIX = 'dev-tools-draft:';
 const DRAFT_MEMORY_KEY = 'dev-tools-remember-drafts';
 const MAX_DRAFT_CHARS = 200_000;
-const draftSaveListeners = new Set<() => void>();
+export interface DraftSavedEvent {
+  path: string;
+  value: string;
+}
 
-export function onDraftSaved(listener: () => void): () => void {
+const draftSaveListeners = new Set<(ev?: DraftSavedEvent) => void>();
+
+export function onDraftSaved(listener: (ev?: DraftSavedEvent) => void): () => void {
   draftSaveListeners.add(listener);
   return () => draftSaveListeners.delete(listener);
 }
 
-export function notifyDraftSaved(): void {
+export function notifyDraftSaved(ev?: DraftSavedEvent): void {
   for (const listener of draftSaveListeners) {
     try {
-      listener();
+      listener(ev);
     } catch {
       // Ignore listener errors.
     }
@@ -104,13 +109,14 @@ export function saveToolDraft(path: string, value: string): void {
     ) {
       return;
     }
-    const key = DRAFT_PREFIX + normalizeToolPath(path);
+    const canonical = normalizeToolPath(path);
+    const key = DRAFT_PREFIX + canonical;
     if (!value || value.length > MAX_DRAFT_CHARS) {
       if (!value) window.localStorage.removeItem(key);
       return;
     }
     window.localStorage.setItem(key, value);
-    notifyDraftSaved();
+    notifyDraftSaved({ path: canonical, value });
   } catch {
     // Ignore storage quota / privacy errors.
   }

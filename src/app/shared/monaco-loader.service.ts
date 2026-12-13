@@ -157,7 +157,7 @@ export class MonacoLoaderService {
       base: 'vs-dark',
       inherit: true,
       rules: [
-        { token: 'comment', foreground: '64748b', fontStyle: 'italic' },
+        { token: 'comment', foreground: '8a99ad', fontStyle: 'italic' },
         { token: 'keyword', foreground: '93c5fd', fontStyle: 'bold' },
         { token: 'string', foreground: '86efac' },
         { token: 'number', foreground: 'fbbf24' },
@@ -165,8 +165,8 @@ export class MonacoLoaderService {
       colors: {
         'editor.background': '#090c18',
         'editor.foreground': '#e2e8f0',
-        'editorLineNumber.foreground': '#475569',
-        'editorLineNumber.activeForeground': '#94a3b8',
+        'editorLineNumber.foreground': '#8596ad',
+        'editorLineNumber.activeForeground': '#cbd5e1',
         'editor.lineHighlightBackground': '#11182780',
         'editorGutter.background': '#090c18',
         'editorWidget.background': '#0f172a',
@@ -177,11 +177,26 @@ export class MonacoLoaderService {
     monacoApi.editor.defineTheme('dev-tools-light', {
       base: 'vs',
       inherit: true,
-      rules: [],
+      rules: [
+        { token: 'number', foreground: '046842' },
+        { token: 'number.json', foreground: '046842' },
+        { token: 'string', foreground: 'b91c1c' },
+        { token: 'string.sql', foreground: 'b91c1c' },
+        { token: 'string.key.json', foreground: '0369a1' },
+        { token: 'comment', foreground: '4b5563', fontStyle: 'italic' },
+        { token: 'operator', foreground: '334155' },
+        { token: 'operator.sql', foreground: '334155' },
+        { token: 'delimiter', foreground: '334155' },
+        { token: 'delimiter.sql', foreground: '334155' },
+        { token: 'delimiter.parenthesis', foreground: '334155' },
+        { token: 'predefined.sql', foreground: '1d4ed8' },
+      ],
       colors: {
         'editor.background': '#f8fafc',
         'editor.foreground': '#0f172a',
         'editorGutter.background': '#f1f5f9',
+        'editorLineNumber.foreground': '#475569',
+        'editorLineNumber.activeForeground': '#0f172a',
       },
     });
 

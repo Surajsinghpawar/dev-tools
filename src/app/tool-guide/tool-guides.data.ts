@@ -891,6 +891,136 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
     formats: ['Compact Vector SVG', 'Metadata/Comment Stripping', 'SVG Data URI Export'],
     tip: 'Rounding decimals to 2 digits preserves sharp UI icon geometry while slashing payload size.'
   },
+  xray: {
+    path: 'xray', category: 'Utilities', title: 'X-Ray Omni-Paste Forensic Inspector', icon: 'biotech',
+    summary: 'Recursively peel escaped logs, relaxed JSON, JWTs, Base64/Gzip, Hex, URLs, cURL requests, and X.509 certificates while auto-detecting timestamps, IDs, and secrets.',
+    howToUse: [
+      'Paste any messy log line, cURL command, JWT, Base64/Gzip blob, or URL on the left (or press Alt+X anywhere in the app).',
+      'Explore the recursive Layer Tree, inspect extracted Timestamps/UUIDs/CIDRs in Artifacts, or copy the Secret-Redacted output.'
+    ],
+    formats: ['Recursive Escaped JSON & Logs', 'JWT + Base64 / Gzip / Hex', 'URL / cURL / X.509 PEM', 'Auto Secret Redaction'],
+    tip: 'Press Alt+X from anywhere in Dev Tools to jump straight into X-Ray with your clipboard payload.'
+  },
+  'node-pipeline': {
+    path: 'node-pipeline', category: 'JSON & Data', title: 'Visual Node Pipeline Studio', icon: 'device_hub',
+    summary: 'Connect 25+ JSON, SQL, Regex, Crypto, and Codegen nodes in a branching DAG canvas with live upstream-to-downstream execution and URL sharing.',
+    howToUse: [
+      'Pick a preset or click any node pill above to add and auto-connect it downstream from the selected node.',
+      'Drag nodes on the canvas, click an output ● port then an input ○ port to wire branches, and inspect any node or All Outputs on the right.'
+    ],
+    formats: ['Branching DAG Execution', 'JSON / CSV / YAML / SQL', 'TypeScript & C# Codegen', 'Regex / JWT / Base64 / SHA-256'],
+    tip: 'You can fan out a single cleaned JSON node into TypeScript, C#, and SQL DDL simultaneously and inspect all leaf outputs at once.'
+  },
+  'fullstack-slice': {
+    path: 'fullstack-slice', category: 'Angular / .NET', title: 'Full-Stack Slice Generator (.zip)', icon: 'folder_zip',
+    summary: 'Generate a cohesive 11-file vertical feature slice (SQL DDL + CRUD procs, .NET EF Core + FluentValidation + Endpoints, Angular model/service/form, and .http tests) from one input.',
+    howToUse: [
+      'Paste a SQL CREATE TABLE script, JSON payload, or C# DTO on the left (or load a sample).',
+      'Pick your SQL dialect and .NET API style, browse files by stack layer, or click Download .zip Bundle.'
+    ],
+    formats: ['SQL DDL / JSON / C# Input', 'EF Core + FluentValidation + API', 'Angular HttpClient & FormGroup', 'Zero-Dependency .zip Export'],
+    tip: 'The .zip archive is assembled 100% locally in browser memory with IEEE 802.3 CRC-32 checksums.'
+  },
+  'sql-playground': {
+    path: 'sql-playground', category: 'SQL & Databases', title: 'In-Browser SQL Playground', icon: 'query_stats',
+    summary: 'Mount JSON arrays or CSV datasets as SQL tables and run live SELECT, JOIN, GROUP BY, HAVING, ORDER BY, CREATE TABLE, INSERT, UPDATE, and DELETE queries offline.',
+    howToUse: [
+      'Load a sample or click Mount JSON / CSV Table to register any JSON array or CSV as an in-memory SQL table.',
+      'Write SQL statements on the left and press Ctrl+Enter (or click Run SQL) to inspect the Result Table, JSON, CSV, or Execution Trace.'
+    ],
+    formats: ['JSON & CSV Virtual Tables', 'JOIN / GROUP BY / Aggregates', 'CREATE TABLE / INSERT / DML', 'JSON & CSV Result Export'],
+    tip: 'Press Ctrl+Enter inside the SQL editor to run your script immediately and export results back to JSON or TypeScript.'
+  },
+  'war-room': {
+    path: 'war-room', category: 'Utilities', title: 'Zero-Server P2P War Room', icon: 'podcasts',
+    summary: 'Collaborate on live Baseline/Modified diffs, shared incident scratchpads, and peer chat using WebRTC DataChannels, QR invite codes, or local BroadcastChannel with zero server.',
+    howToUse: [
+      'Open the Room Invite URL in another tab for instant local sync, or go to QR & WebRTC Pairing to exchange compressed WR1: Offer/Answer tokens across machines.',
+      'Edit Baseline/Modified payloads or post notes in Scratchpad & Chat — concurrent edits merge deterministically via Lamport LWW.'
+    ],
+    formats: ['WebRTC DataChannel (No Backend)', 'Offline Invite & Chunked QR', 'Live Synced Unified Diff', 'LWW Scratchpad & Peer Chat'],
+    tip: 'Keep Public STUN disabled on corporate LANs or localhost for 100% zero-external-traffic peer connections.'
+  },
+  webmcp: {
+    path: 'webmcp', category: 'Utilities', title: 'WebMCP Agent Bridge (navigator.modelContext)', icon: 'smart_toy',
+    summary: 'Expose deterministic Dev Tools engines (X-Ray, JSON Key Converter, SQL Playground, Full-Stack Slice, DDL, YAML) via navigator.modelContext and window.__devToolsMcp.',
+    howToUse: [
+      'Keep WebMCP Bridge ON so browser AI agents supporting navigator.modelContext can discover and invoke Dev Tools automatically.',
+      'Select any tool on the left to inspect its JSON Schema, edit test arguments, click Run Tool, or export webmcp-manifest.json.'
+    ],
+    formats: ['navigator.modelContext API', 'window.__devToolsMcp Bridge', 'JSON Schema Input Contracts', 'Live Call Log & Manifest'],
+    tip: 'Agents invoke your exact deterministic TypeScript converters locally instead of guessing syntax.'
+  },
+  'time-travel': {
+    path: 'time-travel', category: 'Utilities', title: 'Transformation Time-Travel History', icon: 'history',
+    summary: 'Automatically capture browser-local snapshots whenever you edit drafts or copy outputs, scrub through versions with a timeline slider, diff any two snapshots, and roll back in 1 click.',
+    howToUse: [
+      'Use any tool normally (or click Load Demo History) — edits and copies are recorded locally in browser storage.',
+      'Use the Timeline Scrubber or list to inspect payloads, switch to Diff vs Baseline to compare revisions, or click Restore into Tool.'
+    ],
+    formats: ['Auto-Captured Drafts & Copies', 'Timeline Scrubber & Pinning', 'Snapshot Diff Comparison', '1-Click Tool Rollback'],
+    tip: 'Press Alt+H anywhere in Dev Tools to jump straight to your Transformation Time-Travel timeline.'
+  },
+  'validation-rules': {
+    path: 'validation-rules', category: 'JSON & Data', title: 'Visual Validation Rule Designer', icon: 'rule_folder',
+    summary: 'Design conditional validation rules visually on a Condition → Nested AND/OR Group → Effect → Target canvas with field-aware pickers, table view, conflict & cycle detection, undo/redo, JSON import/export, and a live test simulator.',
+    howToUse: [
+      'Manage schema fields on the left (or import JSON / JSON Schema) and click + Condition or + Target directly from any field.',
+      'Wire Conditions into nested AND/OR Groups and Effect blocks (Required, Disabled, Hidden), inspect plain-English previews or switch to Rules Table view, and test live inputs on the right.'
+    ],
+    formats: ['Nested AND/OR Rule Graph', 'Rules Matrix Table View', 'Conflict & Cycle Audit', 'Live Test & JSON Export'],
+    tip: 'Load the Conflict & Cycle Audit Demo preset to inspect contradictory Required + Hidden effects and circular field dependency warnings.'
+  },
+  'mock-api': {
+    path: 'mock-api', category: 'Utilities', title: 'HAR & OpenAPI Replay / Mock API Studio', icon: 'waterfall_chart',
+    summary: 'Inspect Chrome/Edge .har network waterfalls, import OpenAPI 3 specs or cURL commands, infer TypeScript/C#/JSON Schema contracts, simulate API routes locally, and export MSW v2, Angular Interceptor, Express, or .NET Minimal API mocks.',
+    howToUse: [
+      'Open a .har file (or paste HAR / OpenAPI / cURL) to inspect route waterfalls, status codes, and slow-endpoint timings on the left.',
+      'Customize status, delay, failure rate, and {{params.id}} / {{uuid}} templates in Mock Editor, run live calls in the Simulator on the right, and export handlers.'
+    ],
+    formats: ['HAR 1.2 Waterfall Analyzer', 'OpenAPI 3 & cURL Importer', 'Zero-Server Route Simulator', 'MSW / Angular / .NET / Express Export'],
+    tip: 'Use {{params.id}}, {{query.page}}, {{uuid}}, and {{now}} placeholders inside Mock Editor JSON for dynamic responses.'
+  },
+  'contract-diff': {
+    path: 'contract-diff', category: 'JSON & Data', title: 'Semantic Breaking-Change Contract Auditor', icon: 'published_with_changes',
+    summary: 'Audit v1 vs v2 OpenAPI 3 specs (JSON or YAML), JSON Schemas, SQL CREATE TABLE DDL, or JSON payload samples to flag breaking vs additive changes, compute SemVer version bumps, and generate SQL ALTER scripts, TypeScript adapters, C# DTOs, and Markdown changelogs.',
+    howToUse: [
+      'Pick a preset or paste your v1 Baseline and v2 Candidate contracts side by side (OpenAPI, JSON Schema, SQL DDL, or sample JSON).',
+      'Inspect severity-classified findings in the Breaking-Change Matrix, then copy SQL ALTER, TypeScript V1->V2 migration adapter, C# DTOs, or CHANGELOG.md.'
+    ],
+    formats: ['OpenAPI 3 / Swagger', 'JSON Schema (Draft 7 / 2020)', 'SQL DDL Schema (Postgres / T-SQL / MySQL / SQLite)', 'JSON Sample Inference'],
+    tip: 'Select PostgreSQL, SQL Server, MySQL, or SQLite in SQL Dialect to tailor generated ALTER TABLE migration statements.'
+  },
+  'data-shield': {
+    path: 'data-shield', category: 'Utilities', title: 'PII Scrubber & FK Relational Seed Factory', icon: 'enhanced_encryption',
+    summary: 'Automatically detect and mask sensitive PII (emails, phones, SSNs, cards, IPs, JWTs, API keys) across JSON, CSV, SQL INSERT dumps, and logs using consistent salted pseudonymization, partial masking, synthetic values, or hard redaction — plus synthesize FK-consistent relational test seeds from SQL DDL.',
+    howToUse: [
+      'In PII Scrubber mode, paste prod JSON, SQL INSERTs, CSV, or raw logs; tune the global strategy, salt seed, or per-field overrides below.',
+      'Switch to FK Relational Seed Factory to paste CREATE TABLE DDL and generate topologically ordered SQL INSERTs, JSON, EF Core HasData C#, or TypeScript fixtures.'
+    ],
+    formats: ['JSON / CSV / SQL INSERT Scrubbing', 'Deterministic Cross-Table Pseudonymization', 'Topological SQL FK Seeder', 'EF Core HasData & TS Fixtures'],
+    tip: 'Pseudonymization uses a deterministic salted hash so matching emails or IDs across parent/child tables stay referentially linked.'
+  },
+  'sidecar': {
+    path: 'sidecar', category: 'Utilities', title: 'Embeddable Swiss-Army Sidecar Studio', icon: 'picture_in_picture',
+    summary: 'Dock Dev Tools cleanly inside VS Code Sidebars, Chrome/Edge F12 DevTools, Microsoft Teams tabs, or internal portals using the built-in ?embed=1 chromeless mode and postMessage bridge — complete with a live host simulator and ready-to-install extension/SDK codegen.',
+    howToUse: [
+      'Choose VS Code, Chrome DevTools, MS Teams, or Portal Widget at the top and configure the initial tool, theme, and hosted URL.',
+      'Test live Host -> Sidecar micro-transforms in the simulator, click Preview ?embed=1 to inspect real chromeless rendering, and download the generated extension scaffold.'
+    ],
+    formats: ['VS Code WebviewViewProvider', 'Chrome / Edge DevTools MV3', 'Microsoft Teams v1.17 + teams-js', 'Universal Portal SDK & Bookmarklet'],
+    tip: 'Append ?embed=1&host=vscode&theme=dark to any route URL to launch Dev Tools in compact sidebar mode with postMessage sync.'
+  },
+  'sql-advisor': {
+    path: 'sql-advisor', category: 'SQL & Databases', title: 'SQL Index Advisor & Stored-Proc Linter', icon: 'speed',
+    summary: 'Analyze CREATE TABLE DDL alongside SELECT queries or Stored Procedures to detect non-SARGable predicates (YEAR(col), LOWER(col), leading wildcard LIKE), unindexed Foreign Keys, dynamic SQL injection vectors, unguarded UPDATE/DELETE statements, cursors, and generate composite CREATE INDEX migrations.',
+    howToUse: [
+      'Pick a preset or paste your CREATE TABLE DDL on the left and your SQL query or CREATE PROCEDURE body on the right.',
+      'Review Health Score and severity findings in Findings, copy generated CREATE INDEX statements in Index Advisor, or apply automatic SARGable rewrites.'
+    ],
+    formats: ['Composite & INCLUDE Index Advisor', 'SARGability Analyzer', 'Dynamic SQL & DML Guard', 'Stored-Proc Best Practices'],
+    tip: 'Switch between T-SQL, PostgreSQL, MySQL, and SQLite to tailor INCLUDE columns and SET NOCOUNT / sp_executesql advice.'
+  },
   tools: {
     path: 'tools',
     category: 'JSON & Data',

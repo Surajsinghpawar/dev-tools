@@ -1,0 +1,160 @@
+<app-tool-shell toolPath="fullstack-slice" [hasOptions]="true">
+  <div shellHeaderActions class="dt-header-actions">
+    @for (sample of samples; track sample.id) {
+      <button type="button" class="dt-btn-secondary" (click)="loadSample(sample.id)" [title]="'Load ' + sample.label">
+        <mat-icon>auto_fix_high</mat-icon>
+        <span>{{ sample.label }}</span>
+      </button>
+    }
+    <button
+      type="button"
+      class="dt-btn-primary"
+      [disabled]="!sliceOutcome().ok"
+      (click)="downloadZip()"
+      title="Package all generated SQL, .NET, Angular, and test files into a .zip archive">
+      <mat-icon>folder_zip</mat-icon>
+      <span>{{ zipDownloadedNote() || 'Download .zip Bundle' }}</span>
+    </button>
+  </div>
+
+  <ng-container toolOptions>
+    <div class="seg-group" role="radiogroup" aria-label="Input contract type">
+      <button type="button" role="radio" [attr.aria-checked]="inputKind() === 'auto'" class="seg-btn" [class.active]="inputKind() === 'auto'" (click)="inputKind.set('auto')">Auto</button>
+      <button type="button" role="radio" [attr.aria-checked]="inputKind() === 'ddl'" class="seg-btn" [class.active]="inputKind() === 'ddl'" (click)="inputKind.set('ddl')">SQL DDL</button>
+      <button type="button" role="radio" [attr.aria-checked]="inputKind() === 'json'" class="seg-btn" [class.active]="inputKind() === 'json'" (click)="inputKind.set('json')">JSON</button>
+      <button type="button" role="radio" [attr.aria-checked]="inputKind() === 'csharp'" class="seg-btn" [class.active]="inputKind() === 'csharp'" (click)="inputKind.set('csharp')">C# DTO</button>
+    </div>
+
+    <div class="seg-group" role="radiogroup" aria-label="SQL dialect">
+      <button type="button" role="radio" [attr.aria-checked]="dialect() === 'postgres'" class="seg-btn" [class.active]="dialect() === 'postgres'" (click)="dialect.set('postgres')">Postgres</button>
+      <button type="button" role="radio" [attr.aria-checked]="dialect() === 'tsql'" class="seg-btn" [class.active]="dialect() === 'tsql'" (click)="dialect.set('tsql')">SQL Server</button>
+      <button type="button" role="radio" [attr.aria-checked]="dialect() === 'mysql'" class="seg-btn" [class.active]="dialect() === 'mysql'" (click)="dialect.set('mysql')">MySQL</button>
+      <button type="button" role="radio" [attr.aria-checked]="dialect() === 'oracle'" class="seg-btn" [class.active]="dialect() === 'oracle'" (click)="dialect.set('oracle')">Oracle</button>
+    </div>
+
+    <div class="seg-group" role="radiogroup" aria-label=".NET API style">
+      <button type="button" role="radio" [attr.aria-checked]="apiStyle() === 'minimal'" class="seg-btn" [class.active]="apiStyle() === 'minimal'" (click)="apiStyle.set('minimal')">Minimal API</button>
+      <button type="button" role="radio" [attr.aria-checked]="apiStyle() === 'controller'" class="seg-btn" [class.active]="apiStyle() === 'controller'" (click)="apiStyle.set('controller')">[ApiController]</button>
+    </div>
+
+    <label class="field-label">
+      <span>Entity</span>
+      <input type="text" class="text-input fs-short-input" placeholder="Auto" [value]="entityName()" (input)="entityName.set($any($event.target).value)" />
+    </label>
+
+    <label class="field-label">
+      <span>Namespace</span>
+      <input type="text" class="text-input fs-med-input" [value]="namespace()" (input)="namespace.set($any($event.target).value)" />
+    </label>
+
+    <button
+      type="button"
+      class="pill-btn"
+      [class.active]="useMaterialForm()"
+      [attr.aria-pressed]="useMaterialForm()"
+      (click)="useMaterialForm.update(v => !v)">
+      <mat-icon>dynamic_form</mat-icon>
+      <span>Material Form</span>
+    </button>
+
+    <button
+      type="button"
+      class="pill-btn"
+      [class.active]="includeEfContext()"
+      [attr.aria-pressed]="includeEfContext()"
+      (click)="includeEfContext.update(v => !v)">
+      <mat-icon>storage</mat-icon>
+      <span>EF Core DbContext</span>
+    </button>
+  </ng-container>
+
+  <div class="dt-workspace-grid fs-grid">
+    <app-editor-panel
+      title="Contract Input (SQL CREATE TABLE, JSON, or C# DTO)"
+      mode="input"
+      [text]="rawInput()"
+      [hasContent]="!!rawInput().trim()"
+      [valid]="sliceOutcome().ok"
+      [validLabel]="summaryBadge()"
+      [error]="!sliceOutcome().ok ? ($any(sliceOutcome()).error || '') : ''"
+      emptyHint="Paste SQL DDL, JSON, or a C# DTO to scaffold SQL + .NET + Angular + .http tests"
+      (pasteText)="onInputChange($event)"
+      (exampleClick)="loadSample('orders-ddl')"
+      (clearClick)="clearInput()">
+      <textarea
+        class="fs-input-area"
+        aria-label="Full-stack slice contract input"
+        placeholder="Paste SQL CREATE TABLE, sample JSON, or C# class/record…"
+        [value]="rawInput()"
+        (input)="onInputChange($any($event.target).value)"></textarea>
+    </app-editor-panel>
+
+    <mat-card class="fs-bundle-card">
+      <div class="dt-panel-header fs-bundle-head">
+        <span class="dt-panel-title">Generated Feature Slice Bundle</span>
+        <div class="fs-layer-tabs" role="tablist" aria-label="Filter slice files by stack layer">
+          <button type="button" role="tab" class="seg-btn" [class.active]="activeLayer() === 'all'" [attr.aria-selected]="activeLayer() === 'all'" (click)="activeLayer.set('all')">
+            All ({{ sliceOutcome().ok ? $any(sliceOutcome()).data.files.length : 0 }})
+          </button>
+          <button type="button" role="tab" class="seg-btn" [class.active]="activeLayer() === 'sql'" [attr.aria-selected]="activeLayer() === 'sql'" (click)="activeLayer.set('sql')">
+            SQL ({{ layerCount('sql') }})
+          </button>
+          <button type="button" role="tab" class="seg-btn" [class.active]="activeLayer() === 'dotnet'" [attr.aria-selected]="activeLayer() === 'dotnet'" (click)="activeLayer.set('dotnet')">
+            .NET ({{ layerCount('dotnet') }})
+          </button>
+          <button type="button" role="tab" class="seg-btn" [class.active]="activeLayer() === 'angular'" [attr.aria-selected]="activeLayer() === 'angular'" (click)="activeLayer.set('angular')">
+            Angular ({{ layerCount('angular') }})
+          </button>
+          <button type="button" role="tab" class="seg-btn" [class.active]="activeLayer() === 'tests'" [attr.aria-selected]="activeLayer() === 'tests'" (click)="activeLayer.set('tests')">
+            Tests ({{ layerCount('tests') }})
+          </button>
+        </div>
+      </div>
+
+      @if (!sliceOutcome().ok) {
+        <div class="fs-empty">
+          <mat-icon>layers</mat-icon>
+          <strong>One contract in → Full-stack feature slice out</strong>
+          <span>Paste a SQL DDL table, JSON payload, or C# DTO to generate SQL CRUD procedures, EF Core + FluentValidation + Minimal APIs, Angular models/services/forms, and `.http` fixtures.</span>
+        </div>
+      } @else {
+        <div class="fs-bundle-split">
+          <div class="fs-file-list" role="listbox" aria-label="Generated slice files">
+            @for (file of filteredFiles(); track file.path) {
+              <button
+                type="button"
+                role="option"
+                class="fs-file-item"
+                [class.active]="activeFile()?.path === file.path"
+                [attr.aria-selected]="activeFile()?.path === file.path"
+                [attr.title]="file.path"
+                (click)="selectedFilePath.set(file.path)">
+                <span class="fs-layer-dot" [class]="'fs-layer-dot ' + file.layer">{{ file.layer }}</span>
+                <span class="fs-file-name" [attr.title]="file.path">{{ file.name }}</span>
+              </button>
+            }
+          </div>
+
+          <div class="fs-code-pane">
+            @if (activeFile(); as file) {
+              <div class="fs-code-bar">
+                <span class="fs-code-path" [attr.title]="file.path">{{ file.path }}</span>
+                <div class="btn-group">
+                  <button type="button" class="copy-btn" (click)="copyActiveFile()">
+                    <mat-icon>content_copy</mat-icon>
+                    <span>Copy File</span>
+                  </button>
+                  <button type="button" class="copy-btn" (click)="copyAllFiles()">
+                    <mat-icon>library_add_check</mat-icon>
+                    <span>Copy All</span>
+                  </button>
+                </div>
+              </div>
+              <pre class="fs-code-pre">{{ file.content }}</pre>
+            }
+          </div>
+        </div>
+      }
+    </mat-card>
+  </div>
+</app-tool-shell>

@@ -1,0 +1,283 @@
+<app-tool-shell toolPath="sidecar" [hasOptions]="false">
+  <div shellHeaderActions class="dt-header-actions">
+    <button
+      type="button"
+      class="dt-btn-secondary"
+      (click)="copyEmbedUrl()"
+      title="Copy ?embed=1 sidecar deep-link URL">
+      <mat-icon>link</mat-icon>
+      <span>Copy Embed URL</span>
+    </button>
+    <button
+      type="button"
+      class="dt-btn-secondary"
+      (click)="launchLiveEmbedPreview()"
+      title="Preview real chromeless ?embed=1 route inside this tab">
+      <mat-icon>open_in_new</mat-icon>
+      <span>Preview ?embed=1</span>
+    </button>
+    <button
+      type="button"
+      class="dt-btn-primary"
+      (click)="downloadBundleManifest()"
+      title="Download all host scaffold files as JSON bundle">
+      <mat-icon>download</mat-icon>
+      <span>Download Bundle</span>
+    </button>
+  </div>
+
+  <div class="sc-shell">
+    <!-- Host Selector & Embed Parameters -->
+    <mat-card class="sc-top-card">
+      <div class="sc-host-tabs" role="tablist" aria-label="Target host environment">
+        @for (h of hosts; track h.id) {
+          <button
+            type="button"
+            role="tab"
+            class="sc-host-btn"
+            [class.active]="selectedHostId() === h.id"
+            [attr.aria-selected]="selectedHostId() === h.id"
+            (click)="selectHost(h.id)">
+            <mat-icon>{{ h.icon }}</mat-icon>
+            <span>{{ h.shortLabel }}</span>
+          </button>
+        }
+      </div>
+
+      <p class="sc-host-desc">{{ activeHost().description }} · <code>{{ activeHost().bridgeApi }}</code></p>
+
+      <div class="sc-config-row">
+        <label class="sc-field">
+          <span>Initial Tool</span>
+          <select
+            [value]="initialTool()"
+            (change)="initialTool.set($any($event.target).value)"
+            aria-label="Initial tool opened inside sidecar">
+            @for (t of catalogTools(); track t.path) {
+              <option [value]="t.path">{{ t.label }}</option>
+            }
+          </select>
+        </label>
+
+        <label class="sc-field">
+          <span>Theme</span>
+          <select
+            [value]="embedTheme()"
+            (change)="embedTheme.set($any($event.target).value)"
+            aria-label="Sidecar default theme">
+            <option value="dark">Dark (Sync)</option>
+            <option value="light">Light</option>
+          </select>
+        </label>
+
+        <label class="sc-field">
+          <span>Width (px)</span>
+          <input
+            type="number"
+            class="sc-num-input"
+            min="300"
+            max="720"
+            [value]="widthPx()"
+            (input)="widthPx.set(+$any($event.target).value || 360)"
+            aria-label="Sidecar dock width in pixels" />
+        </label>
+
+        <label class="sc-field sc-grow">
+          <span>Hosted Origin URL</span>
+          <input
+            type="url"
+            class="sc-url-input"
+            [value]="baseUrl()"
+            (input)="baseUrl.set($any($event.target).value)"
+            placeholder="https://your-devtools-host"
+            aria-label="Base URL where Dev Tools is hosted" />
+        </label>
+
+        <label class="sc-field">
+          <span>Name</span>
+          <input
+            type="text"
+            class="sc-name-input"
+            [value]="extensionName()"
+            (input)="extensionName.set($any($event.target).value)"
+            aria-label="Extension or Teams app name" />
+        </label>
+      </div>
+
+      <div class="sc-url-bar">
+        <span class="sc-url-label">Live Embed Endpoint:</span>
+        <code class="sc-url-code" [attr.title]="embedUrl()">{{ embedUrl() }}</code>
+      </div>
+
+      @if (statusMessage()) {
+        <div class="sc-status-line" role="status" aria-live="polite">
+          <mat-icon>info</mat-icon>
+          <span>{{ statusMessage() }}</span>
+        </div>
+      }
+    </mat-card>
+
+    <!-- Main 2-Column Studio -->
+    <section class="sc-main-grid" aria-label="Sidecar simulator and scaffold code generator">
+      <!-- Left: Simulated Host + Interactive Sidecar Runner -->
+      <mat-card class="sc-sim-card">
+        <div class="sc-card-head">
+          <div>
+            <h2>Interactive Host Bridge Simulator</h2>
+            <span class="sc-sub">{{ activeHost().sampleTitle }}</span>
+          </div>
+          <div class="sc-btn-group">
+            <button
+              type="button"
+              class="dt-btn-secondary"
+              (click)="simulatePushFromHost()"
+              title="Simulate host pushing selection/response via postMessage">
+              <mat-icon>call_received</mat-icon>
+              <span>Host -> Sidecar</span>
+            </button>
+            <button
+              type="button"
+              class="dt-btn-primary"
+              (click)="simulateApplyBackToHost()"
+              title="Send transformed output back to host via dev-tools:apply-payload">
+              <mat-icon>call_made</mat-icon>
+              <span>Apply -> Host</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="sc-dock-frame" [style.maxWidth.px]="widthPx() + 180">
+          <div class="sc-dock-header">
+            <span class="sc-dock-badge">{{ activeHost().shortLabel.toUpperCase() }} DOCK ({{ widthPx() }}px)</span>
+            <span class="sc-result-badge" [class.err]="!!simError()">{{ simBadge() }}</span>
+            <button
+              type="button"
+              class="dt-btn-secondary sc-open-btn"
+              (click)="openPayloadInFullTool()"
+              title="Send payload straight into selected full tool">
+              <mat-icon>launch</mat-icon>
+              <span>Open Full Tool</span>
+            </button>
+          </div>
+
+          <div class="sc-quick-strip" role="group" aria-label="Sidecar instant micro-transforms">
+            @for (act of quickActions; track act.id) {
+              <button
+                type="button"
+                class="sc-quick-btn"
+                [class.active]="lastAction() === act.id"
+                (click)="runQuickTransform(act.id)">
+                <mat-icon>{{ act.icon }}</mat-icon>
+                <span>{{ act.label }}</span>
+              </button>
+            }
+          </div>
+
+          @if (simError()) {
+            <div class="sc-err-line" role="alert">{{ simError() }}</div>
+          }
+
+          <div class="sc-dock-editors">
+            <div class="sc-mini-block">
+              <span class="sc-mini-label">Inbound Host Payload</span>
+              <div class="sc-editor-box">
+                <app-code-editor
+                  [value]="simInput()"
+                  (valueChange)="simInput.set($event)"
+                  language="json"
+                  height="165px"
+                  ariaLabel="Simulated inbound host payload" />
+              </div>
+            </div>
+            <div class="sc-mini-block">
+              <span class="sc-mini-label">Sidecar Output (Ready to Apply)</span>
+              <div class="sc-editor-box">
+                <app-code-editor
+                  [value]="simOutput()"
+                  language="json"
+                  [readOnly]="true"
+                  height="165px"
+                  ariaLabel="Sidecar transformed output" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="sc-wire-log">
+          <div class="sc-wire-head">
+            <span>postMessage Wire Protocol Trace ({{ wireLog().length }})</span>
+          </div>
+          @if (wireLog().length === 0) {
+            <p class="sc-wire-empty">Click <strong>Host -&gt; Sidecar</strong> or <strong>Apply -&gt; Host</strong> above to inspect live <code>dev-tools-sidecar</code> v1 envelopes.</p>
+          } @else {
+            <div class="sc-wire-list">
+              @for (item of wireLog(); track item.id) {
+                <div class="sc-wire-row">
+                  <span class="sc-dir-pill" [class.out]="item.direction === 'sidecar->host'">
+                    {{ item.direction }}
+                  </span>
+                  <code class="sc-wire-type">{{ item.envelope.type }}</code>
+                  <span class="sc-wire-meta">
+                    {{ item.envelope.payload ? item.envelope.payload.length + ' chars' : '' }}
+                  </span>
+                </div>
+              }
+            </div>
+          }
+        </div>
+      </mat-card>
+
+      <!-- Right: Ready-to-Install Extension & SDK Scaffold -->
+      <mat-card class="sc-export-card">
+        <div class="sc-card-head">
+          <div>
+            <h2>Generated {{ activeHost().shortLabel }} Scaffold</h2>
+            <span class="sc-sub">{{ activeFile().summary }}</span>
+          </div>
+          <div class="sc-btn-group">
+            <button type="button" class="dt-btn-secondary" (click)="copyActiveFile()">
+              <mat-icon>content_copy</mat-icon>
+              <span>Copy File</span>
+            </button>
+            <button type="button" class="dt-btn-primary" (click)="downloadActiveFile()">
+              <mat-icon>download</mat-icon>
+              <span>Save File</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="sc-file-tabs" role="tablist" aria-label="Generated scaffold files">
+          @for (f of generatedFiles(); track f.path; let i = $index) {
+            <button
+              type="button"
+              role="tab"
+              class="sc-file-tab"
+              [class.active]="selectedFileIdx() === i"
+              [attr.aria-selected]="selectedFileIdx() === i"
+              (click)="selectedFileIdx.set(i)">
+              <code>{{ f.path }}</code>
+            </button>
+          }
+        </div>
+
+        <div class="sc-editor-box">
+          <app-code-editor
+            [value]="activeFile().content"
+            [language]="activeFile().language"
+            [readOnly]="true"
+            height="clamp(250px, calc(100dvh - 460px), 420px)"
+            ariaLabel="Generated extension or SDK scaffold code" />
+        </div>
+
+        <div class="sc-install-box">
+          <h3>Setup Steps ({{ activeHost().shortLabel }})</h3>
+          <ol>
+            @for (step of activeHost().installSteps; track $index) {
+              <li>{{ step }}</li>
+            }
+          </ol>
+        </div>
+      </mat-card>
+    </section>
+  </div>
+</app-tool-shell>

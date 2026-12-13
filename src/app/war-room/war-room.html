@@ -1,0 +1,266 @@
+<app-tool-shell toolPath="war-room" [hasOptions]="true">
+  <div shellHeaderActions class="dt-header-actions">
+    <span class="wr-status-pill" [class.connected]="rtcStatus() === 'connected' || peers().length > 0">
+      <mat-icon>{{ rtcStatus() === 'connected' ? 'sync_lock' : 'podcasts' }}</mat-icon>
+      <span>{{ connectionBadge() }}</span>
+    </span>
+    <button type="button" class="dt-btn-secondary" (click)="copyText(roomInvite().url)" title="Copy Room Invite URL for another browser tab">
+      <mat-icon>link</mat-icon>
+      <span>Copy Room Link</span>
+    </button>
+    <button type="button" class="dt-btn-primary" (click)="activeTab.set('pairing')" title="Open QR Code & WebRTC P2P pairing">
+      <mat-icon>qr_code_2</mat-icon>
+      <span>Pair Peer</span>
+    </button>
+  </div>
+
+  <ng-container toolOptions>
+    <div class="seg-group" role="tablist" aria-label="War Room views">
+      <button type="button" role="tab" class="seg-btn" [class.active]="activeTab() === 'diff'" [attr.aria-selected]="activeTab() === 'diff'" (click)="activeTab.set('diff')">
+        Synced Diff (+{{ diffSummary().added }} / -{{ diffSummary().removed }})
+      </button>
+      <button type="button" role="tab" class="seg-btn" [class.active]="activeTab() === 'scratchpad'" [attr.aria-selected]="activeTab() === 'scratchpad'" (click)="activeTab.set('scratchpad')">
+        Scratchpad &amp; Chat ({{ state().chat.length }})
+      </button>
+      <button type="button" role="tab" class="seg-btn" [class.active]="activeTab() === 'pairing'" [attr.aria-selected]="activeTab() === 'pairing'" (click)="activeTab.set('pairing')">
+        QR &amp; WebRTC Pairing
+      </button>
+    </div>
+
+    <label class="field-label">
+      <span>Room</span>
+      <code class="wr-room-code">{{ roomId() }}</code>
+    </label>
+
+    <label class="field-label">
+      <span>Your Name</span>
+      <input type="text" class="text-input wr-name-input" [value]="peerName()" (input)="peerName.set($any($event.target).value)" />
+    </label>
+
+    <div class="wr-join-inline">
+      <input
+        type="text"
+        class="text-input wr-join-input"
+        placeholder="Join WR-..."
+        aria-label="Join room code"
+        [value]="joinCodeInput()"
+        (input)="joinCodeInput.set($any($event.target).value)"
+        (keydown.enter)="joinByCode()" />
+      <button type="button" class="dt-btn-secondary" (click)="joinByCode()">Join</button>
+      <button type="button" class="dt-btn-secondary" (click)="createNewRoom()" title="Generate a new room code">New</button>
+    </div>
+  </ng-container>
+
+  @if (activeTab() === 'diff') {
+    <div class="dt-workspace-grid wr-diff-editors">
+      <mat-card class="wr-editor-card">
+        <div class="dt-panel-header wr-panel-head">
+          <span class="dt-panel-title">Baseline Payload (Synced)</span>
+          <div class="btn-group">
+            <button type="button" class="copy-btn" (click)="copyText(state().leftText.value)">
+              <mat-icon>content_copy</mat-icon>
+              <span>Copy</span>
+            </button>
+            <button type="button" class="copy-btn" (click)="sendDiffToTool('xray', 'left')">
+              <mat-icon>biotech</mat-icon>
+              <span>X-Ray</span>
+            </button>
+          </div>
+        </div>
+        <textarea
+          class="wr-textarea"
+          aria-label="War Room baseline payload"
+          [value]="state().leftText.value"
+          (input)="updateField('leftText', $any($event.target).value)"></textarea>
+      </mat-card>
+
+      <mat-card class="wr-editor-card">
+        <div class="dt-panel-header wr-panel-head">
+          <span class="dt-panel-title">Modified Payload (Synced)</span>
+          <div class="btn-group">
+            <button type="button" class="copy-btn" (click)="copyText(state().rightText.value)">
+              <mat-icon>content_copy</mat-icon>
+              <span>Copy</span>
+            </button>
+            <button type="button" class="copy-btn" (click)="sendDiffToTool('xray', 'right')">
+              <mat-icon>biotech</mat-icon>
+              <span>X-Ray</span>
+            </button>
+          </div>
+        </div>
+        <textarea
+          class="wr-textarea"
+          aria-label="War Room modified payload"
+          [value]="state().rightText.value"
+          (input)="updateField('rightText', $any($event.target).value)"></textarea>
+      </mat-card>
+    </div>
+
+    <mat-card class="wr-diff-preview-card">
+      <div class="dt-panel-header wr-panel-head">
+        <span class="dt-panel-title">Live Synced Unified Diff</span>
+        <span class="wr-diff-stats">
+          <span class="wr-stat-add">+{{ diffSummary().added }} added</span>
+          <span class="wr-stat-del">-{{ diffSummary().removed }} removed</span>
+          <span class="wr-stat-same">{{ diffSummary().same }} unchanged</span>
+        </span>
+      </div>
+      <div class="wr-diff-lines">
+        @for (line of diffSummary().lines; track $index) {
+          <div class="wr-diff-row" [class]="'wr-diff-row ' + line.type">
+            <span class="wr-diff-sign">{{ line.type === 'added' ? '+' : line.type === 'removed' ? '-' : ' ' }}</span>
+            <span class="wr-diff-lnum">{{ line.lineA ?? '' }}</span>
+            <span class="wr-diff-lnum">{{ line.lineB ?? '' }}</span>
+            <code class="wr-diff-text">{{ line.text }}</code>
+          </div>
+        }
+      </div>
+    </mat-card>
+  } @else if (activeTab() === 'scratchpad') {
+    <div class="dt-workspace-grid wr-collab-grid">
+      <mat-card class="wr-editor-card">
+        <div class="dt-panel-header wr-panel-head">
+          <span class="dt-panel-title">Shared War Room Scratchpad (LWW Synced)</span>
+          <button type="button" class="copy-btn" (click)="copyText(state().scratchpad.value)">
+            <mat-icon>content_copy</mat-icon>
+            <span>Copy</span>
+          </button>
+        </div>
+        <textarea
+          class="wr-textarea tall"
+          aria-label="Shared incident scratchpad"
+          [value]="state().scratchpad.value"
+          (input)="updateField('scratchpad', $any($event.target).value)"></textarea>
+      </mat-card>
+
+      <mat-card class="wr-chat-card">
+        <div class="dt-panel-header wr-panel-head">
+          <span class="dt-panel-title">Peer Incident Feed ({{ peers().length }} peer{{ peers().length === 1 ? '' : 's' }})</span>
+        </div>
+        <div class="wr-chat-feed">
+          @for (msg of state().chat; track msg.id) {
+            <div class="wr-chat-msg" [class.mine]="msg.actorId === actorId">
+              <div class="wr-chat-meta">
+                <strong>{{ msg.sender }}</strong>
+                <button type="button" class="copy-btn" (click)="copyText(msg.text)" aria-label="Copy peer message" title="Copy message">
+                  <mat-icon>content_copy</mat-icon>
+                </button>
+              </div>
+              <pre class="wr-chat-text">{{ msg.text }}</pre>
+            </div>
+          } @empty {
+            <div class="wr-chat-empty">Post debug snippets, trace IDs, or cURL notes directly over P2P—zero backend logging.</div>
+          }
+        </div>
+        <div class="wr-chat-compose">
+          <input
+            type="text"
+            class="text-input wr-chat-input"
+            placeholder="Send message or snippet to peers…"
+            aria-label="War Room peer message"
+            [value]="chatDraft()"
+            (input)="chatDraft.set($any($event.target).value)"
+            (keydown.enter)="sendChatMessage()" />
+          <button type="button" class="dt-btn-primary" (click)="sendChatMessage()">Send</button>
+        </div>
+      </mat-card>
+    </div>
+  } @else {
+    <div class="dt-workspace-grid wr-pairing-grid">
+      <mat-card class="wr-pair-card">
+        <div class="dt-panel-header wr-panel-head">
+          <span class="dt-panel-title">Option 1 · Instant Multi-Tab / Invite QR (Zero Server)</span>
+        </div>
+        <div class="wr-pair-body">
+          <p class="wr-pair-desc">
+            Open the Room Invite URL in another browser tab on this device for instant zero-config sync via <code>BroadcastChannel</code>, or scan the offline SVG QR below.
+          </p>
+          @if (roomInvite().svgSafe; as qrHtml) {
+            <div class="wr-qr-box" [innerHTML]="qrHtml" aria-label="War Room invite QR code"></div>
+          }
+          <div class="wr-token-row">
+            <input type="text" class="text-input wr-token-input" readonly [value]="roomInvite().url" aria-label="Room Invite URL" />
+            <button type="button" class="dt-btn-secondary" (click)="copyText(roomInvite().url)">Copy URL</button>
+          </div>
+          <div class="wr-peers-list">
+            <strong>Connected Peers ({{ peers().length }}):</strong>
+            @for (p of peers(); track p.id) {
+              <span class="wr-peer-chip">{{ p.name }} ({{ p.transport }})</span>
+            } @empty {
+              <span class="wr-muted">No peers joined yet</span>
+            }
+          </div>
+        </div>
+      </mat-card>
+
+      <mat-card class="wr-pair-card">
+        <div class="dt-panel-header wr-panel-head">
+          <span class="dt-panel-title">Option 2 · Cross-Machine WebRTC DataChannel</span>
+        </div>
+        <div class="wr-pair-body">
+          <div class="wr-rtc-actions">
+            <button type="button" class="dt-btn-primary" (click)="createWebRtcOffer()">
+              <mat-icon>podcasts</mat-icon>
+              <span>1. Host: Create WebRTC Offer</span>
+            </button>
+            <button
+              type="button"
+              class="pill-btn"
+              [class.active]="usePublicStun()"
+              [attr.aria-pressed]="usePublicStun()"
+              (click)="usePublicStun.update(v => !v)"
+              title="Enable STUN server for peers on different networks; keep OFF for strict LAN/air-gapped">
+              <mat-icon>public</mat-icon>
+              <span>Use Public STUN</span>
+            </button>
+          </div>
+
+          @if (rtcError()) {
+            <div class="wr-err-box">{{ rtcError() }}</div>
+          }
+
+          @if (localSignalToken()) {
+            <div class="wr-signal-block">
+              <div class="wr-signal-head">
+                <span>Your Outgoing Token ({{ rtcStatus() }})</span>
+                <button type="button" class="copy-btn" (click)="copyText(localSignalToken())">
+                  <mat-icon>content_copy</mat-icon>
+                  <span>Copy Token</span>
+                </button>
+              </div>
+              <textarea class="wr-signal-area" readonly [value]="localSignalToken()" aria-label="Outgoing WebRTC signaling token"></textarea>
+
+              @if (activeQrChunk(); as chunk) {
+                <div class="wr-chunk-row">
+                  <div class="wr-qr-mini" [innerHTML]="chunk.svgSafe"></div>
+                  <div class="wr-chunk-meta">
+                    <span>QR Frame {{ chunk.index }} of {{ chunk.total }}</span>
+                    <div class="btn-group">
+                      <button type="button" class="copy-btn" [disabled]="qrChunkIndex() <= 0" (click)="qrChunkIndex.update(i => i - 1)">Prev</button>
+                      <button type="button" class="copy-btn" [disabled]="qrChunkIndex() >= signalQrChunks().length - 1" (click)="qrChunkIndex.update(i => i + 1)">Next</button>
+                    </div>
+                  </div>
+                </div>
+              }
+            </div>
+          }
+
+          <div class="wr-signal-block">
+            <div class="wr-signal-head">
+              <span>2. Paste Peer Offer or Answer Token (WR1:...)</span>
+              <button type="button" class="dt-btn-secondary" [disabled]="!remoteSignalInput().trim()" (click)="acceptRemoteSignal()">
+                Accept &amp; Connect
+              </button>
+            </div>
+            <textarea
+              class="wr-signal-area"
+              aria-label="Incoming WebRTC Offer or Answer token"
+              placeholder="Paste teammate's WR1:... Offer (to generate Answer) or Answer (to complete connection)…"
+              [value]="remoteSignalInput()"
+              (input)="remoteSignalInput.set($any($event.target).value)"></textarea>
+          </div>
+        </div>
+      </mat-card>
+    </div>
+  }
+</app-tool-shell>

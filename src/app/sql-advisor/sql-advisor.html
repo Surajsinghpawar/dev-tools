@@ -1,0 +1,337 @@
+<app-tool-shell toolPath="sql-advisor" [hasOptions]="false">
+  <div shellHeaderActions class="dt-header-actions">
+    <button
+      type="button"
+      class="dt-btn-secondary"
+      (click)="editorsCollapsed.set(!editorsCollapsed())"
+      [attr.aria-expanded]="!editorsCollapsed()"
+      title="Collapse or expand DDL &amp; Query editors">
+      <mat-icon>{{ editorsCollapsed() ? 'unfold_more' : 'unfold_less' }}</mat-icon>
+      <span>{{ editorsCollapsed() ? 'Show Editors' : 'Hide Editors' }}</span>
+    </button>
+    <button
+      type="button"
+      class="dt-btn-secondary"
+      (click)="copyIndexScript()"
+      title="Copy all recommended CREATE INDEX statements">
+      <mat-icon>content_copy</mat-icon>
+      <span>Copy Indexes</span>
+    </button>
+    <button
+      type="button"
+      class="dt-btn-primary"
+      (click)="downloadIndexScript()"
+      title="Download recommended CREATE INDEX migration .sql file">
+      <mat-icon>download</mat-icon>
+      <span>Download .sql</span>
+    </button>
+  </div>
+
+  <div class="sa-shell">
+    <!-- Top Controls & Health Score Banner -->
+    <mat-card class="sa-top-card">
+      <div class="sa-top-row">
+        <div class="sa-controls-row">
+          <label class="sa-inline-field">
+            <span>Preset</span>
+            <select
+              [value]="selectedPresetId()"
+              (change)="loadPreset($any($event.target).value)"
+              aria-label="SQL Advisor preset">
+              @for (p of presets; track p.id) {
+                <option [value]="p.id">{{ p.label }}</option>
+              }
+            </select>
+          </label>
+
+          <label class="sa-inline-field">
+            <span>SQL Engine</span>
+            <select
+              [value]="dialect()"
+              (change)="dialect.set($any($event.target).value)"
+              aria-label="Target SQL database dialect">
+              <option value="tsql">SQL Server (T-SQL)</option>
+              <option value="postgres">PostgreSQL</option>
+              <option value="mysql">MySQL</option>
+              <option value="sqlite">SQLite</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="sa-badges-cluster">
+          <div class="sa-score-badge" [class]="scoreTone()">
+            <mat-icon>speed</mat-icon>
+            <span>Health: {{ report().healthScore }}/100 (Grade {{ report().grade }})</span>
+          </div>
+          <span class="sa-stat-pill critical">{{ report().counts.critical }} critical</span>
+          <span class="sa-stat-pill high">{{ report().counts.high }} high</span>
+          <span class="sa-stat-pill warn">{{ report().counts.warn }} warn</span>
+          <span class="sa-stat-pill idx">{{ report().counts.missingIndexes }} index(es)</span>
+        </div>
+      </div>
+
+      @if (statusMessage()) {
+        <div class="sa-status-line" role="status" aria-live="polite">
+          <mat-icon>info</mat-icon>
+          <span>{{ statusMessage() }}</span>
+        </div>
+      }
+      @if (report().parseError) {
+        <div class="sa-error-banner" role="alert">
+          <mat-icon>error_outline</mat-icon>
+          <span>{{ report().parseError }}</span>
+        </div>
+      }
+    </mat-card>
+
+    <!-- Dual DDL + Query Editors -->
+    @if (!editorsCollapsed()) {
+      <section class="sa-editors-grid" aria-label="Schema DDL and SQL Query editors">
+        <mat-card class="sa-editor-card">
+          <div class="sa-panel-head">
+            <strong>Schema DDL (CREATE TABLE / INDEX)</strong>
+            <span class="sa-meta-pill">{{ report().schemaTablesCount }} table(s) parsed</span>
+          </div>
+          <div class="sa-editor-wrap">
+            <app-code-editor
+              [value]="ddlText()"
+              (valueChange)="ddlText.set($event)"
+              language="sql"
+              height="clamp(200px, calc(100dvh - 520px), 300px)"
+              ariaLabel="Database schema DDL editor" />
+          </div>
+        </mat-card>
+
+        <mat-card class="sa-editor-card">
+          <div class="sa-panel-head">
+            <strong>Query / Stored Procedure</strong>
+            <span class="sa-meta-pill">{{ dialect().toUpperCase() }}</span>
+          </div>
+          <div class="sa-editor-wrap">
+            <app-code-editor
+              [value]="sqlText()"
+              (valueChange)="sqlText.set($event)"
+              language="sql"
+              height="clamp(200px, calc(100dvh - 520px), 300px)"
+              ariaLabel="SQL query or stored procedure editor" />
+          </div>
+        </mat-card>
+      </section>
+    }
+
+    <!-- Audit Results Card -->
+    <mat-card class="sa-report-card">
+      <div class="sa-report-head">
+        <div class="sa-tabs" role="tablist" aria-label="SQL Advisor output tabs">
+          <button
+            type="button"
+            role="tab"
+            class="sa-tab-btn"
+            [class.active]="activeTab() === 'findings'"
+            [attr.aria-selected]="activeTab() === 'findings'"
+            (click)="activeTab.set('findings')">
+            <mat-icon>plagiarism</mat-icon>
+            <span>Findings ({{ report().findings.length }})</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="sa-tab-btn"
+            [class.active]="activeTab() === 'indexes'"
+            [attr.aria-selected]="activeTab() === 'indexes'"
+            (click)="activeTab.set('indexes')">
+            <mat-icon>add_road</mat-icon>
+            <span>Index Advisor ({{ report().recommendedIndexes.length }})</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="sa-tab-btn"
+            [class.active]="activeTab() === 'rewrite'"
+            [attr.aria-selected]="activeTab() === 'rewrite'"
+            (click)="activeTab.set('rewrite')">
+            <mat-icon>auto_fix_high</mat-icon>
+            <span>SARGable Rewrite</span>
+          </button>
+        </div>
+
+        <div class="sa-handoff-row">
+          @for (t of sendTargets; track t.path) {
+            <button
+              type="button"
+              class="dt-btn-secondary sa-send-btn"
+              (click)="sendTo(t)"
+              [title]="'Send SQL or DDL to ' + t.label">
+              <mat-icon>{{ t.icon }}</mat-icon>
+              <span>{{ t.label }}</span>
+            </button>
+          }
+        </div>
+      </div>
+
+      <!-- TAB 1: Findings -->
+      @if (activeTab() === 'findings') {
+        <div class="sa-pane" role="tabpanel" aria-label="SQL diagnostics and security findings">
+          <div class="sa-filter-bar">
+            <div class="sa-filter-pills" role="group" aria-label="Filter findings by severity">
+              <button
+                type="button"
+                class="sa-filter-pill"
+                [class.active]="severityFilter() === 'all'"
+                (click)="severityFilter.set('all')">
+                All ({{ report().findings.length }})
+              </button>
+              <button
+                type="button"
+                class="sa-filter-pill critical"
+                [class.active]="severityFilter() === 'critical'"
+                (click)="severityFilter.set('critical')">
+                Critical ({{ report().counts.critical }})
+              </button>
+              <button
+                type="button"
+                class="sa-filter-pill high"
+                [class.active]="severityFilter() === 'high'"
+                (click)="severityFilter.set('high')">
+                High ({{ report().counts.high }})
+              </button>
+              <button
+                type="button"
+                class="sa-filter-pill warn"
+                [class.active]="severityFilter() === 'warn'"
+                (click)="severityFilter.set('warn')">
+                Warn ({{ report().counts.warn }})
+              </button>
+              <button
+                type="button"
+                class="sa-filter-pill info"
+                [class.active]="severityFilter() === 'info'"
+                (click)="severityFilter.set('info')">
+                Info ({{ report().counts.info }})
+              </button>
+            </div>
+
+            <div class="sa-search-box">
+              <mat-icon>search</mat-icon>
+              <input
+                type="search"
+                [value]="searchQuery()"
+                (input)="searchQuery.set($any($event.target).value)"
+                placeholder="Search findings, snippets, categories..."
+                aria-label="Filter SQL advisor findings" />
+            </div>
+          </div>
+
+          @if (filteredFindings().length === 0) {
+            <div class="sa-empty-state">
+              <mat-icon>verified</mat-icon>
+              <strong>No SQL issues matched the current filter.</strong>
+            </div>
+          } @else {
+            <div class="sa-findings-grid">
+              @for (f of filteredFindings(); track f.id) {
+                <article class="sa-finding-card" [class]="f.severity">
+                  <div class="sa-finding-meta">
+                    <span class="sa-sev-tag" [class]="f.severity">{{ f.severity.toUpperCase() }}</span>
+                    <span class="sa-cat-tag">{{ f.category }}</span>
+                    <span class="sa-line-tag">Line {{ f.line }}</span>
+                  </div>
+                  <h3>{{ f.title }}</h3>
+                  <p>{{ f.detail }}</p>
+                  @if (f.snippet) {
+                    <code class="sa-snippet" [attr.title]="f.snippet">{{ f.snippet }}</code>
+                  }
+                  <div class="sa-fix-box">
+                    <mat-icon>lightbulb</mat-icon>
+                    <span>{{ f.fixHint }}</span>
+                  </div>
+                  @if (f.rewrittenExample) {
+                    <code class="sa-rewrite-hint">{{ f.rewrittenExample }}</code>
+                  }
+                </article>
+              }
+            </div>
+          }
+        </div>
+      }
+
+      <!-- TAB 2: Index Advisor -->
+      @if (activeTab() === 'indexes') {
+        <div class="sa-pane" role="tabpanel" aria-label="Recommended indexes and table coverage">
+          @if (report().recommendedIndexes.length > 0) {
+            <div class="sa-idx-cards">
+              @for (ix of report().recommendedIndexes; track ix.id) {
+                <div class="sa-idx-card">
+                  <div class="sa-idx-head">
+                    <strong>{{ ix.indexName }}</strong>
+                    <button
+                      type="button"
+                      class="dt-btn-secondary sa-copy-one"
+                      (click)="copySingleIndex(ix.ddl)">
+                      <mat-icon>content_copy</mat-icon>
+                      <span>Copy</span>
+                    </button>
+                  </div>
+                  <p class="sa-idx-reason">{{ ix.reason }}</p>
+                  <code class="sa-idx-ddl">{{ ix.ddl }}</code>
+                </div>
+              }
+            </div>
+          }
+
+          <div class="sa-editor-wrap">
+            <app-code-editor
+              [value]="report().indexMigrationScript"
+              language="sql"
+              [readOnly]="true"
+              height="clamp(200px, 28dvh, 280px)"
+              ariaLabel="Combined index migration SQL script" />
+          </div>
+
+          @if (report().tableCoverage.length > 0) {
+            <div class="sa-coverage-grid">
+              @for (cov of report().tableCoverage; track cov.tableName) {
+                <div class="sa-cov-card">
+                  <strong>{{ cov.tableName }}</strong>
+                  <span>{{ cov.columnCount }} cols · {{ cov.existingIndexes }} DDL index(es)</span>
+                  <span>Queried: {{ cov.queriedColumns.join(', ') || 'none' }}</span>
+                  @if (cov.uncoveredFilterCols.length > 0) {
+                    <span class="sa-cov-miss">Uncovered filters: {{ cov.uncoveredFilterCols.join(', ') }}</span>
+                  }
+                </div>
+              }
+            </div>
+          }
+        </div>
+      }
+
+      <!-- TAB 3: Suggested Rewrite -->
+      @if (activeTab() === 'rewrite') {
+        <div class="sa-pane" role="tabpanel" aria-label="Suggested SARGable SQL rewrite">
+          <div class="sa-rewrite-bar">
+            <span>Applies automatic SARGable date-range conversion and T-SQL SET NOCOUNT ON where applicable.</span>
+            <div class="sa-btn-row">
+              <button type="button" class="dt-btn-secondary" (click)="copyRewriteScript()">
+                <mat-icon>content_copy</mat-icon>
+                <span>Copy Rewrite</span>
+              </button>
+              <button type="button" class="dt-btn-primary" (click)="applyRewriteToEditor()">
+                <mat-icon>auto_fix_high</mat-icon>
+                <span>Apply to Query Editor</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="sa-editor-wrap">
+            <app-code-editor
+              [value]="report().suggestedRewriteScript"
+              language="sql"
+              [readOnly]="true"
+              height="clamp(240px, calc(100dvh - 440px), 380px)"
+              ariaLabel="Suggested rewritten SQL query" />
+          </div>
+        </div>
+      }
+    </mat-card>
+  </div>
+</app-tool-shell>

@@ -1,0 +1,219 @@
+:host {
+  display: block;
+}
+
+.fs-short-input {
+  width: 110px;
+}
+
+.fs-med-input {
+  width: 155px;
+}
+
+.fs-grid {
+  align-items: stretch;
+}
+
+.fs-input-area {
+  width: 100%;
+  min-height: 390px;
+  height: 100%;
+  box-sizing: border-box;
+  border: 0;
+  outline: none;
+  resize: vertical;
+  padding: var(--dt-space-4);
+  background: var(--dt-code-bg);
+  color: var(--dt-code-fg);
+  font-family: var(--dt-code-font);
+  font-size: var(--dt-font-sm);
+  line-height: 1.6;
+}
+
+.fs-bundle-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 460px;
+}
+
+.fs-bundle-head {
+  justify-content: space-between;
+}
+
+.fs-layer-tabs {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.fs-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 8px;
+  min-height: 300px;
+  padding: var(--dt-space-5);
+  color: var(--dt-text-muted);
+  font-size: var(--dt-font-sm);
+
+  mat-icon {
+    font-size: 36px;
+    width: 36px;
+    height: 36px;
+    color: var(--dt-accent-text);
+  }
+
+  strong {
+    color: var(--dt-text);
+    font-size: var(--dt-font-md);
+  }
+
+  span {
+    max-width: 440px;
+    line-height: 1.5;
+  }
+}
+
+.fs-bundle-split {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  flex: 1 1 auto;
+  min-height: 0;
+
+  @media (max-width: 900px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.fs-file-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px;
+  border-right: 1px solid var(--dt-border);
+  background: var(--dt-surface-2);
+  overflow: auto;
+
+  @media (max-width: 900px) {
+    border-right: 0;
+    border-bottom: 1px solid var(--dt-border);
+    max-height: 180px;
+  }
+}
+
+.fs-file-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--dt-radius-xs);
+  background: transparent;
+  color: var(--dt-text);
+  font-family: var(--dt-font);
+  font-size: var(--dt-font-xs);
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--dt-surface);
+    border-color: var(--dt-border);
+  }
+
+  &.active {
+    background: var(--dt-accent-soft);
+    border-color: var(--dt-accent-border);
+    color: var(--dt-accent-text);
+    font-weight: 600;
+  }
+
+  @media (max-width: 760px) {
+    min-height: var(--dt-touch-min);
+  }
+}
+
+.fs-layer-dot {
+  padding: 1px 6px;
+  border-radius: var(--dt-radius-pill);
+  font-size: var(--dt-font-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  border: 1px solid var(--dt-border);
+  background: var(--dt-surface);
+  color: var(--dt-text-muted);
+  flex-shrink: 0;
+
+  &.sql {
+    border-color: var(--dt-warning-border);
+    color: var(--dt-warning);
+  }
+
+  &.dotnet {
+    border-color: var(--dt-accent-border);
+    color: var(--dt-accent-text);
+  }
+
+  &.angular {
+    border-color: var(--dt-error-border);
+    color: var(--dt-error);
+  }
+
+  &.tests {
+    border-color: var(--dt-success-border);
+    color: var(--dt-success);
+  }
+}
+
+.fs-file-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fs-code-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.fs-code-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--dt-border);
+  background: var(--dt-surface-header);
+}
+
+.fs-code-path {
+  font-family: var(--dt-code-font);
+  font-size: var(--dt-font-xs);
+  font-weight: 600;
+  color: var(--dt-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.fs-code-pre {
+  margin: 0;
+  padding: var(--dt-space-4);
+  flex: 1 1 auto;
+  min-height: 340px;
+  max-height: 480px;
+  overflow: auto;
+  background: var(--dt-code-bg);
+  color: var(--dt-code-fg);
+  font-family: var(--dt-code-font);
+  font-size: var(--dt-font-xs);
+  line-height: 1.58;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

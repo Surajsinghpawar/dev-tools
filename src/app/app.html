@@ -1,12 +1,18 @@
-<div class="shell">
+<div class="shell" [class.embed-mode]="embedMode()">
   <header class="top-bar">
-    <button mat-icon-button class="nav-toggle"
-      [attr.aria-expanded]="sidebarOpen()"
-      aria-controls="tool-sidebar"
-      [attr.aria-label]="sidebarOpen() ? 'Close tool navigation' : 'Open tool navigation'"
-      (click)="toggleSidebar()">
-      <mat-icon>{{ sidebarOpen() ? 'close' : 'menu' }}</mat-icon>
-    </button>
+    @if (!embedMode()) {
+      <button mat-icon-button class="nav-toggle"
+        [attr.aria-expanded]="sidebarOpen()"
+        aria-controls="tool-sidebar"
+        [attr.aria-label]="sidebarOpen() ? 'Close tool navigation' : 'Open tool navigation'"
+        (click)="toggleSidebar()">
+        <mat-icon>{{ sidebarOpen() ? 'close' : 'menu' }}</mat-icon>
+      </button>
+    } @else {
+      <span class="embed-host-pill" [attr.title]="'Sidecar Embed Mode (' + embedHost() + ')'">
+        {{ embedHost().toUpperCase() }}
+      </span>
+    }
     <span class="app-title">
       <a class="brand-home" routerLink="/tools" title="Go to All Tools directory">
         <mat-icon class="app-icon">data_object</mat-icon>
@@ -199,6 +205,12 @@
       <mat-icon>{{ isDark() ? 'light_mode' : 'dark_mode' }}</mat-icon>
       <span class="toggle-text">{{ isDark() ? 'Light' : 'Dark' }}</span>
     </button>
+    @if (embedMode()) {
+      <button type="button" class="top-toggle-btn" (click)="exitEmbedMode()" title="Restore full sidebar chrome">
+        <mat-icon>open_in_full</mat-icon>
+        <span class="toggle-text">Full UI</span>
+      </button>
+    }
   </header>
 
   @if (paletteOpen()) {
@@ -263,6 +275,8 @@
           <div class="kbd-cheat-group">
             <h4>Global Workspace</h4>
             <div class="kbd-cheat-row"><span>Command Palette &amp; Current Tool Actions</span><kbd>Ctrl + K</kbd></div>
+            <div class="kbd-cheat-row"><span>X-Ray Omni-Paste (or paste anywhere)</span><kbd>Alt + X</kbd></div>
+            <div class="kbd-cheat-row"><span>Transformation Time-Travel History</span><kbd>Alt + H</kbd></div>
             <div class="kbd-cheat-row"><span>Toggle This Cheat Sheet</span><kbd>?</kbd></div>
             <div class="kbd-cheat-row"><span>Toggle Editor Line Numbers</span><kbd>Alt + L</kbd></div>
             <div class="kbd-cheat-row"><span>Toggle Word Wrap</span><kbd>Alt + W</kbd></div>
@@ -354,11 +368,12 @@
     </div>
   }
 
-  <div class="workspace" [class.sidebar-collapsed]="sidebarCollapsed()">
-    @if (sidebarOpen()) {
+  <div class="workspace" [class.sidebar-collapsed]="sidebarCollapsed()" [class.embed-workspace]="embedMode()">
+    @if (!embedMode() && sidebarOpen()) {
       <button type="button" class="sidebar-backdrop" aria-label="Close tool navigation" (click)="closeSidebar()"></button>
     }
-    <aside id="tool-sidebar" class="sidebar" [class.mobile-open]="sidebarOpen()" [class.collapsed]="sidebarCollapsed()" [class.compact]="sidebarCompact()" aria-label="Tool navigation">
+    @if (!embedMode()) {
+      <aside id="tool-sidebar" class="sidebar" [class.mobile-open]="sidebarOpen()" [class.collapsed]="sidebarCollapsed()" [class.compact]="sidebarCompact()" aria-label="Tool navigation">
       <div class="sidebar-top-sticky">
         <div class="sidebar-header">
           <span class="sidebar-heading">TOOLS ({{ totalToolsCount() }})</span>
@@ -491,6 +506,7 @@
         </div>
       </footer>
     </aside>
+    }
 
     <main class="outlet" appLineNumberManager [appEditorAssist]="currentPath()" [class.editor-wrap-on]="wrapEnabled()">
       <router-outlet />

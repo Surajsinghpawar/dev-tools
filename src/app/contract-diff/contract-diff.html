@@ -1,0 +1,413 @@
+<app-tool-shell toolPath="contract-diff" [hasOptions]="false">
+  <div shellHeaderActions class="dt-header-actions">
+    <button
+      type="button"
+      class="dt-btn-secondary"
+      (click)="editorsCollapsed.set(!editorsCollapsed())"
+      [attr.aria-expanded]="!editorsCollapsed()"
+      title="Collapse or expand v1 / v2 contract editors">
+      <mat-icon>{{ editorsCollapsed() ? 'unfold_more' : 'unfold_less' }}</mat-icon>
+      <span>{{ editorsCollapsed() ? 'Show Editors' : 'Hide Editors' }}</span>
+    </button>
+    <button
+      type="button"
+      class="dt-btn-secondary"
+      (click)="swapInputs()"
+      title="Swap v1 Baseline and v2 Candidate">
+      <mat-icon>swap_horiz</mat-icon>
+      <span>Swap v1 / v2</span>
+    </button>
+    <button
+      type="button"
+      class="dt-btn-secondary"
+      (click)="formatBothInputs()"
+      title="Pretty-print JSON contracts">
+      <mat-icon>format_align_left</mat-icon>
+      <span>Format</span>
+    </button>
+    <button
+      type="button"
+      class="dt-btn-secondary"
+      (click)="copyChangelog()"
+      title="Copy release CHANGELOG Markdown">
+      <mat-icon>content_copy</mat-icon>
+      <span>Copy Changelog</span>
+    </button>
+    <button
+      type="button"
+      class="dt-btn-primary"
+      (click)="downloadChangelog()"
+      title="Download release CHANGELOG.md">
+      <mat-icon>download</mat-icon>
+      <span>Download .md</span>
+    </button>
+  </div>
+
+  <div class="cd-shell">
+    <!-- Top Controls & SemVer Recommendation Banner -->
+    <mat-card class="cd-top-card">
+      <div class="cd-top-row">
+        <div class="cd-controls-row">
+          <label class="cd-inline-field">
+            <span>Preset</span>
+            <select
+              [value]="selectedPresetId()"
+              (change)="loadPreset($any($event.target).value)"
+              aria-label="Contract preset">
+              @for (p of presets; track p.id) {
+                <option [value]="p.id">{{ p.label }}</option>
+              }
+            </select>
+          </label>
+
+          <label class="cd-inline-field">
+            <span>Mode</span>
+            <select
+              [value]="mode()"
+              (change)="mode.set($any($event.target).value)"
+              aria-label="Contract parser mode">
+              <option value="auto">Auto ({{ formatLabel(report().detectedFormat) }})</option>
+              <option value="openapi">OpenAPI 3 / Swagger</option>
+              <option value="json-schema">JSON Schema</option>
+              <option value="sql-ddl">SQL DDL Schema</option>
+              <option value="json-sample">JSON Payload (Infer)</option>
+            </select>
+          </label>
+
+          <label class="cd-inline-field">
+            <span>SQL Dialect</span>
+            <select
+              [value]="dialect()"
+              (change)="dialect.set($any($event.target).value)"
+              aria-label="Target SQL migration dialect">
+              <option value="postgres">PostgreSQL</option>
+              <option value="tsql">SQL Server (T-SQL)</option>
+              <option value="mysql">MySQL</option>
+              <option value="sqlite">SQLite</option>
+            </select>
+          </label>
+
+          <label class="cd-inline-field">
+            <span>Base Version</span>
+            <input
+              type="text"
+              class="cd-version-input"
+              [value]="baseVersion()"
+              (input)="baseVersion.set($any($event.target).value)"
+              placeholder="1.0.0"
+              aria-label="Current contract semantic version" />
+          </label>
+        </div>
+
+        <div class="cd-semver-cluster">
+          <div class="cd-semver-badge" [class]="bumpBadgeTone()">
+            <mat-icon>
+              {{ report().recommendedBump === 'MAJOR' ? 'warning' : report().recommendedBump === 'NONE' ? 'verified' : 'upgrade' }}
+            </mat-icon>
+            <span>Next: v{{ report().recommendedVersion }} ({{ report().recommendedBump }})</span>
+          </div>
+
+          <span class="cd-stat-pill breaking">{{ report().counts.breaking }} breaking</span>
+          <span class="cd-stat-pill warn">{{ report().counts.warn }} warn</span>
+          <span class="cd-stat-pill safe">{{ report().counts.safe }} safe</span>
+          <span class="cd-stat-pill info">{{ report().counts.info }} info</span>
+        </div>
+      </div>
+
+      @if (statusMessage()) {
+        <div class="cd-status-line" role="status" aria-live="polite">
+          <mat-icon>info</mat-icon>
+          <span>{{ statusMessage() }}</span>
+        </div>
+      }
+      @if (report().parseError) {
+        <div class="cd-error-banner" role="alert">
+          <mat-icon>error_outline</mat-icon>
+          <span>{{ report().parseError }}</span>
+        </div>
+      }
+    </mat-card>
+
+    <!-- Dual Input Contract Editors -->
+    @if (!editorsCollapsed()) {
+      <section class="cd-editors-grid" aria-label="Contract version inputs">
+        <mat-card class="cd-editor-card">
+          <div class="cd-panel-head">
+            <div class="cd-panel-title">
+              <span class="cd-badge-v1">v1 Baseline</span>
+              <span class="cd-summary-text" [attr.title]="report().v1Summary">{{ report().v1Summary }}</span>
+            </div>
+            <label class="dt-btn-secondary cd-upload-btn" title="Load v1 contract file">
+              <mat-icon>upload_file</mat-icon>
+              <span>Open v1</span>
+              <input type="file" accept=".json,.yaml,.yml,.sql,.txt" hidden (change)="onFilePicked('v1', $event)" />
+            </label>
+          </div>
+          <div class="cd-editor-wrap">
+            <app-code-editor
+              [value]="v1Text()"
+              (valueChange)="v1Text.set($event)"
+              [language]="v1EditorLang()"
+              height="clamp(220px, calc(100dvh - 510px), 340px)"
+              ariaLabel="Baseline v1 contract editor" />
+          </div>
+        </mat-card>
+
+        <mat-card class="cd-editor-card">
+          <div class="cd-panel-head">
+            <div class="cd-panel-title">
+              <span class="cd-badge-v2">v2 Candidate</span>
+              <span class="cd-summary-text" [attr.title]="report().v2Summary">{{ report().v2Summary }}</span>
+            </div>
+            <label class="dt-btn-secondary cd-upload-btn" title="Load v2 contract file">
+              <mat-icon>upload_file</mat-icon>
+              <span>Open v2</span>
+              <input type="file" accept=".json,.yaml,.yml,.sql,.txt" hidden (change)="onFilePicked('v2', $event)" />
+            </label>
+          </div>
+          <div class="cd-editor-wrap">
+            <app-code-editor
+              [value]="v2Text()"
+              (valueChange)="v2Text.set($event)"
+              [language]="v2EditorLang()"
+              height="clamp(220px, calc(100dvh - 510px), 340px)"
+              ariaLabel="Candidate v2 contract editor" />
+          </div>
+        </mat-card>
+      </section>
+    }
+
+    <!-- Audit Report Workspace -->
+    <mat-card class="cd-report-card">
+      <div class="cd-report-head">
+        <div class="cd-tabs" role="tablist" aria-label="Contract audit output tabs">
+          <button
+            type="button"
+            role="tab"
+            class="cd-tab-btn"
+            [class.active]="activeTab() === 'matrix'"
+            [attr.aria-selected]="activeTab() === 'matrix'"
+            (click)="activeTab.set('matrix')">
+            <mat-icon>fact_check</mat-icon>
+            <span>Breaking-Change Matrix ({{ report().counts.total }})</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="cd-tab-btn"
+            [class.active]="activeTab() === 'migrations'"
+            [attr.aria-selected]="activeTab() === 'migrations'"
+            (click)="activeTab.set('migrations')">
+            <mat-icon>integration_instructions</mat-icon>
+            <span>SQL / TS / C# Migrations</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="cd-tab-btn"
+            [class.active]="activeTab() === 'changelog'"
+            [attr.aria-selected]="activeTab() === 'changelog'"
+            (click)="activeTab.set('changelog')">
+            <mat-icon>article</mat-icon>
+            <span>Changelog & Release Plan</span>
+          </button>
+        </div>
+
+        <div class="cd-handoff-row">
+          @for (t of sendTargets; track t.path) {
+            <button
+              type="button"
+              class="dt-btn-secondary cd-send-btn"
+              (click)="sendTo(t)"
+              [title]="'Send v2 contract or migration to ' + t.label">
+              <mat-icon>{{ t.icon }}</mat-icon>
+              <span>{{ t.label }}</span>
+            </button>
+          }
+        </div>
+      </div>
+
+      <!-- TAB 1: Breaking Change Matrix -->
+      @if (activeTab() === 'matrix') {
+        <div class="cd-matrix-pane" role="tabpanel" aria-label="Breaking change findings">
+          <div class="cd-filter-bar">
+            <div class="cd-filter-pills" role="group" aria-label="Filter changes by severity">
+              <button
+                type="button"
+                class="cd-filter-pill"
+                [class.active]="severityFilter() === 'all'"
+                (click)="severityFilter.set('all')">
+                All ({{ report().counts.total }})
+              </button>
+              <button
+                type="button"
+                class="cd-filter-pill breaking"
+                [class.active]="severityFilter() === 'breaking'"
+                (click)="severityFilter.set('breaking')">
+                Breaking ({{ report().counts.breaking }})
+              </button>
+              <button
+                type="button"
+                class="cd-filter-pill warn"
+                [class.active]="severityFilter() === 'warn'"
+                (click)="severityFilter.set('warn')">
+                Warn ({{ report().counts.warn }})
+              </button>
+              <button
+                type="button"
+                class="cd-filter-pill safe"
+                [class.active]="severityFilter() === 'safe'"
+                (click)="severityFilter.set('safe')">
+                Safe ({{ report().counts.safe }})
+              </button>
+              <button
+                type="button"
+                class="cd-filter-pill info"
+                [class.active]="severityFilter() === 'info'"
+                (click)="severityFilter.set('info')">
+                Info ({{ report().counts.info }})
+              </button>
+            </div>
+
+            <div class="cd-search-box">
+              <mat-icon>search</mat-icon>
+              <input
+                type="search"
+                [value]="searchQuery()"
+                (input)="searchQuery.set($any($event.target).value)"
+                placeholder="Search path, field, endpoint, or rule..."
+                aria-label="Filter contract diff findings" />
+            </div>
+          </div>
+
+          @if (filteredChanges().length === 0) {
+            <div class="cd-empty-state">
+              <mat-icon>{{ report().counts.total === 0 ? 'verified' : 'filter_alt_off' }}</mat-icon>
+              <strong>
+                {{ report().counts.total === 0 ? 'Contracts are structurally compatible — 0 changes detected.' : 'No findings match the current filter.' }}
+              </strong>
+              <span>
+                {{ report().counts.total === 0 ? 'Recommended release stays at v' + report().recommendedVersion + '.' : 'Clear the search box or switch severity tabs to see all findings.' }}
+              </span>
+            </div>
+          } @else {
+            <div class="cd-findings-list">
+              @for (item of filteredChanges(); track item.id) {
+                <article class="cd-finding-card" [class]="item.severity">
+                  <div class="cd-finding-top">
+                    <div class="cd-finding-badges">
+                      <span class="cd-sev-badge" [class]="item.severity">{{ item.severity.toUpperCase() }}</span>
+                      <span class="cd-scope-badge">{{ item.scope }}</span>
+                      <code class="cd-path-code" [attr.title]="item.path">{{ item.path }}</code>
+                    </div>
+                  </div>
+                  <h3 class="cd-finding-title">{{ item.title }}</h3>
+                  <p class="cd-finding-detail">{{ item.detail }}</p>
+                  @if (item.before !== undefined || item.after !== undefined) {
+                    <div class="cd-diff-pair">
+                      <div class="cd-pair-cell before">
+                        <span class="cd-pair-label">v1</span>
+                        <code>{{ item.before ?? '—' }}</code>
+                      </div>
+                      <mat-icon class="cd-pair-arrow">arrow_forward</mat-icon>
+                      <div class="cd-pair-cell after">
+                        <span class="cd-pair-label">v2</span>
+                        <code>{{ item.after ?? '—' }}</code>
+                      </div>
+                    </div>
+                  }
+                  @if (item.remediation) {
+                    <div class="cd-remediation">
+                      <mat-icon>lightbulb</mat-icon>
+                      <span>{{ item.remediation }}</span>
+                    </div>
+                  }
+                </article>
+              }
+            </div>
+          }
+        </div>
+      }
+
+      <!-- TAB 2: Migrations & Code -->
+      @if (activeTab() === 'migrations') {
+        <div class="cd-migrations-pane" role="tabpanel" aria-label="Generated migration scripts">
+          <div class="cd-mig-toolbar">
+            <div class="cd-filter-pills" role="group" aria-label="Migration artifact language">
+              <button
+                type="button"
+                class="cd-filter-pill"
+                [class.active]="migrationTab() === 'sql'"
+                (click)="migrationTab.set('sql')">
+                SQL ALTER ({{ dialect().toUpperCase() }})
+              </button>
+              <button
+                type="button"
+                class="cd-filter-pill"
+                [class.active]="migrationTab() === 'ts'"
+                (click)="migrationTab.set('ts')">
+                TypeScript V1 -> V2 Adapter
+              </button>
+              <button
+                type="button"
+                class="cd-filter-pill"
+                [class.active]="migrationTab() === 'csharp'"
+                (click)="migrationTab.set('csharp')">
+                C# DTO Record
+              </button>
+            </div>
+
+            <div class="cd-mig-actions">
+              <button type="button" class="dt-btn-secondary" (click)="copyMigration()">
+                <mat-icon>content_copy</mat-icon>
+                <span>Copy Code</span>
+              </button>
+              <button type="button" class="dt-btn-primary" (click)="downloadMigration()">
+                <mat-icon>download</mat-icon>
+                <span>Download</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="cd-mig-editor">
+            <app-code-editor
+              [value]="activeMigrationCode()"
+              [language]="activeMigrationLang()"
+              [readOnly]="true"
+              height="clamp(260px, calc(100dvh - 440px), 420px)"
+              ariaLabel="Generated migration artifact preview" />
+          </div>
+        </div>
+      }
+
+      <!-- TAB 3: Changelog & Release Plan -->
+      @if (activeTab() === 'changelog') {
+        <div class="cd-changelog-pane" role="tabpanel" aria-label="Release checklist and Markdown changelog">
+          <div class="cd-checklist-panel">
+            <h3>Release Readiness Checklist (v{{ baseVersion() }} -> v{{ report().recommendedVersion }})</h3>
+            <div class="cd-checklist-items">
+              @for (step of report().checklist; track $index) {
+                <label class="cd-check-item">
+                  <input
+                    type="checkbox"
+                    [checked]="!!checkedChecklist()[$index]"
+                    (change)="toggleChecklistItem($index)" />
+                  <span>{{ step }}</span>
+                </label>
+              }
+            </div>
+          </div>
+
+          <div class="cd-mig-editor">
+            <app-code-editor
+              [value]="report().migrations.changelogMarkdown"
+              language="markdown"
+              [readOnly]="true"
+              height="clamp(240px, calc(100dvh - 480px), 380px)"
+              ariaLabel="Generated Markdown changelog" />
+          </div>
+        </div>
+      }
+    </mat-card>
+  </div>
+</app-tool-shell>
