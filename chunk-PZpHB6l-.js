@@ -1,0 +1,1 @@
+import{n as P,t as B}from"./chunk-C9XEMS8n.js";export{P as ddlToModel};

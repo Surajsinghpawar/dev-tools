@@ -1,0 +1,1 @@
+import{n as v,t as O}from"./chunk-D4h8co-S.js";export{v as generateCSharp,O as generateTypeScript};
