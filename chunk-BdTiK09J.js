@@ -1,0 +1,20 @@
+import{t as B}from"./chunk-C9XEMS8n.js";import{$r as p,ei as r}from"./main-K5VTQ53L.js";var P=`CREATE TABLE dbo.Products (
+  ProductId INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+  Sku NVARCHAR(40) NOT NULL,
+  Title NVARCHAR(150) NOT NULL,
+  UnitPrice DECIMAL(18, 2) NOT NULL,
+  IsDeleted BIT NOT NULL
+);`;function l(I,o){let{tableName:A,columns:a}=B(I),e=A.replace(/[^A-Za-z0-9_]/g,``),m=r[o]??r.tsql,R=p(A,o),E=a.find($=>$.isPrimaryKey)??a[0],N=a.filter($=>$.name!==E.name),O=a.map($=>p($.name,o)),p$1=N.map($=>p($.name,o)),T=p(E.name,o);if(o===`postgres`){let $=N.map(n=>`p_${n.name.toLowerCase()} ${n.sqlType}`).join(`, `),s=p$1.map((n,_)=>`${n} = p_${N[_].name.toLowerCase()}`).join(`, `);return[`-- PostgreSQL Functions for ${e}`,`CREATE OR REPLACE FUNCTION fn_${e.toLowerCase()}_get_by_id(p_id ${E.sqlType})`,`RETURNS SETOF ${R} LANGUAGE sql AS $$`,`  SELECT ${O.join(`, `)} FROM ${R} WHERE ${T} = p_id;`,`$$;`,``,`CREATE OR REPLACE FUNCTION fn_${e.toLowerCase()}_upsert(p_id ${E.sqlType}, ${$})`,`RETURNS ${E.sqlType} LANGUAGE plpgsql AS $$`,`DECLARE v_id ${E.sqlType};`,`BEGIN`,`  INSERT INTO ${R} (${T}, ${p$1.join(`, `)})`,`  VALUES (p_id, ${N.map(n=>`p_${n.name.toLowerCase()}`).join(`, `)})`,`  ON CONFLICT (${T}) DO UPDATE SET ${s}`,`  RETURNING ${T} INTO v_id;`,`  RETURN v_id;`,`END; $$;`,``,`CREATE OR REPLACE FUNCTION fn_${e.toLowerCase()}_delete(p_id ${E.sqlType})`,`RETURNS VOID LANGUAGE sql AS $$`,`  DELETE FROM ${R} WHERE ${T} = p_id;`,`$$;`].join(`
+`)}if(o===`mysql`||o===`mariadb`){let $=N.map(n=>`IN p_${n.name} ${n.sqlType}`).join(`,
+  `),s=p$1.map((n,_)=>`${n} = p_${N[_].name}`).join(`, `);return[`-- ${m.label} CRUD Stored Procedures for ${e}`,`DELIMITER //`,`CREATE PROCEDURE sp_${e}_GetById(IN p_${E.name} ${E.sqlType})`,`BEGIN`,`  SELECT ${O.join(`, `)} FROM ${R} WHERE ${T} = p_${E.name};`,`END //`,``,`CREATE PROCEDURE sp_${e}_Insert(
+  ${$}
+)`,`BEGIN`,`  INSERT INTO ${R} (${p$1.join(`, `)}) VALUES (${N.map(n=>`p_${n.name}`).join(`, `)});`,`  SELECT LAST_INSERT_ID() AS NewId;`,`END //`,``,`CREATE PROCEDURE sp_${e}_Update(
+  IN p_${E.name} ${E.sqlType},
+  ${$}
+)`,`BEGIN`,`  UPDATE ${R} SET ${s} WHERE ${T} = p_${E.name};`,`END //`,``,`CREATE PROCEDURE sp_${e}_Delete(IN p_${E.name} ${E.sqlType})`,`BEGIN`,`  DELETE FROM ${R} WHERE ${T} = p_${E.name};`,`END //`,`DELIMITER ;`].join(`
+`)}if(o===`oracle`){let $=N.map(n=>`p_${n.name} IN ${n.sqlType}`).join(`,
+  `),s=p$1.map((n,_)=>`${n} = p_${N[_].name}`).join(`, `);return[`-- Oracle PL/SQL CRUD Procedures for ${e}`,`CREATE OR REPLACE PROCEDURE sp_${e}_GetById(p_${E.name} IN ${E.sqlType}, p_cursor OUT SYS_REFCURSOR) AS`,`BEGIN`,`  OPEN p_cursor FOR SELECT ${O.join(`, `)} FROM ${R} WHERE ${T} = p_${E.name};`,`END sp_${e}_GetById;`,`/`,``,`CREATE OR REPLACE PROCEDURE sp_${e}_Update(p_${E.name} IN ${E.sqlType}, ${$}) AS`,`BEGIN`,`  UPDATE ${R} SET ${s} WHERE ${T} = p_${E.name};`,`END sp_${e}_Update;`,`/`,``,`CREATE OR REPLACE PROCEDURE sp_${e}_Delete(p_${E.name} IN ${E.sqlType}) AS`,`BEGIN`,`  DELETE FROM ${R} WHERE ${T} = p_${E.name};`,`END sp_${e}_Delete;`,`/`].join(`
+`)}let r$1=N.map($=>`  @${$.name} ${$.sqlType}`).join(`,
+`),D=p$1.map(($,s)=>`    ${$} = @${N[s].name}`).join(`,
+`);return[`-- T-SQL CRUD Stored Procedures for ${e}`,`CREATE OR ALTER PROCEDURE [dbo].[usp_${e}_GetById]`,`  @${E.name} ${E.sqlType}`,`AS`,`BEGIN`,`  SET NOCOUNT ON;`,`  SELECT ${O.join(`, `)} FROM ${R} WHERE ${T} = @${E.name};`,`END;`,`GO`,``,`CREATE OR ALTER PROCEDURE [dbo].[usp_${e}_Insert]`,r$1,`AS`,`BEGIN`,`  SET NOCOUNT ON;`,`  INSERT INTO ${R} (${p$1.join(`, `)})`,`  VALUES (${N.map($=>`@${$.name}`).join(`, `)});`,`  SELECT SCOPE_IDENTITY() AS NewId;`,`END;`,`GO`,``,`CREATE OR ALTER PROCEDURE [dbo].[usp_${e}_Update]`,`  @${E.name} ${E.sqlType},`,r$1,`AS`,`BEGIN`,`  SET NOCOUNT ON;`,`  UPDATE ${R}`,`  SET`,D,`  WHERE ${T} = @${E.name};`,`END;`,`GO`,``,`CREATE OR ALTER PROCEDURE [dbo].[usp_${e}_Delete]`,`  @${E.name} ${E.sqlType}`,`AS`,`BEGIN`,`  SET NOCOUNT ON;`,`  DELETE FROM ${R} WHERE ${T} = @${E.name};`,`END;`,`GO`].join(`
+`)}export{l as n,P as t};
