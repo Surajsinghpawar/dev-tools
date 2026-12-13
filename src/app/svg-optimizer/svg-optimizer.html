@@ -1,0 +1,807 @@
+<app-tool-shell toolPath="svg-optimizer" [hasOptions]="true">
+  <div shellHeaderActions class="dt-header-actions svg-header-actions">
+    <div class="svg-seg" role="group" aria-label="Workspace mode">
+      <button type="button" [class.active]="mode() === 'single'" (click)="switchMode('single')">
+        <mat-icon>tune</mat-icon> Optimizer
+      </button>
+      <button type="button" [class.active]="mode() === 'editor'" (click)="switchMode('editor')">
+        <mat-icon>brush</mat-icon> SVG Editor
+      </button>
+      <button type="button" [class.active]="mode() === 'batch'" (click)="switchMode('batch')">
+        <mat-icon>collections</mat-icon> Batch &amp; Sprite ({{ batchItems().length }})
+      </button>
+    </div>
+  </div>
+
+  <ng-container toolOptions>
+    <div class="svg-options-grid">
+      <label class="dt-toggle"><input type="checkbox" [checked]="opts().stripMetadata !== false" (change)="toggleOpt('stripMetadata')" /><span class="dt-toggle-track"></span><span class="dt-toggle-label">Strip Metadata &amp; Vendor Attrs</span></label>
+      <label class="dt-toggle"><input type="checkbox" [checked]="opts().preserveTitleDesc === true" (change)="toggleOpt('preserveTitleDesc')" /><span class="dt-toggle-track"></span><span class="dt-toggle-label">Preserve &lt;title&gt; &amp; &lt;desc&gt;</span></label>
+      <label class="dt-toggle"><input type="checkbox" [checked]="opts().stripComments !== false" (change)="toggleOpt('stripComments')" /><span class="dt-toggle-track"></span><span class="dt-toggle-label">Strip Comments &amp; XML Header</span></label>
+      <label class="dt-toggle"><input type="checkbox" [checked]="opts().removeHidden !== false" (change)="toggleOpt('removeHidden')" /><span class="dt-toggle-track"></span><span class="dt-toggle-label">Remove Hidden Nodes</span></label>
+      <label class="dt-toggle"><input type="checkbox" [checked]="opts().collapseGroups !== false" (change)="toggleOpt('collapseGroups')" /><span class="dt-toggle-track"></span><span class="dt-toggle-label">Collapse Redundant &lt;g&gt;</span></label>
+      <label class="dt-toggle"><input type="checkbox" [checked]="opts().removeDefaultAttrs !== false" (change)="toggleOpt('removeDefaultAttrs')" /><span class="dt-toggle-track"></span><span class="dt-toggle-label">Remove Defaults &amp; px Units</span></label>
+      <label class="dt-toggle"><input type="checkbox" [checked]="opts().cleanupIdsAndDefs !== false" (change)="toggleOpt('cleanupIdsAndDefs')" /><span class="dt-toggle-track"></span><span class="dt-toggle-label">Prune Unused &lt;defs&gt; &amp; IDs</span></label>
+      <label class="dt-toggle"><input type="checkbox" [checked]="opts().compactPaths !== false" (change)="toggleOpt('compactPaths')" /><span class="dt-toggle-track"></span><span class="dt-toggle-label">Compact &lt;path&gt; Syntax</span></label>
+      <label class="dt-toggle"><input type="checkbox" [checked]="opts().convertShapesToPath === true" (change)="toggleOpt('convertShapesToPath')" /><span class="dt-toggle-track"></span><span class="dt-toggle-label">Convert Shapes → &lt;path&gt;</span></label>
+      <label class="dt-toggle"><input type="checkbox" [checked]="opts().shortenColors !== false" (change)="toggleOpt('shortenColors')" /><span class="dt-toggle-track"></span><span class="dt-toggle-label">Shorten Hex Colors</span></label>
+      <label class="dt-toggle"><input type="checkbox" [checked]="opts().convertToCurrentColor === true" (change)="toggleOpt('convertToCurrentColor')" /><span class="dt-toggle-track"></span><span class="dt-toggle-label">Force currentColor</span></label>
+      <label class="dt-toggle"><input type="checkbox" [checked]="opts().responsiveViewBox === true" (change)="toggleOpt('responsiveViewBox')" /><span class="dt-toggle-track"></span><span class="dt-toggle-label">Responsive (Drop W/H)</span></label>
+      <label class="dt-toggle"><input type="checkbox" [checked]="opts().sanitizeXss !== false" (change)="toggleOpt('sanitizeXss')" /><span class="dt-toggle-track"></span><span class="dt-toggle-label">Sanitize XSS Scripts</span></label>
+      <label class="dt-toggle"><input type="checkbox" [checked]="opts().prettify === true" (change)="toggleOpt('prettify')" /><span class="dt-toggle-track"></span><span class="dt-toggle-label">Prettify XML</span></label>
+      <label class="field-label">
+        <span>Precision</span>
+        <input
+          type="number"
+          min="0"
+          max="5"
+          class="text-input svg-precision-input"
+          [value]="opts().precision ?? 2"
+          (input)="setPrecision(+$any($event.target).value)" />
+      </label>
+    </div>
+  </ng-container>
+
+  @if (mode() === 'single') {
+    <div class="svg-preset-bar svg-preset-row" role="group" aria-label="Optimization presets">
+      <span class="svg-section-title">Presets:</span>
+      @for (p of presetList; track p.id) {
+        <button
+          type="button"
+          class="svg-preset-btn"
+          [class.active]="activePreset() === p.id"
+          [title]="p.summary"
+          (click)="applyPreset(p.id)">
+          @if (activePreset() === p.id) {
+            <mat-icon>check</mat-icon>
+          }
+          {{ p.label }}
+        </button>
+      }
+      <span class="svg-preset-hint">{{ activePresetSummary() }}</span>
+    </div>
+    <div class="svg-studio-grid">
+      <app-editor-panel
+        title="Raw SVG Input"
+        mode="input"
+        [text]="svgInput()"
+        [hasContent]="!!svgInput()"
+        [error]="res().error"
+        [valid]="!!res().data && !res().error"
+        validLabel="Valid SVG"
+        accept=".svg,.xml,.txt"
+        [showPaste]="true"
+        [showUpload]="true"
+        [showClear]="true"
+        [showExample]="false"
+        (pasteText)="svgInput.set($event)"
+        (fileLoad)="svgInput.set($event.content)"
+        (clearClick)="svgInput.set('')">
+        <div panelMeta class="svg-sample-pills">
+          <button type="button" class="svg-chip" (click)="loadSample('shield')">Shield</button>
+          <button type="button" class="svg-chip" (click)="loadSample('figma')">Bloated Figma</button>
+          <button type="button" class="svg-chip" (click)="loadSample('xss')">XSS Sample</button>
+          <button type="button" class="svg-chip active" (click)="switchMode('editor')">
+            <mat-icon>brush</mat-icon> Edit Canvas
+          </button>
+        </div>
+
+        <textarea
+          class="text-area"
+          aria-label="Raw SVG markup input"
+          spellcheck="false"
+          autocomplete="off"
+          [value]="svgInput()"
+          (input)="svgInput.set($any($event.target).value)"
+          placeholder="Paste raw <svg> markup or drop a .svg file here..."></textarea>
+      </app-editor-panel>
+
+      <app-editor-panel
+        title="Optimized SVG Studio"
+        mode="output"
+        [text]="activeTabOutput()"
+        [hasContent]="!!optimized()"
+        [valid]="!!optimized()"
+        [validLabel]="res().data ? ('Saved ' + res().data!.savedPercent + '% (' + res().data!.afterBytes + ' B)') : 'Optimized'"
+        [showOutputActions]="!!optimized()"
+        [outputPayload]="activeTabOutput()"
+        [copyVariants]="copyVariants"
+        [downloadFilename]="activeTabDownloadFilename()"
+        shareTool="svg-optimizer"
+        [shareState]="{ svgInput: svgInput() }">
+        <div panelMeta class="svg-seg svg-subtabs" role="tablist" aria-label="SVG output view">
+          <button type="button" role="tab" [attr.aria-selected]="rightTab() === 'visual'" [class.active]="rightTab() === 'visual'" (click)="rightTab.set('visual')">
+            <mat-icon>compare</mat-icon> Inspector
+          </button>
+          <button type="button" role="tab" [attr.aria-selected]="rightTab() === 'code'" [class.active]="rightTab() === 'code'" (click)="rightTab.set('code')">
+            <mat-icon>code</mat-icon> SVG Code
+          </button>
+          <button type="button" role="tab" [attr.aria-selected]="rightTab() === 'codegen'" [class.active]="rightTab() === 'codegen'" (click)="rightTab.set('codegen')">
+            <mat-icon>integration_instructions</mat-icon> Codegen &amp; CSS
+          </button>
+        </div>
+
+        @if (res().data; as d) {
+          @if (rightTab() === 'visual') {
+            <div class="svg-inspector">
+              <div class="svg-savings-banner">
+                <div class="svg-savings-top">
+                  <span class="svg-savings-headline">
+                    <mat-icon>savings</mat-icon>
+                    Reduced <strong>{{ d.beforeBytes }} B → {{ d.afterBytes }} B</strong>
+                    <span class="svg-pane-badge success">-{{ d.savedPercent }}%</span>
+                  </span>
+                  <span class="svg-savings-meta">Est. Gzip ~{{ d.gzipEstimatedBytes }} B · {{ d.stats.elementsAfter }} nodes · Right-click preview for menu</span>
+                </div>
+                <div class="svg-meter" role="progressbar" aria-label="Byte reduction percentage" [attr.aria-valuenow]="d.savedPercent" aria-valuemin="0" aria-valuemax="100">
+                  <div class="svg-meter-fill" [style.width.%]="d.savedPercent > 0 ? d.savedPercent : 0"></div>
+                </div>
+              </div>
+
+              <div class="svg-stats-strip">
+                <div class="svg-stat">
+                  <span class="svg-stat-k">Size Delta</span>
+                  <span class="svg-stat-v">{{ d.beforeBytes }} B → <strong>{{ d.afterBytes }} B</strong></span>
+                </div>
+                <div class="svg-stat">
+                  <span class="svg-stat-k">Saved</span>
+                  <span class="svg-stat-v accent">{{ d.savedPercent }}%</span>
+                </div>
+                <div class="svg-stat">
+                  <span class="svg-stat-k">Est. Gzip</span>
+                  <span class="svg-stat-v">~{{ d.gzipEstimatedBytes }} B</span>
+                </div>
+                <div class="svg-stat">
+                  <span class="svg-stat-k">Nodes / Paths</span>
+                  <span class="svg-stat-v">{{ d.stats.elementsBefore }} → {{ d.stats.elementsAfter }} ({{ d.stats.pathCount }} paths)</span>
+                </div>
+                <div class="svg-stat">
+                  <span class="svg-stat-k">ViewBox</span>
+                  <span class="svg-stat-v">{{ d.viewBox ? (d.viewBox.width + ' × ' + d.viewBox.height) : 'None' }}</span>
+                </div>
+              </div>
+
+              <div class="svg-canvas-bar">
+                <div class="svg-seg" role="group" aria-label="Comparison view">
+                  <button type="button" [class.active]="compareMode() === 'side'" (click)="compareMode.set('side')">Side-by-Side</button>
+                  <button type="button" [class.active]="compareMode() === 'split'" (click)="compareMode.set('split')">Split Slider</button>
+                  <button type="button" [class.active]="compareMode() === 'after'" (click)="compareMode.set('after')">After Only</button>
+                </div>
+
+                <div class="svg-seg" role="group" aria-label="Canvas background">
+                  <button type="button" [class.active]="canvasBg() === 'checker'" (click)="canvasBg.set('checker')">Checker</button>
+                  <button type="button" [class.active]="canvasBg() === 'dark'" (click)="canvasBg.set('dark')">Dark</button>
+                  <button type="button" [class.active]="canvasBg() === 'light'" (click)="canvasBg.set('light')">Light</button>
+                </div>
+
+                <div class="svg-seg" role="group" aria-label="Preview zoom">
+                  <button type="button" [class.active]="zoom() === 1" (click)="zoom.set(1)">1×</button>
+                  <button type="button" [class.active]="zoom() === 2" (click)="zoom.set(2)">2×</button>
+                  <button type="button" [class.active]="zoom() === 4" (click)="zoom.set(4)">4×</button>
+                </div>
+
+                <button type="button" class="svg-chip" [class.active]="showBounds()" (click)="showBounds.set(!showBounds())">
+                  <mat-icon>crop_free</mat-icon> Bounds
+                </button>
+              </div>
+
+              @if (compareMode() === 'side') {
+                <div class="svg-compare-dual" (contextmenu)="openPreviewContextMenu($event)">
+                  <div class="svg-pane">
+                    <span class="svg-pane-badge">Original ({{ d.beforeBytes }} B)</span>
+                    <div class="svg-stage" [class]="'svg-stage bg-' + canvasBg()">
+                      <div class="svg-frame" [class.with-bounds]="showBounds()" [style.transform]="'scale(' + zoom() + ')'">
+                        <img [src]="rawDataUri()" alt="Original raw SVG preview" />
+                      </div>
+                    </div>
+                  </div>
+                  <div class="svg-pane">
+                    <span class="svg-pane-badge success">Optimized ({{ d.afterBytes }} B)</span>
+                    <div class="svg-stage" [class]="'svg-stage bg-' + canvasBg()">
+                      <div class="svg-frame" [class.with-bounds]="showBounds()" [style.transform]="'scale(' + zoom() + ')'">
+                        <img [src]="d.dataUri" alt="Optimized SVG preview" />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              } @else if (compareMode() === 'split') {
+                <div class="svg-split-wrap" (contextmenu)="openPreviewContextMenu($event)">
+                  <div class="svg-stage svg-split-stage" [class]="'svg-stage svg-split-stage bg-' + canvasBg()">
+                    <div class="svg-split-layer" [style.clip-path]="'inset(0 ' + (100 - splitPercent()) + '% 0 0)'">
+                      <div class="svg-frame" [class.with-bounds]="showBounds()" [style.transform]="'scale(' + zoom() + ')'">
+                        <img [src]="rawDataUri()" alt="Before SVG split preview" />
+                      </div>
+                    </div>
+                    <div class="svg-split-layer" [style.clip-path]="'inset(0 0 0 ' + splitPercent() + '%)'">
+                      <div class="svg-frame" [class.with-bounds]="showBounds()" [style.transform]="'scale(' + zoom() + ')'">
+                        <img [src]="d.dataUri" alt="After SVG split preview" />
+                      </div>
+                    </div>
+                    <div class="svg-split-divider" [style.left.%]="splitPercent()"></div>
+                  </div>
+                  <label class="svg-slider-row">
+                    <span>Before ({{ splitPercent() }}%) / After ({{ 100 - splitPercent() }}%)</span>
+                    <input
+                      type="range"
+                      min="0"
+                      max="100"
+                      aria-label="Before and after split comparison position"
+                      [value]="splitPercent()"
+                      (input)="splitPercent.set(+$any($event.target).value)" />
+                  </label>
+                </div>
+              } @else {
+                <div class="svg-stage single" [class]="'svg-stage single bg-' + canvasBg()" (contextmenu)="openPreviewContextMenu($event)">
+                  <div class="svg-frame" [class.with-bounds]="showBounds()" [style.transform]="'scale(' + zoom() + ')'">
+                    <img [src]="d.dataUri" alt="Optimized SVG full preview" />
+                  </div>
+                </div>
+              }
+
+              @if (d.colors.length > 0) {
+                <div class="svg-section">
+                  <div class="svg-section-head">
+                    <span class="svg-section-title">Detected Colors ({{ d.colors.length }})</span>
+                    <div class="svg-section-actions">
+                      @if (hasColorOverrides()) {
+                        <button type="button" class="svg-chip" (click)="resetColors()">Reset Colors</button>
+                      }
+                      <button type="button" class="svg-chip" (click)="applyPreset('current-color')">All → currentColor</button>
+                    </div>
+                  </div>
+                  <div class="svg-color-list">
+                    @for (c of d.colors; track c.normalized) {
+                      <label class="svg-color-pill" [title]="'Remap ' + c.normalized + ' (' + c.sources.join(', ') + ')'">
+                        <input
+                          type="color"
+                          class="svg-color-picker"
+                          [value]="resolvePickerHex(c.normalized)"
+                          (input)="remapColor(c.normalized, $any($event.target).value)" />
+                        <span class="svg-color-name">{{ c.normalized }}</span>
+                        <span class="svg-color-count">×{{ c.count }}</span>
+                      </label>
+                    }
+                  </div>
+                </div>
+              }
+
+              <div class="svg-section">
+                <div class="svg-section-head">
+                  <span class="svg-section-title">Export Raster PNG</span>
+                  <div class="svg-section-actions">
+                    @for (sz of pngSizes; track sz) {
+                      <button type="button" class="svg-chip" (click)="downloadPng(sz)">
+                        <mat-icon>download</mat-icon> {{ sz }}px
+                      </button>
+                    }
+                  </div>
+                </div>
+              </div>
+
+              <div class="svg-section">
+                <div class="svg-section-head">
+                  <span class="svg-section-title">Optimization Passes &amp; Audit</span>
+                </div>
+                <div class="svg-pass-grid">
+                  @for (pass of d.breakdown; track pass.id) {
+                    <div class="svg-pass-card" [class.active]="pass.count > 0">
+                      <span class="svg-pass-label">{{ pass.label }}</span>
+                      <span class="svg-pass-detail">{{ pass.detail }}</span>
+                    </div>
+                  }
+                </div>
+                @if (d.warnings.length > 0) {
+                  <div class="svg-alerts">
+                    @for (w of d.warnings; track $index) {
+                      <div class="svg-alert" [class]="'svg-alert ' + w.level">
+                        <mat-icon>{{ w.level === 'security' ? 'gpp_good' : (w.level === 'warn' ? 'warning_amber' : 'info') }}</mat-icon>
+                        <span>{{ w.message }}</span>
+                      </div>
+                    }
+                  </div>
+                }
+              </div>
+            </div>
+          } @else if (rightTab() === 'code') {
+            <div class="svg-uri-compare">
+              <span>UTF-8 Data URI: <strong>{{ d.dataUri.length }} chars</strong></span>
+              <span>Base64 Data URI: <strong>{{ d.base64DataUri.length }} chars</strong></span>
+              <span class="svg-uri-winner">
+                <mat-icon>bolt</mat-icon>
+                {{ d.dataUri.length <= d.base64DataUri.length ? 'UTF-8 URI is smaller' : 'Base64 URI is smaller' }}
+              </span>
+            </div>
+            <pre>@for (part of optimized() | syntaxHighlight:'xml'; track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
+          } @else {
+            <div class="svg-codegen-bar">
+              <div class="svg-seg" role="group" aria-label="Framework codegen target">
+                <button type="button" [class.active]="codegenTarget() === 'css'" (click)="codegenTarget.set('css')">CSS (bg &amp; mask)</button>
+                <button type="button" [class.active]="codegenTarget() === 'react'" (click)="codegenTarget.set('react')">React TSX</button>
+                <button type="button" [class.active]="codegenTarget() === 'angular'" (click)="codegenTarget.set('angular')">Angular</button>
+                <button type="button" [class.active]="codegenTarget() === 'vue'" (click)="codegenTarget.set('vue')">Vue 3 SFC</button>
+              </div>
+              @if (codegenTarget() === 'react' || codegenTarget() === 'angular') {
+                <label class="field-label">
+                  <span>Component</span>
+                  <input
+                    type="text"
+                    class="text-input svg-comp-input"
+                    [value]="componentName()"
+                    (input)="componentName.set($any($event.target).value)"
+                    placeholder="SvgIcon" />
+                </label>
+              }
+            </div>
+            <pre>@for (part of codegenSnippet() | syntaxHighlight:(codegenTarget() === 'vue' ? 'xml' : 'typescript'); track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
+          }
+        } @else {
+          <div class="dt-empty-state">
+            <mat-icon>draw</mat-icon>
+            <span>Paste raw SVG markup or choose a sample on the left to optimize, inspect side-by-side, remap colors, or generate React/Angular/CSS code.</span>
+          </div>
+        }
+      </app-editor-panel>
+    </div>
+  } @else if (mode() === 'editor') {
+    <!-- VISUAL SVG EDITOR -->
+    <div class="svg-editor-shell">
+      <div class="svg-editor-toolbar">
+        <div class="svg-editor-tools" role="group" aria-label="Drawing tools">
+          @for (tool of editorTools; track tool.id) {
+            <button
+              type="button"
+              class="svg-chip"
+              [class.active]="drawTool() === tool.id"
+              [title]="tool.label + ' (' + tool.shortcut + ')'"
+              (click)="drawTool.set(tool.id)">
+              <mat-icon>{{ tool.icon }}</mat-icon>
+              <span>{{ tool.label.split(' ')[0] }}</span>
+            </button>
+          }
+        </div>
+
+        <div class="svg-editor-actions">
+          <button type="button" class="svg-chip" [disabled]="!canUndo()" title="Undo (Ctrl+Z)" (click)="undoEditor()">
+            <mat-icon>undo</mat-icon> Undo
+          </button>
+          <button type="button" class="svg-chip" [disabled]="!canRedo()" title="Redo (Ctrl+Y)" (click)="redoEditor()">
+            <mat-icon>redo</mat-icon> Redo
+          </button>
+          <button type="button" class="svg-chip" [class.active]="showEditorGrid()" (click)="showEditorGrid.set(!showEditorGrid())">
+            <mat-icon>grid_on</mat-icon> Grid
+          </button>
+          <label class="svg-inline-label">
+            <span>Snap</span>
+            <select class="text-input svg-mini-select" aria-label="Snap grid size" [value]="editorSnap()" (change)="editorSnap.set(+$any($event.target).value)">
+              <option [value]="0">Off</option>
+              <option [value]="1">1px</option>
+              <option [value]="2">2px</option>
+              <option [value]="4">4px</option>
+              <option [value]="8">8px</option>
+            </select>
+          </label>
+          <button type="button" class="svg-chip" (click)="loadSample('blank')">Reset Canvas</button>
+          <button type="button" class="svg-chip" (click)="copyEditorSvg()">
+            <mat-icon>{{ editorCopied() ? 'check' : 'content_copy' }}</mat-icon>
+            {{ editorCopied() ? 'Copied' : 'Copy SVG' }}
+          </button>
+          <button type="button" class="svg-chip" (click)="downloadEditorSvg()">
+            <mat-icon>download</mat-icon> .svg
+          </button>
+          <button type="button" class="dt-btn-primary" (click)="optimizeAndOpenStudio()">
+            <mat-icon>auto_fix_high</mat-icon> Optimize &amp; Export
+          </button>
+        </div>
+      </div>
+
+      <div class="svg-editor-workspace">
+        <!-- Interactive Artboard Stage -->
+        <div class="svg-editor-canvas-col">
+          <div class="svg-editor-subbar">
+            <span>Drag shapes to move, drag corners to resize, or pick a shape tool and drag on canvas. Keys: Arrows nudge, Del delete, Ctrl+Z undo.</span>
+            <div class="svg-seg" role="group" aria-label="Editor background">
+              <button type="button" [class.active]="canvasBg() === 'checker'" (click)="canvasBg.set('checker')">Checker</button>
+              <button type="button" [class.active]="canvasBg() === 'dark'" (click)="canvasBg.set('dark')">Dark</button>
+              <button type="button" [class.active]="canvasBg() === 'light'" (click)="canvasBg.set('light')">Light</button>
+            </div>
+          </div>
+
+          <div class="svg-editor-stage" [class]="'svg-editor-stage bg-' + canvasBg()">
+            <div
+              class="svg-artboard"
+              [style.aspectRatio]="editorDoc().viewBox.width + ' / ' + editorDoc().viewBox.height">
+              <img [src]="editorPreviewDataUri()" alt="Live SVG editor artboard" class="svg-artboard-img" />
+              <svg
+                #editorOverlay
+                class="svg-overlay-svg"
+                [attr.viewBox]="editorViewBoxStr()"
+                preserveAspectRatio="none"
+                (pointerdown)="onStagePointerDown($event)"
+                (contextmenu)="openArtboardContextMenu($event)">
+                @if (showEditorGrid()) {
+                  <defs>
+                    <pattern id="svg-editor-grid-pat" width="8" height="8" patternUnits="userSpaceOnUse">
+                      <path d="M 8 0 L 0 0 0 8" fill="none" stroke="rgba(128,128,128,0.22)" stroke-width="0.4" />
+                    </pattern>
+                  </defs>
+                  <rect
+                    [attr.x]="editorDoc().viewBox.x"
+                    [attr.y]="editorDoc().viewBox.y"
+                    [attr.width]="editorDoc().viewBox.width"
+                    [attr.height]="editorDoc().viewBox.height"
+                    fill="url(#svg-editor-grid-pat)"
+                    pointer-events="none" />
+                }
+
+                @for (item of editorBoxes(); track item.el.id) {
+                  @if (item.el.visible) {
+                    <rect
+                      class="svg-hitbox"
+                      [class.selected]="selectedElId() === item.el.id"
+                      [attr.x]="item.box.x"
+                      [attr.y]="item.box.y"
+                      [attr.width]="item.box.width"
+                      [attr.height]="item.box.height"
+                      fill="transparent"
+                      (pointerdown)="onElementPointerDown($event, item.el)"
+                      (contextmenu)="openElementContextMenu($event, item.el)" />
+                  }
+                }
+
+                @if (selectedBox(); as sb) {
+                  <rect
+                    class="svg-selection-rect"
+                    [attr.x]="sb.x"
+                    [attr.y]="sb.y"
+                    [attr.width]="sb.width"
+                    [attr.height]="sb.height"
+                    fill="none"
+                    pointer-events="none" />
+                  @let hs = editorDoc().viewBox.width * 0.025;
+                  <rect class="svg-handle nw" [attr.x]="sb.x - hs" [attr.y]="sb.y - hs" [attr.width]="hs * 2" [attr.height]="hs * 2" (pointerdown)="onHandlePointerDown($event, 'nw')" />
+                  <rect class="svg-handle ne" [attr.x]="sb.x + sb.width - hs" [attr.y]="sb.y - hs" [attr.width]="hs * 2" [attr.height]="hs * 2" (pointerdown)="onHandlePointerDown($event, 'ne')" />
+                  <rect class="svg-handle sw" [attr.x]="sb.x - hs" [attr.y]="sb.y + sb.height - hs" [attr.width]="hs * 2" [attr.height]="hs * 2" (pointerdown)="onHandlePointerDown($event, 'sw')" />
+                  <rect class="svg-handle se" [attr.x]="sb.x + sb.width - hs" [attr.y]="sb.y + sb.height - hs" [attr.width]="hs * 2" [attr.height]="hs * 2" (pointerdown)="onHandlePointerDown($event, 'se')" />
+                }
+
+                @if (dragPreviewBox(); as pb) {
+                  <rect
+                    class="svg-draw-preview"
+                    [attr.x]="pb.x"
+                    [attr.y]="pb.y"
+                    [attr.width]="pb.width"
+                    [attr.height]="pb.height"
+                    fill="rgba(99,102,241,0.18)"
+                    pointer-events="none" />
+                }
+
+                @if (freehandPreviewD(); as fd) {
+                  <path class="svg-draw-preview" [attr.d]="fd" fill="none" pointer-events="none" />
+                }
+              </svg>
+            </div>
+          </div>
+
+          <div class="svg-quick-insert">
+            <span class="svg-section-title">Quick Insert:</span>
+            <button type="button" class="svg-chip" (click)="addQuickShape('rect')">+ Rect</button>
+            <button type="button" class="svg-chip" (click)="addQuickShape('circle')">+ Circle</button>
+            <button type="button" class="svg-chip" (click)="addQuickShape('star')">+ Star</button>
+            <button type="button" class="svg-chip" (click)="addQuickShape('polygon')">+ Hexagon</button>
+            <button type="button" class="svg-chip" (click)="addQuickShape('line')">+ Line</button>
+            <button type="button" class="svg-chip" (click)="addQuickShape('text')">+ Text</button>
+            <span class="svg-coords-hud">
+              @if (selectedBox(); as sb) {
+                Selection: {{ sb.x }} , {{ sb.y }} · {{ sb.width }} × {{ sb.height }}
+              } @else {
+                Artboard: {{ editorDoc().viewBox.width }} × {{ editorDoc().viewBox.height }} · Right-click canvas
+              }
+            </span>
+          </div>
+        </div>
+
+        <!-- Right Layers & Properties Sidebar -->
+        <div class="svg-editor-side">
+          <!-- Properties Inspector -->
+          <div class="svg-panel-card">
+            <div class="svg-section-head">
+              <span class="svg-section-title">
+                {{ selectedElement() ? ('Inspector · <' + selectedElement()!.tag + '>') : 'Artboard & Defaults' }}
+              </span>
+              @if (selectedElement(); as sel) {
+                <div class="svg-section-actions">
+                  <button type="button" class="svg-chip" title="Center Horizontally" aria-label="Center Horizontally" (click)="alignSelected('center-x')">
+                    <mat-icon>align_horizontal_center</mat-icon>
+                  </button>
+                  <button type="button" class="svg-chip" title="Center Vertically" aria-label="Center Vertically" (click)="alignSelected('center-y')">
+                    <mat-icon>align_vertical_center</mat-icon>
+                  </button>
+                  <button type="button" class="svg-chip" title="Duplicate (Ctrl+D)" (click)="duplicateSelected()">Duplicate</button>
+                  <button type="button" class="svg-chip" title="Delete (Del)" (click)="deleteSelected()">Delete</button>
+                </div>
+              }
+            </div>
+
+            @if (selectedElement(); as sel) {
+              <div class="svg-prop-grid">
+                <div class="svg-prop">
+                  <span>Fill</span>
+                  <div class="svg-color-input-row">
+                    <input
+                      type="color"
+                      class="svg-color-picker"
+                      aria-label="Selected element fill color"
+                      [value]="resolvePickerHex(sel.attrs['fill'] || '#6366f1')"
+                      (input)="updateSelectedAttr('fill', $any($event.target).value)" />
+                    <input
+                      type="text"
+                      class="text-input"
+                      aria-label="Fill color value"
+                      [value]="sel.attrs['fill'] ?? ''"
+                      (change)="updateSelectedAttr('fill', $any($event.target).value)" />
+                    <button type="button" class="svg-chip" (click)="updateSelectedAttr('fill', 'none')">None</button>
+                    <button type="button" class="svg-chip" (click)="updateSelectedAttr('fill', 'currentColor')">Cur</button>
+                  </div>
+                  <div class="svg-swatch-row">
+                    @for (sw of quickSwatches; track sw) {
+                      <button
+                        type="button"
+                        class="svg-swatch-dot"
+                        [style.background]="sw"
+                        [attr.aria-label]="'Set fill to ' + sw"
+                        [title]="'Fill ' + sw"
+                        (click)="updateSelectedAttr('fill', sw)"></button>
+                    }
+                  </div>
+                </div>
+
+                <label class="svg-prop">
+                  <span>Stroke</span>
+                  <div class="svg-color-input-row">
+                    <input
+                      type="color"
+                      class="svg-color-picker"
+                      aria-label="Selected element stroke color"
+                      [value]="resolvePickerHex(sel.attrs['stroke'] || '#0f172a')"
+                      (input)="updateSelectedAttr('stroke', $any($event.target).value)" />
+                    <input
+                      type="text"
+                      class="text-input"
+                      aria-label="Stroke color value"
+                      [value]="sel.attrs['stroke'] ?? 'none'"
+                      (change)="updateSelectedAttr('stroke', $any($event.target).value)" />
+                    <button type="button" class="svg-chip" (click)="updateSelectedAttr('stroke', 'none')">None</button>
+                  </div>
+                </label>
+
+                <div class="svg-prop-row">
+                  <label class="svg-prop">
+                    <span>Stroke W</span>
+                    <input
+                      type="number"
+                      min="0"
+                      max="32"
+                      step="0.5"
+                      class="text-input"
+                      [value]="sel.attrs['stroke-width'] ?? '0'"
+                      (input)="updateSelectedAttr('stroke-width', $any($event.target).value)" />
+                  </label>
+                  <label class="svg-prop">
+                    <span>Opacity</span>
+                    <input
+                      type="number"
+                      min="0"
+                      max="1"
+                      step="0.1"
+                      class="text-input"
+                      [value]="sel.attrs['opacity'] ?? '1'"
+                      (input)="updateSelectedAttr('opacity', $any($event.target).value)" />
+                  </label>
+                </div>
+
+                @if (sel.tag === 'rect') {
+                  <div class="svg-prop-row">
+                    <label class="svg-prop"><span>X</span><input type="number" class="text-input" [value]="sel.attrs['x'] ?? '0'" (input)="updateSelectedAttr('x', $any($event.target).value)" /></label>
+                    <label class="svg-prop"><span>Y</span><input type="number" class="text-input" [value]="sel.attrs['y'] ?? '0'" (input)="updateSelectedAttr('y', $any($event.target).value)" /></label>
+                    <label class="svg-prop"><span>Width</span><input type="number" class="text-input" [value]="sel.attrs['width'] ?? '20'" (input)="updateSelectedAttr('width', $any($event.target).value)" /></label>
+                    <label class="svg-prop"><span>Height</span><input type="number" class="text-input" [value]="sel.attrs['height'] ?? '20'" (input)="updateSelectedAttr('height', $any($event.target).value)" /></label>
+                    <label class="svg-prop"><span>Radius (rx)</span><input type="number" min="0" class="text-input" [value]="sel.attrs['rx'] ?? '0'" (input)="updateSelectedAttr('rx', $any($event.target).value)" /></label>
+                  </div>
+                } @else if (sel.tag === 'circle') {
+                  <div class="svg-prop-row">
+                    <label class="svg-prop"><span>CX</span><input type="number" class="text-input" [value]="sel.attrs['cx'] ?? '0'" (input)="updateSelectedAttr('cx', $any($event.target).value)" /></label>
+                    <label class="svg-prop"><span>CY</span><input type="number" class="text-input" [value]="sel.attrs['cy'] ?? '0'" (input)="updateSelectedAttr('cy', $any($event.target).value)" /></label>
+                    <label class="svg-prop"><span>Radius (r)</span><input type="number" min="1" class="text-input" [value]="sel.attrs['r'] ?? '10'" (input)="updateSelectedAttr('r', $any($event.target).value)" /></label>
+                  </div>
+                } @else if (sel.tag === 'ellipse') {
+                  <div class="svg-prop-row">
+                    <label class="svg-prop"><span>CX</span><input type="number" class="text-input" [value]="sel.attrs['cx'] ?? '0'" (input)="updateSelectedAttr('cx', $any($event.target).value)" /></label>
+                    <label class="svg-prop"><span>CY</span><input type="number" class="text-input" [value]="sel.attrs['cy'] ?? '0'" (input)="updateSelectedAttr('cy', $any($event.target).value)" /></label>
+                    <label class="svg-prop"><span>RX</span><input type="number" min="1" class="text-input" [value]="sel.attrs['rx'] ?? '16'" (input)="updateSelectedAttr('rx', $any($event.target).value)" /></label>
+                    <label class="svg-prop"><span>RY</span><input type="number" min="1" class="text-input" [value]="sel.attrs['ry'] ?? '10'" (input)="updateSelectedAttr('ry', $any($event.target).value)" /></label>
+                  </div>
+                } @else if (sel.tag === 'line') {
+                  <div class="svg-prop-row">
+                    <label class="svg-prop"><span>X1</span><input type="number" class="text-input" [value]="sel.attrs['x1'] ?? '0'" (input)="updateSelectedAttr('x1', $any($event.target).value)" /></label>
+                    <label class="svg-prop"><span>Y1</span><input type="number" class="text-input" [value]="sel.attrs['y1'] ?? '0'" (input)="updateSelectedAttr('y1', $any($event.target).value)" /></label>
+                    <label class="svg-prop"><span>X2</span><input type="number" class="text-input" [value]="sel.attrs['x2'] ?? '20'" (input)="updateSelectedAttr('x2', $any($event.target).value)" /></label>
+                    <label class="svg-prop"><span>Y2</span><input type="number" class="text-input" [value]="sel.attrs['y2'] ?? '20'" (input)="updateSelectedAttr('y2', $any($event.target).value)" /></label>
+                  </div>
+                } @else if (sel.tag === 'text') {
+                  <div class="svg-prop-row">
+                    <label class="svg-prop"><span>Text</span><input type="text" class="text-input" [value]="sel.textContent ?? ''" (input)="updateSelectedText($any($event.target).value)" /></label>
+                    <label class="svg-prop"><span>Font Size</span><input type="number" min="6" class="text-input" [value]="sel.attrs['font-size'] ?? '16'" (input)="updateSelectedAttr('font-size', $any($event.target).value)" /></label>
+                  </div>
+                } @else if (sel.tag === 'path') {
+                  <label class="svg-prop">
+                    <span>Path Data (d)</span>
+                    <textarea rows="3" class="text-input svg-path-textarea" [value]="sel.attrs['d'] ?? ''" (change)="updateSelectedAttr('d', $any($event.target).value)"></textarea>
+                  </label>
+                }
+              </div>
+            } @else {
+              <div class="svg-prop-grid">
+                <div class="svg-prop-row">
+                  <label class="svg-prop">
+                    <span>Artboard W</span>
+                    <input type="number" min="8" class="text-input" [value]="editorDoc().viewBox.width" (change)="updateArtboardViewBox(+$any($event.target).value, editorDoc().viewBox.height)" />
+                  </label>
+                  <label class="svg-prop">
+                    <span>Artboard H</span>
+                    <input type="number" min="8" class="text-input" [value]="editorDoc().viewBox.height" (change)="updateArtboardViewBox(editorDoc().viewBox.width, +$any($event.target).value)" />
+                  </label>
+                </div>
+                <div class="svg-preset-bar">
+                  @for (ab of artboardPresets; track ab.label) {
+                    <button type="button" class="svg-chip" (click)="updateArtboardViewBox(ab.width, ab.height)">{{ ab.label }}</button>
+                  }
+                </div>
+                <div class="svg-prop-row">
+                  <label class="svg-prop">
+                    <span>New Fill</span>
+                    <input type="color" class="svg-color-picker" aria-label="Default shape fill color" [value]="defaultFill()" (input)="defaultFill.set($any($event.target).value)" />
+                  </label>
+                  <label class="svg-prop">
+                    <span>New Stroke</span>
+                    <input type="color" class="svg-color-picker" aria-label="Default shape stroke color" [value]="defaultStroke()" (input)="defaultStroke.set($any($event.target).value)" />
+                  </label>
+                  <label class="svg-prop">
+                    <span>Stroke W</span>
+                    <input type="number" min="0" max="20" class="text-input" [value]="defaultStrokeWidth()" (input)="defaultStrokeWidth.set(+$any($event.target).value || 0)" />
+                  </label>
+                </div>
+              </div>
+            }
+          </div>
+
+          <!-- Layers Stack -->
+          <div class="svg-panel-card">
+            <div class="svg-section-head">
+              <span class="svg-section-title">Layers ({{ editorDoc().elements.length }})</span>
+              @if (selectedElId()) {
+                <button type="button" class="svg-chip" (click)="selectedElId.set(null)">Artboard</button>
+              }
+            </div>
+            <div class="svg-layers-list">
+              @for (el of editorDoc().elements; track el.id; let idx = $index) {
+                <div
+                  class="svg-layer-row"
+                  [class.selected]="selectedElId() === el.id"
+                  [class.hidden-layer]="!el.visible"
+                  (contextmenu)="openElementContextMenu($event, el)">
+                  <button type="button" class="svg-layer-select" [title]="el.label" (click)="selectedElId.set(el.id)">
+                    <span class="svg-layer-tag">&lt;{{ el.tag }}&gt;</span>
+                    <span class="svg-layer-name" [title]="el.label">{{ el.label }}</span>
+                  </button>
+                  <div class="svg-layer-actions">
+                    <button type="button" class="svg-chip" [attr.aria-label]="'Move ' + el.label + ' down'" [disabled]="idx === 0" (click)="moveLayer(idx, -1)">
+                      <mat-icon>arrow_upward</mat-icon>
+                    </button>
+                    <button type="button" class="svg-chip" [attr.aria-label]="'Move ' + el.label + ' up'" [disabled]="idx === editorDoc().elements.length - 1" (click)="moveLayer(idx, 1)">
+                      <mat-icon>arrow_downward</mat-icon>
+                    </button>
+                    <button type="button" class="svg-chip" [attr.aria-label]="(el.visible ? 'Hide ' : 'Show ') + el.label" (click)="toggleLayerVisibility(el.id)">
+                      <mat-icon>{{ el.visible ? 'visibility' : 'visibility_off' }}</mat-icon>
+                    </button>
+                    <button type="button" class="svg-chip" [attr.aria-label]="'Delete ' + el.label" (click)="deleteSelected(el.id)">
+                      <mat-icon>delete_outline</mat-icon>
+                    </button>
+                  </div>
+                </div>
+              }
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  } @else {
+    <!-- Batch & Sprite Sheet Builder -->
+    <div class="svg-batch-layout">
+      <div class="svg-batch-drop">
+        <div class="svg-batch-actions">
+          <input #batchPicker type="file" accept=".svg" multiple hidden (change)="onBatchFilesSelected($event)" />
+          <button type="button" class="dt-btn-primary" (click)="batchPicker.click()">
+            <mat-icon>upload_file</mat-icon> Add Multiple .svg Files
+          </button>
+          <button type="button" class="dt-btn-secondary" (click)="loadBatchDemo()">
+            <mat-icon>auto_fix_high</mat-icon> Load 3 Demo Icons
+          </button>
+          @if (batchItems().length > 0) {
+            <button type="button" class="dt-btn-secondary" (click)="addCurrentToBatch()">
+              <mat-icon>add</mat-icon> Add Current Input
+            </button>
+            <button type="button" class="dt-btn-secondary" (click)="clearBatch()">
+              <mat-icon>delete_sweep</mat-icon> Clear Batch
+            </button>
+          }
+        </div>
+        @if (spriteResult(); as sp) {
+          <div class="svg-batch-summary">
+            <span>Icons: <strong>{{ sp.items.length }}</strong></span>
+            <span>Individual: <strong>{{ sp.totalBeforeBytes }} B → {{ sp.totalAfterBytes }} B</strong></span>
+            <span>Sprite Bundle: <strong>{{ sp.spriteBytes }} B</strong></span>
+          </div>
+        }
+      </div>
+
+      @if (spriteResult(); as sp) {
+        <div class="svg-batch-columns">
+          <div class="svg-batch-list">
+            @for (item of sp.items; track item.id; let idx = $index) {
+              <div class="svg-batch-row" (contextmenu)="openBatchContextMenu($event, idx)">
+                @if (item.dataUri) {
+                  <img [src]="item.dataUri" [alt]="item.id" class="svg-batch-thumb" />
+                } @else {
+                  <mat-icon class="svg-batch-err">error_outline</mat-icon>
+                }
+                <div class="svg-batch-meta">
+                  <input
+                    type="text"
+                    class="text-input svg-id-input"
+                    [attr.aria-label]="'Symbol ID for ' + item.name"
+                    [value]="batchItems()[idx].id"
+                    (input)="updateBatchId(idx, $any($event.target).value)" />
+                  <span class="svg-batch-bytes">
+                    @if (item.error) {
+                      {{ item.error }}
+                    } @else {
+                      {{ item.beforeBytes }} B → {{ item.afterBytes }} B ({{ item.savedPercent }}% saved)
+                    }
+                  </span>
+                </div>
+                <div class="svg-batch-row-btns">
+                  <button type="button" class="svg-chip" title="Open in Single Studio" (click)="inspectBatchItem(idx)">Edit</button>
+                  <button type="button" class="svg-chip" [attr.aria-label]="'Remove ' + item.id" (click)="removeBatchItem(idx)">
+                    <mat-icon>close</mat-icon>
+                  </button>
+                </div>
+              </div>
+            }
+          </div>
+
+          <app-editor-panel
+            title="Generated SVG <symbol> Sprite"
+            mode="output"
+            [text]="spriteOutputTab() === 'sprite' ? sp.spriteSvg : sp.usageSnippet"
+            [hasContent]="!!sp.spriteSvg"
+            [valid]="sp.items.length > 0"
+            [validLabel]="sp.spriteBytes + ' B'"
+            [showOutputActions]="true"
+            [outputPayload]="spriteOutputTab() === 'sprite' ? sp.spriteSvg : sp.usageSnippet"
+            [downloadFilename]="spriteOutputTab() === 'sprite' ? 'icons-sprite.svg' : 'sprite-usage.html'">
+            <div panelMeta class="svg-seg svg-subtabs" role="tablist">
+              <button type="button" role="tab" [attr.aria-selected]="spriteOutputTab() === 'sprite'" [class.active]="spriteOutputTab() === 'sprite'" (click)="spriteOutputTab.set('sprite')">Sprite (.svg)</button>
+              <button type="button" role="tab" [attr.aria-selected]="spriteOutputTab() === 'usage'" [class.active]="spriteOutputTab() === 'usage'" (click)="spriteOutputTab.set('usage')">&lt;use&gt; Snippets</button>
+            </div>
+            <pre>@for (part of (spriteOutputTab() === 'sprite' ? sp.spriteSvg : sp.usageSnippet) | syntaxHighlight:'xml'; track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
+          </app-editor-panel>
+        </div>
+      } @else {
+        <div class="dt-empty-state">
+          <mat-icon>collections</mat-icon>
+          <span>Select multiple .svg files above or load the 3 demo icons to batch-optimize and bundle an inline &lt;symbol&gt; sprite sheet.</span>
+        </div>
+      }
+    </div>
+  }
+</app-tool-shell>

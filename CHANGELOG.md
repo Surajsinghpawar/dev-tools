@@ -4,6 +4,17 @@ All notable changes to **Dev Tools** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.6.0] - 2026-12-14
+
+### Added
+- **SVG Optimizer Studio & AST Engine (`svg-optimizer`)**: Upgraded regex minifier into a full XML/SVG AST optimization pipeline stripping unused `<defs>`, hidden nodes, empty `<g>` wrappers, vendor metadata/namespaces (`inkscape:`, `sodipodi:`, `xmlns:xlink`), default attributes, and compacting `<path d="...">` coordinates & hex/named colors.
+- **Visual SVG Vector Editor (`svg-editor` & Editor Mode)**: Interactive artboard canvas with Select/Move, Rectangle, Circle, Ellipse, Line, Polygon, Star, Freehand Pen, and Text tools; corner resize handles, Snap Grid (`Off`/`1px`/`2px`/`4px`/`8px`), live coordinate HUD, horizontal/vertical center alignment, Layers z-order & visibility controls, quick fill color swatches, `<path d="...">` editor, and `Ctrl+Z`/`Ctrl+Y` Undo/Redo.
+- **Inspector, Codegen & Sprite Builder**: Side-by-Side & Split Slider visual diffing, Checker/Dark/Light canvas backgrounds, live Color Palette Swapper, raster PNG export (`16px`–`512px`), byte-savings progress meter, UTF-8 vs Base64 URI comparison, **React TSX / Angular / Vue 3 / CSS (`background` & `mask`)** codegen, XSS security sanitizer (`<script>`, `on*`, `<foreignObject>`, `javascript:`), and multi-file `<symbol>` Sprite Sheet Builder.
+- **Context Menus**: Added rich viewport-anchored right-click context menus across the SVG Editor artboard (insert shapes at cursor, undo/redo, grid), shape/layer rows (center, bring to front/back, quick fill swatches, hide, duplicate, delete), Optimizer Studio previews (preset switcher, copy framework snippets, download PNG/SVG), and Batch Sprite rows.
+
+### Changed
+- **Service Worker**: Bumped PWA cache version to `dev-tools-pwa-v8`.
+
 ## [1.5.0] - 2026-12-13
 
 ### Added

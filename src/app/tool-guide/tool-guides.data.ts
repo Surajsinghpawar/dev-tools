@@ -885,11 +885,24 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
     tip: 'Keep root font-size at 16px unless your design system overrides :root explicitly.'
   },
   'svg-optimizer': {
-    path: 'svg-optimizer', category: 'Utilities', title: 'SVG Optimizer & Previewer', icon: 'draw',
-    summary: 'Clean up exported SVGs locally by stripping comments, metadata, and redundant decimal precision while showing exact byte savings.',
-    howToUse: ['Paste or upload a raw .svg file from Figma/Illustrator on the left.', 'Copy the minified SVG markup or Data URI with live preview.'],
-    formats: ['Compact Vector SVG', 'Metadata/Comment Stripping', 'SVG Data URI Export'],
-    tip: 'Rounding decimals to 2 digits preserves sharp UI icon geometry while slashing payload size.'
+    path: 'svg-optimizer', category: 'Utilities', title: 'SVG Editor & Optimizer Studio', icon: 'draw',
+    summary: 'Interactive visual SVG vector editor & AST optimizer with drag/resize canvas, shape/path drawing, layers, split diff inspector, color swapper, sprite builder, and React/Angular/Vue/CSS/PNG export.',
+    howToUse: [
+      'Use SVG Editor mode to draw rectangles, circles, stars, polygons, lines, freehand strokes, or text — drag shapes to move, drag corners to resize, reorder layers, and edit fill/stroke/paths.',
+      'Switch to Optimizer Studio to minify via AST, verify Side-by-Side or Split Slider previews, export React/Angular/Vue/CSS/PNG, or bundle multiple icons in Batch & Sprite mode.'
+    ],
+    formats: ['Interactive SVG Vector Editor', 'DOM/AST Minify & Prettify', 'Split Compare & PNG Export', '<symbol> Sprite & React/Angular/CSS'],
+    tip: 'Press V/R/C/E/L/G/S/P/T for quick drawing tools, Arrow keys to nudge shapes, Del to delete, Ctrl+D to duplicate, and Ctrl+Z to undo.'
+  },
+  'svg-editor': {
+    path: 'svg-editor', category: 'Utilities', title: 'Visual SVG Vector Editor', icon: 'brush',
+    summary: 'Draw, move, resize, and style SVG shapes, paths, and text visually on a snap-to-grid artboard with layers, undo/redo, and 1-click AST optimization.',
+    howToUse: [
+      'Select a shape tool (Rect, Circle, Star, Polygon, Line, Freehand Pen, Text) and drag on the canvas or click Quick Insert.',
+      'Drag shapes to reposition, drag corners to resize, edit fill/stroke/opacity or raw path data in the Inspector, then click Optimize & Export.'
+    ],
+    formats: ['Vector Artboard & Snap Grid', 'Layers Z-Order & Visibility', 'Path & Geometry Inspector', 'React / Angular / CSS / PNG Export'],
+    tip: 'Press Ctrl+D to duplicate a selected shape cleanly with offset.'
   },
   xray: {
     path: 'xray', category: 'Utilities', title: 'X-Ray Omni-Paste Forensic Inspector', icon: 'biotech',

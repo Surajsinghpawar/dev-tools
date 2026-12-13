@@ -7,6 +7,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    version: '1.6.0',
+    date: '2026-12-14',
+    title: 'Visual SVG Editor, AST SVG Optimizer Studio, Context Menus & Sprite Builder',
+    highlights: [
+      'Upgraded SVG Optimizer (/svg-optimizer) into a full AST engine stripping unused <defs>, hidden nodes, vendor bloat, redundant groups, and compacting <path d="..."> syntax with XSS script/event sanitization and byte-savings progress bar.',
+      'Added interactive Visual SVG Vector Editor (/svg-editor) with shape/freehand/text drawing, drag & corner resize handles, Snap Grid, center alignment helpers, Layers z-order panel, quick color swatches, live coordinate HUD, and Undo/Redo.',
+      'Added Side-by-Side / Split Slider diffing, live Color Palette Swapper, PNG export (16px-512px), React TSX / Angular / Vue 3 / CSS codegen, and multi-icon <symbol> Sprite Sheet Builder.',
+      'Added right-click Context Menus across the SVG Editor canvas, shape/layer rows, Optimizer previews, and Batch Sprite rows; bumped PWA cache to dev-tools-pwa-v8.',
+    ],
+  },
+  {
     version: '1.5.0',
     date: '2026-12-13',
     title: 'Validation Rule Designer, Contract Diff, PII Seed Factory, SQL Advisor & Embeddable Sidecar',

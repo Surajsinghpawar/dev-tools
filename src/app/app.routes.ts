@@ -96,6 +96,7 @@ export const routes: Routes = [
   { path: 'qr-generator', loadComponent: () => import('./qr-generator/qr-generator').then(m => m.QrGeneratorTool) },
   { path: 'css-studio', loadComponent: () => import('./css-studio/css-studio').then(m => m.CssStudioTool) },
   { path: 'svg-optimizer', loadComponent: () => import('./svg-optimizer/svg-optimizer').then(m => m.SvgOptimizerTool) },
+  { path: 'svg-editor', loadComponent: () => import('./svg-optimizer/svg-optimizer').then(m => m.SvgOptimizerTool), data: { initialMode: 'editor' } },
   { path: 'xray', loadComponent: () => import('./xray-paste/xray-paste').then(m => m.XrayPasteTool) },
   { path: 'node-pipeline', loadComponent: () => import('./node-pipeline/node-pipeline').then(m => m.NodePipelineTool) },
   { path: 'fullstack-slice', loadComponent: () => import('./fullstack-slice/fullstack-slice').then(m => m.FullstackSliceTool) },
