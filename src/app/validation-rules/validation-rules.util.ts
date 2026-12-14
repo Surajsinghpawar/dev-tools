@@ -55,18 +55,28 @@ export interface RuleOperatorDef {
 export const RULE_OPERATORS: RuleOperatorDef[] = [
   { value: 'equals', label: 'equals (=)', needsValue: true },
   { value: 'notEquals', label: 'does not equal (≠)', needsValue: true },
-  { value: 'in', label: 'is one of (in)', needsValue: true, types: ['string', 'enum', 'number', 'integer', 'array'] },
-  { value: 'notIn', label: 'is not one of', needsValue: true, types: ['string', 'enum', 'number', 'integer', 'array'] },
-  { value: 'contains', label: 'contains', needsValue: true, types: ['string', 'array'] },
-  { value: 'gt', label: 'greater than (>)', needsValue: true, types: ['number', 'integer', 'date'] },
-  { value: 'gte', label: 'greater or equal (≥)', needsValue: true, types: ['number', 'integer', 'date'] },
-  { value: 'lt', label: 'less than (<)', needsValue: true, types: ['number', 'integer', 'date'] },
-  { value: 'lte', label: 'less or equal (≤)', needsValue: true, types: ['number', 'integer', 'date'] },
+  {
+    value: 'in',
+    label: 'is one of (in)',
+    needsValue: true,
+    types: ['string', 'enum', 'number', 'integer', 'decimal', 'date', 'datetime', 'time', 'guid', 'array'],
+  },
+  {
+    value: 'notIn',
+    label: 'is not one of',
+    needsValue: true,
+    types: ['string', 'enum', 'number', 'integer', 'decimal', 'date', 'datetime', 'time', 'guid', 'array'],
+  },
+  { value: 'contains', label: 'contains', needsValue: true, types: ['string', 'enum', 'guid', 'array', 'object'] },
+  { value: 'gt', label: 'greater than (>)', needsValue: true, types: ['number', 'integer', 'decimal', 'date', 'datetime', 'time'] },
+  { value: 'gte', label: 'greater or equal (≥)', needsValue: true, types: ['number', 'integer', 'decimal', 'date', 'datetime', 'time'] },
+  { value: 'lt', label: 'less than (<)', needsValue: true, types: ['number', 'integer', 'decimal', 'date', 'datetime', 'time'] },
+  { value: 'lte', label: 'less or equal (≤)', needsValue: true, types: ['number', 'integer', 'decimal', 'date', 'datetime', 'time'] },
   { value: 'isEmpty', label: 'is empty / blank', needsValue: false },
   { value: 'isNotEmpty', label: 'is provided / not empty', needsValue: false },
   { value: 'isTrue', label: 'is true', needsValue: false, types: ['boolean'] },
   { value: 'isFalse', label: 'is false', needsValue: false, types: ['boolean'] },
-  { value: 'matchesRegex', label: 'matches regex', needsValue: true, types: ['string'] },
+  { value: 'matchesRegex', label: 'matches regex', needsValue: true, types: ['string', 'guid'] },
 ];
 
 export type RuleGroupCombinator = 'AND' | 'OR';
@@ -144,6 +154,25 @@ export interface NodeEvaluationState {
   inCycle?: boolean;
 }
 
+export type ValidationErrorKind = 'required' | 'min' | 'max' | 'pattern' | 'customError';
+
+export interface ValidationModelError {
+  field: string;
+  label: string;
+  kind: ValidationErrorKind;
+  message: string;
+  rowIndex?: number;
+}
+
+export interface ValidationModelResult {
+  isValid: boolean;
+  errors: ValidationModelError[];
+  byField: Record<string, ValidationModelError[]>;
+  fieldStates: Record<string, FieldEffectiveState>;
+  assignedValues: Record<string, unknown>;
+  arrayRowStates?: Record<string, Array<Record<string, FieldEffectiveState>>>;
+}
+
 export interface FieldEffectiveState {
   fieldId: string;
   baseRequired: boolean;
@@ -156,9 +185,17 @@ export interface FieldEffectiveState {
   resetOnFalse?: boolean;
   minValue?: number;
   maxValue?: number;
+  minBound?: string;
+  maxBound?: string;
+  requiredMessage?: string;
+  minMessage?: string;
+  maxMessage?: string;
+  patternMessage?: string;
+  otherLabel?: string;
   pattern?: string;
   customErrors: string[];
   validationErrors: string[];
+  structuredErrors?: Array<{ kind: ValidationErrorKind; message: string }>;
   activeEffects: RuleEffectKind[];
   messages: string[];
   conflict: boolean;
@@ -170,13 +207,14 @@ export interface ValidationEvalResult {
   fieldStates: Record<string, FieldEffectiveState>;
   effectiveValues: Record<string, unknown>;
   activeEffectCount: number;
+  passLimitReached?: boolean;
   arrayRowStates?: Record<string, Array<Record<string, FieldEffectiveState>>>;
 }
 
 export interface RuleDiagnostic {
   id: string;
   severity: 'error' | 'warning' | 'info';
-  kind: 'graph-cycle' | 'field-cycle' | 'contradiction' | 'self-dependency' | 'unconnected';
+  kind: 'graph-cycle' | 'field-cycle' | 'contradiction' | 'self-dependency' | 'unconnected' | 'invalid-operator' | 'invalid-regex';
   title: string;
   detail: string;
   nodeIds: string[];
@@ -242,6 +280,13 @@ export function getOperatorsForField(field?: RuleFieldDef): RuleOperatorDef[] {
   return RULE_OPERATORS.filter(op => !op.types || op.types.includes(field.type));
 }
 
+/** Returns true when `op` is permitted for `fieldType` (or when `fieldType` is omitted). */
+export function isOperatorCompatible(op: RuleOperator, fieldType?: RuleFieldType): boolean {
+  if (!fieldType) return true;
+  const def = RULE_OPERATORS.find(o => o.value === op);
+  return !def?.types || def.types.includes(fieldType);
+}
+
 /** Returns the default condition operator tailored to a field's type. */
 export function canConnectRuleNodes(
   nodes: readonly ValidationBlockNode[],
@@ -278,28 +323,370 @@ export function canConnectRuleNodes(
   return { ok: true };
 }
 
-function isBlankValue(val: unknown): boolean {
+const MAX_EVAL_PASSES = 6;
+const MAX_REGEX_LENGTH = 512;
+
+/**
+ * Checks whether a regex pattern compiles cleanly and avoids nested quantifiers / catastrophic backtracking.
+ */
+export function isSafeRegexPattern(pattern: string): boolean {
+  if (typeof pattern !== 'string' || pattern.length === 0 || pattern.length > MAX_REGEX_LENGTH) {
+    return false;
+  }
+  // Scan parenthesized groups outside character classes to catch nested quantifiers like `(a+)+` or `(a|a)+`.
+  let inCharClass = false;
+  const groupHasQuantifier: boolean[] = [];
+  for (let i = 0; i < pattern.length; i++) {
+    const ch = pattern[i];
+    if (ch === '\\') {
+      i++;
+      continue;
+    }
+    if (ch === '[' && !inCharClass) {
+      inCharClass = true;
+      continue;
+    }
+    if (ch === ']' && inCharClass) {
+      inCharClass = false;
+      continue;
+    }
+    if (inCharClass) continue;
+
+    if (ch === '(') {
+      groupHasQuantifier.push(false);
+      continue;
+    }
+    if (ch === ')') {
+      const innerHadQuant = groupHasQuantifier.pop() ?? false;
+      const next = pattern[i + 1] ?? '';
+      const hasOuterQuant = next === '+' || next === '*' || next === '{';
+      if (hasOuterQuant) {
+        if (innerHadQuant) return false;
+        if (groupHasQuantifier.length > 0) {
+          groupHasQuantifier[groupHasQuantifier.length - 1] = true;
+        }
+      }
+      continue;
+    }
+    if ((ch === '+' || ch === '*' || ch === '{') && groupHasQuantifier.length > 0) {
+      groupHasQuantifier[groupHasQuantifier.length - 1] = true;
+    }
+  }
+  try {
+    new RegExp(pattern);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Parses numeric values including locale thousands/decimal conventions (e.g. `1,234.56`, `1.234,56`, `12,5`). */
+export function parseLocaleNumber(val: unknown): number | null {
+  if (typeof val === 'number') return Number.isFinite(val) ? val : null;
+  if (typeof val !== 'string') return null;
+  let s = val.trim().replace(/[\s\u00A0\u202F']/g, '');
+  if (!s) return null;
+
+  const signMatch = /^[+-]/.exec(s);
+  const sign = signMatch ? signMatch[0] : '';
+  if (sign) s = s.slice(1);
+  if (!s) return null;
+
+  const lastDot = s.lastIndexOf('.');
+  const lastComma = s.lastIndexOf(',');
+  if (lastDot !== -1 && lastComma !== -1) {
+    if (lastComma > lastDot) {
+      s = s.replace(/\./g, '').replace(',', '.');
+    } else {
+      s = s.replace(/,/g, '');
+    }
+  } else if (lastComma !== -1) {
+    const commas = (s.match(/,/g) || []).length;
+    if (commas > 1) {
+      if (!/^\d{1,3}(,\d{3})+$/.test(s)) return null;
+      s = s.replace(/,/g, '');
+    } else if (/^[1-9]\d{0,2},\d{3}$/.test(s)) {
+      s = s.replace(',', '');
+    } else {
+      s = s.replace(',', '.');
+    }
+  } else if (lastDot !== -1) {
+    const dots = (s.match(/\./g) || []).length;
+    if (dots > 1) {
+      if (!/^\d{1,3}(\.\d{3})+$/.test(s)) return null;
+      s = s.replace(/\./g, '');
+    }
+  }
+
+  if (!/^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(s)) return null;
+  const n = Number(sign + s);
+  return Number.isFinite(n) ? n : null;
+}
+
+/** Normalizes a `Date` object, `yyyy-MM-dd` string, or ISO string to UTC midnight year-month-day (ignoring time and timezone). */
+export function parseDateYmdMs(val: unknown): number | null {
+  if (val instanceof Date) {
+    if (Number.isNaN(val.getTime())) return null;
+    if (
+      val.getUTCHours() === 0 &&
+      val.getUTCMinutes() === 0 &&
+      val.getUTCSeconds() === 0 &&
+      val.getUTCMilliseconds() === 0 &&
+      (val.getHours() !== 0 || val.getMinutes() !== 0)
+    ) {
+      return Date.UTC(val.getUTCFullYear(), val.getUTCMonth(), val.getUTCDate());
+    }
+    return Date.UTC(val.getFullYear(), val.getMonth(), val.getDate());
+  }
+  if (typeof val !== 'string') return null;
+  const s = val.trim();
+  if (!s) return null;
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:$|[T\s])/.exec(s);
+  if (!m) return null;
+  const y = Number(m[1]);
+  const mo = Number(m[2]);
+  const d = Number(m[3]);
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null;
+  return dt.getTime();
+}
+
+/** Parses `Date` objects, `yyyy-MM-dd` strings, and ISO date-time strings to exact UTC epoch milliseconds. */
+export function parseDateTimeMs(val: unknown): number | null {
+  if (val instanceof Date) return Number.isNaN(val.getTime()) ? null : val.getTime();
+  if (typeof val !== 'string') return null;
+  const s = val.trim();
+  if (!s) return null;
+  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  if (dateOnly) return parseDateYmdMs(s);
+
+  const iso = /^(\d{4})-(\d{2})-(\d{2})(?:T|\s)(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?(Z|[+-]\d{2}:?\d{2})?$/.exec(s);
+  if (!iso) return null;
+  if (parseDateYmdMs(`${iso[1]}-${iso[2]}-${iso[3]}`) === null) return null;
+  const hh = Number(iso[4]);
+  const mm = Number(iso[5]);
+  const ss = Number(iso[6] ?? '0');
+  if (hh > 23 || mm > 59 || ss > 59) return null;
+  const normalizedIso = s.includes(' ') ? s.replace(' ', 'T') : s;
+  const parsed = Date.parse(normalizedIso);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+/** Parses time-of-day strings (`HH:mm[:ss[.sss]]`), ISO datetime time parts, or `Date` instances to ms since midnight. */
+export function parseTimeMs(val: unknown): number | null {
+  if (val instanceof Date) {
+    if (Number.isNaN(val.getTime())) return null;
+    return ((val.getHours() * 60 + val.getMinutes()) * 60 + val.getSeconds()) * 1000 + val.getMilliseconds();
+  }
+  if (typeof val !== 'string') return null;
+  const s = val.trim();
+  if (!s) return null;
+  const bare = /^(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3})\d*)?)?$/.exec(s);
+  const iso = /^(?:\d{4}-\d{2}-\d{2}(?:T|\s))(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3})\d*)?)?(?:Z|[+-]\d{2}:?\d{2})?$/.exec(s);
+  const m = bare ?? iso;
+  if (!m) return null;
+  const hh = Number(m[1]);
+  const mm = Number(m[2]);
+  const ss = Number(m[3] ?? '0');
+  const ms = Number((m[4] ?? '0').padEnd(3, '0'));
+  if (hh > 23 || mm > 59 || ss > 59) return null;
+  return ((hh * 60 + mm) * 60 + ss) * 1000 + ms;
+}
+
+export function parseBooleanConstant(val: unknown): boolean | null {
+  if (typeof val === 'boolean') return val;
+  if (typeof val === 'number') return val === 1 ? true : val === 0 ? false : null;
+  if (typeof val !== 'string') return null;
+  const t = val.trim().toLowerCase();
+  if (t === 'true' || t === '1' || t === 'yes' || t === 'on') return true;
+  if (t === 'false' || t === '0' || t === 'no' || t === 'off') return false;
+  return null;
+}
+
+export function normalizeGuidValue(val: unknown): string | null {
+  if (typeof val !== 'string') return null;
+  const cleaned = val.trim().replace(/^[{(\s]+|[})\s]+$/g, '');
+  if (!cleaned) return null;
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleaned)) {
+    return cleaned.toLowerCase();
+  }
+  if (/^[0-9a-f]{32}$/i.test(cleaned)) {
+    const h = cleaned.toLowerCase();
+    return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+  }
+  return null;
+}
+
+/** Normalizes array field values, treating `-1` / `'-1'` as the empty-selection sentinel. */
+export function normalizeArrayItems(val: unknown): unknown[] {
+  if (val === undefined || val === null || val === -1 || val === '-1') return [];
+  if (Array.isArray(val)) return val.filter(v => v !== -1 && v !== '-1');
+  if (typeof val === 'string') {
+    const t = val.trim();
+    if (!t) return [];
+    if (t.startsWith('[') && t.endsWith(']')) {
+      try {
+        const parsed = JSON.parse(t);
+        if (Array.isArray(parsed)) return parsed.filter(v => v !== -1 && v !== '-1');
+      } catch {
+        // Fallback to list parsing below
+      }
+    }
+    return parseListConstant(t).filter(v => v !== '-1');
+  }
+  return [val];
+}
+
+/** Splits `in` / `notIn` list strings cleanly while honoring quoted tokens containing commas. */
+export function parseListConstant(raw: string): string[] {
+  const s = (raw ?? '').trim();
+  if (!s) return [];
+  if (s.startsWith('[') && s.endsWith(']')) {
+    try {
+      const parsed = JSON.parse(s);
+      if (Array.isArray(parsed)) return parsed.map(x => String(x).trim()).filter(Boolean);
+    } catch {
+      // Fallback to delimiter split
+    }
+  }
+  const items: string[] = [];
+  let cur = '';
+  let quote: string | null = null;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if ((ch === '"' || ch === "'") && s[i - 1] !== '\\') {
+      if (quote === ch) quote = null;
+      else if (!quote) quote = ch;
+      else cur += ch;
+      continue;
+    }
+    if (!quote && (ch === ',' || ch === ';' || ch === '|')) {
+      const t = cur.trim();
+      if (t) items.push(t);
+      cur = '';
+      continue;
+    }
+    cur += ch;
+  }
+  const tail = cur.trim();
+  if (tail) items.push(tail);
+  return items;
+}
+
+export function isBlankValue(val: unknown, fieldType?: RuleFieldType): boolean {
   if (val === undefined || val === null) return true;
+  if (fieldType === 'boolean') {
+    if (typeof val === 'boolean') return false;
+    if (typeof val === 'string') return val.trim() === '';
+    return typeof val === 'number' ? !Number.isFinite(val) : false;
+  }
+  if (fieldType === 'number' || fieldType === 'integer' || fieldType === 'decimal') {
+    if (typeof val === 'number') return !Number.isFinite(val);
+    if (typeof val === 'string') return val.trim() === '';
+    return false;
+  }
+  if (fieldType === 'array' || Array.isArray(val)) {
+    return normalizeArrayItems(val).length === 0;
+  }
+  if (fieldType === 'object') {
+    if (typeof val === 'string') return val.trim() === '' || val.trim() === '{}';
+    if (typeof val === 'object' && !(val instanceof Date)) return Object.keys(val as object).length === 0;
+  }
+  if (val instanceof Date) return Number.isNaN(val.getTime());
+  if (typeof val === 'number') return !Number.isFinite(val);
+  if (typeof val === 'boolean') return false;
   if (typeof val === 'string') return val.trim() === '';
-  if (Array.isArray(val)) return val.length === 0;
+  if (typeof val === 'object') return Object.keys(val as object).length === 0;
   return false;
 }
 
-function normalizeComparable(val: unknown): string {
+function normalizeComparable(val: unknown, fieldType?: RuleFieldType): string {
   if (val === undefined || val === null) return '';
-  if (Array.isArray(val)) return val.map(v => String(v)).join(',');
+  if (val instanceof Date) return Number.isNaN(val.getTime()) ? '' : val.toISOString();
+  if (fieldType === 'array' || Array.isArray(val)) return normalizeArrayItems(val).map(v => String(v)).join(',');
+  if (typeof val === 'object') return JSON.stringify(val);
   return String(val).trim();
 }
 
-function toNumeric(val: unknown): number | null {
-  if (typeof val === 'number') return Number.isFinite(val) ? val : null;
-  if (typeof val === 'string' && val.trim() !== '') {
-    const n = Number(val);
-    if (Number.isFinite(n)) return n;
-    const dateMs = Date.parse(val);
-    if (Number.isFinite(dateMs) && /^\d{4}-\d{2}-\d{2}/.test(val.trim())) return dateMs;
+function toNumeric(val: unknown, fieldType?: RuleFieldType): number | null {
+  if (fieldType === 'date') return parseDateYmdMs(val);
+  if (fieldType === 'datetime') return parseDateTimeMs(val);
+  if (fieldType === 'time') return parseTimeMs(val);
+  return parseLocaleNumber(val);
+}
+
+/** Parses any scalar constant/field value according to `fieldType`; returns `{ ok: false }` if empty or invalid. */
+function parseComparableForType(
+  raw: unknown,
+  field?: RuleFieldDef,
+  isConstant = false
+): { ok: boolean; empty: boolean; kind: 'number' | 'boolean' | 'guid' | 'enum' | 'string' | 'array' | 'object'; val: unknown } {
+  const ft = field?.type;
+  const empty = isBlankValue(raw, ft);
+  if (empty) return { ok: false, empty: true, kind: 'string', val: null };
+
+  if (ft === 'date') {
+    const ms = parseDateYmdMs(raw);
+    return ms !== null ? { ok: true, empty: false, kind: 'number', val: ms } : { ok: false, empty: false, kind: 'number', val: null };
   }
-  return null;
+  if (ft === 'datetime') {
+    const ms = parseDateTimeMs(raw);
+    return ms !== null ? { ok: true, empty: false, kind: 'number', val: ms } : { ok: false, empty: false, kind: 'number', val: null };
+  }
+  if (ft === 'time') {
+    const ms = parseTimeMs(raw);
+    return ms !== null ? { ok: true, empty: false, kind: 'number', val: ms } : { ok: false, empty: false, kind: 'number', val: null };
+  }
+  if (ft === 'number' || ft === 'integer' || ft === 'decimal') {
+    const n = parseLocaleNumber(raw);
+    return n !== null ? { ok: true, empty: false, kind: 'number', val: n } : { ok: false, empty: false, kind: 'number', val: null };
+  }
+  if (ft === 'boolean') {
+    const b = parseBooleanConstant(raw);
+    return b !== null ? { ok: true, empty: false, kind: 'boolean', val: b } : { ok: false, empty: false, kind: 'boolean', val: null };
+  }
+  if (ft === 'guid') {
+    const g = normalizeGuidValue(String(raw));
+    return g !== null ? { ok: true, empty: false, kind: 'guid', val: g } : { ok: false, empty: false, kind: 'guid', val: null };
+  }
+  if (ft === 'enum') {
+    const s = String(raw).trim();
+    if (isConstant && field?.enumValues?.length) {
+      const matched = field.enumValues.find(c => c.toLowerCase() === s.toLowerCase());
+      return matched !== undefined
+        ? { ok: true, empty: false, kind: 'enum', val: matched.toLowerCase() }
+        : { ok: false, empty: false, kind: 'enum', val: null };
+    }
+    return { ok: true, empty: false, kind: 'enum', val: s.toLowerCase() };
+  }
+  if (ft === 'array') {
+    const items = normalizeArrayItems(raw);
+    return items.length > 0
+      ? { ok: true, empty: false, kind: 'array', val: items.map(x => String(x).trim().toLowerCase()) }
+      : { ok: false, empty: true, kind: 'array', val: [] };
+  }
+  if (ft === 'object') {
+    if (typeof raw === 'object' && !Array.isArray(raw) && !(raw instanceof Date)) {
+      return Object.keys(raw as object).length > 0
+        ? { ok: true, empty: false, kind: 'object', val: raw }
+        : { ok: false, empty: true, kind: 'object', val: null };
+    }
+    if (typeof raw === 'string') {
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          return Object.keys(parsed).length > 0
+            ? { ok: true, empty: false, kind: 'object', val: parsed }
+            : { ok: false, empty: true, kind: 'object', val: null };
+        }
+      } catch {
+        return { ok: false, empty: false, kind: 'object', val: null };
+      }
+    }
+    return { ok: false, empty: false, kind: 'object', val: null };
+  }
+  return { ok: true, empty: false, kind: 'string', val: normalizeComparable(raw).toLowerCase() };
 }
 
 /** Parses array wildcard paths such as `items[*].discount` or `items[].qty`. */
@@ -328,79 +715,115 @@ export function evaluateConditionBlock(
   testValues: Record<string, unknown>,
   field?: RuleFieldDef
 ): { active: boolean; reason: string } {
+  if (field && !isOperatorCompatible(cond.operator, field.type)) {
+    return { active: false, reason: `Operator "${cond.operator}" is incompatible with ${field.type}` };
+  }
+
   const actual = readRuleFieldValue(testValues, cond.fieldId);
   const isFieldCompare = cond.compareMode === 'field' && Boolean(cond.compareFieldId);
-  const rawCompareVal = isFieldCompare ? readRuleFieldValue(testValues, cond.compareFieldId!) : undefined;
-  const expectedRaw = isFieldCompare
-    ? rawCompareVal === undefined || rawCompareVal === null
-      ? ''
-      : String(rawCompareVal)
-    : (cond.value ?? '');
+  const targetRaw = isFieldCompare ? readRuleFieldValue(testValues, cond.compareFieldId!) : (cond.value ?? '');
+  const expectedLabel =
+    targetRaw instanceof Date
+      ? targetRaw.toISOString()
+      : targetRaw === undefined || targetRaw === null
+        ? ''
+        : typeof targetRaw === 'object'
+          ? JSON.stringify(targetRaw)
+          : String(targetRaw);
   const fieldLabel = field?.label ?? cond.fieldId;
-  const actualLabel = isBlankValue(actual) ? '<empty>' : Array.isArray(actual) ? JSON.stringify(actual) : String(actual);
+  const actualBlank = isBlankValue(actual, field?.type);
+  const actualLabel = actualBlank
+    ? '<empty>'
+    : actual instanceof Date
+      ? actual.toISOString()
+      : Array.isArray(actual)
+        ? JSON.stringify(actual)
+        : String(actual);
 
   switch (cond.operator) {
     case 'isEmpty': {
-      const ok = isBlankValue(actual);
-      return { active: ok, reason: `${fieldLabel} = ${actualLabel} (${ok ? 'empty' : 'filled'})` };
+      return { active: actualBlank, reason: `${fieldLabel} = ${actualLabel} (${actualBlank ? 'empty' : 'filled'})` };
     }
     case 'isNotEmpty': {
-      const ok = !isBlankValue(actual);
-      return { active: ok, reason: `${fieldLabel} = ${actualLabel} (${ok ? 'filled' : 'empty'})` };
+      return { active: !actualBlank, reason: `${fieldLabel} = ${actualLabel} (${!actualBlank ? 'filled' : 'empty'})` };
     }
     case 'isTrue': {
-      const ok = actual === true || String(actual).toLowerCase() === 'true';
-      return { active: ok, reason: `${fieldLabel} is ${String(Boolean(ok))}` };
+      const b = parseBooleanConstant(actual);
+      return { active: b === true, reason: `${fieldLabel} is ${b === true ? 'true' : String(actual)}` };
     }
     case 'isFalse': {
-      const ok = actual === false || actual === undefined || String(actual).toLowerCase() === 'false';
-      return { active: ok, reason: `${fieldLabel} is ${actual === true ? 'true' : 'false'}` };
+      const b = parseBooleanConstant(actual);
+      return { active: b === false, reason: `${fieldLabel} is ${b === false ? 'false' : String(actual)}` };
     }
-    case 'equals': {
-      const nActual = toNumeric(actual);
-      const nExp = toNumeric(expectedRaw);
-      const ok =
-        nActual !== null && nExp !== null && field?.type !== 'string' && field?.type !== 'enum'
-          ? nActual === nExp
-          : normalizeComparable(actual).toLowerCase() === expectedRaw.trim().toLowerCase();
-      return { active: ok, reason: `${fieldLabel} (${actualLabel}) == "${expectedRaw}"` };
-    }
+    case 'equals':
     case 'notEquals': {
-      const nActual = toNumeric(actual);
-      const nExp = toNumeric(expectedRaw);
-      const eq =
-        nActual !== null && nExp !== null && field?.type !== 'string' && field?.type !== 'enum'
-          ? nActual === nExp
-          : normalizeComparable(actual).toLowerCase() === expectedRaw.trim().toLowerCase();
-      return { active: !eq, reason: `${fieldLabel} (${actualLabel}) != "${expectedRaw}"` };
+      const pActual = parseComparableForType(actual, field, false);
+      const pTarget = parseComparableForType(targetRaw, field, !isFieldCompare);
+      const bothEmpty = pActual.empty && pTarget.empty;
+      let eq = false;
+      if (pActual.ok && pTarget.ok) {
+        if (pActual.kind === 'array' && Array.isArray(pActual.val) && Array.isArray(pTarget.val)) {
+          const a = pActual.val as string[];
+          const b = pTarget.val as string[];
+          eq = a.length === b.length && a.every((v, idx) => v === b[idx]);
+        } else if (pActual.kind === 'object') {
+          eq = JSON.stringify(pActual.val) === JSON.stringify(pTarget.val);
+        } else {
+          eq = pActual.val === pTarget.val;
+        }
+      }
+      const ok = cond.operator === 'equals' ? eq : !bothEmpty && !eq;
+      return {
+        active: ok,
+        reason: `${fieldLabel} (${actualLabel}) ${cond.operator === 'equals' ? '==' : '!='} "${expectedLabel}"`,
+      };
     }
     case 'in':
     case 'notIn': {
-      const choices = expectedRaw
-        .split(',')
-        .map(s => s.trim().toLowerCase())
-        .filter(Boolean);
-      const matched = Array.isArray(actual)
-        ? actual.some(item => choices.includes(String(item).trim().toLowerCase()))
-        : choices.includes(normalizeComparable(actual).toLowerCase());
+      const rawChoices = Array.isArray(targetRaw) ? targetRaw.map(String) : parseListConstant(expectedLabel);
+      const parsedChoices = rawChoices
+        .map(c => parseComparableForType(c, field, !isFieldCompare))
+        .filter(c => c.ok);
+      const pActual = parseComparableForType(actual, field, false);
+      let matched = false;
+      if (pActual.ok && parsedChoices.length > 0) {
+        if (field?.type === 'array' && Array.isArray(pActual.val)) {
+          const items = pActual.val as string[];
+          const flatChoices = parsedChoices.flatMap(pc => (Array.isArray(pc.val) ? pc.val : [String(pc.val)]));
+          matched = items.some(item => flatChoices.includes(item));
+        } else {
+          matched = parsedChoices.some(pc => pc.val === pActual.val);
+        }
+      }
       const ok = cond.operator === 'in' ? matched : !matched;
-      return { active: ok, reason: `${fieldLabel} (${actualLabel}) ${cond.operator} [${expectedRaw}]` };
+      return { active: ok, reason: `${fieldLabel} (${actualLabel}) ${cond.operator} [${expectedLabel}]` };
     }
     case 'contains': {
-      const needle = expectedRaw.trim().toLowerCase();
-      const ok = Array.isArray(actual)
-        ? actual.some(item => String(item).toLowerCase().includes(needle))
-        : normalizeComparable(actual).toLowerCase().includes(needle);
-      return { active: Boolean(needle) && ok, reason: `${fieldLabel} (${actualLabel}) contains "${expectedRaw}"` };
+      if (actualBlank || isBlankValue(targetRaw)) {
+        return { active: false, reason: `${fieldLabel} (${actualLabel}) contains "${expectedLabel}"` };
+      }
+      const needle = expectedLabel.trim().toLowerCase();
+      let ok = false;
+      if (field?.type === 'array' || Array.isArray(actual)) {
+        const items = normalizeArrayItems(actual);
+        ok = items.some(item => String(item).trim().toLowerCase().includes(needle));
+      } else if (field?.type === 'object' && typeof actual === 'object' && actual !== null) {
+        ok = Object.keys(actual as object).some(k => k.toLowerCase() === needle) || JSON.stringify(actual).toLowerCase().includes(needle);
+      } else {
+        ok = normalizeComparable(actual, field?.type).toLowerCase().includes(needle);
+      }
+      return { active: ok, reason: `${fieldLabel} (${actualLabel}) contains "${expectedLabel}"` };
     }
     case 'gt':
     case 'gte':
     case 'lt':
     case 'lte': {
-      const a = toNumeric(actual);
-      const b = toNumeric(expectedRaw);
+      const effectiveNumType: RuleFieldType =
+        field?.type === 'date' || field?.type === 'datetime' || field?.type === 'time' ? field.type : 'number';
+      const a = toNumeric(actual, effectiveNumType);
+      const b = toNumeric(targetRaw, effectiveNumType);
       if (a === null || b === null) {
-        return { active: false, reason: `${fieldLabel} (${actualLabel}) not comparable to "${expectedRaw}"` };
+        return { active: false, reason: `${fieldLabel} (${actualLabel}) not comparable to "${expectedLabel}"` };
       }
       const ok =
         cond.operator === 'gt'
@@ -410,18 +833,38 @@ export function evaluateConditionBlock(
             : cond.operator === 'lt'
               ? a < b
               : a <= b;
-      return { active: ok, reason: `${fieldLabel} (${actualLabel}) ${cond.operator} ${expectedRaw}` };
+      return { active: ok, reason: `${fieldLabel} (${actualLabel}) ${cond.operator} ${expectedLabel}` };
     }
     case 'matchesRegex': {
-      try {
-        const re = new RegExp(expectedRaw);
-        const ok = re.test(normalizeComparable(actual));
-        return { active: ok, reason: `${fieldLabel} /${expectedRaw}/` };
-      } catch {
-        return { active: false, reason: `Invalid regex /${expectedRaw}/` };
+      if (actualBlank || !expectedLabel || !isSafeRegexPattern(expectedLabel)) {
+        return { active: false, reason: `Invalid or empty regex /${expectedLabel}/` };
       }
+      const re = new RegExp(expectedLabel);
+      const ok = re.test(normalizeComparable(actual, field?.type));
+      return { active: ok, reason: `${fieldLabel} /${expectedLabel}/` };
     }
   }
+}
+
+/** Formats validation message templates supporting `{label}`, `{value}`, and `{otherLabel}` placeholders. */
+export function formatValidationMessage(
+  template: string | undefined,
+  fallback: string,
+  ctx: { label: string; value?: string; otherLabel?: string }
+): string {
+  const raw = template && template.trim() ? template.trim() : fallback;
+  return raw
+    .replace(/\{label\}/g, ctx.label)
+    .replace(/\{value\}/g, ctx.value ?? '')
+    .replace(/\{otherLabel\}/g, ctx.otherLabel ?? '');
+}
+
+function formatDisplayValue(val: unknown, field?: RuleFieldDef): string {
+  if (val === undefined || val === null) return '';
+  if (val instanceof Date) return Number.isNaN(val.getTime()) ? '' : val.toISOString();
+  if (field?.type === 'array' || Array.isArray(val)) return normalizeArrayItems(val).join(', ');
+  if (typeof val === 'object') return JSON.stringify(val);
+  return String(val);
 }
 
 /** Parses an effect's configured string value into a type-appropriate runtime value for the target field. */
@@ -429,15 +872,106 @@ export function parseEffectTypedValue(raw: string | undefined, targetField?: Rul
   const s = raw ?? '';
   if (!targetField) return s;
   if (targetField.type === 'boolean') {
-    const t = s.trim().toLowerCase();
-    return t === 'true' || t === '1' || t === 'yes';
+    const b = parseBooleanConstant(s);
+    return b ?? false;
   }
-  if (targetField.type === 'number' || targetField.type === 'integer') {
+  if (targetField.type === 'number' || targetField.type === 'integer' || targetField.type === 'decimal') {
     if (s.trim() === '') return '';
-    const n = Number(s);
-    return Number.isFinite(n) ? (targetField.type === 'integer' ? Math.trunc(n) : n) : s;
+    const n = parseLocaleNumber(s);
+    if (n === null) return s;
+    return targetField.type === 'integer' ? Math.trunc(n) : n;
+  }
+  if (targetField.type === 'guid') {
+    return normalizeGuidValue(s) ?? s.trim();
+  }
+  if (targetField.type === 'array') {
+    return normalizeArrayItems(s);
+  }
+  if (targetField.type === 'object') {
+    try {
+      const parsed = JSON.parse(s);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+    } catch {
+      return s;
+    }
   }
   return s;
+}
+
+function resolveRuleOtherLabel(
+  effectId: string,
+  targetFieldId: string,
+  nodeById: Map<string, ValidationBlockNode>,
+  fieldById: Map<string, RuleFieldDef>,
+  incomingByTarget: Map<string, string[]>
+): string {
+  const conds = collectUpstreamConditions(effectId, nodeById, incomingByTarget);
+  for (const c of conds) {
+    if (c.condition?.compareMode === 'field' && c.condition.compareFieldId) {
+      return fieldById.get(c.condition.compareFieldId)?.label ?? c.condition.compareFieldId;
+    }
+  }
+  for (const c of conds) {
+    const srcId = c.condition?.fieldId;
+    if (srcId && srcId !== targetFieldId) {
+      return fieldById.get(srcId)?.label ?? srcId;
+    }
+  }
+  const firstId = conds[0]?.condition?.fieldId;
+  return firstId ? fieldById.get(firstId)?.label ?? firstId : '';
+}
+
+function compareMinMaxBound(
+  field: RuleFieldDef | undefined,
+  fVal: unknown,
+  bound: string,
+  mode: 'min' | 'max'
+): boolean | null {
+  const ft = field?.type;
+  if (ft === 'date' || ft === 'datetime' || ft === 'time') {
+    const valMs = toNumeric(fVal, ft);
+    const boundMs = toNumeric(bound, ft);
+    if (valMs === null || boundMs === null) return null;
+    return mode === 'min' ? valMs < boundMs : valMs > boundMs;
+  }
+  const boundNum = parseLocaleNumber(bound);
+  if (boundNum === null) return null;
+  if (ft === 'string' || ft === 'guid') {
+    const len = String(fVal).length;
+    return mode === 'min' ? len < boundNum : len > boundNum;
+  }
+  if (ft === 'array') {
+    const len = normalizeArrayItems(fVal).length;
+    return mode === 'min' ? len < boundNum : len > boundNum;
+  }
+  const num = parseLocaleNumber(fVal);
+  if (num === null) return null;
+  return mode === 'min' ? num < boundNum : num > boundNum;
+}
+
+function buildDefaultBoundMessage(
+  field: RuleFieldDef | undefined,
+  label: string,
+  bound: string,
+  mode: 'min' | 'max'
+): string {
+  const ft = field?.type;
+  if (ft === 'string' || ft === 'guid') {
+    return mode === 'min'
+      ? `${label} must be at least ${bound} characters.`
+      : `${label} must be at most ${bound} characters.`;
+  }
+  if (ft === 'array') {
+    return mode === 'min'
+      ? `${label} must have at least ${bound} items.`
+      : `${label} must have at most ${bound} items.`;
+  }
+  if (ft === 'date' || ft === 'datetime' || ft === 'time') {
+    return mode === 'min'
+      ? `${label} must be on or after ${bound}.`
+      : `${label} must be on or before ${bound}.`;
+  }
+  return mode === 'min' ? `${label} must be ≥ ${bound}.` : `${label} must be ≤ ${bound}.`;
 }
 
 function evaluateSingleValueMap(
@@ -452,8 +986,9 @@ function evaluateSingleValueMap(
   let nodeStates: Record<string, NodeEvaluationState> = {};
   let fieldStates: Record<string, FieldEffectiveState> = {};
   let activeEffectCount = 0;
+  let passLimitReached = false;
 
-  for (let pass = 0; pass < 3; pass++) {
+  for (let pass = 0; pass < MAX_EVAL_PASSES; pass++) {
     nodeStates = {};
     const evalNode = (nodeId: string, stack: Set<string>): NodeEvaluationState => {
       if (nodeStates[nodeId]) return nodeStates[nodeId];
@@ -496,6 +1031,7 @@ function evaluateSingleValueMap(
         state = { nodeId, evaluated: true, active: res.active, reason: res.reason };
       } else if (node.kind === 'group' && node.group) {
         if (parentIds.length === 0) {
+          // Empty group (including AND with 0 inputs) always evaluates to false.
           state = { nodeId, evaluated: false, active: false, reason: 'Connect at least 1 Condition or Group' };
         } else {
           const parentStates = parentIds.map(pid => evalNode(pid, nextStack));
@@ -518,6 +1054,7 @@ function evaluateSingleValueMap(
         } else if (parentIds.length === 0) {
           state = { nodeId, evaluated: false, active: false, reason: 'Connect an upstream Condition or Group' };
         } else {
+          // A lone Condition wired directly to an Effect works identically to a group of 1.
           const parentStates = parentIds.map(pid => evalNode(pid, nextStack));
           const active = parentStates.some(s => s.evaluated && s.active);
           state = {
@@ -560,6 +1097,7 @@ function evaluateSingleValueMap(
         hasValueOverride: false,
         customErrors: [],
         validationErrors: [],
+        structuredErrors: [],
         activeEffects: [],
         messages: [],
         conflict: false,
@@ -568,6 +1106,7 @@ function evaluateSingleValueMap(
 
     activeEffectCount = 0;
     const assignedRawPerField = new Map<string, string[]>();
+    const customErrEntriesPerField = new Map<string, Array<{ raw: string; otherLabel: string }>>();
     const nextEffectiveValues: Record<string, unknown> = { ...baseValues };
 
     const activeEffectsSorted = doc.nodes
@@ -594,6 +1133,7 @@ function evaluateSingleValueMap(
           hasValueOverride: false,
           customErrors: [],
           validationErrors: [],
+          structuredErrors: [],
           activeEffects: [],
           messages: [],
           conflict: false,
@@ -601,28 +1141,40 @@ function evaluateSingleValueMap(
         fieldStates[fid] = fs;
 
         const kind = n.effect.effectType;
+        const otherLabel = resolveRuleOtherLabel(n.id, fid, nodeById, fieldById, incomingByTarget);
+        if (!fs.otherLabel && otherLabel) fs.otherLabel = otherLabel;
         activeEffectCount++;
         if (!fs.activeEffects.includes(kind)) fs.activeEffects.push(kind);
-        if (kind === 'required') fs.required = true;
+        if (kind === 'required') {
+          fs.required = true;
+          if (n.effect.message?.trim()) fs.requiredMessage = n.effect.message.trim();
+        }
         if (kind === 'disabled') fs.disabled = true;
         if (kind === 'hidden') fs.hidden = true;
-        if (kind === 'min') {
-          const minNum = Number(n.effect.setValue);
-          if (Number.isFinite(minNum)) fs.minValue = minNum;
+        if (kind === 'min' && n.effect.setValue !== undefined && n.effect.setValue.trim() !== '') {
+          fs.minBound = n.effect.setValue.trim();
+          const minNum = parseLocaleNumber(fs.minBound);
+          if (minNum !== null) fs.minValue = minNum;
+          if (n.effect.message?.trim()) fs.minMessage = n.effect.message.trim();
         }
-        if (kind === 'max') {
-          const maxNum = Number(n.effect.setValue);
-          if (Number.isFinite(maxNum)) fs.maxValue = maxNum;
+        if (kind === 'max' && n.effect.setValue !== undefined && n.effect.setValue.trim() !== '') {
+          fs.maxBound = n.effect.setValue.trim();
+          const maxNum = parseLocaleNumber(fs.maxBound);
+          if (maxNum !== null) fs.maxValue = maxNum;
+          if (n.effect.message?.trim()) fs.maxMessage = n.effect.message.trim();
         }
         if (kind === 'pattern' && n.effect.setValue) {
           fs.pattern = n.effect.setValue;
+          if (n.effect.message?.trim()) fs.patternMessage = n.effect.message.trim();
         }
         if (kind === 'customError') {
-          const errMsg = n.effect.message?.trim() || n.effect.setValue?.trim() || 'Custom validation failed.';
-          if (!fs.customErrors.includes(errMsg)) fs.customErrors.push(errMsg);
+          const errRaw = n.effect.message?.trim() || n.effect.setValue?.trim() || '';
+          const entries = customErrEntriesPerField.get(fid) ?? [];
+          entries.push({ raw: errRaw, otherLabel });
+          customErrEntriesPerField.set(fid, entries);
         }
         if (kind === 'setValue') {
-          const curEmpty = isBlankValue(readRuleFieldValue(baseValues, fid));
+          const curEmpty = isBlankValue(readRuleFieldValue(baseValues, fid), targetField?.type);
           const onlyIfEmpty = Boolean(n.effect.onlyIfEmpty);
           if (!onlyIfEmpty || curEmpty) {
             const typedVal = parseEffectTypedValue(n.effect.setValue, targetField);
@@ -637,7 +1189,14 @@ function evaluateSingleValueMap(
           }
         }
         if (kind === 'clearValue') {
-          const clearedVal = targetField?.type === 'boolean' ? false : targetField?.type === 'array' ? [] : '';
+          const clearedVal =
+            targetField?.type === 'boolean'
+              ? false
+              : targetField?.type === 'array'
+                ? []
+                : targetField?.type === 'object'
+                  ? {}
+                  : '';
           fs.hasValueOverride = true;
           fs.resetOnFalse = Boolean(n.effect.resetOnFalse);
           fs.assignedValue = clearedVal;
@@ -646,43 +1205,86 @@ function evaluateSingleValueMap(
           prevList.push('clear');
           assignedRawPerField.set(fid, prevList);
         }
-        if (kind !== 'customError' && n.effect.message?.trim() && !fs.messages.includes(n.effect.message.trim())) {
-          fs.messages.push(n.effect.message.trim());
+        if (kind !== 'customError' && n.effect.message?.trim()) {
+          const label = targetField?.label ?? fid;
+          const valCtx = n.effect.setValue ?? formatDisplayValue(readRuleFieldValue(nextEffectiveValues, fid), targetField);
+          const formattedMsg = formatValidationMessage(n.effect.message, n.effect.message, {
+            label,
+            value: valCtx,
+            otherLabel,
+          });
+          if (!fs.messages.includes(formattedMsg)) fs.messages.push(formattedMsg);
         }
       }
     }
 
     for (const fs of Object.values(fieldStates)) {
+      const targetField = fieldById.get(fs.fieldId);
+      const label = targetField?.label ?? fs.fieldId;
       const fVal = readRuleFieldValue(nextEffectiveValues, fs.fieldId);
+      const displayVal = formatDisplayValue(fVal, targetField);
+      const emptyVal = isBlankValue(fVal, targetField?.type);
+      const structured: Array<{ kind: ValidationErrorKind; message: string }> = [];
+
       if (!fs.disabled && !fs.hidden) {
-        if (fs.required && isBlankValue(fVal)) {
-          fs.validationErrors.push('Value is required.');
+        const checkboxReqFailed =
+          targetField?.type === 'boolean' && targetField.format === 'checkbox' && fVal !== true;
+        if (fs.required && (emptyVal || checkboxReqFailed)) {
+          const msg = formatValidationMessage(fs.requiredMessage, `${label} is required.`, {
+            label,
+            value: displayVal,
+            otherLabel: fs.otherLabel,
+          });
+          structured.push({ kind: 'required', message: msg });
         }
-        if (fs.minValue !== undefined && !isBlankValue(fVal)) {
-          const num = toNumeric(fVal);
-          if (num !== null && num < fs.minValue) {
-            fs.validationErrors.push(`Must be ≥ ${fs.minValue}.`);
+        if (fs.minBound !== undefined && !emptyVal) {
+          const violated = compareMinMaxBound(targetField, fVal, fs.minBound, 'min');
+          if (violated === true) {
+            const msg = formatValidationMessage(
+              fs.minMessage,
+              buildDefaultBoundMessage(targetField, label, fs.minBound, 'min'),
+              { label, value: fs.minBound, otherLabel: fs.otherLabel }
+            );
+            structured.push({ kind: 'min', message: msg });
           }
         }
-        if (fs.maxValue !== undefined && !isBlankValue(fVal)) {
-          const num = toNumeric(fVal);
-          if (num !== null && num > fs.maxValue) {
-            fs.validationErrors.push(`Must be ≤ ${fs.maxValue}.`);
+        if (fs.maxBound !== undefined && !emptyVal) {
+          const violated = compareMinMaxBound(targetField, fVal, fs.maxBound, 'max');
+          if (violated === true) {
+            const msg = formatValidationMessage(
+              fs.maxMessage,
+              buildDefaultBoundMessage(targetField, label, fs.maxBound, 'max'),
+              { label, value: fs.maxBound, otherLabel: fs.otherLabel }
+            );
+            structured.push({ kind: 'max', message: msg });
           }
         }
-        if (fs.pattern && !isBlankValue(fVal)) {
-          try {
-            if (!new RegExp(fs.pattern).test(String(fVal))) {
-              fs.validationErrors.push(`Does not match pattern /${fs.pattern}/.`);
-            }
-          } catch {
-            fs.validationErrors.push('Invalid regex pattern configured.');
+        if (fs.pattern && !emptyVal) {
+          if (!isSafeRegexPattern(fs.pattern)) {
+            structured.push({ kind: 'pattern', message: 'Invalid or unsafe regex pattern configured.' });
+          } else if (!new RegExp(fs.pattern).test(String(fVal))) {
+            const msg = formatValidationMessage(fs.patternMessage, `${label} does not match pattern /${fs.pattern}/.`, {
+              label,
+              value: displayVal,
+              otherLabel: fs.otherLabel,
+            });
+            structured.push({ kind: 'pattern', message: msg });
           }
         }
-        for (const ce of fs.customErrors) {
-          fs.validationErrors.push(ce);
+        for (const ce of customErrEntriesPerField.get(fs.fieldId) ?? []) {
+          const msg = formatValidationMessage(ce.raw, `${label} failed custom validation.`, {
+            label,
+            value: displayVal,
+            otherLabel: ce.otherLabel,
+          });
+          if (!fs.customErrors.includes(msg)) fs.customErrors.push(msg);
+          structured.push({ kind: 'customError', message: msg });
         }
       }
+
+      fs.structuredErrors = structured;
+      fs.validationErrors = structured.map(s => s.message);
+
       const hasDynReq = fs.activeEffects.includes('required');
       const hasDynHidden = fs.activeEffects.includes('hidden');
       const hasDynDisabled = fs.activeEffects.includes('disabled');
@@ -702,9 +1304,10 @@ function evaluateSingleValueMap(
     const changed = JSON.stringify(nextEffectiveValues) !== JSON.stringify(effectiveValues);
     effectiveValues = nextEffectiveValues;
     if (!changed) break;
+    if (pass === MAX_EVAL_PASSES - 1) passLimitReached = true;
   }
 
-  return { nodeStates, fieldStates, effectiveValues, activeEffectCount };
+  return { nodeStates, fieldStates, effectiveValues, activeEffectCount, ...(passLimitReached ? { passLimitReached: true } : {}) };
 }
 
 /** Evaluates all rule blocks, nested groups, FormArray wildcard rows (`items[*].field`), and effective field states. */
@@ -760,6 +1363,120 @@ export function evaluateValidationRules(doc: ValidationRuleDocument): Validation
   }
 
   return Object.keys(arrayRowStates).length > 0 ? { ...rootRes, arrayRowStates } : rootRes;
+}
+
+/**
+ * Validates `model` (including nested object paths and array rows) against `doc`, skipping hidden/disabled fields
+ * and returning structured field errors, `byField` lookup, `fieldStates`, and `assignedValues`.
+ */
+export function validateModel<T extends object = Record<string, unknown>>(
+  doc: ValidationRuleDocument,
+  model: T
+): ValidationModelResult {
+  const evalRes = evaluateValidationRules({ ...doc, testValues: model as Record<string, unknown> });
+  const fieldById = new Map(doc.fields.map(f => [f.id, f]));
+  const errors: ValidationModelError[] = [];
+  const byField: Record<string, ValidationModelError[]> = {};
+  const assignedValues: Record<string, unknown> = {};
+
+  const pushFieldStateErrors = (fieldPath: string, st: FieldEffectiveState, def?: RuleFieldDef, rowIndex?: number) => {
+    if (st.hasValueOverride) assignedValues[fieldPath] = st.assignedValue;
+    if (st.hidden || st.disabled) return;
+    const list = st.structuredErrors ?? [];
+    if (list.length === 0) return;
+    const label = def?.label ?? fieldPath;
+    for (const item of list) {
+      const err: ValidationModelError = {
+        field: fieldPath,
+        label,
+        kind: item.kind,
+        message: item.message,
+        ...(rowIndex !== undefined ? { rowIndex } : {}),
+      };
+      errors.push(err);
+      if (!byField[fieldPath]) byField[fieldPath] = [];
+      byField[fieldPath].push(err);
+    }
+  };
+
+  for (const [fid, st] of Object.entries(evalRes.fieldStates)) {
+    if (parseArrayFieldPath(fid)) continue;
+    pushFieldStateErrors(fid, st, fieldById.get(fid));
+  }
+
+  if (evalRes.arrayRowStates) {
+    for (const [arrayKey, rows] of Object.entries(evalRes.arrayRowStates)) {
+      rows.forEach((rowStateMap, rowIdx) => {
+        for (const [fid, st] of Object.entries(rowStateMap)) {
+          const parsed = parseArrayFieldPath(fid);
+          if (!parsed) continue;
+          const rowPath = `${arrayKey}[${rowIdx}].${parsed.itemPath}`;
+          pushFieldStateErrors(rowPath, st, fieldById.get(fid), rowIdx);
+        }
+      });
+    }
+  }
+
+  return {
+    isValid: errors.length === 0,
+    errors,
+    byField,
+    fieldStates: evalRes.fieldStates,
+    assignedValues,
+    ...(evalRes.arrayRowStates ? { arrayRowStates: evalRes.arrayRowStates } : {}),
+  };
+}
+
+/**
+ * Builds a dependency map (`sourceFieldId -> targetFieldId[]`) so template-driven `ngModel` controls
+ * and watchers only re-validate fields affected by the changed field.
+ */
+export function buildRuleDependencyMap(doc: ValidationRuleDocument): Record<string, string[]> {
+  const deps = new Map<string, Set<string>>();
+  const addDep = (src: string, tgt: string) => {
+    if (!deps.has(src)) deps.set(src, new Set());
+    deps.get(src)!.add(tgt);
+  };
+
+  const nodeById = new Map(doc.nodes.map(n => [n.id, n]));
+  const incomingByTarget = new Map<string, string[]>();
+  for (const n of doc.nodes) incomingByTarget.set(n.id, []);
+  for (const e of doc.edges) {
+    if (nodeById.has(e.fromNodeId) && nodeById.has(e.toNodeId)) {
+      incomingByTarget.get(e.toNodeId)!.push(e.fromNodeId);
+    }
+  }
+
+  for (const f of doc.fields) {
+    addDep(f.id, f.id);
+  }
+
+  for (const e of doc.edges) {
+    const eff = nodeById.get(e.fromNodeId);
+    const tgt = nodeById.get(e.toNodeId);
+    if (!eff || eff.kind !== 'effect' || !tgt || tgt.kind !== 'target' || !tgt.target) continue;
+    const targetFieldId = tgt.target.fieldId;
+    addDep(targetFieldId, targetFieldId);
+    const conds = collectUpstreamConditions(eff.id, nodeById, incomingByTarget);
+    for (const c of conds) {
+      if (c.condition?.fieldId) {
+        addDep(c.condition.fieldId, targetFieldId);
+        const parsedSrc = parseArrayFieldPath(c.condition.fieldId);
+        if (parsedSrc) addDep(parsedSrc.arrayKey, targetFieldId);
+      }
+      if (c.condition?.compareMode === 'field' && c.condition.compareFieldId) {
+        addDep(c.condition.compareFieldId, targetFieldId);
+        const parsedCmp = parseArrayFieldPath(c.condition.compareFieldId);
+        if (parsedCmp) addDep(parsedCmp.arrayKey, targetFieldId);
+      }
+    }
+  }
+
+  const out: Record<string, string[]> = {};
+  for (const [k, set] of deps.entries()) {
+    out[k] = Array.from(set);
+  }
+  return out;
 }
 
 /** Collects driving condition nodes/fields upstream of any node id cleanly (cycle-safe). */
@@ -1133,6 +1850,45 @@ export function detectRuleDiagnostics(
         detail: `Target "${fieldById.get(n.target?.fieldId ?? '')?.label ?? n.target?.fieldId ?? ''}" has no incoming Effect wire.`,
         nodeIds: [n.id],
         fieldIds: n.target?.fieldId ? [n.target.fieldId] : [],
+      });
+    }
+  }
+
+  // 5. Operator compatibility, unsafe regex, and pass-limit checks
+  for (const n of doc.nodes) {
+    if (n.kind === 'condition' && n.condition) {
+      const f = fieldById.get(n.condition.fieldId);
+      if (f && !isOperatorCompatible(n.condition.operator, f.type)) {
+        diagnostics.push({
+          id: `diag-op-${n.id}`,
+          severity: 'warning',
+          kind: 'invalid-operator',
+          title: `Incompatible operator "${n.condition.operator}" on ${f.label}`,
+          detail: `Operator "${n.condition.operator}" is not valid for field type "${f.type}".`,
+          nodeIds: [n.id],
+          fieldIds: [f.id],
+        });
+      }
+      if (n.condition.operator === 'matchesRegex' && n.condition.value && !isSafeRegexPattern(n.condition.value)) {
+        diagnostics.push({
+          id: `diag-regex-${n.id}`,
+          severity: 'error',
+          kind: 'invalid-regex',
+          title: 'Invalid or unsafe regex pattern',
+          detail: `Regex /${n.condition.value}/ failed syntax or nested-quantifier safety validation.`,
+          nodeIds: [n.id],
+          fieldIds: n.condition.fieldId ? [n.condition.fieldId] : [],
+        });
+      }
+    } else if (n.kind === 'effect' && n.effect?.effectType === 'pattern' && n.effect.setValue && !isSafeRegexPattern(n.effect.setValue)) {
+      diagnostics.push({
+        id: `diag-regex-${n.id}`,
+        severity: 'error',
+        kind: 'invalid-regex',
+        title: 'Invalid or unsafe pattern effect',
+        detail: `Regex /${n.effect.setValue}/ failed syntax or nested-quantifier safety validation.`,
+        nodeIds: [n.id],
+        fieldIds: [],
       });
     }
   }

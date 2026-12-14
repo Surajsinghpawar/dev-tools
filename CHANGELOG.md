@@ -4,6 +4,26 @@ All notable changes to **Dev Tools** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.8.0] - 2026-12-14
+
+### Added
+- **Design-to-Code SVG & Token Studio (`svg-optimizer` & `css-studio`)**:
+  - Added **Token Library** workspace mode in `svg-optimizer` mapping SVG palette colors to editable `--icon-*` CSS variables (`tokens.css` `:root` + `.dark-theme`), live side-by-side Light vs Dark preview surfaces (`16px` / `24px` / `36px`), inline CSS/JSON token import, and 1-click `.zip` export bundling `tokens.css`, `icons.react.tsx`, `icons.angular.ts` (`DsIconComponent`), `tokens.json`, `icons-sprite.svg`, and `preview.html`.
+  - Upgraded **CSS Studio** (`css-studio`) with Light/Dark surface & ink pickers, side-by-side `:root` vs `.dark-theme` preview cards, `tokens.css` / `tokens.json` tabs, `css-tokens-kit.zip` download, and 1-click **Send to SVG Library** (`ToolHandoffService`) integration.
+- **Validation Rule Evaluator, `validateModel`, and Angular Reactive + Template-Driven Directives (`validation-rules`)**:
+  - Added `format` and `description` to `RuleFieldDef`, expanded `RuleFieldType` with `datetime`, `time`, `decimal`, `guid`, and `object`, added locale number parsing (`1,234.56`, `1.234,56`, `12,5`), normalized `date` comparisons to UTC `year-month-day` (ignoring time and timezone across `Date` objects, `yyyy-MM-dd`, and ISO strings), compared `datetime` timestamps and `time` values, supported `compareMode: "field"` and `"constant"`, rejected incompatible field operators with diagnostics, and preserved existing rules JSON compatibility.
+  - Defined per-type emptiness (`0` and `false` count as values), `array` `-1` sentinel handling, boolean `required` semantics (`format: 'checkbox'` for `requiredTrue`), type-aware `min`/`max` enforcement (numeric value, string/guid length, array length, date/datetime/time bounds), direct condition → effect evaluation, empty `AND` → `false`, `MAX_EVAL_PASSES = 6` loop guard, and safe regex checking (`isSafeRegexPattern`).
+  - Added `validateModel(model, rules?)` returning `{ isValid, errors, byField, fieldStates, assignedValues, arrayRowStates? }`, skipping hidden/disabled fields, supporting nested objects, array rows (`items[*].*`), default messages, `{label}`/`{value}`/`{otherLabel}` placeholders, and strict TypeScript `interface`/`class` models (`<T extends object>`).
+  - Updated `ValidationRuleEngineService` and generated `DynamicValidationRuleService` (`DEFAULT_VALIDATION_RULE_SET`, `VrFormRulesDirective` `[vrRules]`, `VrFieldRuleDirective` `[ngModel][vrField]`) to support Reactive `FormGroup`/`FormArray` (`getRawValue()`, `DestroyRef` `takeUntilDestroyed`), template-driven `NgForm` and standalone `ngModel` (without `<form>`/`ngForm`), `synced` signal, `getControlErrors`/`getControlError`, `buildDependencyMap`, multi-`customError` collection, and SSR-safe deferred `Renderer2`/`queueMicrotask` updates.
+  - Added `src/app/validation-rules/validation-rules-matrix.spec.ts` (`61` tests across operator × data types, dates, graphs, `validateModel`, Reactive, and `ngModel` directives).
+
+### Fixed
+- **Schema Import Canvas Reset (`validation-rules`)**: Updated `applyFieldsJsonImport()` to clear stale rule nodes, edges, scenarios, and old `testValues` when importing an incompatible schema/dataset while keeping compatible rules intact, and added a clean empty-canvas hint card.
+
+### Changed
+- **Shared ZIP Archive Utility**: Extracted `buildZipArchive` and `computeCrc32` into `src/app/shared/zip.util.ts` (`downloadZipBundle`) shared cleanly across `fullstack-slice`, `css-studio`, and `svg-optimizer`.
+- **Service Worker**: Bumped PWA cache version to `dev-tools-pwa-v11`.
+
 ## [1.7.1] - 2026-12-14
 
 ### Added

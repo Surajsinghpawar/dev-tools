@@ -1,6 +1,7 @@
 @use '@angular/material' as mat;
 @use './tokens';
 @use './app/validation-rules/vr-panels';
+@use './app/svg-optimizer/svg-design-system';
 
 html {
   height: 100%;

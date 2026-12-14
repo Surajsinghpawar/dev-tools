@@ -9,7 +9,17 @@ import { EditorPanelComponent } from '../shared/editor-panel';
 import { OutputCopyVariant } from '../shared/output-actions';
 import { ToolHandoffService } from '../shared/tool-handoff';
 import { ToolShellComponent } from '../shared/tool-shell';
+import { downloadZipBundle } from '../shared/zip.util';
 import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
+import {
+  buildDefaultTokenBindings,
+  DesignTokenBinding,
+  expandHex6,
+  generateDesignSystemPackage,
+  ImportedTokenSet,
+  looksLikeDesignTokenPayload,
+  parseIncomingDesignTokens,
+} from './svg-design-system.util';
 import {
   BLANK_SVG_DOC_TEMPLATE,
   computeElementBBox,
@@ -33,6 +43,7 @@ import {
   SAMPLE_SVG,
   SVG_OPTIMIZE_PRESETS,
   SvgOptimizeOptions,
+  SvgColorToken,
   SvgPresetId,
   SvgSpriteItemInput,
   svgToAngularComponent,
@@ -88,7 +99,7 @@ export class SvgOptimizerTool implements OnInit {
 
   @ViewChild('editorOverlay') editorOverlayRef?: ElementRef<SVGSVGElement>;
 
-  readonly mode = signal<'single' | 'editor' | 'batch'>('single');
+  readonly mode = signal<'single' | 'editor' | 'batch' | 'library'>('single');
   readonly rightTab = signal<'visual' | 'code' | 'codegen'>('visual');
   readonly codegenTarget = signal<'css' | 'react' | 'angular' | 'vue'>('css');
   readonly compareMode = signal<'side' | 'split' | 'after'>('side');
@@ -105,6 +116,15 @@ export class SvgOptimizerTool implements OnInit {
 
   readonly batchItems = signal<SvgSpriteItemInput[]>([]);
   readonly spriteOutputTab = signal<'sprite' | 'usage'>('sprite');
+
+  // Design Token & Icon Library Studio state
+  readonly libraryName = signal('design-icons');
+  readonly libraryFileTab = signal<'tokens.css' | 'icons.react.tsx' | 'icons.angular.ts' | 'tokens.json' | 'icons-sprite.svg' | 'preview.html'>('tokens.css');
+  readonly libraryPreviewSize = signal<16 | 24 | 36>(24);
+  readonly importedTokens = signal<ImportedTokenSet | null>(null);
+  readonly tokenOverrides = signal<Record<string, Partial<DesignTokenBinding>>>({});
+  readonly tokenImportOpen = signal(false);
+  readonly tokenImportRaw = signal('');
 
   // Visual SVG Editor state
   readonly drawTool = signal<SvgDrawTool>('select');
@@ -260,20 +280,103 @@ export class SvgOptimizerTool implements OnInit {
     return buildSvgSprite(items, { ...this.opts(), prettify: false });
   });
 
+  readonly libraryInputList = computed<ReadonlyArray<{ id: string; rawSvg: string }>>(() => {
+    const batch = this.batchItems();
+    if (batch.length > 0) {
+      return batch.map(b => ({ id: b.id || b.name, rawSvg: b.rawSvg }));
+    }
+    const raw = this.svgInput().trim();
+    if (!raw) return [];
+    const slug = (this.componentName() || 'svg-icon')
+      .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
+      .toLowerCase()
+      .replace(/[^a-z0-9-]+/g, '-') || 'svg-icon';
+    return [{ id: slug, rawSvg: raw }];
+  });
+
+  readonly discoveredLibraryColors = computed<SvgColorToken[]>(() => {
+    const map = new Map<string, SvgColorToken>();
+    const collect = (svg: string) => {
+      try {
+        const res = optimizeSvg(svg, { ...this.opts(), prettify: false });
+        for (const c of res.colors) {
+          const hex = expandHex6(c.normalized || c.color);
+          if (!/^#[0-9a-f]{6}$/i.test(hex)) continue;
+          const prev = map.get(hex);
+          if (prev) {
+            prev.count += c.count;
+          } else {
+            map.set(hex, { ...c, normalized: hex });
+          }
+        }
+      } catch {
+        // Ignore invalid SVG
+      }
+    };
+    for (const item of this.libraryInputList()) {
+      collect(item.rawSvg);
+    }
+    return Array.from(map.values()).sort((a, b) => b.count - a.count);
+  });
+
+  readonly resolvedTokenBindings = computed<DesignTokenBinding[]>(() => {
+    const base = buildDefaultTokenBindings(this.discoveredLibraryColors(), this.importedTokens());
+    const overrides = this.tokenOverrides();
+    return base.map(tok => {
+      const ov = overrides[tok.sourceHex];
+      return ov ? { ...tok, ...ov } : tok;
+    });
+  });
+
+  readonly designSystemPkg = computed(() =>
+    generateDesignSystemPackage(
+      this.libraryInputList(),
+      this.resolvedTokenBindings(),
+      this.opts(),
+      {
+        libraryName: this.libraryName(),
+        gradientCss: this.importedTokens()?.gradientCss,
+        shadowCss: this.importedTokens()?.shadowCss,
+      }
+    )
+  );
+
+  readonly activeLibraryFile = computed(() =>
+    this.designSystemPkg().files.find(f => f.path === this.libraryFileTab()) ??
+    this.designSystemPkg().files[0]
+  );
+
   ngOnInit(): void {
     const initMode = this.route?.snapshot.data?.['initialMode'] ?? this.route?.snapshot.queryParamMap?.get('mode');
     const handed = this.handoff.consume('svg-optimizer') ?? this.handoff.consume('svg-editor');
     if (initMode === 'editor') {
       this.mode.set('editor');
       this.svgInput.set(handed && handed.trim() ? handed : BLANK_SVG_DOC_TEMPLATE);
+    } else if (initMode === 'library') {
+      this.mode.set('library');
+      if (handed && looksLikeDesignTokenPayload(handed)) {
+        this.importedTokens.set(parseIncomingDesignTokens(handed));
+      } else if (handed && handed.trim()) {
+        this.svgInput.set(handed);
+      }
+      if (!this.svgInput().trim() && this.batchItems().length === 0) {
+        this.loadBatchDemo();
+      }
     } else if (handed !== null && handed.trim()) {
-      this.svgInput.set(handed);
+      if (looksLikeDesignTokenPayload(handed)) {
+        this.importedTokens.set(parseIncomingDesignTokens(handed));
+        if (!this.svgInput().trim()) this.loadSample('figma');
+        if (this.batchItems().length === 0) this.loadBatchDemo();
+        this.mode.set('library');
+      } else {
+        this.svgInput.set(handed);
+      }
     } else if (shouldAutoLoadExample('svg-optimizer')) {
       this.loadSample('figma');
     }
   }
 
-  switchMode(next: 'single' | 'editor' | 'batch'): void {
+  switchMode(next: 'single' | 'editor' | 'batch' | 'library'): void {
     if (next === 'editor' && !this.svgInput().trim()) {
       this.svgInput.set(BLANK_SVG_DOC_TEMPLATE);
     }
@@ -982,5 +1085,37 @@ export class SvgOptimizerTool implements OnInit {
 
   clearBatch(): void {
     this.batchItems.set([]);
+  }
+
+  // ==================== DESIGN TOKENS & LIBRARY ====================
+
+  updateTokenBinding(sourceHex: string, patch: Partial<DesignTokenBinding>): void {
+    this.tokenOverrides.update(cur => ({
+      ...cur,
+      [sourceHex]: { ...(cur[sourceHex] ?? {}), ...patch },
+    }));
+  }
+
+  resetTokenBindings(): void {
+    this.tokenOverrides.set({});
+    this.importedTokens.set(null);
+  }
+
+  applyImportedTokensText(): void {
+    const raw = this.tokenImportRaw().trim();
+    if (!raw) return;
+    this.importedTokens.set(parseIncomingDesignTokens(raw));
+    this.tokenOverrides.set({});
+    this.tokenImportOpen.set(false);
+  }
+
+  downloadLibraryZip(): void {
+    const pkg = this.designSystemPkg();
+    downloadZipBundle(`${pkg.libraryName}.zip`, pkg.files);
+  }
+
+  sendTokensToCssStudio(): void {
+    const css = this.designSystemPkg().files.find(f => f.path === 'tokens.css')?.content ?? '';
+    if (css) this.handoff.send('css-studio', css);
   }
 }

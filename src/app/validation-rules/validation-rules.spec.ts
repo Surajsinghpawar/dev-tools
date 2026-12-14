@@ -726,5 +726,8 @@ public class RootOrder {
     expect(comp.importError()).toBe('');
     expect(comp.copyNote()).toContain('TypeScript field(s)');
     expect(comp.doc().fields.map(f => f.id)).toEqual(['orderId', 'totalAmount', 'isPaid']);
+    expect(comp.doc().nodes).toEqual([]);
+    expect(comp.doc().edges).toEqual([]);
+    expect(comp.doc().testValues).toEqual({ orderId: '', totalAmount: 0, isPaid: false });
   });
 });

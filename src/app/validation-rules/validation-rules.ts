@@ -66,6 +66,7 @@ import {
   RULE_NODE_WIDTH,
   RuleEffectKind,
   RuleFieldDef,
+  RuleFieldType,
   RuleGroupCombinator,
   RuleOperator,
   SavedTestScenario,
@@ -1076,6 +1077,14 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
     return getOperatorsForField(fld);
   }
 
+  fieldInputType(type?: RuleFieldType): string {
+    if (type === 'number' || type === 'integer' || type === 'decimal') return 'number';
+    if (type === 'date') return 'date';
+    if (type === 'datetime') return 'datetime-local';
+    if (type === 'time') return 'time';
+    return 'text';
+  }
+
   getFieldById(fieldId?: string): RuleFieldDef | undefined {
     return fieldId ? this.doc().fields.find(f => f.id === fieldId) : undefined;
   }
@@ -1170,7 +1179,7 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
   updateArrayTestCell(arrayKey: string, rowIdx: number, col: { field: RuleFieldDef; itemPath: string }, rawVal: unknown): void {
     const f = col.field;
     let val = rawVal;
-    if (f.type === 'number' || f.type === 'integer') {
+    if (f.type === 'number' || f.type === 'integer' || f.type === 'decimal') {
       val = rawVal === '' ? '' : Number.isFinite(Number(rawVal)) ? Number(rawVal) : rawVal;
     } else if (f.type === 'boolean') {
       val = Boolean(rawVal);
@@ -1273,7 +1282,7 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
 
   setTestValue(field: RuleFieldDef, rawValue: unknown): void {
     let normalized = rawValue;
-    if (field.type === 'number' || field.type === 'integer') {
+    if (field.type === 'number' || field.type === 'integer' || field.type === 'decimal') {
       if (rawValue === '' || rawValue === null) {
         normalized = '';
       } else {
@@ -1380,11 +1389,44 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
     try {
       const { fields, testValues, sourceKind } = importFieldsFromDdlOrJson(this.importText());
       const cur = this.doc();
+      const newFieldIds = new Set(fields.map(f => f.id));
+
+      const referencedFieldIds = new Set<string>();
+      for (const n of cur.nodes) {
+        if (n.kind === 'condition' && n.condition?.fieldId) referencedFieldIds.add(n.condition.fieldId);
+        if (n.kind === 'condition' && n.condition?.compareMode === 'field' && n.condition.compareFieldId) {
+          referencedFieldIds.add(n.condition.compareFieldId);
+        }
+        if (n.kind === 'target' && n.target?.fieldId) referencedFieldIds.add(n.target.fieldId);
+      }
+      const allRulesStillCompatible =
+        referencedFieldIds.size > 0 && Array.from(referencedFieldIds).every(fid => newFieldIds.has(fid));
+
+      const nextNodes = allRulesStillCompatible ? cur.nodes : [];
+      const nextEdges = allRulesStillCompatible ? cur.edges : [];
+      const nextScenarios = allRulesStillCompatible ? cur.scenarios : [];
+      const nextTestValues: Record<string, unknown> = { ...testValues };
+      if (allRulesStillCompatible) {
+        for (const f of fields) {
+          if (f.id in cur.testValues && !(f.id in nextTestValues)) {
+            nextTestValues[f.id] = cur.testValues[f.id];
+          }
+        }
+      }
+
       this.commitDoc({
         ...cur,
         fields,
-        testValues: { ...testValues, ...cur.testValues },
+        nodes: nextNodes,
+        edges: nextEdges,
+        scenarios: nextScenarios,
+        testValues: nextTestValues,
       });
+      if (!allRulesStillCompatible) {
+        this.selectedNodeId.set('');
+        this.wiringFromNodeId.set(null);
+        this.resetView();
+      }
       this.selectedFieldId.set(fields[0]?.id ?? null);
       this.quickTargetFieldId.set(fields[0]?.id ?? '');
       this.ioDrawer.set('none');
@@ -1406,7 +1448,11 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
         csv: 'CSV column(s)',
         'field-list': 'field(s)',
       };
-      this.flashCopyNote(`Loaded ${fields.length} ${kindLabels[sourceKind] ?? 'schema field(s)'}`);
+      this.flashCopyNote(
+        allRulesStillCompatible
+          ? `Loaded ${fields.length} ${kindLabels[sourceKind] ?? 'schema field(s)'}`
+          : `Loaded ${fields.length} ${kindLabels[sourceKind] ?? 'schema field(s)'} (canvas cleared for new schema)`
+      );
     } catch (err) {
       this.importError.set(
         err instanceof Error

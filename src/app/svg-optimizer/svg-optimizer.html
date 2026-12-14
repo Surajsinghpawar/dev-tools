@@ -10,6 +10,9 @@
       <button type="button" [class.active]="mode() === 'batch'" (click)="switchMode('batch')">
         <mat-icon>collections</mat-icon> Batch &amp; Sprite ({{ batchItems().length }})
       </button>
+      <button type="button" [class.active]="mode() === 'library'" (click)="switchMode('library')">
+        <mat-icon>palette</mat-icon> Token Library
+      </button>
     </div>
   </div>
 
@@ -247,6 +250,9 @@
                         <button type="button" class="svg-chip" (click)="resetColors()">Reset Colors</button>
                       }
                       <button type="button" class="svg-chip" (click)="applyPreset('current-color')">All → currentColor</button>
+                      <button type="button" class="svg-chip active" (click)="switchMode('library')" title="Map colors to dark/light CSS variables &amp; export React/Angular ZIP">
+                        <mat-icon>palette</mat-icon> Tokenize Library
+                      </button>
                     </div>
                   </div>
                   <div class="svg-color-list">
@@ -714,7 +720,7 @@
         </div>
       </div>
     </div>
-  } @else {
+  } @else if (mode() === 'batch') {
     <!-- Batch & Sprite Sheet Builder -->
     <div class="svg-batch-layout">
       <div class="svg-batch-drop">
@@ -729,6 +735,9 @@
           @if (batchItems().length > 0) {
             <button type="button" class="dt-btn-secondary" (click)="addCurrentToBatch()">
               <mat-icon>add</mat-icon> Add Current Input
+            </button>
+            <button type="button" class="dt-btn-primary" (click)="switchMode('library')">
+              <mat-icon>palette</mat-icon> Build Token Library
             </button>
             <button type="button" class="dt-btn-secondary" (click)="clearBatch()">
               <mat-icon>delete_sweep</mat-icon> Clear Batch
@@ -800,6 +809,159 @@
         <div class="dt-empty-state">
           <mat-icon>collections</mat-icon>
           <span>Select multiple .svg files above or load the 3 demo icons to batch-optimize and bundle an inline &lt;symbol&gt; sprite sheet.</span>
+        </div>
+      }
+    </div>
+  } @else {
+    <!-- DESIGN TOKENS & REUSABLE ICON LIBRARY STUDIO -->
+    <div class="svg-ds-shell">
+      <div class="svg-ds-topbar">
+        <div class="svg-ds-actions">
+          <label class="field-label">
+            <span>Library Name</span>
+            <input type="text" class="text-input svg-comp-input" [value]="libraryName()" (input)="libraryName.set($any($event.target).value)" placeholder="design-icons" />
+          </label>
+          <div class="svg-seg" role="group" aria-label="Preview icon size">
+            <button type="button" [class.active]="libraryPreviewSize() === 16" (click)="libraryPreviewSize.set(16)">16px</button>
+            <button type="button" [class.active]="libraryPreviewSize() === 24" (click)="libraryPreviewSize.set(24)">24px</button>
+            <button type="button" [class.active]="libraryPreviewSize() === 36" (click)="libraryPreviewSize.set(36)">36px</button>
+          </div>
+        </div>
+        <div class="svg-ds-actions">
+          @if (batchItems().length === 0) {
+            <button type="button" class="dt-btn-secondary" (click)="loadBatchDemo()">
+              <mat-icon>auto_fix_high</mat-icon> Load 3 Demo Icons
+            </button>
+          }
+          <button type="button" class="dt-btn-secondary" (click)="tokenImportOpen.set(!tokenImportOpen())">
+            <mat-icon>style</mat-icon> Import CSS / JSON Tokens
+          </button>
+          <button type="button" class="dt-btn-secondary" (click)="sendTokensToCssStudio()" title="Open &amp; tune palette tokens inside CSS Studio">
+            <mat-icon>gradient</mat-icon> CSS Studio
+          </button>
+          <button type="button" class="dt-btn-primary" [disabled]="designSystemPkg().icons.length === 0" (click)="downloadLibraryZip()">
+            <mat-icon>folder_zip</mat-icon> Export Library .zip ({{ designSystemPkg().files.length }} files)
+          </button>
+        </div>
+      </div>
+
+      @if (tokenImportOpen()) {
+        <div class="svg-ds-import-box">
+          <div class="svg-section-head">
+            <span class="svg-section-title">Paste CSS Variables (:root / .dark-theme) or Design Tokens JSON</span>
+            <div class="svg-section-actions">
+              <button type="button" class="dt-btn-primary" (click)="applyImportedTokensText()">Apply Tokens</button>
+              <button type="button" class="dt-btn-secondary" (click)="tokenImportOpen.set(false)">Close</button>
+            </div>
+          </div>
+          <textarea
+            class="text-area"
+            rows="4"
+            aria-label="CSS or JSON design tokens input"
+            [value]="tokenImportRaw()"
+            (input)="tokenImportRaw.set($any($event.target).value)"
+            placeholder=":root { --icon-primary: #6366f1; --icon-accent: #06b6d4; } html.dark-theme { --icon-primary: #a5b4fc; }"></textarea>
+        </div>
+      }
+
+      @if (designSystemPkg().icons.length > 0) {
+        <div class="svg-ds-grid">
+          <div class="svg-ds-card">
+            <div class="svg-section-head">
+              <span class="svg-section-title">CSS Variable Bindings ({{ resolvedTokenBindings().length }})</span>
+              <button type="button" class="svg-chip" (click)="resetTokenBindings()">Reset Tokens</button>
+            </div>
+
+            @for (tok of resolvedTokenBindings(); track tok.sourceHex) {
+              <div class="svg-ds-token-row">
+                <input
+                  type="text"
+                  class="text-input svg-id-input"
+                  [attr.aria-label]="'Token CSS variable name for ' + tok.sourceHex"
+                  [value]="tok.tokenName"
+                  (input)="updateTokenBinding(tok.sourceHex, { tokenName: $any($event.target).value })" />
+                <label class="svg-ds-swatch-pair" [title]="'Light mode color for ' + tok.tokenName">
+                  <span>Light</span>
+                  <input
+                    type="color"
+                    class="svg-color-picker"
+                    [attr.aria-label]="'Light color for ' + tok.tokenName"
+                    [value]="tok.lightHex"
+                    (input)="updateTokenBinding(tok.sourceHex, { lightHex: $any($event.target).value })" />
+                </label>
+                <label class="svg-ds-swatch-pair" [title]="'Dark mode color for ' + tok.tokenName">
+                  <span>Dark</span>
+                  <input
+                    type="color"
+                    class="svg-color-picker"
+                    [attr.aria-label]="'Dark color for ' + tok.tokenName"
+                    [value]="tok.darkHex"
+                    (input)="updateTokenBinding(tok.sourceHex, { darkHex: $any($event.target).value })" />
+                </label>
+              </div>
+            }
+
+            <div class="svg-section-head">
+              <span class="svg-section-title">Live Light vs Dark Preview ({{ designSystemPkg().icons.length }} icons @ {{ libraryPreviewSize() }}px)</span>
+            </div>
+
+            <div class="svg-ds-theme-split">
+              <div class="svg-ds-surface light" [style.background]="'#f8fafc'" [style.color]="'#0f172a'">
+                <span class="svg-section-title">Light Mode (:root)</span>
+                <div class="svg-ds-icon-strip">
+                  @for (ico of designSystemPkg().icons; track ico.id) {
+                    <div class="svg-ds-icon-tile">
+                      <img [src]="ico.lightDataUri" [alt]="ico.id + ' light theme icon'" [style.width.px]="libraryPreviewSize()" [style.height.px]="libraryPreviewSize()" />
+                      <span [title]="ico.id">{{ ico.id }}</span>
+                    </div>
+                  }
+                </div>
+              </div>
+
+              <div class="svg-ds-surface dark" [style.background]="'#0b1120'" [style.color]="'#e2e8f0'">
+                <span class="svg-section-title">Dark Mode (.dark-theme)</span>
+                <div class="svg-ds-icon-strip">
+                  @for (ico of designSystemPkg().icons; track ico.id) {
+                    <div class="svg-ds-icon-tile">
+                      <img [src]="ico.darkDataUri" [alt]="ico.id + ' dark theme icon'" [style.width.px]="libraryPreviewSize()" [style.height.px]="libraryPreviewSize()" />
+                      <span [title]="ico.id">{{ ico.id }}</span>
+                    </div>
+                  }
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <app-editor-panel
+            title="Generated Icon Library Files"
+            mode="output"
+            [text]="activeLibraryFile()?.content ?? ''"
+            [hasContent]="!!activeLibraryFile()?.content"
+            [valid]="designSystemPkg().icons.length > 0"
+            [validLabel]="designSystemPkg().files.length + ' Files Ready'"
+            [showOutputActions]="!!activeLibraryFile()?.content"
+            [outputPayload]="activeLibraryFile()?.content ?? ''"
+            [downloadFilename]="activeLibraryFile()?.path ?? 'tokens.css'"
+            shareTool="svg-optimizer">
+            <div panelMeta class="svg-seg svg-subtabs" role="tablist" aria-label="Library generated files">
+              @for (f of designSystemPkg().files; track f.path) {
+                <button
+                  type="button"
+                  role="tab"
+                  [attr.aria-selected]="libraryFileTab() === f.path"
+                  [class.active]="libraryFileTab() === f.path"
+                  (click)="libraryFileTab.set($any(f.path))">
+                  {{ f.label }}
+                </button>
+              }
+            </div>
+            <pre>@for (part of (activeLibraryFile()?.content ?? '') | syntaxHighlight:(activeLibraryFile()?.language === 'json' ? 'json' : (activeLibraryFile()?.language === 'typescript' ? 'typescript' : (activeLibraryFile()?.language === 'css' ? 'properties' : 'xml'))); track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
+          </app-editor-panel>
+        </div>
+      } @else {
+        <div class="dt-empty-state">
+          <mat-icon>palette</mat-icon>
+          <span>Paste an SVG in Optimizer, upload SVGs in Batch, or click Load 3 Demo Icons above to build your Dark/Light Token Icon Library.</span>
         </div>
       }
     </div>

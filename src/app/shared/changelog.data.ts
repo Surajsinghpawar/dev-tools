@@ -7,6 +7,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    version: '1.8.0',
+    date: '2026-12-14',
+    title: 'Design-to-Code SVG Token Studio, CSS Studio Kit & Validation Rule Engine v2',
+    highlights: [
+      'Added Token Library workspace mode in SVG Editor & Token Studio (/svg-optimizer) to bind SVG hex colors to Light/Dark CSS custom properties (--icon-primary, --icon-accent, etc.) with live side-by-side Light (:root) and Dark (.dark-theme) icon grids and 6-file ZIP export.',
+      'Upgraded CSS Token & Gradient Studio (/css-studio) with Dark/Light surface tokens, tokens.css/tokens.json output, css-tokens-kit.zip download, and 1-click "Send to SVG Library" handoff.',
+      'Upgraded Validation Rule Designer evaluator & Angular Service codegen (DynamicValidationRuleService, VrFormRulesDirective, VrFieldRuleDirective) with type-aware date/datetime/time/decimal/guid/object comparisons, validateModel(model, rules?), Reactive & standalone ngModel support, getControlErrors/getControlError, safe regex/loop guards, and automatic canvas reset on schema import.',
+      'Bumped PWA service worker cache to dev-tools-pwa-v11.',
+    ],
+  },
+  {
     version: '1.7.1',
     date: '2026-12-14',
     title: 'Everyday UX Polish, Scrollable Preferences, SQL VALUES Tuple Modes & Bundle Optimization',

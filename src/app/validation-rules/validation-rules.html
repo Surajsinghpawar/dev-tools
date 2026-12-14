@@ -611,6 +611,12 @@
                 </div>
               }
             </div>
+            @if (doc().nodes.length === 0) {
+              <div class="vr-diag-card vr-canvas-empty" (pointerdown)="$event.stopPropagation()">
+                <strong>Schema loaded ({{ doc().fields.length }} fields)</strong>
+                <span>Use <b>+ Condition</b>, <b>+ Quick Rule</b>, or the left Schema Fields panel to wire rules for the imported fields.</span>
+              </div>
+            }
           </div>
         } @else if (centerView() === 'table') {
           <div class="vr-table-toolbar">
@@ -1095,7 +1101,7 @@
                             <span>Comparison Value</span>
                             <input
                               class="vr-ctrl"
-                              [type]="cField?.type === 'number' || cField?.type === 'integer' ? 'number' : cField?.type === 'date' ? 'date' : 'text'"
+                              [type]="fieldInputType(cField?.type)"
                               [value]="sel.condition.value"
                               (input)="updateSelectedCondition({ value: $any($event.target).value })" />
                           </label>
@@ -1220,13 +1226,14 @@
                     }
 
                     @if (sel.effect.effectType === 'min' || sel.effect.effectType === 'max' || sel.effect.effectType === 'pattern' || sel.effect.effectType === 'customError') {
+                      @let effTarget = selectedEffectTargetField();
                       <label class="vr-field-ctrl">
                         <span>
-                          {{ sel.effect.effectType === 'pattern' ? 'Regex Pattern' : sel.effect.effectType === 'customError' ? 'Error Text' : 'Constraint Number' }}
+                          {{ sel.effect.effectType === 'pattern' ? 'Regex Pattern' : sel.effect.effectType === 'customError' ? 'Error Text' : effTarget?.type === 'date' || effTarget?.type === 'datetime' || effTarget?.type === 'time' ? 'Bound Value' : 'Constraint Number' }}
                         </span>
                         <input
                           class="vr-ctrl"
-                          [type]="sel.effect.effectType === 'min' || sel.effect.effectType === 'max' ? 'number' : 'text'"
+                          [type]="(sel.effect.effectType === 'min' || sel.effect.effectType === 'max') ? (effTarget?.type === 'date' ? 'date' : effTarget?.type === 'datetime' ? 'datetime-local' : effTarget?.type === 'time' ? 'time' : 'number') : 'text'"
                           [value]="sel.effect.setValue ?? ''"
                           (input)="updateEffectNode(sel.id, { setValue: $any($event.target).value })"
                           placeholder="Constraint value…" />
@@ -1263,7 +1270,7 @@
                             <span>Value to Assign</span>
                             <input
                               class="vr-ctrl"
-                              [type]="tField?.type === 'number' || tField?.type === 'integer' ? 'number' : tField?.type === 'date' ? 'date' : 'text'"
+                              [type]="fieldInputType(tField?.type)"
                               [value]="sel.effect.setValue ?? ''"
                               (input)="updateEffectNode(sel.id, { setValue: $any($event.target).value })"
                               placeholder="Value assigned when rule fires…" />
@@ -1437,7 +1444,7 @@
                         class="vr-ctrl"
                         [id]="'vr-test-' + f.id"
                         [disabled]="isLocked"
-                        [type]="f.type === 'number' || f.type === 'integer' ? 'number' : f.type === 'date' ? 'date' : 'text'"
+                        [type]="fieldInputType(f.type)"
                         [value]="eff?.hasValueOverride ? eff!.assignedValue : (doc().testValues[f.id] ?? '')"
                         (input)="setTestValue(f, $any($event.target).value)"
                         [placeholder]="eff?.disabled ? 'Disabled by active rule' : eff?.hidden ? 'Hidden by active rule' : 'Enter test value…'" />

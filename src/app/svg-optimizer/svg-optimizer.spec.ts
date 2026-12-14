@@ -1,4 +1,14 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { CssStudioTool } from '../css-studio/css-studio';
+import { buildZipArchive } from '../shared/zip.util';
+import {
+  applyTokensToSvg,
+  buildDefaultTokenBindings,
+  generateDesignSystemPackage,
+  looksLikeDesignTokenPayload,
+  parseIncomingDesignTokens,
+} from './svg-design-system.util';
 import { SvgOptimizerTool } from './svg-optimizer';
 import {
   BLANK_SVG_DOC_TEMPLATE,
@@ -232,5 +242,67 @@ describe('SVG Optimizer & Studio Engine', () => {
     expect(document.body.textContent).toContain('Copy <use> Snippet');
 
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+  });
+
+  it('builds themeable Dark/Light CSS token libraries, React/Angular exports, ZIPs, and accepts CSS Studio token handoff', async () => {
+    const cssTokens = `:root {\n  --icon-primary: #4f46e5;\n  --icon-accent: #06b6d4;\n}\nhtml.dark-theme {\n  --icon-primary: #a5b4fc;\n  --icon-accent: #67e8f9;\n}`;
+    expect(looksLikeDesignTokenPayload(cssTokens)).toBe(true);
+    const parsed = parseIncomingDesignTokens(cssTokens);
+    expect(parsed.light['--icon-primary']).toBe('#4f46e5');
+    expect(parsed.dark['--icon-primary']).toBe('#a5b4fc');
+
+    const opt = optimizeSvg(SAMPLE_SVG);
+    const bindings = buildDefaultTokenBindings(opt.colors, parsed);
+    expect(bindings.length).toBeGreaterThan(0);
+    expect(bindings[0].tokenName).toBe('--icon-primary');
+
+    const tokenized = applyTokensToSvg(opt.optimized, bindings, 'var');
+    expect(tokenized).toContain('var(--icon-primary');
+
+    const pkg = generateDesignSystemPackage(
+      [
+        { id: 'shield-logo', rawSvg: SAMPLE_SVG },
+        { id: 'analytics-spark', rawSvg: BLOATED_FIGMA_SVG },
+      ],
+      bindings,
+      {},
+      { libraryName: 'acme-icons' }
+    );
+    expect(pkg.icons.length).toBe(2);
+    expect(pkg.files.map(f => f.path)).toEqual([
+      'tokens.css',
+      'icons.react.tsx',
+      'icons.angular.ts',
+      'tokens.json',
+      'icons-sprite.svg',
+      'preview.html',
+    ]);
+    const reactCode = pkg.files.find(f => f.path === 'icons.react.tsx')!.content;
+    const ngCode = pkg.files.find(f => f.path === 'icons.angular.ts')!.content;
+    expect(reactCode).toContain('export type AcmeIconsName');
+    expect(ngCode).toContain('export class DsIconComponent');
+    const zipBytes = buildZipArchive(pkg.files);
+    expect(zipBytes[0]).toBe(0x50); // 'P'
+    expect(zipBytes[1]).toBe(0x4b); // 'K'
+
+    await TestBed.configureTestingModule({
+      imports: [CssStudioTool, SvgOptimizerTool],
+      providers: [provideRouter([{ path: 'svg-optimizer', component: SvgOptimizerTool }])],
+    }).compileComponents();
+
+    const cssFixture = TestBed.createComponent(CssStudioTool);
+    const cssComp = cssFixture.componentInstance;
+    cssFixture.detectChanges();
+    expect(cssComp.activeOutput()).toContain(':root');
+    expect(cssComp.activeOutput()).toContain('html.dark-theme');
+    cssComp.sendTokensToSvgStudio();
+
+    const svgFixture = TestBed.createComponent(SvgOptimizerTool);
+    const svgComp = svgFixture.componentInstance;
+    svgFixture.detectChanges();
+    expect(svgComp.mode()).toBe('library');
+    expect(svgComp.importedTokens()?.light['--icon-primary']).toBe('#6366f1');
+    expect(svgComp.designSystemPkg().icons.length).toBeGreaterThanOrEqual(2);
+    expect(svgComp.resolvedTokenBindings()[0].lightHex).toBe('#6366f1');
   });
 });

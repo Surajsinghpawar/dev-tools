@@ -50,10 +50,15 @@ import {
               <option value="string">string</option>
               <option value="number">number</option>
               <option value="integer">integer</option>
+              <option value="decimal">decimal</option>
               <option value="boolean">boolean</option>
               <option value="enum">enum</option>
               <option value="date">date</option>
+              <option value="datetime">datetime</option>
+              <option value="time">time</option>
+              <option value="guid">guid</option>
               <option value="array">array</option>
+              <option value="object">object</option>
             </select>
           </div>
           @if (newFieldType() === 'enum') {
@@ -158,10 +163,15 @@ import {
                     <option value="string">string</option>
                     <option value="number">number</option>
                     <option value="integer">integer</option>
+                    <option value="decimal">decimal</option>
                     <option value="boolean">boolean</option>
                     <option value="enum">enum</option>
                     <option value="date">date</option>
+                    <option value="datetime">datetime</option>
+                    <option value="time">time</option>
+                    <option value="guid">guid</option>
                     <option value="array">array</option>
+                    <option value="object">object</option>
                   </select>
                 </div>
                 @if (editType() === 'enum') {
@@ -269,7 +279,16 @@ export class SchemaFieldPanelComponent {
       type,
       required: this.newFieldRequired(),
       enumValues: enums && enums.length > 0 ? enums : type === 'enum' ? ['optionA', 'optionB'] : undefined,
-      defaultValue: type === 'boolean' ? false : type === 'number' || type === 'integer' ? 0 : enums?.[0] ?? '',
+      defaultValue:
+        type === 'boolean'
+          ? false
+          : type === 'number' || type === 'integer' || type === 'decimal'
+            ? 0
+            : type === 'array'
+              ? []
+              : type === 'object'
+                ? {}
+                : enums?.[0] ?? '',
     });
 
     this.newFieldName.set('');
@@ -309,7 +328,7 @@ export class SchemaFieldPanelComponent {
       defaultValue:
         type === 'boolean'
           ? Boolean(original.defaultValue)
-          : type === 'number' || type === 'integer'
+          : type === 'number' || type === 'integer' || type === 'decimal'
             ? typeof original.defaultValue === 'number'
               ? original.defaultValue
               : 0

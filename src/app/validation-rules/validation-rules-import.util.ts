@@ -7,7 +7,19 @@ import {
 import { detectCsvDelimiter, inferSqlScalarFromCsvCell, parseCsvRows } from '../shared/csv.util';
 import { yamlToJson } from '../yaml-converter/yaml.util';
 
-export type RuleFieldType = 'string' | 'number' | 'integer' | 'boolean' | 'enum' | 'date' | 'array';
+export type RuleFieldType =
+  | 'string'
+  | 'number'
+  | 'integer'
+  | 'decimal'
+  | 'boolean'
+  | 'enum'
+  | 'date'
+  | 'datetime'
+  | 'time'
+  | 'guid'
+  | 'array'
+  | 'object';
 
 export type RuleFieldSourceKind =
   | 'sql-ddl'
@@ -68,7 +80,7 @@ export function formatFieldLabel(name: string): string {
 function parseSchemaDefault(raw: string | undefined, type: RuleFieldType): unknown {
   if (raw === undefined || raw === '') return undefined;
   if (type === 'boolean') return raw === 'true';
-  if (type === 'number' || type === 'integer') {
+  if (type === 'number' || type === 'integer' || type === 'decimal') {
     const n = Number(raw);
     return Number.isFinite(n) ? n : undefined;
   }
@@ -79,10 +91,14 @@ export function defaultValueForField(field?: RuleFieldDef): unknown {
   if (!field) return '';
   if (field.defaultValue !== undefined) return field.defaultValue;
   if (field.type === 'boolean') return false;
-  if (field.type === 'number' || field.type === 'integer') return 0;
+  if (field.type === 'number' || field.type === 'integer' || field.type === 'decimal') return 0;
   if (field.type === 'enum') return field.enumValues?.[0] ?? '';
   if (field.type === 'date') return '2026-01-15';
+  if (field.type === 'datetime') return '2026-01-15T10:30:00Z';
+  if (field.type === 'time') return '10:30';
+  if (field.type === 'guid') return '';
   if (field.type === 'array') return [];
+  if (field.type === 'object') return {};
   return '';
 }
 
@@ -118,6 +134,7 @@ export function flattenJsonSchemaToRuleFields(doc: JsonSchemaDocument): RuleFiel
     }
 
     let type: RuleFieldType = 'string';
+    const fmt = (node.format || '').toLowerCase();
     if (node.enumValues && node.enumValues.length > 0) {
       type = 'enum';
     } else if (node.type === 'boolean') {
@@ -125,10 +142,18 @@ export function flattenJsonSchemaToRuleFields(doc: JsonSchemaDocument): RuleFiel
     } else if (node.type === 'integer') {
       type = 'integer';
     } else if (node.type === 'number') {
-      type = 'number';
+      type = fmt === 'decimal' ? 'decimal' : 'number';
     } else if (node.type === 'array') {
       type = 'array';
-    } else if (node.format === 'date' || node.format === 'date-time') {
+    } else if (node.type === 'object') {
+      type = 'object';
+    } else if (fmt === 'date-time' || fmt === 'datetime') {
+      type = 'datetime';
+    } else if (fmt === 'time') {
+      type = 'time';
+    } else if (fmt === 'uuid' || fmt === 'guid') {
+      type = 'guid';
+    } else if (fmt === 'date') {
       type = 'date';
     }
 
@@ -181,7 +206,11 @@ function mapSqlTypeToRuleFieldType(col: DbColumn): RuleFieldType {
   if (/BOOL|^BIT$/.test(upper)) return 'boolean';
   if (/\b(?:BIGINT|SMALLINT|TINYINT|INTEGER|INT|SERIAL|BIGSERIAL)\b/.test(upper)) return 'integer';
   if (/\b(?:DECIMAL|NUMERIC|MONEY|FLOAT|DOUBLE|REAL|NUMBER)\b/.test(upper)) return 'number';
-  if (/\b(?:DATE|DATETIME|DATETIME2|TIMESTAMP|TIMESTAMPTZ|TIME)\b/.test(upper)) return 'date';
+  if (/\b(?:DATETIME|DATETIME2|DATETIMEOFFSET|TIMESTAMP|TIMESTAMPTZ)\b/.test(upper)) return 'datetime';
+  if (/\bTIME\b/.test(upper)) return 'time';
+  if (/\bDATE\b/.test(upper)) return 'date';
+  if (/\b(?:UNIQUEIDENTIFIER|UUID|GUID)\b/.test(upper)) return 'guid';
+  if (/\b(?:JSON|JSONB)\b/.test(upper)) return 'object';
   return 'string';
 }
 
@@ -411,9 +440,13 @@ function mapScalarTypeName(typeName: string): RuleFieldType {
     return 'integer';
   }
   if (/^(number|float|float32|float64|double|decimal|bigdecimal|numeric)$/.test(lower)) return 'number';
-  if (/^(date|datetime|datetimeoffset|dateonly|localdate|localdatetime|offsetdatetime|zoneddatetime|instant|timestamp|time)$/.test(lower)) {
-    return 'date';
+  if (/^(datetime|datetimeoffset|localdatetime|offsetdatetime|zoneddatetime|instant|timestamp|timestamptz)$/.test(lower)) {
+    return 'datetime';
   }
+  if (/^(time|timeonly|localtime)$/.test(lower)) return 'time';
+  if (/^(date|dateonly|localdate)$/.test(lower)) return 'date';
+  if (/^(uuid|guid)$/.test(lower)) return 'guid';
+  if (/^(object|record|dict|map)$/.test(lower)) return 'object';
   return 'string';
 }
 
