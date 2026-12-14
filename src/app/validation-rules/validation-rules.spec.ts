@@ -757,5 +757,79 @@ public class RootOrder {
     const tsServerOut = generateServerValidatorCode(comp.doc(), { target: 'typescript', className: 'PartialAcct' });
     expect(tsServerOut).toContain('readonlyFields');
     expect(tsServerOut).toContain('parseServerArrayPath');
+
+    // 9. Easy rule design UI: pattern templates, multi-condition Quick Rule + Else, Table +Cond/+Row, inline group toggle, Focus/Search, Live Test click-to-rule & 1-click Audit fixes
+    comp.loadPreset('enterprise-checkout');
+    fixture.detectChanges();
+    const beforePatCount = comp.doc().nodes.length;
+    comp.insertRulePattern('show-hide-else');
+    fixture.detectChanges();
+    expect(comp.doc().nodes.length).toBe(beforePatCount + 3);
+
+    // Multi-condition Quick Rule with Else branch
+    comp.toggleQuickRuleBar();
+    comp.addQuickExtraCondition();
+    comp.quickCombinator.set('OR');
+    comp.quickElseEffectType.set('hidden');
+    comp.addQuickRule();
+    fixture.detectChanges();
+    expect(comp.doc().nodes.some(n => n.kind === 'group' && n.group?.combinator === 'OR')).toBe(true);
+    expect(comp.doc().nodes.some(n => n.kind === 'effect' && n.effect?.elseEffectType === 'hidden')).toBe(true);
+
+    // Table View: + New Rule Row and + Cond wraps single condition in AND group
+    comp.centerView.set('table');
+    fixture.detectChanges();
+    const rowsBefore = comp.tableRows().length;
+    comp.addDefaultTableRule();
+    fixture.detectChanges();
+    expect(comp.tableRows().length).toBe(rowsBefore + 1);
+    const singleRow = comp.tableRows().find(r => r.isSingleCondition)!;
+    comp.addConditionToRule(singleRow.effectNodeId);
+    fixture.detectChanges();
+    expect(comp.tableRows().find(r => r.effectNodeId === singleRow.effectNodeId)?.isSingleCondition).toBe(false);
+
+    // Canvas: inline group toggle, Focus Chain & Search match dimming
+    comp.centerView.set('canvas');
+    fixture.detectChanges();
+    const grpNode = comp.doc().nodes.find(n => n.kind === 'group')!;
+    const origComb = grpNode.group!.combinator;
+    comp.toggleGroupCombinatorInline(grpNode.id, new MouseEvent('click'));
+    expect(comp.doc().nodes.find(n => n.id === grpNode.id)!.group!.combinator).not.toBe(origComb);
+    comp.toggleGroupNegateInline(grpNode.id, new MouseEvent('click'));
+    expect(comp.doc().nodes.find(n => n.id === grpNode.id)!.group!.negate).toBe(true);
+
+    comp.focusChainOnly.set(true);
+    comp.canvasSearch.set('vat');
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(comp.searchMatchNodeIds()?.size).toBeGreaterThan(0);
+    expect(el.querySelectorAll('.vr-node.dimmed').length).toBeGreaterThan(0);
+    comp.focusChainOnly.set(false);
+    comp.canvasSearch.set('');
+
+    // Live Test click-to-rule & + Rule shortcut
+    comp.focusRuleForTargetField('vatNumber', 'required');
+    expect(comp.selectedNode()?.kind).toBe('effect');
+    comp.openQuickRuleForField('poNumber');
+    expect(comp.quickRuleOpen()).toBe(true);
+    expect(comp.quickTargetFieldId()).toBe('poNumber');
+
+    // Audit 1-click fixes: mute conflicting & remap unmapped field
+    comp.loadPreset('conflict-cycle-demo');
+    fixture.detectChanges();
+    const conflictDiag = comp.diagnostics().find(d => d.kind === 'contradiction')!;
+    expect(conflictDiag).toBeTruthy();
+    comp.muteConflictingEffect(conflictDiag);
+    fixture.detectChanges();
+    expect(comp.diagnostics().some(d => d.kind === 'contradiction' && d.severity === 'error')).toBe(false);
+
+    comp.openIoDrawer('import-fields');
+    comp.importText.set(`export interface PartialDemo {\n  employmentType: string;\n  requiresSecurityReview: boolean;\n}`);
+    comp.applyFieldsJsonImport();
+    fixture.detectChanges();
+    expect(comp.diagnostics().some(d => d.kind === 'unmapped-field' && d.fieldIds.includes('agencyName'))).toBe(true);
+    comp.remapMissingField('agencyName', 'employmentType');
+    fixture.detectChanges();
+    expect(comp.diagnostics().some(d => d.kind === 'unmapped-field' && d.fieldIds.includes('agencyName'))).toBe(false);
   });
 });

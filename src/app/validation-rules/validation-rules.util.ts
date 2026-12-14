@@ -1989,7 +1989,7 @@ export function detectRuleDiagnostics(
         if (srcFieldId === targetFieldId) {
           const label = fieldById.get(srcFieldId)?.label ?? srcFieldId;
           diagnostics.push({
-            id: `diag-self-${condNode.id}-${tgt.id}-${srcFieldId}`,
+            id: `diag-self-${condNode.id}-${eff.id}-${tgt.id}-${srcFieldId}`,
             severity: 'warning',
             kind: 'self-dependency',
             title: `Self-referential rule on ${label}`,
@@ -2713,6 +2713,106 @@ export interface QuickRuleSpec {
   setValue?: string;
   targetFieldId: string;
   message?: string;
+  elseEffectType?: RuleEffectKind;
+  elseSetValue?: string;
+  elseMessage?: string;
+}
+
+export type RulePatternId = 'conditional-required' | 'show-hide-else' | 'cross-field-range' | 'regex-format' | 'auto-default';
+
+export interface RulePatternTemplate {
+  id: RulePatternId;
+  label: string;
+  description: string;
+}
+
+export const RULE_PATTERN_TEMPLATES: RulePatternTemplate[] = [
+  { id: 'conditional-required', label: 'Conditional Required', description: 'When field A matches, make field B required' },
+  { id: 'show-hide-else', label: 'Show / Hide Toggle (Else)', description: 'When flag is true make field optional, else hide it' },
+  { id: 'cross-field-range', label: 'Cross-Field Comparison', description: 'Flag error when end/total field is less than start/min field' },
+  { id: 'regex-format', label: 'Format / Regex Check', description: 'Enforce a regex pattern when field is provided' },
+  { id: 'auto-default', label: 'Auto-Set Default Value', description: 'Automatically populate target field when trigger is met' },
+];
+
+/** Builds a ready-to-wire QuickRuleSpec tailored to the user's current schema fields. */
+export function buildRulePatternSpec(
+  patternId: RulePatternId,
+  fields: readonly RuleFieldDef[],
+  preferredFieldId?: string | null
+): QuickRuleSpec | null {
+  if (fields.length === 0) return null;
+  const primary = (preferredFieldId ? fields.find(f => f.id === preferredFieldId) : undefined) ?? fields[0];
+  const secondary = fields.find(f => f.id !== primary.id) ?? primary;
+
+  switch (patternId) {
+    case 'conditional-required': {
+      const boolOrEnum = fields.find(f => f.type === 'boolean' || (f.enumValues?.length ?? 0) > 0) ?? primary;
+      const tgt = fields.find(f => f.id !== boolOrEnum.id) ?? secondary;
+      return {
+        sourceFieldId: boolOrEnum.id,
+        operator: boolOrEnum.type === 'boolean' ? 'isTrue' : 'equals',
+        value: boolOrEnum.enumValues?.[0] ?? '',
+        effectType: 'required',
+        targetFieldId: tgt.id,
+        message: `${tgt.label} is required when ${boolOrEnum.label} is set.`,
+      };
+    }
+    case 'show-hide-else': {
+      const toggle = fields.find(f => f.type === 'boolean') ?? primary;
+      const tgt = fields.find(f => f.id !== toggle.id) ?? secondary;
+      return {
+        sourceFieldId: toggle.id,
+        operator: toggle.type === 'boolean' ? 'isTrue' : 'isNotEmpty',
+        value: '',
+        effectType: 'optional',
+        elseEffectType: 'hidden',
+        targetFieldId: tgt.id,
+      };
+    }
+    case 'cross-field-range': {
+      const dates = fields.filter(f => f.type === 'date' || f.type === 'datetime' || f.type === 'time');
+      const nums = fields.filter(f => f.type === 'number' || f.type === 'integer' || f.type === 'decimal');
+      const pair = dates.length >= 2 ? dates : nums.length >= 2 ? nums : [primary, secondary];
+      const startF = pair[0];
+      const endF = pair[1] ?? pair[0];
+      return {
+        sourceFieldId: endF.id,
+        operator: 'lt',
+        value: '',
+        compareMode: 'field',
+        compareFieldId: startF.id,
+        effectType: 'customError',
+        setValue: `${endF.label} cannot be less than ${startF.label}`,
+        message: `{label} cannot be less than {otherLabel}.`,
+        targetFieldId: endF.id,
+      };
+    }
+    case 'regex-format': {
+      const strF = fields.find(f => f.type === 'string' && f.id !== primary.id) ?? fields.find(f => f.type === 'string') ?? primary;
+      return {
+        sourceFieldId: strF.id,
+        operator: 'isNotEmpty',
+        value: '',
+        effectType: 'pattern',
+        setValue: '^[A-Z0-9-]{3,}$',
+        message: `${strF.label} must contain 3+ uppercase letters/digits.`,
+        targetFieldId: strF.id,
+      };
+    }
+    case 'auto-default': {
+      const trig = fields.find(f => f.type === 'boolean') ?? primary;
+      const tgt = fields.find(f => f.id !== trig.id) ?? secondary;
+      const defVal = tgt.enumValues?.[0] ?? (tgt.type === 'boolean' ? 'true' : tgt.type === 'number' || tgt.type === 'integer' ? '1' : 'AUTO');
+      return {
+        sourceFieldId: trig.id,
+        operator: trig.type === 'boolean' ? 'isTrue' : 'isNotEmpty',
+        value: '',
+        effectType: 'setValue',
+        setValue: defVal,
+        targetFieldId: tgt.id,
+      };
+    }
+  }
 }
 
 export interface ParsedQuickRuleResult {
@@ -2993,6 +3093,9 @@ export function createQuickRuleTriplet(
   }
 
   const needsVal = ['setValue', 'min', 'max', 'minLength', 'maxLength', 'pattern', 'customError', 'warning'].includes(spec.effectType);
+  const elseNeedsVal = spec.elseEffectType
+    ? ['setValue', 'min', 'max', 'minLength', 'maxLength', 'pattern', 'customError', 'warning'].includes(spec.elseEffectType)
+    : false;
   addedNodes.push({
     id: effectId,
     kind: 'effect',
@@ -3009,6 +3112,9 @@ export function createQuickRuleTriplet(
             : (spec.message ?? ''),
       enabled: true,
       priority: 100,
+      ...(spec.elseEffectType ? { elseEffectType: spec.elseEffectType } : {}),
+      ...(spec.elseEffectType && elseNeedsVal ? { elseSetValue: spec.elseSetValue ?? '' } : {}),
+      ...(spec.elseMessage ? { elseMessage: spec.elseMessage } : {}),
     },
   });
 

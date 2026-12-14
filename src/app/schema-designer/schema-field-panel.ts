@@ -89,9 +89,12 @@ import {
           @let eff = fieldStates()[field.id];
           <div
             class="sfp-row"
+            draggable="true"
             [class.selected]="selectedFieldId() === field.id"
             [class.is-hidden]="eff?.hidden"
             [class.is-conflict]="eff?.conflict"
+            title="Drag onto canvas to create a Condition or Target, or right-click for actions"
+            (dragstart)="onFieldDragStart($event, field)"
             (contextmenu)="fieldContextMenu.emit({ event: $event, field })">
             <div class="sfp-row-head">
               <button
@@ -239,6 +242,7 @@ export class SchemaFieldPanelComponent {
   readonly updateField = output<RuleFieldDef>();
   readonly removeField = output<string>();
   readonly fieldContextMenu = output<{ event: MouseEvent; field: RuleFieldDef }>();
+  readonly fieldDragStart = output<RuleFieldDef>();
 
   readonly filterQuery = signal('');
   readonly addOpen = signal(false);
@@ -264,6 +268,15 @@ export class SchemaFieldPanelComponent {
         f.type.toLowerCase().includes(q)
     );
   });
+
+  onFieldDragStart(event: DragEvent, field: RuleFieldDef): void {
+    this.fieldDragStart.emit(field);
+    if (event.dataTransfer) {
+      event.dataTransfer.setData('application/x-vr-field', field.id);
+      event.dataTransfer.setData('text/plain', field.id);
+      event.dataTransfer.effectAllowed = 'copy';
+    }
+  }
 
   submitNewField(): void {
     const rawName = this.newFieldName().trim();

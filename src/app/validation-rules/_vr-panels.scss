@@ -64,12 +64,52 @@
 .vr-diff-copy { gap: 2px; span { color: var(--dt-text-muted); word-break: break-word; } }
 .vr-tbl-val { width: 96px; min-width: 72px; }
 .vr-tbl-msg { width: 140px; min-width: 96px; }
+.vr-canvas-search { width: 112px; min-height: 26px; padding: 2px 8px; border-radius: var(--dt-radius-pill); }
+.vr-quick-extra-list { display: flex; flex-direction: column; gap: 6px; padding: 6px 8px; border-left: 2px solid var(--dt-accent); background: var(--dt-surface); border-radius: var(--dt-radius-sm); }
+.vr-node.dimmed, .vr-wire.dimmed { opacity: 0.2; }
+.vr-node.search-hit { box-shadow: 0 0 0 2px var(--dt-warning); }
+.vr-node-inline-edit { display: flex; gap: 4px; padding: 2px 8px 0; }
+.vr-node-inline-ctrl { flex: 1; min-width: 0; min-height: 24px; padding: 2px 5px; font-size: var(--dt-font-xs); }
+.vr-node-inline-pill {
+  flex: none; padding: 1px 6px; border-radius: var(--dt-radius-pill); border: 1px solid var(--dt-border); background: var(--dt-surface-2); color: var(--dt-text-muted); font-family: var(--dt-code-font); font-weight: 700; cursor: pointer;
+  &.active { border-color: var(--dt-accent); background: var(--dt-accent-soft); color: var(--dt-accent-text); }
+  &:hover { border-color: var(--dt-accent); color: var(--dt-accent-text); }
+}
+.vr-chip-btn { cursor: pointer; &:hover { border-color: var(--dt-accent); } }
+.vr-effect-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+  padding: 6px;
+  border-radius: var(--dt-radius-md);
+  border: 1px solid var(--dt-border);
+  background: var(--dt-surface);
+}
+.vr-effect-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 28px;
+  padding: 3px 6px;
+  border-radius: var(--dt-radius-sm);
+  border: 1px solid var(--dt-border);
+  background: var(--dt-surface-2);
+  color: var(--dt-text-muted);
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  &:hover:not(.active) { border-color: var(--dt-border-strong); background: var(--dt-surface-header); color: var(--dt-text); }
+  &.active { border-color: var(--dt-accent); background: var(--dt-accent-soft); color: var(--dt-accent-text); font-weight: 700; }
+}
 
 @media (max-width: 760px) {
   app-validation-rules {
     .vr-inline-field, .vr-preset-select, .vr-name-input { max-width: 100%; min-width: 0; }
     .vr-mini-btn, .vr-node-del { min-width: var(--dt-touch-min); min-height: var(--dt-touch-min); }
-    .vr-ctrl, .vr-add-chip, .vr-table-btn, .vr-port, .vr-choice-chip, .vr-node-prio-chip, .vr-edge-del, .vr-scenario-apply, .vr-scenario-del {
+    .vr-ctrl, .vr-add-chip, .vr-table-btn, .vr-port, .vr-choice-chip, .vr-effect-chip, .vr-node-prio-chip, .vr-node-inline-pill, .vr-edge-del, .vr-scenario-apply, .vr-scenario-del {
       min-height: var(--dt-touch-min);
     }
   }

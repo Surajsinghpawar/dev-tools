@@ -48,6 +48,7 @@ import {
   buildDefaultTestValues,
   buildPlainEnglishExpression,
   buildPlainEnglishRuleList,
+  buildRulePatternSpec,
   buildRuleTableRows,
   BUILTIN_VALIDATION_PRESETS,
   canConnectRuleNodes,
@@ -62,13 +63,17 @@ import {
   parseArrayFieldPath,
   parseQuickRuleSentence,
   parseValidationDoc,
+  QuickConditionSpec,
   RULE_NODE_PORT_Y,
   RULE_NODE_WIDTH,
+  RULE_PATTERN_TEMPLATES,
+  RuleDiagnostic,
   RuleEffectKind,
   RuleFieldDef,
   RuleFieldType,
   RuleGroupCombinator,
   RuleOperator,
+  RulePatternId,
   SavedTestScenario,
   serializeValidationDoc,
   ValidationBlockKind,
@@ -85,6 +90,7 @@ interface RenderedRuleWire {
   error: boolean;
   muted?: boolean;
   chainHit?: boolean;
+  dimmed?: boolean;
 }
 
 @Component({
@@ -119,14 +125,20 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
   }
 
   readonly presets = BUILTIN_VALIDATION_PRESETS;
+  readonly patternTemplates = RULE_PATTERN_TEMPLATES;
   readonly nodeWidth = RULE_NODE_WIDTH;
 
   readonly doc = signal<ValidationRuleDocument>(this.cloneDoc(BUILTIN_VALIDATION_PRESETS[0].doc));
   readonly selectedPresetId = signal<string>(BUILTIN_VALIDATION_PRESETS[0].id);
   readonly selectedNodeId = signal<string>('g_and');
+  readonly selectedNodeIds = signal<Set<string>>(new Set(['g_and']));
   readonly selectedFieldId = signal<string | null>('accountType');
   readonly wiringFromNodeId = signal<string | null>(null);
   readonly pointerPos = signal<{ x: number; y: number } | null>(null);
+  readonly focusChainOnly = signal(false);
+  readonly canvasSearch = signal('');
+  readonly draggedFieldId = signal<string | null>(null);
+  readonly remapTargetByDiag = signal<Record<string, string>>({});
 
   readonly centerView = signal<'canvas' | 'table' | 'sql' | 'angular' | 'server'>('canvas');
   readonly serverTarget = signal<'typescript' | 'csharp' | 'spec'>('typescript');
@@ -155,6 +167,10 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
   readonly quickCompareFieldId = signal('');
   readonly quickEffectType = signal<RuleEffectKind>('required');
   readonly quickSetValue = signal('');
+  readonly quickCombinator = signal<RuleGroupCombinator>('AND');
+  readonly quickExtraConditions = signal<QuickConditionSpec[]>([]);
+  readonly quickElseEffectType = signal<RuleEffectKind | ''>('');
+  readonly quickElseSetValue = signal('');
   readonly quickRuleError = signal('');
 
   readonly realFormMode = signal(true);
@@ -188,15 +204,38 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
     nodeId: string;
     startX: number;
     startY: number;
-    origX: number;
-    origY: number;
+    origPositions: Map<string, { x: number; y: number }>;
     moved: boolean;
     origDoc: ValidationRuleDocument;
   } | null = null;
   private panCanvasState: { startX: number; startY: number; origPanX: number; origPanY: number } | null = null;
+  private wireDragState: { fromNodeId: string; startX: number; startY: number; dragged: boolean } | null = null;
+  private suppressNextPortClick = false;
   private seq = 200;
 
   readonly expandedTableRowIds = signal<Set<string>>(new Set());
+
+  readonly searchMatchNodeIds = computed<Set<string> | null>(() => {
+    const q = this.canvasSearch().trim().toLowerCase();
+    if (!q) return null;
+    const hits = new Set<string>();
+    for (const n of this.doc().nodes) {
+      const hay = [
+        this.nodeSummaryTitle(n),
+        this.nodeSubtitle(n),
+        n.condition?.fieldId,
+        n.condition?.compareFieldId,
+        n.target?.fieldId,
+        n.effect?.message,
+        n.group?.label,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      if (hay.includes(q)) hits.add(n.id);
+    }
+    return hits;
+  });
 
   readonly evalResult = computed(() => evaluateValidationRules(this.doc()));
   readonly diagnostics = computed(() => detectRuleDiagnostics(this.doc(), this.evalResult()));
@@ -423,6 +462,9 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
         (from.kind === 'effect' && from.effect?.enabled === false) ||
         (to.kind === 'effect' && to.effect?.enabled === false);
       const chainEdges = this.selectedChainIds().edges;
+      const focusDim = this.focusChainOnly() && chainEdges.size > 0 && !chainEdges.has(e.id);
+      const searchHits = this.searchMatchNodeIds();
+      const searchDim = searchHits !== null && !searchHits.has(from.id) && !searchHits.has(to.id);
       wires.push({
         id: e.id,
         path: geom.path,
@@ -432,6 +474,7 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
         error: hasDiagError,
         muted: isMuted,
         chainHit: chainEdges.has(e.id),
+        dimmed: focusDim || searchDim,
       });
     }
     return wires;
@@ -534,7 +577,7 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
 
     if (typeof window !== 'undefined') {
       const onMove = (ev: PointerEvent) => this.handleWindowPointerMove(ev);
-      const onUp = () => this.handleWindowPointerUp();
+      const onUp = (ev: PointerEvent) => this.handleWindowPointerUp(ev);
       window.addEventListener('pointermove', onMove);
       window.addEventListener('pointerup', onUp);
       this.destroyRef.onDestroy(() => {
@@ -917,20 +960,158 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
     return canConnectRuleNodes(this.doc().nodes, this.doc().edges, fromId, node.id, this.allowCycleEdges()).ok;
   }
 
+  onOutputPortPointerDown(nodeId: string, ev: PointerEvent): void {
+    ev.stopPropagation();
+    this.wireDragState = { fromNodeId: nodeId, startX: ev.clientX, startY: ev.clientY, dragged: false };
+  }
+
+  onOutputPortClick(nodeId: string, ev: Event): void {
+    if (this.suppressNextPortClick) {
+      this.suppressNextPortClick = false;
+      ev.stopPropagation();
+      return;
+    }
+    this.startWiring(nodeId, ev);
+  }
+
+  onInputPortPointerUp(targetNodeId: string, ev: PointerEvent): void {
+    if (!this.wireDragState || !this.wireDragState.dragged) return;
+    ev.stopPropagation();
+    const fromId = this.wireDragState.fromNodeId;
+    this.wireDragState = null;
+    this.suppressNextPortClick = true;
+    setTimeout(() => (this.suppressNextPortClick = false), 0);
+    this.wiringFromNodeId.set(fromId);
+    this.completeWiring(targetNodeId, ev);
+  }
+
+  onCanvasDragOver(ev: DragEvent): void {
+    ev.preventDefault();
+    if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'copy';
+  }
+
+  onCanvasDrop(ev: DragEvent): void {
+    ev.preventDefault();
+    const fieldId = ev.dataTransfer?.getData('application/x-vr-field') || this.draggedFieldId();
+    this.draggedFieldId.set(null);
+    if (!fieldId) return;
+    const field = this.doc().fields.find(f => f.id === fieldId);
+    if (!field) return;
+    const pt = this.clientToStagePoint(ev);
+    this.ctxMenu.open(ev, {
+      title: `Drop Field: ${field.label}`,
+      items: [
+        {
+          label: `+ Add Condition (${field.label})`,
+          icon: 'filter_alt',
+          action: () => this.addBlock('condition', { fieldId: field.id, x: pt.x, y: pt.y }),
+        },
+        {
+          label: `+ Add Target (${field.label})`,
+          icon: 'gps_fixed',
+          action: () => this.addBlock('target', { fieldId: field.id, x: pt.x, y: pt.y }),
+        },
+        { kind: 'separator' },
+        {
+          label: `Open Quick Rule for ${field.label}`,
+          icon: 'bolt',
+          action: () => this.openQuickRuleForField(field.id),
+        },
+      ],
+    });
+  }
+
+  private openDropWireMenu(fromId: string, ev: PointerEvent, pt: { x: number; y: number }): void {
+    const fromNode = this.doc().nodes.find(n => n.id === fromId);
+    if (!fromNode) return;
+    const items: ContextMenuItem[] = [];
+    if (fromNode.kind === 'condition' || fromNode.kind === 'group') {
+      items.push(
+        { label: '→ + AND Group', icon: 'join_inner', action: () => this.addBlock('group', { combinator: 'AND', connectFromId: fromId, x: pt.x, y: pt.y }) },
+        { label: '→ + OR Group', icon: 'alt_route', action: () => this.addBlock('group', { combinator: 'OR', connectFromId: fromId, x: pt.x, y: pt.y }) },
+        { kind: 'separator' },
+        { label: '→ + Required Effect', icon: 'star', action: () => this.addBlock('effect', { effectType: 'required', connectFromId: fromId, x: pt.x, y: pt.y }) },
+        { label: '→ + Disabled Effect', icon: 'block', action: () => this.addBlock('effect', { effectType: 'disabled', connectFromId: fromId, x: pt.x, y: pt.y }) },
+        { label: '→ + Read-Only Effect', icon: 'lock', action: () => this.addBlock('effect', { effectType: 'readonly', connectFromId: fromId, x: pt.x, y: pt.y }) },
+        { label: '→ + Hidden Effect', icon: 'visibility_off', action: () => this.addBlock('effect', { effectType: 'hidden', connectFromId: fromId, x: pt.x, y: pt.y }) },
+        { label: '→ + Set Value Effect', icon: 'edit_note', action: () => this.addBlock('effect', { effectType: 'setValue', connectFromId: fromId, x: pt.x, y: pt.y }) }
+      );
+    } else if (fromNode.kind === 'effect') {
+      for (const f of this.doc().fields) {
+        items.push({
+          label: `→ Target: ${f.label}`,
+          icon: 'gps_fixed',
+          action: () => this.addBlock('target', { fieldId: f.id, connectFromId: fromId, x: pt.x, y: pt.y }),
+        });
+      }
+    }
+    if (items.length > 0) {
+      this.ctxMenu.open(ev, { title: `Wire from ${this.nodeSummaryTitle(fromNode)}`, items });
+    }
+  }
+
+  selectNode(nodeId: string, ev?: MouseEvent): void {
+    ev?.stopPropagation();
+    if (ev?.shiftKey) {
+      this.selectedNodeIds.update(set => {
+        const next = new Set(set);
+        if (next.has(nodeId)) next.delete(nodeId);
+        else next.add(nodeId);
+        return next;
+      });
+    } else {
+      this.selectedNodeIds.set(new Set([nodeId]));
+    }
+    this.selectedNodeId.set(nodeId);
+  }
+
   onNodePointerDown(node: ValidationBlockNode, ev: PointerEvent): void {
     const target = ev.target as HTMLElement | null;
-    if (target?.closest('button')) return;
+    if (target?.closest('button, input, select')) return;
     ev.stopPropagation();
+    if (ev.shiftKey) {
+      this.selectedNodeIds.update(set => {
+        const next = new Set(set);
+        next.add(node.id);
+        return next;
+      });
+    } else if (!this.selectedNodeIds().has(node.id)) {
+      this.selectedNodeIds.set(new Set([node.id]));
+    }
     this.selectedNodeId.set(node.id);
+    const activeIds = this.selectedNodeIds().has(node.id) ? this.selectedNodeIds() : new Set([node.id]);
+    const origPositions = new Map<string, { x: number; y: number }>();
+    for (const n of this.doc().nodes) {
+      if (activeIds.has(n.id)) origPositions.set(n.id, { x: n.x, y: n.y });
+    }
     this.dragNodeState = {
       nodeId: node.id,
       startX: ev.clientX,
       startY: ev.clientY,
-      origX: node.x,
-      origY: node.y,
+      origPositions,
       moved: false,
       origDoc: this.cloneDoc(this.doc()),
     };
+  }
+
+  toggleGroupCombinatorInline(nodeId: string, ev: Event): void {
+    ev.stopPropagation();
+    const cur = this.doc();
+    const nextNodes = cur.nodes.map(n =>
+      n.id === nodeId && n.group
+        ? { ...n, group: { ...n.group, combinator: (n.group.combinator === 'AND' ? 'OR' : 'AND') as RuleGroupCombinator } }
+        : n
+    );
+    this.commitDoc({ ...cur, nodes: nextNodes });
+  }
+
+  toggleGroupNegateInline(nodeId: string, ev: Event): void {
+    ev.stopPropagation();
+    const cur = this.doc();
+    const nextNodes = cur.nodes.map(n =>
+      n.id === nodeId && n.group ? { ...n, group: { ...n.group, negate: !n.group.negate } } : n
+    );
+    this.commitDoc({ ...cur, nodes: nextNodes });
   }
 
   startCanvasPan(ev: PointerEvent): void {
@@ -1020,6 +1201,47 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
     }
   }
 
+  addQuickExtraCondition(): void {
+    const fields = this.doc().fields;
+    if (fields.length === 0) return;
+    const f = fields[1] ?? fields[0];
+    const ops = getOperatorsForField(f);
+    this.quickExtraConditions.update(list => [
+      ...list,
+      {
+        sourceFieldId: f.id,
+        operator: ops[0]?.value ?? 'equals',
+        value: f.enumValues?.[0] ?? '',
+        compareMode: 'constant',
+      },
+    ]);
+  }
+
+  updateQuickExtraCondition(idx: number, patch: Partial<QuickConditionSpec>): void {
+    const fields = this.doc().fields;
+    this.quickExtraConditions.update(list =>
+      list.map((c, i) => {
+        if (i !== idx) return c;
+        const merged = { ...c, ...patch };
+        if (patch.sourceFieldId && !patch.operator) {
+          const fld = fields.find(f => f.id === patch.sourceFieldId);
+          const ops = getOperatorsForField(fld);
+          if (!ops.some(o => o.value === merged.operator)) {
+            merged.operator = ops[0]?.value ?? 'equals';
+          }
+          if (fld?.enumValues?.length && patch.value === undefined) {
+            merged.value = fld.enumValues[0];
+          }
+        }
+        return merged;
+      })
+    );
+  }
+
+  removeQuickExtraCondition(idx: number): void {
+    this.quickExtraConditions.update(list => list.filter((_, i) => i !== idx));
+  }
+
   addQuickRule(): void {
     const fields = this.doc().fields;
     const sourceFieldId = this.quickSourceFieldId() || fields[0]?.id;
@@ -1029,6 +1251,8 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
       return;
     }
     this.quickRuleError.set('');
+    const extra = this.quickExtraConditions();
+    const elseEff = this.quickElseEffectType();
     const created = createQuickRuleTriplet(
       this.doc(),
       {
@@ -1037,16 +1261,188 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
         value: this.quickValue(),
         compareMode: this.quickCompareMode(),
         compareFieldId: this.quickCompareFieldId() || fields[1]?.id || fields[0]?.id,
+        ...(extra.length > 0 ? { additionalConditions: extra, combinator: this.quickCombinator() } : {}),
         effectType: this.quickEffectType(),
         setValue: this.quickSetValue(),
         targetFieldId,
+        ...(elseEff ? { elseEffectType: elseEff, elseSetValue: this.quickElseSetValue() } : {}),
       },
       () => this.nextUniqueId('vr')
     );
     this.commitDoc(created.doc);
     this.selectedNodeId.set(created.ids.effectId);
+    this.selectedNodeIds.set(new Set([created.ids.effectId]));
+    this.quickExtraConditions.set([]);
+    this.quickElseEffectType.set('');
+    this.quickElseSetValue.set('');
     this.flashCopyNote('Added & wired rule!');
     setTimeout(() => this.fitToView(), 0);
+  }
+
+  insertRulePattern(patternId: RulePatternId): void {
+    if (!patternId) return;
+    const spec = buildRulePatternSpec(patternId, this.doc().fields, this.selectedFieldId());
+    if (!spec) {
+      this.flashCopyNote('Add at least one field first.');
+      return;
+    }
+    const created = createQuickRuleTriplet(this.doc(), spec, () => this.nextUniqueId('vr'));
+    this.commitDoc(created.doc);
+    this.selectedNodeId.set(created.ids.effectId);
+    this.selectedNodeIds.set(new Set([created.ids.effectId]));
+    this.centerView.set('canvas');
+    this.flashCopyNote('Inserted rule pattern!');
+    setTimeout(() => this.fitToView(), 0);
+  }
+
+  addConditionToRule(effectNodeId: string): void {
+    const cur = this.doc();
+    const effNode = cur.nodes.find(n => n.id === effectNodeId && n.kind === 'effect');
+    if (!effNode) return;
+    const incomingEdges = cur.edges.filter(e => e.toNodeId === effectNodeId);
+    const incomingNodes = incomingEdges
+      .map(e => cur.nodes.find(n => n.id === e.fromNodeId))
+      .filter((n): n is ValidationBlockNode => Boolean(n));
+
+    const f = cur.fields[0];
+    if (!f) return;
+    const condId = this.nextUniqueId('vr');
+    const newCond: ValidationBlockNode = {
+      id: condId,
+      kind: 'condition',
+      x: Math.max(20, effNode.x - 496),
+      y: effNode.y + 138,
+      condition: {
+        fieldId: f.id,
+        operator: f.type === 'boolean' ? 'isTrue' : 'equals',
+        value: f.enumValues?.[0] ?? '',
+      },
+    };
+
+    const existingGroup = incomingNodes.find(n => n.kind === 'group');
+    let nextNodes = [...cur.nodes, newCond];
+    let nextEdges = [...cur.edges];
+
+    if (existingGroup) {
+      nextEdges.push({ id: this.nextUniqueId('ve'), fromNodeId: condId, toNodeId: existingGroup.id });
+    } else if (incomingNodes.length === 1 && incomingNodes[0].kind === 'condition') {
+      const firstCond = incomingNodes[0];
+      const grpId = this.nextUniqueId('vr');
+      const grpNode: ValidationBlockNode = {
+        id: grpId,
+        kind: 'group',
+        x: Math.max(20, Math.round((firstCond.x + effNode.x) / 2)),
+        y: effNode.y,
+        group: { combinator: 'AND', label: 'AND Group' },
+      };
+      nextNodes.push(grpNode);
+      nextEdges = nextEdges.filter(e => !(e.fromNodeId === firstCond.id && e.toNodeId === effectNodeId));
+      nextEdges.push(
+        { id: this.nextUniqueId('ve'), fromNodeId: firstCond.id, toNodeId: grpId },
+        { id: this.nextUniqueId('ve'), fromNodeId: condId, toNodeId: grpId },
+        { id: this.nextUniqueId('ve'), fromNodeId: grpId, toNodeId: effectNodeId }
+      );
+    } else {
+      nextEdges.push({ id: this.nextUniqueId('ve'), fromNodeId: condId, toNodeId: effectNodeId });
+    }
+
+    this.commitDoc({ ...cur, nodes: nextNodes, edges: nextEdges });
+    const matchingRow = this.tableRows().find(r => r.effectNodeId === effectNodeId);
+    if (matchingRow) {
+      this.expandedTableRowIds.update(set => new Set(set).add(matchingRow.id));
+    }
+    this.flashCopyNote('Added condition to rule.');
+  }
+
+  addDefaultTableRule(): void {
+    const fields = this.doc().fields;
+    if (fields.length === 0) return;
+    const src = fields[0];
+    const tgt = fields[1] ?? fields[0];
+    const created = createQuickRuleTriplet(
+      this.doc(),
+      {
+        sourceFieldId: src.id,
+        operator: src.type === 'boolean' ? 'isTrue' : 'equals',
+        value: src.enumValues?.[0] ?? '',
+        effectType: 'required',
+        targetFieldId: tgt.id,
+      },
+      () => this.nextUniqueId('vr')
+    );
+    this.commitDoc(created.doc);
+    this.selectedNodeId.set(created.ids.effectId);
+    this.flashCopyNote('Added new rule row.');
+  }
+
+  focusRuleForTargetField(fieldId: string, effectType?: RuleEffectKind): void {
+    const d = this.doc();
+    const nodeById = new Map(d.nodes.map(n => [n.id, n]));
+    const evalStates = this.evalResult().nodeStates;
+    const candidates: ValidationBlockNode[] = [];
+    for (const e of d.edges) {
+      const eff = nodeById.get(e.fromNodeId);
+      const tgt = nodeById.get(e.toNodeId);
+      if (eff?.kind === 'effect' && tgt?.kind === 'target' && tgt.target?.fieldId === fieldId) {
+        if (!effectType || eff.effect?.effectType === effectType || eff.effect?.elseEffectType === effectType) {
+          candidates.push(eff);
+        }
+      }
+    }
+    const preferred = candidates.find(c => evalStates[c.id]?.active) ?? candidates[0];
+    if (preferred) {
+      this.selectedNodeIds.set(new Set([preferred.id]));
+      this.focusNodeFromOutside(preferred.id);
+      this.jumpToBlock(preferred.id);
+    }
+  }
+
+  openQuickRuleForField(fieldId: string): void {
+    this.quickRuleOpen.set(true);
+    this.quickTargetFieldId.set(fieldId);
+    if (!this.quickSourceFieldId()) {
+      const other = this.doc().fields.find(f => f.id !== fieldId) ?? this.doc().fields[0];
+      if (other) this.onQuickSourceFieldChange(other.id);
+    }
+    if (this.centerView() !== 'canvas' && this.centerView() !== 'table') {
+      this.centerView.set('canvas');
+    }
+  }
+
+  getRemapTargetForDiag(diag: RuleDiagnostic): string {
+    return this.remapTargetByDiag()[diag.id] || this.doc().fields[0]?.id || '';
+  }
+
+  setRemapTargetForDiag(diagId: string, fieldId: string): void {
+    this.remapTargetByDiag.update(m => ({ ...m, [diagId]: fieldId }));
+  }
+
+  remapMissingField(oldFieldId: string, newFieldId: string): void {
+    if (!oldFieldId || !newFieldId || oldFieldId === newFieldId) return;
+    const cur = this.doc();
+    const nextNodes = cur.nodes.map(n => {
+      if (n.kind === 'condition' && n.condition) {
+        const nextCond = { ...n.condition };
+        if (nextCond.fieldId === oldFieldId) nextCond.fieldId = newFieldId;
+        if (nextCond.compareFieldId === oldFieldId) nextCond.compareFieldId = newFieldId;
+        return { ...n, condition: nextCond };
+      }
+      if (n.kind === 'target' && n.target?.fieldId === oldFieldId) {
+        return { ...n, target: { fieldId: newFieldId } };
+      }
+      return n;
+    });
+    this.commitDoc({ ...cur, nodes: nextNodes });
+    this.flashCopyNote(`Remapped "${oldFieldId}" → "${newFieldId}"`);
+  }
+
+  muteConflictingEffect(diag: RuleDiagnostic): void {
+    const cur = this.doc();
+    const effIds = diag.nodeIds.filter(id => cur.nodes.some(n => n.id === id && n.kind === 'effect' && n.effect?.enabled !== false));
+    const targetEffId = effIds[effIds.length - 1];
+    if (!targetEffId) return;
+    this.updateEffectNode(targetEffId, { enabled: false });
+    this.flashCopyNote('Muted conflicting rule.');
   }
 
   buildFromEnglishSentence(): void {
@@ -1968,21 +2364,41 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
     if (this.dragNodeState) {
       const dx = (ev.clientX - this.dragNodeState.startX) / z;
       const dy = (ev.clientY - this.dragNodeState.startY) / z;
-      const nextX = Math.max(10, Math.round((this.dragNodeState.origX + dx) / 10) * 10);
-      const nextY = Math.max(10, Math.round((this.dragNodeState.origY + dy) / 10) * 10);
-      if (nextX !== this.dragNodeState.origX || nextY !== this.dragNodeState.origY) {
+      const snapDx = Math.round(dx / 10) * 10;
+      const snapDy = Math.round(dy / 10) * 10;
+      if (snapDx !== 0 || snapDy !== 0) {
         this.dragNodeState.moved = true;
       }
-      const targetId = this.dragNodeState.nodeId;
+      const positions = this.dragNodeState.origPositions;
       this.doc.update(cur => ({
         ...cur,
-        nodes: cur.nodes.map(n => (n.id === targetId ? { ...n, x: nextX, y: nextY } : n)),
+        nodes: cur.nodes.map(n => {
+          const orig = positions.get(n.id);
+          if (!orig) return n;
+          return {
+            ...n,
+            x: Math.max(10, orig.x + snapDx),
+            y: Math.max(10, orig.y + snapDy),
+          };
+        }),
       }));
     } else if (this.panCanvasState) {
       const dx = ev.clientX - this.panCanvasState.startX;
       const dy = ev.clientY - this.panCanvasState.startY;
       this.panX.set(Math.round(this.panCanvasState.origPanX + dx));
       this.panY.set(Math.round(this.panCanvasState.origPanY + dy));
+    } else if (this.wireDragState && this._canvasViewport?.nativeElement) {
+      if (!this.wireDragState.dragged && Math.hypot(ev.clientX - this.wireDragState.startX, ev.clientY - this.wireDragState.startY) > 8) {
+        this.wireDragState.dragged = true;
+        this.wiringFromNodeId.set(this.wireDragState.fromNodeId);
+      }
+      if (this.wireDragState.dragged) {
+        const rect = this._canvasViewport.nativeElement.getBoundingClientRect();
+        this.pointerPos.set({
+          x: (ev.clientX - rect.left - this.panX()) / z,
+          y: (ev.clientY - rect.top - this.panY()) / z,
+        });
+      }
     } else if (this.wiringFromNodeId() && this._canvasViewport?.nativeElement) {
       const rect = this._canvasViewport.nativeElement.getBoundingClientRect();
       this.pointerPos.set({
@@ -1992,7 +2408,7 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
     }
   }
 
-  private handleWindowPointerUp(): void {
+  private handleWindowPointerUp(ev?: PointerEvent): void {
     if (this.dragNodeState) {
       if (this.dragNodeState.moved) {
         this.history.push(this.dragNodeState.origDoc);
@@ -2000,6 +2416,21 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
       }
       this.dragNodeState = null;
       this.persistDoc(this.doc());
+    }
+    if (this.wireDragState) {
+      const drag = this.wireDragState;
+      this.wireDragState = null;
+      if (drag.dragged && ev && this._canvasViewport?.nativeElement) {
+        const rect = this._canvasViewport.nativeElement.getBoundingClientRect();
+        const inside =
+          ev.clientX >= rect.left && ev.clientX <= rect.right && ev.clientY >= rect.top && ev.clientY <= rect.bottom;
+        this.wiringFromNodeId.set(null);
+        this.suppressNextPortClick = true;
+        setTimeout(() => (this.suppressNextPortClick = false), 0);
+        if (inside) {
+          this.openDropWireMenu(drag.fromNodeId, ev, this.clientToStagePoint(ev));
+        }
+      }
     }
     this.panCanvasState = null;
   }
