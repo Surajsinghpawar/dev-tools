@@ -1,0 +1,1 @@
+import{a as z,i as oe,n as ie,r as le,t as ae}from"./chunk-DVeq2S50.js";export{ae as executeSqlBatch,oe as mountDataAsTable};
