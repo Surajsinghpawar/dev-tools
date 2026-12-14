@@ -1,6 +1,7 @@
 import { Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { EditorPanelComponent } from '../shared/editor-panel';
+import { readShareState, ToolHandoffService } from '../shared/tool-handoff';
 import { ToolShellComponent } from '../shared/tool-shell';
 import { buildOtpAuthUri, generateTotpCode, TotpAlgorithm } from './totp.util';
 
@@ -73,6 +74,7 @@ import { buildOtpAuthUri, generateTotpCode, TotpAlgorithm } from './totp.util';
 })
 export class TotpTool implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
+  private readonly handoff = inject(ToolHandoffService);
   readonly secret = signal('JBSWY3DPEHPK3PXP');
   readonly alg = signal<TotpAlgorithm>('SHA-1');
   readonly verifyCandidate = signal('');
@@ -90,6 +92,17 @@ export class TotpTool implements OnInit {
   });
 
   ngOnInit(): void {
+    const handed = this.handoff.consume('totp');
+    if (handed !== null) {
+      const trimmed = handed.trim();
+      const secretMatch = /[?&]secret=([A-Z2-7=]+)/i.exec(trimmed);
+      const nextSecret = secretMatch ? secretMatch[1] : trimmed.split(/\s+/)[0];
+      if (nextSecret) this.secret.set(nextSecret);
+    } else {
+      const shared = readShareState<{ secret?: string; alg?: TotpAlgorithm }>();
+      if (shared?.alg) this.alg.set(shared.alg);
+      if (typeof shared?.secret === 'string' && shared.secret) this.secret.set(shared.secret);
+    }
     void this.refresh();
     const id = setInterval(() => void this.refresh(), 1000);
     this.destroyRef.onDestroy(() => clearInterval(id));

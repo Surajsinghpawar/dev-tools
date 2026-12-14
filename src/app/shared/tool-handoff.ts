@@ -43,7 +43,14 @@ export class ToolHandoffService {
   /** Queues payload (and optional structured metadata) for target route and navigates immediately. */
   send(targetPath: string, payload: string, meta?: Record<string, unknown>): void {
     const canonical = normalizeToolPath(targetPath);
-    if (payload) this.pending.set(canonical, payload);
+    if (payload) {
+      this.pending.set(canonical, payload);
+      if (payload.trim() && meta?.['skipTimeTravel'] !== true) {
+        void import('../time-travel/time-travel.util')
+          .then(m => m.recordTimeTravelSnapshot({ toolPath: canonical, kind: 'handoff', payload }))
+          .catch(() => {});
+      }
+    }
     if (meta) this.pendingMeta.set(canonical, meta);
     else this.pendingMeta.delete(canonical);
     this.router.navigate(['/' + targetPath]);

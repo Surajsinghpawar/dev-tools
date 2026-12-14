@@ -230,7 +230,7 @@
           } @else {
             <div class="sa-findings-grid">
               @for (f of filteredFindings(); track f.id) {
-                <article class="sa-finding-card" [class]="f.severity">
+                <article class="sa-finding-card" [class]="f.severity" (contextmenu)="openFindingMenu($event, f)">
                   <div class="sa-finding-meta">
                     <span class="sa-sev-tag" [class]="f.severity">{{ f.severity.toUpperCase() }}</span>
                     <span class="sa-cat-tag">{{ f.category }}</span>
@@ -261,7 +261,7 @@
           @if (report().recommendedIndexes.length > 0) {
             <div class="sa-idx-cards">
               @for (ix of report().recommendedIndexes; track ix.id) {
-                <div class="sa-idx-card">
+                <div class="sa-idx-card" (contextmenu)="openIndexMenu($event, ix)">
                   <div class="sa-idx-head">
                     <strong>{{ ix.indexName }}</strong>
                     <button

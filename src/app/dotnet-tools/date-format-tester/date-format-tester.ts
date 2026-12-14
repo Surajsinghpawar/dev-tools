@@ -1,6 +1,7 @@
-import { Component, computed, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { EditorPanelComponent } from '../../shared/editor-panel';
+import { readShareState, ToolHandoffService } from '../../shared/tool-handoff';
 import { ToolShellComponent } from '../../shared/tool-shell';
 import {
   DATE_TOKEN_REFERENCE,
@@ -77,10 +78,28 @@ import {
     </app-tool-shell>
   `,
 })
-export class DateFormatTesterTool {
+export class DateFormatTesterTool implements OnInit {
+  private readonly handoff = inject(ToolHandoffService);
   readonly refRows = DATE_TOKEN_REFERENCE;
   readonly dotnetPattern = signal('ddd, dd MMM yyyy hh:mm:ss.fff tt zzz');
   readonly sampleIso = signal('2026-04-15T14:07:09.125Z');
+
+  ngOnInit(): void {
+    const handed = this.handoff.consume('date-format-tester');
+    if (handed !== null) {
+      const t = handed.trim();
+      const parsed = new Date(t);
+      if (!Number.isNaN(parsed.getTime()) && /\d{4}-\d{2}-\d{2}/.test(t)) {
+        this.sampleIso.set(t);
+      } else if (t) {
+        this.dotnetPattern.set(t);
+      }
+      return;
+    }
+    const shared = readShareState<{ dotnetPattern?: string; sampleIso?: string }>();
+    if (typeof shared?.dotnetPattern === 'string') this.dotnetPattern.set(shared.dotnetPattern);
+    if (typeof shared?.sampleIso === 'string') this.sampleIso.set(shared.sampleIso);
+  }
 
   readonly angularPattern = computed(() => translateDotnetToAngularDateFormat(this.dotnetPattern()));
   readonly parsed = computed(() => {

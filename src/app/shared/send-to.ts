@@ -1,6 +1,11 @@
-import { Component, ElementRef, HostListener, inject, input, signal } from '@angular/core';
+import { Component, computed, ElementRef, HostListener, inject, input, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
+import { Router } from '@angular/router';
+import { normalizeToolPath } from './favorites';
+import { resolveCompatibleTargets, TOOL_CATALOG } from './tool-catalog';
 import { HandoffTarget, ToolHandoffService } from './tool-handoff';
+
+const ECOSYSTEM_TARGET_PATHS = ['xray', 'node-pipeline', 'diff', 'data-shield', 'war-room'] as const;
 
 @Component({
   selector: 'app-send-to',
@@ -22,11 +27,22 @@ import { HandoffTarget, ToolHandoffService } from './tool-handoff';
       </button>
       @if (open() && payload()) {
         <div class="send-menu" role="menu">
-          @for (t of targets(); track t.path) {
+          @for (t of primaryTargets(); track t.path) {
             <button type="button" class="send-item" role="menuitem" (click)="send(t.path)">
               <mat-icon>{{ t.icon }}</mat-icon>
               <span>{{ t.label }}</span>
             </button>
+          }
+          @if (ecosystemTargets().length > 0) {
+            @if (primaryTargets().length > 0) {
+              <div class="send-divider" role="separator"><span>Ecosystem</span></div>
+            }
+            @for (t of ecosystemTargets(); track t.path) {
+              <button type="button" class="send-item" role="menuitem" (click)="send(t.path)">
+                <mat-icon>{{ t.icon }}</mat-icon>
+                <span>{{ t.label }}</span>
+              </button>
+            }
           }
         </div>
       }
@@ -101,15 +117,72 @@ import { HandoffTarget, ToolHandoffService } from './tool-handoff';
     .send-item mat-icon { font-size: 15px; width: 15px; height: 15px; color: var(--dt-accent-text); }
     .send-item:hover,
     .send-item:focus-visible { outline: none; background: var(--dt-surface-2); }
+    .send-divider {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin: 4px 6px 2px;
+      padding-top: 4px;
+      border-top: 1px solid var(--dt-border);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.4px;
+      text-transform: uppercase;
+      color: var(--dt-text-muted);
+    }
   `],
 })
 export class SendToMenuComponent {
   readonly payload = input<string>('');
   readonly targets = input<HandoffTarget[]>([]);
+  readonly sourceTool = input<string>('');
+  readonly includeEcosystem = input<boolean>(true);
   readonly open = signal(false);
 
   private readonly el = inject(ElementRef<HTMLElement>);
   private readonly handoff = inject(ToolHandoffService);
+  private readonly router = inject(Router, { optional: true });
+
+  readonly activeSourcePath = computed(() => {
+    const explicit = this.sourceTool().trim();
+    if (explicit) return normalizeToolPath(explicit);
+    const urlPath = (this.router?.url ?? '').split(/[?#]/, 1)[0].replace(/^\/+|\/+$/g, '');
+    return urlPath ? normalizeToolPath(urlPath) : '';
+  });
+
+  readonly primaryTargets = computed<HandoffTarget[]>(() => {
+    const explicit = this.targets();
+    if (explicit.length > 0) return explicit;
+    const active = this.activeSourcePath();
+    if (!active) return [];
+    const entry = TOOL_CATALOG.find(t => t.path === active);
+    if (!entry?.produces?.length) return [];
+    const seen = new Set<string>([active, ...ECOSYSTEM_TARGET_PATHS]);
+    const out: HandoffTarget[] = [];
+    for (const fmt of entry.produces) {
+      for (const cand of resolveCompatibleTargets(fmt, active)) {
+        if (seen.has(cand.path)) continue;
+        seen.add(cand.path);
+        out.push({ path: cand.path, label: cand.label, icon: cand.icon });
+        if (out.length >= 7) return out;
+      }
+    }
+    return out;
+  });
+
+  readonly ecosystemTargets = computed<HandoffTarget[]>(() => {
+    if (!this.includeEcosystem()) return [];
+    const active = this.activeSourcePath();
+    const used = new Set(this.primaryTargets().map(t => t.path));
+    if (active) used.add(active);
+    const out: HandoffTarget[] = [];
+    for (const p of ECOSYSTEM_TARGET_PATHS) {
+      if (used.has(p)) continue;
+      const entry = TOOL_CATALOG.find(t => t.path === p);
+      if (entry) out.push({ path: entry.path, label: entry.label, icon: entry.icon });
+    }
+    return out;
+  });
 
   toggle(event: Event): void {
     event.stopPropagation();

@@ -1,9 +1,3 @@
-import { DbColumn, parseSqlDdlToSchema } from '../schema-designer/db-schema.util';
-import {
-  JsonSchemaDocument,
-  JsonSchemaNode,
-  parseJsonSchemaOrDataToDoc,
-} from '../schema-designer/json-schema-designer.util';
 import {
   computeDagAutoLayout,
   DagEdgeRef,
@@ -11,20 +5,29 @@ import {
   topologicalSortDag,
   wouldDagEdgeCreateCycle,
 } from '../shared/dag-canvas.util';
+import {
+  buildDefaultTestValues,
+  defaultValueForField,
+  flattenJsonSchemaToRuleFields,
+  formatFieldLabel,
+  importFieldsFromDdlOrJson,
+  importFieldsFromJsonOrSchema,
+  RuleFieldDef,
+  RuleFieldSourceKind,
+  RuleFieldType,
+} from './validation-rules-import.util';
 
-export type RuleFieldType = 'string' | 'number' | 'integer' | 'boolean' | 'enum' | 'date' | 'array';
-
-export interface RuleFieldDef {
-  id: string;
-  name: string;
-  label: string;
-  type: RuleFieldType;
-  format?: string;
-  required?: boolean;
-  enumValues?: string[];
-  defaultValue?: unknown;
-  description?: string;
-}
+export {
+  buildDefaultTestValues,
+  defaultValueForField,
+  flattenJsonSchemaToRuleFields,
+  formatFieldLabel,
+  importFieldsFromDdlOrJson,
+  importFieldsFromJsonOrSchema,
+  type RuleFieldDef,
+  type RuleFieldSourceKind,
+  type RuleFieldType,
+};
 
 export type RuleOperator =
   | 'equals'
@@ -239,214 +242,7 @@ export function getOperatorsForField(field?: RuleFieldDef): RuleOperatorDef[] {
   return RULE_OPERATORS.filter(op => !op.types || op.types.includes(field.type));
 }
 
-export function defaultOperatorForField(field?: RuleFieldDef): RuleOperator {
-  if (!field) return 'equals';
-  if (field.type === 'boolean') return 'isTrue';
-  if (field.type === 'number' || field.type === 'integer') return 'gte';
-  return 'equals';
-}
-
-export function defaultValueForField(field?: RuleFieldDef): unknown {
-  if (!field) return '';
-  if (field.defaultValue !== undefined) return field.defaultValue;
-  if (field.type === 'boolean') return false;
-  if (field.type === 'number' || field.type === 'integer') return 0;
-  if (field.type === 'enum') return field.enumValues?.[0] ?? '';
-  if (field.type === 'date') return '2026-01-15';
-  if (field.type === 'array') return [];
-  return '';
-}
-
-export function buildDefaultTestValues(fields: readonly RuleFieldDef[]): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const f of fields) {
-    out[f.id] = defaultValueForField(f);
-  }
-  return out;
-}
-
-/** Flattens a Schema Designer `JsonSchemaDocument` into usable rule fields. */
-export function flattenJsonSchemaToRuleFields(doc: JsonSchemaDocument): RuleFieldDef[] {
-  const out: RuleFieldDef[] = [];
-
-  const visit = (node: JsonSchemaNode, prefix: string) => {
-    const path = prefix ? `${prefix}.${node.name}` : node.name;
-    if (node.type === 'object' && node.children.length > 0) {
-      for (const child of node.children) {
-        visit(child, node.id === doc.root.id ? '' : path);
-      }
-      return;
-    }
-
-    let type: RuleFieldType = 'string';
-    if (node.enumValues && node.enumValues.length > 0) {
-      type = 'enum';
-    } else if (node.type === 'boolean') {
-      type = 'boolean';
-    } else if (node.type === 'integer') {
-      type = 'integer';
-    } else if (node.type === 'number') {
-      type = 'number';
-    } else if (node.type === 'array') {
-      type = 'array';
-    } else if (node.format === 'date' || node.format === 'date-time') {
-      type = 'date';
-    }
-
-    out.push({
-      id: path,
-      name: path,
-      label: formatFieldLabel(node.name),
-      type,
-      format: node.format || undefined,
-      required: node.required,
-      enumValues: node.enumValues?.length ? [...node.enumValues] : undefined,
-      defaultValue: parseSchemaDefault(node.defaultValue, type),
-      description: node.description,
-    });
-  };
-
-  visit(doc.root, '');
-  return out;
-}
-
-/** Imports raw JSON Schema or sample JSON text via Schema Designer's parser into rule fields + initial test values. */
-export function importFieldsFromJsonOrSchema(rawText: string): {
-  fields: RuleFieldDef[];
-  testValues: Record<string, unknown>;
-} {
-  const parsed = parseJsonSchemaOrDataToDoc(rawText);
-  const fields = flattenJsonSchemaToRuleFields(parsed.doc);
-  if (fields.length === 0) {
-    throw new Error('No leaf properties found to turn into form fields.');
-  }
-  const testValues = buildDefaultTestValues(fields);
-  try {
-    const raw = JSON.parse(rawText);
-    if (raw && typeof raw === 'object' && !Array.isArray(raw) && !('properties' in raw) && !('$schema' in raw)) {
-      for (const f of fields) {
-        const val = readNestedRecordValue(raw as Record<string, unknown>, f.id);
-        if (val !== undefined) testValues[f.id] = val;
-      }
-    }
-  } catch {
-    // Ignore non-raw JSON sample case
-  }
-  return { fields, testValues };
-}
-
-function mapSqlTypeToRuleFieldType(col: DbColumn): RuleFieldType {
-  if (col.enumValues && col.enumValues.length > 0) return 'enum';
-  if (col.isArray) return 'array';
-  const upper = (col.type || '').toUpperCase();
-  if (/BOOL|^BIT$/.test(upper)) return 'boolean';
-  if (/\b(?:BIGINT|SMALLINT|TINYINT|INTEGER|INT|SERIAL|BIGSERIAL)\b/.test(upper)) return 'integer';
-  if (/\b(?:DECIMAL|NUMERIC|MONEY|FLOAT|DOUBLE|REAL|NUMBER)\b/.test(upper)) return 'number';
-  if (/\b(?:DATE|DATETIME|DATETIME2|TIMESTAMP|TIMESTAMPTZ|TIME)\b/.test(upper)) return 'date';
-  return 'string';
-}
-
-function parseSqlDefaultForRuleField(rawDefault: string | undefined, type: RuleFieldType): unknown {
-  if (rawDefault === undefined || rawDefault === '') return undefined;
-  const cleaned = rawDefault.trim().replace(/^['"]|['"]$/g, '');
-  if (/^(NULL|NOW\(\)|CURRENT_TIMESTAMP|GETDATE\(\)|SYSUTCDATETIME\(\))$/i.test(cleaned)) {
-    return undefined;
-  }
-  return parseSchemaDefault(cleaned, type);
-}
-
-/**
- * Imports fields from SQL `CREATE TABLE` DDL (multi-dialect), JSON Schema, or sample JSON payload.
- */
-export function importFieldsFromDdlOrJson(rawText: string): {
-  fields: RuleFieldDef[];
-  testValues: Record<string, unknown>;
-  sourceKind: 'sql-ddl' | 'json-schema' | 'json';
-} {
-  const trimmed = rawText.trim();
-  if (!trimmed) {
-    throw new Error('Paste JSON, JSON Schema, or SQL CREATE TABLE DDL first.');
-  }
-
-  const looksLikeSql = /\bCREATE\s+TABLE\b|\bALTER\s+TABLE\b/i.test(trimmed) && !trimmed.startsWith('{') && !trimmed.startsWith('[');
-  if (looksLikeSql) {
-    const schemaModel = parseSqlDdlToSchema(trimmed);
-    const tablesWithCols = schemaModel.tables.filter(t => t.columns.length > 0);
-    if (tablesWithCols.length === 0) {
-      throw new Error('No table columns found in SQL DDL.');
-    }
-    const multiTable = tablesWithCols.length > 1;
-    const fields: RuleFieldDef[] = [];
-    const seenIds = new Set<string>();
-
-    for (const tbl of tablesWithCols) {
-      for (const col of tbl.columns) {
-        const baseId = multiTable ? `${tbl.name}.${col.name}` : col.name;
-        const id = seenIds.has(baseId) ? `${tbl.name}_${col.name}` : baseId;
-        seenIds.add(id);
-        const type = mapSqlTypeToRuleFieldType(col);
-        fields.push({
-          id,
-          name: id,
-          label: multiTable ? `${formatFieldLabel(tbl.name)} ${formatFieldLabel(col.name)}` : formatFieldLabel(col.name),
-          type,
-          required: !col.nullable && !col.autoIncrement,
-          enumValues: col.enumValues?.length ? [...col.enumValues] : undefined,
-          defaultValue: parseSqlDefaultForRuleField(col.defaultValue, type),
-          description: col.comment,
-        });
-      }
-    }
-
-    return {
-      fields,
-      testValues: buildDefaultTestValues(fields),
-      sourceKind: 'sql-ddl',
-    };
-  }
-
-  const jsonRes = importFieldsFromJsonOrSchema(trimmed);
-  let sourceKind: 'json-schema' | 'json' = 'json';
-  try {
-    const obj = JSON.parse(trimmed) as Record<string, unknown>;
-    if (obj && typeof obj === 'object' && ('properties' in obj || '$schema' in obj)) {
-      sourceKind = 'json-schema';
-    }
-  } catch {
-    // fallback handled
-  }
-  return { ...jsonRes, sourceKind };
-}
-
-function readNestedRecordValue(obj: Record<string, unknown>, path: string): unknown {
-  const parts = path.split('.');
-  let cur: unknown = obj;
-  for (const part of parts) {
-    if (!cur || typeof cur !== 'object' || !(part in cur)) return undefined;
-    cur = (cur as Record<string, unknown>)[part];
-  }
-  return cur;
-}
-
-function parseSchemaDefault(raw: string | undefined, type: RuleFieldType): unknown {
-  if (raw === undefined || raw === '') return undefined;
-  if (type === 'boolean') return raw === 'true';
-  if (type === 'number' || type === 'integer') {
-    const n = Number(raw);
-    return Number.isFinite(n) ? n : undefined;
-  }
-  return raw;
-}
-
-export function formatFieldLabel(name: string): string {
-  const leaf = name.includes('.') ? name.split('.').pop() || name : name;
-  return leaf
-    .replace(/([a-z])([A-Z])/g, '$1 $2')
-    .replace(/[_-]+/g, ' ')
-    .replace(/^\w/, c => c.toUpperCase());
-}
-
-/** Checks whether connecting `fromNodeId -> toNodeId` is allowed by the Validation Rule port rules. */
+/** Returns the default condition operator tailored to a field's type. */
 export function canConnectRuleNodes(
   nodes: readonly ValidationBlockNode[],
   edges: readonly ValidationEdge[],

@@ -1,6 +1,7 @@
-import { Component, computed, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { EditorPanelComponent } from '../shared/editor-panel';
+import { readShareState, ToolHandoffService } from '../shared/tool-handoff';
 import { ToolShellComponent } from '../shared/tool-shell';
 import { analyzePasswordStrength, generateCryptoPassword, generatePassphrase } from './password-tool.util';
 
@@ -77,6 +78,7 @@ import { analyzePasswordStrength, generateCryptoPassword, generatePassphrase } f
   `,
 })
 export class PasswordTool implements OnInit {
+  private readonly handoff = inject(ToolHandoffService);
   readonly kind = signal<'password' | 'passphrase'>('password');
   readonly length = signal(20);
   readonly symbols = signal(true);
@@ -90,6 +92,18 @@ export class PasswordTool implements OnInit {
   });
 
   ngOnInit(): void {
+    const handed = this.handoff.consume('password-tool');
+    if (handed !== null && handed.trim()) {
+      this.batch.set(handed);
+      return;
+    }
+    const shared = readShareState<{ batch?: string; kind?: 'password' | 'passphrase'; length?: number }>();
+    if (shared?.kind) this.kind.set(shared.kind);
+    if (typeof shared?.length === 'number') this.length.set(shared.length);
+    if (typeof shared?.batch === 'string' && shared.batch) {
+      this.batch.set(shared.batch);
+      return;
+    }
     this.regenerate();
   }
 

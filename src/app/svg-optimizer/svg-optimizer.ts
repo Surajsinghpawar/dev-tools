@@ -7,6 +7,7 @@ import { ContextMenuItem, ContextMenuService } from '../shared/context-menu.serv
 import { downloadTextFile } from '../shared/download';
 import { EditorPanelComponent } from '../shared/editor-panel';
 import { OutputCopyVariant } from '../shared/output-actions';
+import { ToolHandoffService } from '../shared/tool-handoff';
 import { ToolShellComponent } from '../shared/tool-shell';
 import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
 import {
@@ -83,6 +84,7 @@ interface DragSession {
 export class SvgOptimizerTool implements OnInit {
   private readonly route = inject(ActivatedRoute, { optional: true });
   private readonly ctxMenu = inject(ContextMenuService);
+  private readonly handoff = inject(ToolHandoffService);
 
   @ViewChild('editorOverlay') editorOverlayRef?: ElementRef<SVGSVGElement>;
 
@@ -260,9 +262,12 @@ export class SvgOptimizerTool implements OnInit {
 
   ngOnInit(): void {
     const initMode = this.route?.snapshot.data?.['initialMode'] ?? this.route?.snapshot.queryParamMap?.get('mode');
+    const handed = this.handoff.consume('svg-optimizer') ?? this.handoff.consume('svg-editor');
     if (initMode === 'editor') {
       this.mode.set('editor');
-      this.svgInput.set(BLANK_SVG_DOC_TEMPLATE);
+      this.svgInput.set(handed && handed.trim() ? handed : BLANK_SVG_DOC_TEMPLATE);
+    } else if (handed !== null && handed.trim()) {
+      this.svgInput.set(handed);
     } else if (shouldAutoLoadExample('svg-optimizer')) {
       this.loadSample('figma');
     }

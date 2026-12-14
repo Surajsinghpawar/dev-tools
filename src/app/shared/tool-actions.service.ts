@@ -17,6 +17,7 @@ export interface ToolActionItem {
 @Injectable({ providedIn: 'root' })
 export class ToolActionsService {
   private readonly provider = signal<(() => ToolActionItem[]) | null>(null);
+  private readonly baseProvider = signal<(() => ToolActionItem[]) | null>(null);
   private readonly openGuideCounter = signal(0);
   readonly shortcutSheetOpen = signal(false);
 
@@ -31,9 +32,22 @@ export class ToolActionsService {
     });
   }
 
+  /** Registers fallback/ecosystem actions provided by ToolShellComponent without replacing tool-specific actions. */
+  registerBase(destroyRef: DestroyRef, providerFn: () => ToolActionItem[]): void {
+    this.baseProvider.set(providerFn);
+    destroyRef.onDestroy(() => {
+      if (this.baseProvider() === providerFn) {
+        this.baseProvider.set(null);
+      }
+    });
+  }
+
   getActiveActions(): ToolActionItem[] {
-    const fn = this.provider();
-    return fn ? fn() : [];
+    const specific = this.provider()?.() ?? [];
+    const base = this.baseProvider()?.() ?? [];
+    if (!base.length) return specific;
+    const seen = new Set(specific.map(a => a.id));
+    return [...specific, ...base.filter(a => !seen.has(a.id))];
   }
 
   requestOpenGuide(): void {

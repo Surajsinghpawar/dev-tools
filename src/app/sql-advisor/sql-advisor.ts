@@ -13,13 +13,17 @@ import { MatIconModule } from '@angular/material/icon';
 import { DbSqlDialect } from '../schema-designer/db-schema.util';
 import { copyToClipboard } from '../shared/clipboard';
 import { CodeEditorComponent } from '../shared/code-editor';
+import { ContextMenuService } from '../shared/context-menu.service';
 import { downloadTextFile } from '../shared/download';
 import { ToolActionsService } from '../shared/tool-actions.service';
+import { buildSendToSubmenu } from '../shared/tool-context-menu';
 import { HandoffTarget, readToolDraft, saveToolDraft, ToolHandoffService } from '../shared/tool-handoff';
 import { ToolShellComponent } from '../shared/tool-shell';
 import {
   analyzeSqlAdvisor,
+  RecommendedIndex,
   SQL_ADVISOR_PRESETS,
+  SqlAdvisorFinding,
   SqlFindingSeverity,
 } from './sql-advisor.util';
 
@@ -44,6 +48,7 @@ interface SqlAdvisorDraft {
 export class SqlAdvisorTool implements OnInit {
   private readonly handoff = inject(ToolHandoffService);
   private readonly toolActions = inject(ToolActionsService);
+  private readonly ctxMenu = inject(ContextMenuService);
   private readonly destroyRef = inject(DestroyRef);
 
   readonly presets = SQL_ADVISOR_PRESETS;
@@ -109,6 +114,7 @@ export class SqlAdvisorTool implements OnInit {
   }
 
   ngOnInit(): void {
+    this.destroyRef.onDestroy(() => this.ctxMenu.close());
     const raw = readToolDraft('sql-advisor');
     if (raw) {
       try {
@@ -184,6 +190,70 @@ export class SqlAdvisorTool implements OnInit {
           ? this.report().indexMigrationScript
           : this.sqlText();
     this.handoff.send(target.path, payload, { from: 'sql-advisor' });
+  }
+
+  openFindingMenu(event: MouseEvent, f: SqlAdvisorFinding): void {
+    this.ctxMenu.open(event, {
+      title: `${f.severity.toUpperCase()} · Line ${f.line}`,
+      items: [
+        ...(f.snippet
+          ? [
+              {
+                label: 'Copy Flagged Snippet',
+                icon: 'content_copy',
+                action: () => void copyToClipboard(f.snippet!),
+              },
+            ]
+          : []),
+        {
+          label: 'Copy Fix Hint',
+          icon: 'lightbulb',
+          action: () => void copyToClipboard(f.fixHint),
+        },
+        ...(f.rewrittenExample
+          ? [
+              {
+                label: 'Copy Rewritten Example',
+                icon: 'auto_fix_high',
+                action: () => void copyToClipboard(f.rewrittenExample!),
+              },
+            ]
+          : []),
+        {
+          label: `Filter: ${f.severity.toUpperCase()} Only`,
+          icon: 'filter_alt',
+          checked: this.severityFilter() === f.severity,
+          action: () => this.severityFilter.set(this.severityFilter() === f.severity ? 'all' : f.severity),
+        },
+        {
+          label: 'Open SARGable Rewrite Tab',
+          icon: 'auto_fix_high',
+          action: () => this.activeTab.set('rewrite'),
+        },
+        { kind: 'separator' },
+        buildSendToSubmenu(this.handoff, this.sendTargets, () => f.rewrittenExample || this.sqlText()),
+      ],
+    });
+  }
+
+  openIndexMenu(event: MouseEvent, ix: RecommendedIndex): void {
+    this.ctxMenu.open(event, {
+      title: ix.indexName,
+      items: [
+        {
+          label: 'Copy CREATE INDEX DDL',
+          icon: 'content_copy',
+          action: () => void this.copySingleIndex(ix.ddl),
+        },
+        {
+          label: 'Copy Full Migration Script',
+          icon: 'library_add_check',
+          action: () => void this.copyIndexScript(),
+        },
+        { kind: 'separator' },
+        buildSendToSubmenu(this.handoff, this.sendTargets, () => ix.ddl),
+      ],
+    });
   }
 
   private flashStatus(msg: string): void {

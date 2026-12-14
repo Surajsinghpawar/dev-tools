@@ -299,6 +299,7 @@
                   <mat-icon>download</mat-icon>
                   <span>Download</span>
                 </button>
+                <app-send-to [payload]="res?.output || ''" [sourceTool]="def?.handoffTool || 'node-pipeline'" />
               </div>
             </div>
             @if (res?.error) {

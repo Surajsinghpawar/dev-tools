@@ -9,7 +9,7 @@ describe('WebMCP Agent Bridge (navigator.modelContext) & Runner UI', () => {
     delete (navigator as unknown as Record<string, unknown>)['modelContext'];
   });
 
-  it('registers all 10 tools on navigator.modelContext and window.__devToolsMcp and cleans up on disable', () => {
+  it('registers all 20 tools on navigator.modelContext and window.__devToolsMcp and cleans up on disable', () => {
     const registered = new Map<string, unknown>();
     Object.defineProperty(navigator, 'modelContext', {
       configurable: true,
@@ -26,8 +26,8 @@ describe('WebMCP Agent Bridge (navigator.modelContext) & Runner UI', () => {
     svc.setEnabled(true);
 
     expect(svc.nativeApiAvailable()).toBe(true);
-    expect(registered.size).toBe(10);
-    expect(svc.registeredNames().length).toBe(10);
+    expect(registered.size).toBe(20);
+    expect(svc.registeredNames().length).toBe(20);
     expect((window as unknown as Record<string, unknown>)['__devToolsMcp']).toBeTruthy();
 
     svc.setEnabled(false);
@@ -78,7 +78,20 @@ describe('WebMCP Agent Bridge (navigator.modelContext) & Runner UI', () => {
 
     const manifest = JSON.parse(svc.buildMcpManifestJson()) as { protocol: string; tools: unknown[] };
     expect(manifest.protocol).toBe('webmcp/1.0');
-    expect(manifest.tools.length).toBe(10);
+    expect(manifest.tools.length).toBe(20);
+
+    const piiRes = await svc.invokeTool('devtools_data_shield_scrub', {
+      input: '{"email":"ada@example.com"}',
+      strategy: 'redact',
+    });
+    expect(piiRes.isError).toBeFalsy();
+    expect(piiRes.content[0].text).toContain('[REDACTED_EMAIL]');
+
+    const svgRes = await svc.invokeTool('devtools_svg_optimize', {
+      svg: '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script><rect width="10" height="10"/></svg>',
+    });
+    expect(svgRes.isError).toBeFalsy();
+    expect(svgRes.content[0].text).not.toContain('<script>');
   });
 
   it('renders WebMcpTool, runs tools interactively, and switches Schema and Call Log tabs', async () => {
@@ -92,7 +105,7 @@ describe('WebMCP Agent Bridge (navigator.modelContext) & Runner UI', () => {
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelectorAll('.wm-tool-item').length).toBe(10);
+    expect(el.querySelectorAll('.wm-tool-item').length).toBe(20);
 
     // Select YAML <-> JSON tool and execute
     const yamlTool = comp.mcp.tools.find(t => t.name === 'devtools_yaml_json')!;

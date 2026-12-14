@@ -2,7 +2,11 @@ import { AfterViewInit, Directive, ElementRef, HostListener, inject, input, OnCh
 import { AppPreferencesService } from './app-preferences';
 import { getSafeStorage, pasteFromClipboard } from './clipboard';
 import { normalizeToolPath } from './favorites';
-import { extractTokenAndKeyAtOffset, inspectHoverToken, SmartHoverInfo } from './smart-hover.util';
+import type { SmartHoverInfo } from './smart-hover.util';
+
+type SmartHoverModule = typeof import('./smart-hover.util');
+let smartHoverModuleCache: SmartHoverModule | null = null;
+let smartHoverModulePromise: Promise<void> | null = null;
 import { isDraftMemoryEnabled, notifyDraftSaved, ToolHandoffService } from './tool-handoff';
 import { computeEditorMetrics, formatBytes } from './text-metrics.util';
 
@@ -675,6 +679,22 @@ export class EditorAssistDirective implements OnChanges, AfterViewInit, OnDestro
     }
     const evt = this.lastHoverEvent;
     if (!evt) return;
+    if (!smartHoverModuleCache) {
+      if (!smartHoverModulePromise) {
+        smartHoverModulePromise = import('./smart-hover.util')
+          .then(mod => {
+            smartHoverModuleCache = mod;
+            if (this.lastHoverEvent) {
+              this.processSmartHover();
+            }
+          })
+          .catch(() => {
+            smartHoverModulePromise = null;
+          });
+      }
+      return;
+    }
+    const hoverMod = smartHoverModuleCache;
     const { x, y, target } = evt;
 
     // Skip interactive buttons/inputs except monospace code/data fields
@@ -685,15 +705,15 @@ export class EditorAssistDirective implements OnChanges, AfterViewInit, OnDestro
 
     let info: SmartHoverInfo | null = null;
     if (target instanceof HTMLTextAreaElement) {
-      info = this.inspectTextareaHover(target, x, y);
+      info = this.inspectTextareaHover(target, x, y, hoverMod);
     } else if (target instanceof HTMLInputElement) {
-      info = this.inspectInputHover(target, x);
+      info = this.inspectInputHover(target, x, hoverMod);
     } else if (
       target.closest(
         'pre, code, .diff-view, .params-table, .diff-table, .match-list, .claim-pill, .paths-list, .kv-grid, .kv-list, .kv-row, .kv-item, .res-row, .formats-list, .fmt-row, .metric-box, .metric-card, .runs-row, .san-chip, app-json-tree, [data-smart-hover]'
       )
     ) {
-      info = this.inspectDomHover(target, x, y);
+      info = this.inspectDomHover(target, x, y, hoverMod);
     }
 
     if (info) {
@@ -703,7 +723,7 @@ export class EditorAssistDirective implements OnChanges, AfterViewInit, OnDestro
     }
   }
 
-  private inspectInputHover(el: HTMLInputElement, clientX: number): SmartHoverInfo | null {
+  private inspectInputHover(el: HTMLInputElement, clientX: number, hoverMod: SmartHoverModule): SmartHoverInfo | null {
     const t = (el.type || 'text').toLowerCase();
     if (['password', 'checkbox', 'radio', 'file', 'color', 'range', 'hidden', 'submit', 'button'].includes(t)) {
       return null;
@@ -730,17 +750,17 @@ export class EditorAssistDirective implements OnChanges, AfterViewInit, OnDestro
     const charWidth = this.measureCharWidth(style);
     if (charWidth && relX >= 0) {
       const col = Math.floor(relX / charWidth);
-      const hit = extractTokenAndKeyAtOffset(val, Math.min(col, val.length));
+      const hit = hoverMod.extractTokenAndKeyAtOffset(val, Math.min(col, val.length));
       if (hit) {
-        const res = inspectHoverToken(hit.token, hit.contextKey || contextHint);
+        const res = hoverMod.inspectHoverToken(hit.token, hit.contextKey || contextHint);
         if (res) return res;
       }
     }
 
-    return inspectHoverToken(val, contextHint);
+    return hoverMod.inspectHoverToken(val, contextHint);
   }
 
-  private inspectTextareaHover(el: HTMLTextAreaElement, clientX: number, clientY: number): SmartHoverInfo | null {
+  private inspectTextareaHover(el: HTMLTextAreaElement, clientX: number, clientY: number, hoverMod: SmartHoverModule): SmartHoverInfo | null {
     if (!el.value) return null;
     const style = window.getComputedStyle(el);
     const padLeft = parseFloat(style.paddingLeft) || 0;
@@ -778,20 +798,20 @@ export class EditorAssistDirective implements OnChanges, AfterViewInit, OnDestro
       return null;
     }
 
-    const hit = extractTokenAndKeyAtOffset(targetLine, targetCol);
+    const hit = hoverMod.extractTokenAndKeyAtOffset(targetLine, targetCol);
     if (hit) {
-      const res = inspectHoverToken(hit.token, hit.contextKey);
+      const res = hoverMod.inspectHoverToken(hit.token, hit.contextKey);
       if (res) return res;
     }
     // Whole-line fallback for multi-token tokens like CRON without outer quotes
-    return inspectHoverToken(targetLine, '');
+    return hoverMod.inspectHoverToken(targetLine, '');
   }
 
-  private inspectDomHover(target: HTMLElement, clientX: number, clientY: number): SmartHoverInfo | null {
+  private inspectDomHover(target: HTMLElement, clientX: number, clientY: number, hoverMod: SmartHoverModule): SmartHoverInfo | null {
     const explicitHost = target.closest('[data-smart-hover]') as HTMLElement | null;
     const explicitVal = explicitHost?.getAttribute('data-smart-hover');
     if (explicitVal) {
-      const explicitHit = inspectHoverToken(explicitVal);
+      const explicitHit = hoverMod.inspectHoverToken(explicitVal);
       if (explicitHit) return explicitHit;
     }
 
@@ -803,7 +823,7 @@ export class EditorAssistDirective implements OnChanges, AfterViewInit, OnDestro
         const keyText = treeRow.querySelector('.t-key')?.textContent?.trim() ?? '';
         const valText = valEl.textContent?.trim() ?? '';
         if (valText) {
-          const hit = inspectHoverToken(valText, keyText);
+          const hit = hoverMod.inspectHoverToken(valText, keyText);
           if (hit) return hit;
         }
       }
@@ -833,7 +853,7 @@ export class EditorAssistDirective implements OnChanges, AfterViewInit, OnDestro
 
     if (!node || node.nodeType !== Node.TEXT_NODE) {
       const fallback = target.children.length === 0 ? target.textContent : '';
-      return fallback ? inspectHoverToken(fallback) : null;
+      return fallback ? hoverMod.inspectHoverToken(fallback) : null;
     }
 
     const text = node.textContent ?? '';
@@ -894,12 +914,12 @@ export class EditorAssistDirective implements OnChanges, AfterViewInit, OnDestro
     const kvRow = target.closest('.kv-row, .kv-item, .res-row, .fmt-row, .metric-box');
     const rowLabel = kvRow?.querySelector('.res-key, .fmt-lbl, .metric-label, span:first-child')?.textContent?.trim() ?? '';
 
-    const hit = extractTokenAndKeyAtOffset(lineText, lineOffset);
+    const hit = hoverMod.extractTokenAndKeyAtOffset(lineText, lineOffset);
     if (hit) {
-      const res = inspectHoverToken(hit.token, hit.contextKey || rowLabel);
+      const res = hoverMod.inspectHoverToken(hit.token, hit.contextKey || rowLabel);
       if (res) return res;
     }
-    return inspectHoverToken(lineText.trim(), rowLabel);
+    return hoverMod.inspectHoverToken(lineText.trim(), rowLabel);
   }
 
   private measureCharWidth(style: CSSStyleDeclaration): number {

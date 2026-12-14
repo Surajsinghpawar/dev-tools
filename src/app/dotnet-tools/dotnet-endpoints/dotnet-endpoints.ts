@@ -1,7 +1,8 @@
-import { Component, computed, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { shouldAutoLoadExample } from '../../shared/app-preferences';
 import { EditorPanelComponent } from '../../shared/editor-panel';
+import { readShareState, ToolHandoffService } from '../../shared/tool-handoff';
 import { ToolShellComponent } from '../../shared/tool-shell';
 import { SyntaxHighlightPipe } from '../../syntax-highlight/syntax-highlight.pipe';
 import { DotnetApiStyle, generateDotnetEndpoints, SAMPLE_ENDPOINT_DTO } from './dotnet-endpoints.util';
@@ -79,6 +80,7 @@ import { DotnetApiStyle, generateDotnetEndpoints, SAMPLE_ENDPOINT_DTO } from './
   `,
 })
 export class DotnetEndpointsTool implements OnInit {
+  private readonly handoff = inject(ToolHandoffService);
   readonly dto = signal('');
   readonly style = signal<DotnetApiStyle>('minimal');
   readonly routePrefix = signal('/api/orders');
@@ -93,6 +95,18 @@ export class DotnetEndpointsTool implements OnInit {
   });
 
   ngOnInit(): void {
+    const handed = this.handoff.consume('dotnet-endpoints');
+    if (handed !== null) {
+      this.dto.set(handed);
+      return;
+    }
+    const shared = readShareState<{ dto?: string; style?: DotnetApiStyle; routePrefix?: string }>();
+    if (shared?.style) this.style.set(shared.style);
+    if (typeof shared?.routePrefix === 'string') this.routePrefix.set(shared.routePrefix);
+    if (typeof shared?.dto === 'string') {
+      this.dto.set(shared.dto);
+      return;
+    }
     if (shouldAutoLoadExample('dotnet-endpoints')) this.loadSample();
   }
 

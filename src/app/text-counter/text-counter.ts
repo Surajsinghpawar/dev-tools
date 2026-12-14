@@ -1,7 +1,8 @@
-import { Component, computed, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { shouldAutoLoadExample } from '../shared/app-preferences';
 import { EditorPanelComponent } from '../shared/editor-panel';
+import { readShareState, ToolHandoffService } from '../shared/tool-handoff';
 import { ToolShellComponent } from '../shared/tool-shell';
 import { analyzeTextMetrics } from './text-counter.util';
 
@@ -98,6 +99,7 @@ When tools remain deterministic, typed, and 100% offline, developers verify payl
   `,
 })
 export class TextCounterTool implements OnInit {
+  private readonly handoff = inject(ToolHandoffService);
   readonly text = signal('');
   readonly excludeStopWords = signal(true);
   readonly metrics = computed(() => analyzeTextMetrics(this.text(), this.excludeStopWords()));
@@ -117,6 +119,17 @@ export class TextCounterTool implements OnInit {
   });
 
   ngOnInit(): void {
+    const handed = this.handoff.consume('text-counter');
+    if (handed !== null) {
+      this.text.set(handed);
+      return;
+    }
+    const shared = readShareState<{ text?: string; excludeStopWords?: boolean }>();
+    if (typeof shared?.excludeStopWords === 'boolean') this.excludeStopWords.set(shared.excludeStopWords);
+    if (typeof shared?.text === 'string') {
+      this.text.set(shared.text);
+      return;
+    }
     if (shouldAutoLoadExample('text-counter')) this.loadSample();
   }
 

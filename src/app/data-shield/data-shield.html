@@ -285,7 +285,7 @@
         } @else {
           <div class="ds-rules-grid">
             @for (f of scrubReport().fields; track f.key) {
-              <div class="ds-rule-card">
+              <div class="ds-rule-card" (contextmenu)="openPiiFieldMenu($event, f)">
                 <div class="ds-rule-head">
                   <code class="ds-field-key" [attr.title]="f.key">{{ f.key }}</code>
                   <span class="ds-cat-pill">{{ f.category.toUpperCase() }}</span>
@@ -322,7 +322,7 @@
 
         <div class="ds-topo-list">
           @for (tbl of seedReport().tableOrder; track tbl.name; let idx = $index) {
-            <div class="ds-topo-card">
+            <div class="ds-topo-card" (contextmenu)="openSeedTableMenu($event, tbl)">
               <div class="ds-topo-step">
                 <span class="ds-step-num">{{ idx + 1 }}</span>
                 <strong>{{ tbl.name }}</strong>

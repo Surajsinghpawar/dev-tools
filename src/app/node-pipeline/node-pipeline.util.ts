@@ -1,19 +1,31 @@
+import { convertConfig, ConfigInputMode, ConfigOutputMode } from '../config-env/config-env.util';
+import { scrubPayload, MaskingStrategy } from '../data-shield/data-shield.util';
+import { curlToCode, HttpClientTarget } from '../dotnet-tools/curl-client/curl-client.util';
 import { unescapeEscapedText } from '../dotnet-tools/log-unescape/log-unescape.util';
-import { decodeBase64, encodeBase64 } from '../encode-hub/codecs.util';
+import { decodeBase64, decodeHtmlEntities, encodeBase64, encodeHtmlEntities } from '../encode-hub/codecs.util';
+import { generateJavaModels, JavaModelStyle } from '../java-tools/java-entity/java-entity.util';
 import { convertJsonKeys } from '../json-converter/json-converter.util';
 import { flattenJson, unflattenJson } from '../json-flatten/json-flatten.util';
 import { generateCSharp, generateTypeScript } from '../json-models/models-gen.util';
+import { inferJsonSchema } from '../json-schema/json-schema.util';
 import { evaluateJsonPath } from '../jsonpath/jsonpath.util';
 import { fromBase64Url } from '../jwt/jwt.util';
+import { renderMarkdownToSafeHtml } from '../markdown-preview/markdown-preview.util';
+import { formatMarkupOrCss, MarkupFormatLang, MarkupFormatMode } from '../markup-formatter/markup-formatter.util';
 import { parseQueryToJson } from '../query-string/query-string.util';
+import { DbSqlDialect } from '../schema-designer/db-schema.util';
 import { parseCsvRows } from '../shared/csv.util';
 import { sortKeysDeep, tryFixRelaxedJson } from '../shared/text-metrics.util';
 import { topologicalSortDag, wouldDagEdgeCreateCycle } from '../shared/dag-canvas.util';
+import { analyzeSqlAdvisor } from '../sql-advisor/sql-advisor.util';
+import { convertSqlDialect } from '../sql-tools/sql-dialect/sql-dialect.util';
 import { formatSql, minifySql } from '../sql-tools/sql-formatter.util';
 import { buildSqlInClause, generateSqlFromRecords, SqlDialect } from '../sql-tools/sql-tools.util';
+import { optimizeSvg } from '../svg-optimizer/svg-optimizer.util';
+import { analyzeXraySync } from '../xray-paste/xray.util';
 import { jsonToYaml, yamlToJson } from '../yaml-converter/yaml.util';
 
-export type PortDataType = 'any' | 'text' | 'json' | 'yaml' | 'csv' | 'sql' | 'code';
+export type PortDataType = 'any' | 'text' | 'json' | 'yaml' | 'csv' | 'sql' | 'xml' | 'code';
 
 export type NodeCategoryId = 'source' | 'json' | 'sql' | 'codegen' | 'text' | 'security';
 
@@ -468,6 +480,278 @@ export const PIPELINE_NODE_DEFS: PipelineNodeDef[] = [
     configFields: [{ key: 'uppercase', label: 'Uppercase HEX', type: 'boolean' }],
     handoffTool: 'hash',
   },
+  {
+    id: 'pii-scrub',
+    label: 'PII Scrubber (Data Shield)',
+    category: 'security',
+    icon: 'enhanced_encryption',
+    inputType: 'any',
+    outputType: 'any',
+    summary: 'Deterministically mask or pseudonymize PII across JSON, CSV, SQL, or logs',
+    defaultConfig: { strategy: 'pseudonymize' },
+    configFields: [
+      {
+        key: 'strategy',
+        label: 'Strategy',
+        type: 'select',
+        options: [
+          { value: 'pseudonymize', label: 'Pseudonymize' },
+          { value: 'redact', label: 'Redact [REDACTED]' },
+          { value: 'partial', label: 'Partial Mask (a***@b.com)' },
+          { value: 'synthetic', label: 'Synthetic Fake' },
+        ],
+      },
+    ],
+    handoffTool: 'data-shield',
+  },
+  {
+    id: 'url-codec',
+    label: 'URL Encode / Decode',
+    category: 'security',
+    icon: 'link',
+    inputType: 'text',
+    outputType: 'text',
+    summary: 'Encode or decode URI components cleanly',
+    defaultConfig: { direction: 'decode' },
+    configFields: [
+      { key: 'direction', label: 'Mode', type: 'select', options: [{ value: 'decode', label: 'Decode' }, { value: 'encode', label: 'Encode' }] },
+    ],
+    handoffTool: 'encode',
+  },
+  {
+    id: 'html-entities',
+    label: 'HTML Entities Codec',
+    category: 'security',
+    icon: 'code',
+    inputType: 'text',
+    outputType: 'text',
+    summary: 'Escape or unescape HTML entities (&lt; &gt; &amp;)',
+    defaultConfig: { direction: 'decode' },
+    configFields: [
+      { key: 'direction', label: 'Mode', type: 'select', options: [{ value: 'decode', label: 'Decode' }, { value: 'encode', label: 'Encode' }] },
+    ],
+    handoffTool: 'encode',
+  },
+  {
+    id: 'xray-peel',
+    label: 'X-Ray Omni-Peel',
+    category: 'text',
+    icon: 'biotech',
+    inputType: 'text',
+    outputType: 'json',
+    summary: 'Recursively peel escaped logs, Base64, JWTs, URLs, and JSON layers',
+    defaultConfig: { emitMode: 'deepest' },
+    configFields: [
+      {
+        key: 'emitMode',
+        label: 'Emit',
+        type: 'select',
+        options: [
+          { value: 'deepest', label: 'Deepest Decoded Payload' },
+          { value: 'report', label: 'Full X-Ray Report JSON' },
+        ],
+      },
+    ],
+    handoffTool: 'xray',
+  },
+  {
+    id: 'json-schema-infer',
+    label: 'JSON → JSON Schema',
+    category: 'json',
+    icon: 'rule',
+    inputType: 'json',
+    outputType: 'json',
+    summary: 'Infer a Draft 2020-12 JSON Schema from a sample JSON payload',
+    defaultConfig: { title: 'RootSchema' },
+    configFields: [{ key: 'title', label: 'Schema Title', type: 'text', placeholder: 'RootSchema' }],
+    handoffTool: 'schema',
+  },
+  {
+    id: 'config-convert',
+    label: 'Config ↔ .env / YAML',
+    category: 'json',
+    icon: 'settings',
+    inputType: 'any',
+    outputType: 'text',
+    summary: 'Translate JSON/YAML/Properties/.env configs with optional secret masking',
+    defaultConfig: { inputMode: 'json', outputMode: 'env-docker', maskSecrets: true },
+    configFields: [
+      {
+        key: 'inputMode',
+        label: 'Input',
+        type: 'select',
+        options: [
+          { value: 'json', label: 'JSON' },
+          { value: 'yaml', label: 'YAML' },
+          { value: 'properties', label: '.properties' },
+          { value: 'env', label: '.env' },
+        ],
+      },
+      {
+        key: 'outputMode',
+        label: 'Output',
+        type: 'select',
+        options: [
+          { value: 'env-docker', label: '.env (Docker)' },
+          { value: 'env-dotnet', label: '.env (.NET __)' },
+          { value: 'yaml', label: 'YAML' },
+          { value: 'properties', label: '.properties' },
+          { value: 'json', label: 'JSON' },
+        ],
+      },
+      { key: 'maskSecrets', label: 'Mask secrets', type: 'boolean' },
+    ],
+    handoffTool: 'config-env',
+  },
+  {
+    id: 'sql-dialect',
+    label: 'SQL Dialect Converter',
+    category: 'sql',
+    icon: 'translate',
+    inputType: 'sql',
+    outputType: 'sql',
+    summary: 'Translate SQL queries and DDL across SQL Server, Postgres, MySQL, Oracle, and SQLite',
+    defaultConfig: { from: 'tsql', to: 'postgres' },
+    configFields: [
+      {
+        key: 'from',
+        label: 'From',
+        type: 'select',
+        options: [
+          { value: 'tsql', label: 'SQL Server' },
+          { value: 'postgres', label: 'PostgreSQL' },
+          { value: 'mysql', label: 'MySQL' },
+          { value: 'oracle', label: 'Oracle' },
+          { value: 'sqlite', label: 'SQLite' },
+        ],
+      },
+      {
+        key: 'to',
+        label: 'To',
+        type: 'select',
+        options: [
+          { value: 'postgres', label: 'PostgreSQL' },
+          { value: 'tsql', label: 'SQL Server' },
+          { value: 'mysql', label: 'MySQL' },
+          { value: 'oracle', label: 'Oracle' },
+          { value: 'sqlite', label: 'SQLite' },
+        ],
+      },
+    ],
+    handoffTool: 'sql-dialect',
+  },
+  {
+    id: 'sql-advisor',
+    label: 'SQL Index & Proc Advisor',
+    category: 'sql',
+    icon: 'speed',
+    inputType: 'sql',
+    outputType: 'text',
+    summary: 'Audit SQL queries/procs for SARGability, security risks, and missing indexes',
+    defaultConfig: { dialect: 'tsql' },
+    configFields: [
+      {
+        key: 'dialect',
+        label: 'Dialect',
+        type: 'select',
+        options: [
+          { value: 'tsql', label: 'SQL Server' },
+          { value: 'postgres', label: 'PostgreSQL' },
+          { value: 'mysql', label: 'MySQL' },
+          { value: 'sqlite', label: 'SQLite' },
+        ],
+      },
+    ],
+    handoffTool: 'sql-advisor',
+  },
+  {
+    id: 'json-to-java',
+    label: 'JSON → Java Models',
+    category: 'codegen',
+    icon: 'code_blocks',
+    inputType: 'json',
+    outputType: 'code',
+    summary: 'Generate Java 21 records, Lombok classes, or JPA entities from JSON',
+    defaultConfig: { className: 'OrderDto', style: 'record', packageName: 'com.example.model' },
+    configFields: [
+      { key: 'className', label: 'Class Name', type: 'text', placeholder: 'OrderDto' },
+      { key: 'packageName', label: 'Package', type: 'text', placeholder: 'com.example.model' },
+      {
+        key: 'style',
+        label: 'Style',
+        type: 'select',
+        options: [
+          { value: 'record', label: 'Java 21 Record' },
+          { value: 'lombok', label: 'Lombok @Data' },
+          { value: 'jpa', label: 'JPA @Entity' },
+        ],
+      },
+    ],
+    handoffTool: 'java-entity',
+  },
+  {
+    id: 'curl-codegen',
+    label: 'cURL → Client Code',
+    category: 'codegen',
+    icon: 'api',
+    inputType: 'text',
+    outputType: 'code',
+    summary: 'Turn a cURL command into Angular HttpClient, Fetch, C#, or .http code',
+    defaultConfig: { target: 'angular' },
+    configFields: [
+      {
+        key: 'target',
+        label: 'Target',
+        type: 'select',
+        options: [
+          { value: 'angular', label: 'Angular HttpClient' },
+          { value: 'fetch', label: 'Fetch API' },
+          { value: 'csharp-httpclient', label: 'C# HttpClient' },
+          { value: 'http-file', label: '.http Request' },
+        ],
+      },
+    ],
+    handoffTool: 'api-client',
+  },
+  {
+    id: 'markup-format',
+    label: 'XML / HTML / CSS Format',
+    category: 'text',
+    icon: 'html',
+    inputType: 'text',
+    outputType: 'xml',
+    summary: 'Beautify or minify XML, HTML, or CSS markup',
+    defaultConfig: { lang: 'xml', mode: 'beautify' },
+    configFields: [
+      { key: 'lang', label: 'Language', type: 'select', options: [{ value: 'xml', label: 'XML' }, { value: 'html', label: 'HTML' }, { value: 'css', label: 'CSS' }] },
+      { key: 'mode', label: 'Mode', type: 'select', options: [{ value: 'beautify', label: 'Beautify' }, { value: 'minify', label: 'Minify' }] },
+    ],
+    handoffTool: 'markup-formatter',
+  },
+  {
+    id: 'svg-optimize',
+    label: 'SVG Optimizer & Sanitizer',
+    category: 'text',
+    icon: 'draw',
+    inputType: 'xml',
+    outputType: 'xml',
+    summary: 'Strip metadata, compact paths, and sanitize XSS vectors in SVG markup',
+    defaultConfig: { prettify: false },
+    configFields: [{ key: 'prettify', label: 'Pretty-print SVG', type: 'boolean' }],
+    handoffTool: 'svg-optimizer',
+  },
+  {
+    id: 'markdown-html',
+    label: 'Markdown → Safe HTML',
+    category: 'text',
+    icon: 'preview',
+    inputType: 'text',
+    outputType: 'xml',
+    summary: 'Render GitHub-flavored Markdown into XSS-sanitized HTML',
+    defaultConfig: {},
+    configFields: [],
+    handoffTool: 'markdown-preview',
+  },
 ];
 
 export function getNodeDef(defId: string): PipelineNodeDef | undefined {
@@ -480,7 +764,7 @@ export function arePortsCompatible(outType: PortDataType, inType: PortDataType |
   if (outType === 'any' || inType === 'any' || inType === 'text') return true;
   if (outType === inType) return true;
   // Text sources (like decoded base64 or unescaped logs) can be attempted by structured parsers
-  if (outType === 'text' && (inType === 'json' || inType === 'yaml' || inType === 'csv' || inType === 'sql')) {
+  if (outType === 'text' && (inType === 'json' || inType === 'yaml' || inType === 'csv' || inType === 'sql' || inType === 'xml')) {
     return true;
   }
   return false;
@@ -763,6 +1047,113 @@ function runNodeSyncTransform(
       return JSON.stringify(config['payloadOnly'] ? payload : { header, payload }, null, 2);
     }
 
+    case 'pii-scrub': {
+      const report = scrubPayload({
+        input: inputText,
+        format: 'auto',
+        defaultStrategy: (config['strategy'] as MaskingStrategy) || 'pseudonymize',
+      });
+      return report.sanitizedOutput;
+    }
+
+    case 'url-codec':
+      return config['direction'] === 'encode'
+        ? encodeURIComponent(inputText)
+        : decodeURIComponent(inputText);
+
+    case 'html-entities':
+      return config['direction'] === 'encode'
+        ? encodeHtmlEntities(inputText)
+        : decodeHtmlEntities(inputText);
+
+    case 'xray-peel': {
+      const report = analyzeXraySync(inputText, { maxDepth: 6 });
+      if (config['emitMode'] === 'report') {
+        return JSON.stringify(
+          {
+            rootKindLabel: report.rootKindLabel,
+            layerCount: report.layerCount,
+            maxDepth: report.maxDepth,
+            secretsCount: report.secrets.length,
+            findings: report.findings,
+            rootNode: report.rootNode,
+          },
+          null,
+          2
+        );
+      }
+      let deepest = report.rootNode;
+      const walk = (n: typeof deepest) => {
+        if (n.depth >= deepest.depth) deepest = n;
+        for (const c of n.children) walk(c);
+      };
+      walk(report.rootNode);
+      return deepest.content || report.unescapedText || inputText;
+    }
+
+    case 'json-schema-infer': {
+      const parsed = JSON.parse(inputText);
+      const schema = inferJsonSchema(parsed, String(config['title'] ?? 'RootSchema') || 'RootSchema');
+      return JSON.stringify(schema, null, 2);
+    }
+
+    case 'config-convert':
+      return convertConfig(
+        inputText,
+        (config['inputMode'] as ConfigInputMode) || 'json',
+        (config['outputMode'] as ConfigOutputMode) || 'env-docker',
+        { maskSecrets: Boolean(config['maskSecrets']) }
+      );
+
+    case 'sql-dialect':
+      return convertSqlDialect(
+        inputText,
+        (config['from'] as SqlDialect) || 'tsql',
+        (config['to'] as SqlDialect) || 'postgres',
+        true
+      ).sql;
+
+    case 'sql-advisor': {
+      const report = analyzeSqlAdvisor({
+        sql: inputText,
+        dialect: (config['dialect'] as DbSqlDialect) || 'tsql',
+      });
+      const lines = [
+        `Score: ${report.healthScore}/100 (${report.grade}) · Critical: ${report.counts.critical} · High: ${report.counts.high} · Warnings: ${report.counts.warn} · Info: ${report.counts.info}`,
+        ...report.findings.map(f => `[${f.severity.toUpperCase()}] ${f.title}: ${f.detail}`),
+        ...(report.indexMigrationScript.trim() ? ['', '-- Suggested Indexes:', report.indexMigrationScript.trim()] : []),
+      ];
+      return lines.join('\n');
+    }
+
+    case 'json-to-java':
+      return generateJavaModels(inputText, 'json', {
+        packageName: String(config['packageName'] ?? 'com.example.model') || 'com.example.model',
+        className: String(config['className'] ?? 'OrderDto') || 'OrderDto',
+        style: (config['style'] as JavaModelStyle) || 'record',
+        includeJackson: true,
+        includeValidation: true,
+      });
+
+    case 'curl-codegen':
+      return curlToCode(inputText, (config['target'] as HttpClientTarget) || 'angular');
+
+    case 'markup-format':
+      return formatMarkupOrCss(
+        inputText,
+        (config['lang'] as MarkupFormatLang) || 'xml',
+        (config['mode'] as MarkupFormatMode) || 'beautify'
+      );
+
+    case 'svg-optimize':
+      return optimizeSvg(inputText, {
+        sanitizeXss: true,
+        prettify: Boolean(config['prettify']),
+      }).optimized;
+
+    case 'markdown-html':
+      return renderMarkdownToSafeHtml(inputText);
+
     default:
       return inputText;
   }
@@ -1022,6 +1413,36 @@ export const BUILTIN_GRAPH_PRESETS: PipelineGraphPreset[] = [
         { id: 'e2', fromNodeId: 'n2', toNodeId: 'n3' },
         { id: 'e3', fromNodeId: 'n3', toNodeId: 'n4' },
         { id: 'e4', fromNodeId: 'n4', toNodeId: 'n5' },
+      ],
+    },
+  },
+  {
+    id: 'pii-safe-export',
+    name: 'PII Scrub → Clean → Schema + Java + SQL',
+    desc: 'Pseudonymize customer PII first, clean nulls, and branch safely into JSON Schema, Java 21, and SQL DDL',
+    graph: {
+      nodes: [
+        {
+          id: 'n1',
+          defId: 'source-input',
+          x: 24,
+          y: 120,
+          config: {
+            text: '{\n  "customer_id": 884,\n  "email": "ada.lovelace@example.com",\n  "phone": "+1-415-555-0192",\n  "tier": "enterprise",\n  "legacy_note": null\n}',
+          },
+        },
+        { id: 'n2', defId: 'pii-scrub', x: 290, y: 120, config: { strategy: 'pseudonymize' } },
+        { id: 'n3', defId: 'json-clean', x: 550, y: 120, config: { stripNulls: true, stripEmptyStrings: true, stripEmptyContainers: true } },
+        { id: 'n4', defId: 'json-schema-infer', x: 830, y: 20, config: { title: 'CustomerSafe' } },
+        { id: 'n5', defId: 'json-to-java', x: 830, y: 155, config: { className: 'CustomerSafe', style: 'record', packageName: 'com.example.model' } },
+        { id: 'n6', defId: 'json-to-sql', x: 830, y: 290, config: { tableName: 'customers_safe', dialect: 'postgres', mode: 'both', snakeCase: true } },
+      ],
+      edges: [
+        { id: 'e1', fromNodeId: 'n1', toNodeId: 'n2' },
+        { id: 'e2', fromNodeId: 'n2', toNodeId: 'n3' },
+        { id: 'e3', fromNodeId: 'n3', toNodeId: 'n4' },
+        { id: 'e4', fromNodeId: 'n3', toNodeId: 'n5' },
+        { id: 'e5', fromNodeId: 'n3', toNodeId: 'n6' },
       ],
     },
   },

@@ -14,6 +14,17 @@
       <button type="button" role="radio" [attr.aria-checked]="outputMode() === 'values'" class="seg-btn" [class.active]="outputMode() === 'values'" (click)="setOutputMode('values')">VALUES (...)</button>
     </div>
 
+    @if (outputMode() === 'values') {
+      <div class="opt-group" role="radiogroup" aria-label="VALUES format">
+        <span class="opt-label">VALUES</span>
+        <div class="seg-group">
+          <button type="button" role="radio" [attr.aria-checked]="valuesLayout() === 'rows'" class="seg-btn" [class.active]="valuesLayout() === 'rows'" (click)="setValuesLayout('rows')" title="One tuple per item: VALUES ('a'), ('b')">Rows ('a'), ('b')</button>
+          <button type="button" role="radio" [attr.aria-checked]="valuesLayout() === 'tuple'" class="seg-btn" [class.active]="valuesLayout() === 'tuple'" (click)="setValuesLayout('tuple')" title="Single tuple with all values: VALUES ('a', 'b')">Single ('a', 'b')</button>
+          <button type="button" role="radio" [attr.aria-checked]="valuesLayout() === 'multi-row'" class="seg-btn" [class.active]="valuesLayout() === 'multi-row'" (click)="setValuesLayout('multi-row')" title="Each pasted line becomes one multi-column tuple: VALUES ('a', 'b'), ('c', 'd')">Multi-Row</button>
+        </div>
+      </div>
+    }
+
     <div class="opt-group" role="radiogroup" aria-label="Value type inference">
       <span class="opt-label">Type</span>
       <div class="seg-group">
@@ -43,6 +54,10 @@
     </label>
 
     @if (outputMode() === 'values') {
+      <label class="field-label">
+        <span>Table (INSERT INTO ...)</span>
+        <input type="text" class="text-input" [value]="insertTable()" placeholder="e.g. dbo.users" (input)="onInsertTableInput($event)" />
+      </label>
       <label class="field-label">
         <span>Alias (AS ...)</span>
         <input type="text" class="text-input" [value]="valuesAlias()" placeholder="e.g. v(id)" (input)="onValuesAliasInput($event)" />
@@ -114,18 +129,20 @@
         input: input(),
         columnName: columnName(),
         outputMode: outputMode(),
+        valuesLayout: valuesLayout(),
         valueMode: valueMode(),
         multiline: multiline(),
         deduplicate: deduplicate(),
         unicodePrefix: unicodePrefix(),
         valuesAlias: valuesAlias(),
+        insertTable: insertTable(),
         chunkSize: chunkSize(),
         dialect: dialect()
       }"
       [targets]="sendTargets"
       (exampleClick)="loadExample()">
       @if (output()) {
-        <pre>@for (part of output() | syntaxHighlight:'sql'; track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
+        <pre (contextmenu)="onOutputContextMenu($event)">@for (part of output() | syntaxHighlight:'sql'; track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
       } @else {
         <div class="dt-empty-state">
           <mat-icon>playlist_add_check</mat-icon>

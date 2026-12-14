@@ -63,8 +63,27 @@
 
     @if (!query().trim() && selectedGroup() === 'all') {
       <div class="hub-workflows" aria-label="Popular developer workflows">
-        <span class="hub-workflows-label">Quick starts:</span>
-        @for (wf of workflows; track wf.id) {
+        <div class="hub-tier-switch" role="tablist" aria-label="Quick start audience">
+          <button
+            type="button"
+            role="tab"
+            class="hub-tier-btn"
+            [class.active]="workflowTier() === 'everyday'"
+            [attr.aria-selected]="workflowTier() === 'everyday'"
+            (click)="workflowTier.set('everyday')">
+            Everyday Tasks
+          </button>
+          <button
+            type="button"
+            role="tab"
+            class="hub-tier-btn"
+            [class.active]="workflowTier() === 'workbench'"
+            [attr.aria-selected]="workflowTier() === 'workbench'"
+            (click)="workflowTier.set('workbench')">
+            Workbenches
+          </button>
+        </div>
+        @for (wf of visibleWorkflows(); track wf.id) {
           <a class="hub-workflow-pill" [routerLink]="wf.path" [title]="wf.desc">
             <mat-icon>{{ wf.icon }}</mat-icon>
             <span>{{ wf.label }}</span>
@@ -74,8 +93,17 @@
     }
 
     <div class="hub-chips" role="group" aria-label="Filter tools by category">
+      <button
+        type="button"
+        [attr.aria-pressed]="experienceMode() === 'essential'"
+        class="pill-btn mode-pill"
+        [class.active]="experienceMode() === 'essential'"
+        (click)="toggleExperienceMode()"
+        title="Show curated everyday utilities or all 76 developer tools">
+        {{ experienceMode() === 'essential' ? 'Everyday Essentials (' + essentialCount + ')' : 'View: All ' + tools.length + ' Tools' }}
+      </button>
       <button type="button" [attr.aria-pressed]="selectedGroup() === 'all'" class="pill-btn" [class.active]="selectedGroup() === 'all'" (click)="selectedGroup.set('all')">
-        All Tools ({{ tools.length }})
+        All Categories ({{ experienceMode() === 'essential' ? essentialCount : tools.length }})
       </button>
       @if (favoritePaths().length > 0) {
         <button type="button" [attr.aria-pressed]="selectedGroup() === 'starred'" class="pill-btn star-filter" [class.active]="selectedGroup() === 'starred'" (click)="selectedGroup.set('starred')">
@@ -88,9 +116,11 @@
         </button>
       }
       @for (g of groups; track g.id) {
-        <button type="button" [attr.aria-pressed]="selectedGroup() === g.id" class="pill-btn" [class.active]="selectedGroup() === g.id" (click)="selectedGroup.set(g.id)">
-          {{ g.label }} ({{ groupCount(g.id) }})
-        </button>
+        @if (groupCount(g.id) > 0) {
+          <button type="button" [attr.aria-pressed]="selectedGroup() === g.id" class="pill-btn" [class.active]="selectedGroup() === g.id" (click)="selectedGroup.set(g.id)">
+            {{ g.label }} ({{ groupCount(g.id) }})
+          </button>
+        }
       }
       <button type="button" class="pill-btn" [attr.aria-pressed]="pipelineOpen()" [class.active]="pipelineOpen()" (click)="pipelineOpen.set(!pipelineOpen())" title="Chain multiple transformations (e.g. Clean JSON → Flatten → CSV) and save recipes">
         ⚡ Pipelines &amp; Recipes ({{ allRecipes().length }})

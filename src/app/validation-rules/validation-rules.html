@@ -80,7 +80,7 @@
           @if (copyNote()) {
             <span class="vr-copy-badge" role="status">{{ copyNote() }}</span>
           }
-          <button type="button" class="pill-btn" (click)="openIoDrawer('import-fields')" title="Import fields from sample JSON, JSON Schema, or SQL CREATE TABLE DDL">
+          <button type="button" class="pill-btn" (click)="openIoDrawer('import-fields')" title="Import fields from TypeScript, C#, Java, SQL DDL, JSON, JSON Schema, OpenAPI, YAML, GraphQL, Prisma, Zod, or CSV">
             <mat-icon>schema</mat-icon>
             <span>Import Fields</span>
           </button>
@@ -108,7 +108,7 @@
           <div class="dt-panel-header vr-io-head">
             <span class="dt-panel-title">
               @if (ioDrawer() === 'import-rules') { Import Validation Rules JSON }
-              @else if (ioDrawer() === 'import-fields') { Import Fields (SQL CREATE TABLE DDL, JSON Schema, or JSON) }
+              @else if (ioDrawer() === 'import-fields') { Import Fields (TypeScript, C#, Java, SQL DDL, JSON, YAML, GraphQL, Zod, CSV) }
               @else if (ioDrawer() === 'import-baseline') { Load Baseline v1 Rules JSON (for Version Diff) }
               @else { Export Validation Rules JSON }
             </span>
@@ -116,7 +116,7 @@
               @if (ioDrawer() === 'import-rules') {
                 <button type="button" class="dt-btn-primary" (click)="applyRulesJsonImport()">Apply Rules JSON</button>
               } @else if (ioDrawer() === 'import-fields') {
-                <button type="button" class="dt-btn-primary" (click)="applyFieldsJsonImport()">Load Schema / DDL Fields</button>
+                <button type="button" class="dt-btn-primary" (click)="applyFieldsJsonImport()">Load Fields</button>
               } @else if (ioDrawer() === 'import-baseline') {
                 <button type="button" class="dt-btn-primary" (click)="applyBaselineImport()">Load Baseline v1</button>
               } @else {

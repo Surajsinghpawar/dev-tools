@@ -4,15 +4,18 @@ import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { shouldAutoLoadExample } from '../shared/app-preferences';
 import { copyToClipboard } from '../shared/clipboard';
+import { ContextMenuService } from '../shared/context-menu.service';
 import { downloadTextFile } from '../shared/download';
 import { EditorPanelComponent } from '../shared/editor-panel';
 import { ToolActionsService } from '../shared/tool-actions.service';
-import { clearToolDraft, readShareState, readToolDraft, saveToolDraft, ToolHandoffService } from '../shared/tool-handoff';
+import { buildSendToSubmenu } from '../shared/tool-context-menu';
+import { clearToolDraft, HandoffTarget, readShareState, readToolDraft, saveToolDraft, ToolHandoffService } from '../shared/tool-handoff';
 import { ToolShellComponent } from '../shared/tool-shell';
 import {
   analyzeXrayAsync,
   analyzeXraySync,
   XRAY_SAMPLES,
+  XrayFinding,
   XrayNode,
   XrayReport,
   XrayToolTarget,
@@ -31,6 +34,7 @@ type XrayTab = 'tree' | 'artifacts' | 'clean';
 export class XrayPasteTool implements OnInit {
   private readonly handoff = inject(ToolHandoffService);
   private readonly toolActions = inject(ToolActionsService);
+  private readonly ctxMenu = inject(ContextMenuService);
   private readonly destroyRef = inject(DestroyRef);
 
   readonly samples = XRAY_SAMPLES;
@@ -63,6 +67,7 @@ export class XrayPasteTool implements OnInit {
   private analyzeSeq = 0;
 
   ngOnInit(): void {
+    this.destroyRef.onDestroy(() => this.ctxMenu.close());
     this.toolActions.register(this.destroyRef, () => [
       {
         id: 'xray-sample-incident',
@@ -165,6 +170,76 @@ export class XrayPasteTool implements OnInit {
       this.cleanViewText(),
       'text/plain;charset=utf-8'
     );
+  }
+
+  openNodeMenu(event: MouseEvent, node: XrayNode): void {
+    const targets: HandoffTarget[] = [
+      ...node.recommendedTools.map(t => ({ path: t.path, label: t.label, icon: t.icon })),
+      { path: 'node-pipeline', label: 'Node Pipeline', icon: 'device_hub' },
+      { path: 'data-shield', label: 'PII Scrubber', icon: 'enhanced_encryption' },
+      { path: 'war-room', label: 'P2P War Room', icon: 'podcasts' },
+    ].filter((t, idx, arr) => arr.findIndex(x => x.path === t.path) === idx);
+
+    this.ctxMenu.open(event, {
+      title: `${node.badge} Layer`,
+      items: [
+        {
+          label: 'Copy Decoded Layer',
+          icon: 'content_copy',
+          action: () => void this.copyText(node.content),
+        },
+        {
+          label: this.isCollapsed(node) ? 'Expand Layer' : 'Collapse Layer',
+          icon: this.isCollapsed(node) ? 'unfold_more' : 'unfold_less',
+          action: () => this.toggleNode(node),
+        },
+        {
+          label: 'Use as New X-Ray Input',
+          icon: 'biotech',
+          action: () => this.setInput(node.content, true),
+        },
+        { kind: 'separator' },
+        buildSendToSubmenu(this.handoff, targets, () => node.content),
+      ],
+    });
+  }
+
+  openArtifactMenu(event: MouseEvent, finding: XrayFinding): void {
+    const targets: HandoffTarget[] = [
+      ...(finding.toolTarget
+        ? [{ path: finding.toolTarget.path, label: finding.toolTarget.label, icon: finding.toolTarget.icon }]
+        : []),
+      { path: 'diff', label: 'Diff Viewer', icon: 'difference' },
+      { path: 'data-shield', label: 'PII Scrubber', icon: 'enhanced_encryption' },
+      { path: 'war-room', label: 'P2P War Room', icon: 'podcasts' },
+    ].filter((t, idx, arr) => arr.findIndex(x => x.path === t.path) === idx);
+
+    this.ctxMenu.open(event, {
+      title: `${finding.badge} Artifact`,
+      items: [
+        {
+          label: 'Copy Decoded Value',
+          icon: 'content_copy',
+          action: () => void this.copyText(finding.primary),
+        },
+        {
+          label: 'Copy Raw Token',
+          icon: 'data_object',
+          action: () => void this.copyText(finding.token),
+        },
+        ...(finding.toolTarget
+          ? [
+              {
+                label: `Open in ${finding.toolTarget.label}`,
+                icon: finding.toolTarget.icon,
+                action: () => this.openInTool(finding.toolTarget!),
+              },
+            ]
+          : []),
+        { kind: 'separator' },
+        buildSendToSubmenu(this.handoff, targets, () => finding.token),
+      ],
+    });
   }
 
   private setInput(value: string, persistDraft: boolean): void {

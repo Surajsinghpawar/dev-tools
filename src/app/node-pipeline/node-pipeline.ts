@@ -12,6 +12,7 @@ import {
   ToolHandoffService,
 } from '../shared/tool-handoff';
 import { buildDagWireGeometry, computeDagAutoLayout, computeDagStageBounds } from '../shared/dag-canvas.util';
+import { SendToMenuComponent } from '../shared/send-to';
 import { ToolShellComponent } from '../shared/tool-shell';
 import {
   arePortsCompatible,
@@ -46,7 +47,7 @@ interface RenderedEdge {
 @Component({
   selector: 'app-node-pipeline',
   standalone: true,
-  imports: [MatCardModule, MatIconModule, ToolShellComponent],
+  imports: [MatCardModule, MatIconModule, ToolShellComponent, SendToMenuComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './node-pipeline.html',
   styleUrl: './node-pipeline.scss',
@@ -386,9 +387,11 @@ export class NodePipelineTool implements OnInit {
           ? 'sql'
           : def?.outputType === 'yaml'
             ? 'yaml'
-            : def?.outputType === 'csv'
-              ? 'csv'
-              : 'txt';
+            : def?.outputType === 'xml'
+              ? 'xml'
+              : def?.outputType === 'csv'
+                ? 'csv'
+                : 'txt';
     downloadTextFile(`${node?.defId ?? 'pipeline'}-output.${ext}`, text, 'text/plain;charset=utf-8');
   }
 

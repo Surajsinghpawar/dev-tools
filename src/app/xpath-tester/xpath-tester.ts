@@ -1,7 +1,8 @@
-import { Component, computed, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { shouldAutoLoadExample } from '../shared/app-preferences';
 import { EditorPanelComponent } from '../shared/editor-panel';
+import { readShareState, ToolHandoffService } from '../shared/tool-handoff';
 import { ToolShellComponent } from '../shared/tool-shell';
 import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
 
@@ -140,6 +141,7 @@ export function evaluateXPathQuery(rawXml: string, expr: string): {
   `,
 })
 export class XPathTesterTool implements OnInit {
+  private readonly handoff = inject(ToolHandoffService);
   readonly xml = signal('');
   readonly xpath = signal('//book[@category="dotnet"]/title');
   readonly evalRes = computed(() => evaluateXPathQuery(this.xml(), this.xpath()));
@@ -152,6 +154,17 @@ export class XPathTesterTool implements OnInit {
   });
 
   ngOnInit(): void {
+    const handed = this.handoff.consume('xpath-tester');
+    if (handed !== null) {
+      this.xml.set(handed);
+      return;
+    }
+    const shared = readShareState<{ xml?: string; xpath?: string }>();
+    if (typeof shared?.xpath === 'string') this.xpath.set(shared.xpath);
+    if (typeof shared?.xml === 'string') {
+      this.xml.set(shared.xml);
+      return;
+    }
     if (shouldAutoLoadExample('xpath-tester')) this.loadSample();
   }
 

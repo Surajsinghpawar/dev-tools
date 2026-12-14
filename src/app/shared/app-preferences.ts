@@ -5,8 +5,12 @@ import { TOOL_CATALOG } from './tool-catalog';
 import { isDraftMemoryEnabled } from './tool-handoff';
 
 export type StartPageMode = 'resume' | 'hub' | 'converter';
+export type ExperienceMode = 'essential' | 'all';
 
 export const START_PAGE_STORAGE_KEY = 'dev-tools-start-page';
+export const EXPERIENCE_MODE_STORAGE_KEY = 'dev-tools-experience-mode';
+export const AUTO_GLOBAL_PASTE_KEY = 'dev-tools-auto-global-paste';
+export const FIRST_VISIT_GUIDE_KEY = 'dev-tools-first-visit-guide';
 export const AUTO_EXAMPLES_STORAGE_KEY = 'dev-tools-auto-examples';
 export const SMART_TOOLTIPS_STORAGE_KEY = 'dev-tools-smart-tooltips';
 export const RECENT_TOOLS_STORAGE_KEY = 'dev-tools-recent';
@@ -158,6 +162,54 @@ export function isSmartTooltipsEnabled(storage: Pick<Storage, 'getItem'> | null 
 export function setSmartTooltipsEnabled(enabled: boolean, storage: Pick<Storage, 'setItem'> | null = getSafeStorage()): void {
   try {
     storage?.setItem(SMART_TOOLTIPS_STORAGE_KEY, String(enabled));
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+export function getExperienceMode(storage: Pick<Storage, 'getItem'> | null = getSafeStorage()): ExperienceMode {
+  try {
+    return storage?.getItem(EXPERIENCE_MODE_STORAGE_KEY) === 'essential' ? 'essential' : 'all';
+  } catch {
+    return 'all';
+  }
+}
+
+export function setExperienceMode(mode: ExperienceMode, storage: Pick<Storage, 'setItem'> | null = getSafeStorage()): void {
+  try {
+    storage?.setItem(EXPERIENCE_MODE_STORAGE_KEY, mode);
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+export function isAutoGlobalPasteEnabled(storage: Pick<Storage, 'getItem'> | null = getSafeStorage()): boolean {
+  try {
+    return storage?.getItem(AUTO_GLOBAL_PASTE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function setAutoGlobalPasteEnabled(enabled: boolean, storage: Pick<Storage, 'setItem'> | null = getSafeStorage()): void {
+  try {
+    storage?.setItem(AUTO_GLOBAL_PASTE_KEY, String(enabled));
+  } catch {
+    // Ignore storage errors.
+  }
+}
+
+export function isFirstVisitGuideEnabled(storage: Pick<Storage, 'getItem'> | null = getSafeStorage()): boolean {
+  try {
+    return storage?.getItem(FIRST_VISIT_GUIDE_KEY) !== 'false';
+  } catch {
+    return true;
+  }
+}
+
+export function setFirstVisitGuideEnabled(enabled: boolean, storage: Pick<Storage, 'setItem'> | null = getSafeStorage()): void {
+  try {
+    storage?.setItem(FIRST_VISIT_GUIDE_KEY, String(enabled));
   } catch {
     // Ignore storage errors.
   }
@@ -357,6 +409,9 @@ export function importWorkspaceSettingsBundle(
 @Injectable({ providedIn: 'root' })
 export class AppPreferencesService {
   readonly startPageMode = signal<StartPageMode>(getStartPageMode());
+  readonly experienceMode = signal<ExperienceMode>(getExperienceMode());
+  readonly autoOpenOnGlobalPaste = signal<boolean>(isAutoGlobalPasteEnabled());
+  readonly firstVisitGuide = signal<boolean>(isFirstVisitGuideEnabled());
   readonly autoLoadExamples = signal<boolean>(isAutoLoadExamplesEnabled());
   readonly smartTooltips = signal<boolean>(isSmartTooltipsEnabled());
   readonly recentPaths = signal<string[]>(readRecentTools());
@@ -364,6 +419,25 @@ export class AppPreferencesService {
   readonly hiddenPaths = signal<string[]>(readToolPathList(HIDDEN_TOOLS_STORAGE_KEY));
   readonly defaultIndent = signal<2 | 4>(getDefaultIndent());
   readonly defaultLineEnding = signal<'\n' | '\r\n'>(getDefaultLineEnding());
+
+  setExperienceMode(mode: ExperienceMode): void {
+    this.experienceMode.set(mode);
+    setExperienceMode(mode);
+  }
+
+  toggleExperienceMode(): void {
+    this.setExperienceMode(this.experienceMode() === 'essential' ? 'all' : 'essential');
+  }
+
+  setAutoOpenOnGlobalPaste(enabled: boolean): void {
+    this.autoOpenOnGlobalPaste.set(enabled);
+    setAutoGlobalPasteEnabled(enabled);
+  }
+
+  setFirstVisitGuide(enabled: boolean): void {
+    this.firstVisitGuide.set(enabled);
+    setFirstVisitGuideEnabled(enabled);
+  }
 
   setDefaultIndent(indent: 2 | 4): void {
     this.defaultIndent.set(indent);
@@ -425,6 +499,9 @@ export class AppPreferencesService {
 
   reloadFromStorage(): void {
     this.startPageMode.set(getStartPageMode());
+    this.experienceMode.set(getExperienceMode());
+    this.autoOpenOnGlobalPaste.set(isAutoGlobalPasteEnabled());
+    this.firstVisitGuide.set(isFirstVisitGuideEnabled());
     this.autoLoadExamples.set(isAutoLoadExamplesEnabled());
     this.smartTooltips.set(isSmartTooltipsEnabled());
     this.recentPaths.set(readRecentTools());

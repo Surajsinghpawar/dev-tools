@@ -614,4 +614,117 @@ describe('Visual Validation Rule Designer', () => {
     expect(comp.liveValidationSummary().valid).toBe(false);
     expect(comp.selectedChainIds().nodes.size).toBeGreaterThanOrEqual(2);
   });
+
+  it('imports fields across TypeScript, C#, Java, Go, Python, GraphQL, Prisma, Zod, YAML, OpenAPI, CSV, and plain lists', async () => {
+    // 1. User-reported TypeScript interface Root
+    const tsSingle = importFieldsFromDdlOrJson(`
+export interface Root {
+  orderId: string;
+  customerName: string;
+  isPaid: boolean;
+  totalAmount: number;
+  items: ItemsItem[];
+}
+    `);
+    expect(tsSingle.sourceKind).toBe('typescript');
+    expect(tsSingle.fields.map(f => [f.id, f.type])).toEqual([
+      ['orderId', 'string'],
+      ['customerName', 'string'],
+      ['isPaid', 'boolean'],
+      ['totalAmount', 'number'],
+      ['items', 'array'],
+    ]);
+
+    // 2. Multi-interface TypeScript with nested object + array element flattening + union enum + optional
+    const tsNested = importFieldsFromDdlOrJson(`
+export interface Root {
+  orderId: string;
+  status: 'draft' | 'paid' | 'shipped';
+  notes?: string;
+  shipping: Address;
+  items: ItemsItem[];
+}
+export interface Address {
+  city: string;
+  zip: string;
+}
+export interface ItemsItem {
+  sku: string;
+  qty: number;
+}
+    `);
+    expect(tsNested.sourceKind).toBe('typescript');
+    expect(tsNested.fields.find(f => f.id === 'status')?.enumValues).toEqual(['draft', 'paid', 'shipped']);
+    expect(tsNested.fields.find(f => f.id === 'notes')?.required).toBe(false);
+    expect(tsNested.fields.some(f => f.id === 'shipping.city')).toBe(true);
+    expect(tsNested.fields.some(f => f.id === 'items[*].sku')).toBe(true);
+    expect(tsNested.fields.find(f => f.id === 'items[*].qty')?.type).toBe('number');
+
+    // 3. C# class + DataAnnotations + enum + positional record
+    const csharpRes = importFieldsFromDdlOrJson(`
+public enum OrderTier { Standard, Enterprise }
+public class OrderRequest {
+  [Required] public string OrderId { get; set; }
+  [EmailAddress] public string? CustomerEmail { get; set; }
+  public bool IsPaid { get; set; }
+  public decimal TotalAmount { get; set; }
+  public OrderTier Tier { get; set; }
+  public List<OrderLine> Items { get; set; }
+}
+public record OrderLine(string Sku, int Qty);
+    `);
+    expect(csharpRes.sourceKind).toBe('csharp');
+    expect(csharpRes.fields.find(f => f.id === 'CustomerEmail')?.format).toBe('email');
+    expect(csharpRes.fields.find(f => f.id === 'IsPaid')?.type).toBe('boolean');
+    expect(csharpRes.fields.find(f => f.id === 'TotalAmount')?.type).toBe('number');
+    expect(csharpRes.fields.find(f => f.id === 'Tier')?.enumValues).toEqual(['Standard', 'Enterprise']);
+    expect(csharpRes.fields.find(f => f.id === 'Items[*].Qty')?.type).toBe('integer');
+
+    // 4. Java class + Bean Validation + Java record
+    const javaRes = importFieldsFromDdlOrJson(`
+import java.math.BigDecimal;
+import java.util.List;
+public class RootOrder {
+  @NotBlank private String orderId;
+  @Email private String customerEmail;
+  private boolean isPaid;
+  private BigDecimal totalAmount;
+  private List<String> tags;
+}
+    `);
+    expect(javaRes.sourceKind).toBe('java');
+    expect(javaRes.fields.map(f => [f.id, f.type])).toEqual([
+      ['orderId', 'string'],
+      ['customerEmail', 'string'],
+      ['isPaid', 'boolean'],
+      ['totalAmount', 'number'],
+      ['tags', 'array'],
+    ]);
+    expect(javaRes.fields.find(f => f.id === 'customerEmail')?.format).toBe('email');
+
+    // 5. Go struct, Python Pydantic, GraphQL SDL, Prisma, Zod, YAML, CSV, plain list
+    expect(importFieldsFromDdlOrJson(`type Order struct {\n  OrderId string \`json:"orderId"\`\n  Total float64 \`json:"total"\`\n  Paid bool \`json:"paid"\`\n  Items []Item \`json:"items"\`\n}`).sourceKind).toBe('go');
+    expect(importFieldsFromDdlOrJson(`class Order(BaseModel):\n    order_id: str\n    total: float\n    is_paid: bool\n    count: int = 1`).sourceKind).toBe('python');
+    expect(importFieldsFromDdlOrJson(`enum Status { OPEN PAID }\ntype Order {\n  id: ID!\n  total: Float!\n  status: Status\n}`).sourceKind).toBe('graphql');
+    expect(importFieldsFromDdlOrJson(`model Order {\n  id Int @id @default(autoincrement())\n  email String\n  total Decimal\n  paid Boolean\n}`).sourceKind).toBe('prisma');
+    expect(importFieldsFromDdlOrJson(`const Order = z.object({ orderId: z.string(), total: z.number(), paid: z.boolean().optional(), role: z.enum(['a','b']) });`).sourceKind).toBe('zod');
+    expect(importFieldsFromDdlOrJson(`orderId: ORD-1\ntotal: 49.5\nisPaid: true`).sourceKind).toBe('yaml');
+    expect(importFieldsFromDdlOrJson(`orderId,customerName,isPaid,totalAmount\nORD-1,Alice,true,99.5`).sourceKind).toBe('csv');
+    expect(importFieldsFromDdlOrJson(`orderId: string\nisPaid?: boolean`).sourceKind).toBe('field-list');
+
+    // 6. Component UI applyFieldsJsonImport loads TypeScript fields cleanly
+    await TestBed.configureTestingModule({
+      imports: [ValidationRulesTool],
+      providers: [provideRouter([])],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(ValidationRulesTool);
+    const comp = fixture.componentInstance;
+    comp.openIoDrawer('import-fields');
+    comp.importText.set(`export interface Root {\n  orderId: string;\n  totalAmount: number;\n  isPaid: boolean;\n}`);
+    comp.applyFieldsJsonImport();
+    fixture.detectChanges();
+    expect(comp.importError()).toBe('');
+    expect(comp.copyNote()).toContain('TypeScript field(s)');
+    expect(comp.doc().fields.map(f => f.id)).toEqual(['orderId', 'totalAmount', 'isPaid']);
+  });
 });

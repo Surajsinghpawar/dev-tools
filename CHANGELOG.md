@@ -4,6 +4,36 @@ All notable changes to **Dev Tools** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.7.1] - 2026-12-14
+
+### Added
+- **Universal Model & Schema Import in Validation Rule Designer (`validation-rules`)**: Expanded **Import Fields** (`importFieldsFromDdlOrJson`) to auto-detect and flatten TypeScript (`interface`/`type`/`class`/`enum`/literal unions & nested/array `items[*]` expansion), C# (`class`/`record`/`struct`, DataAnnotations, nullable `?`), Java (`class`/`record`, Bean Validation annotations), Go structs, Python Pydantic/dataclasses, GraphQL SDL, Prisma models, Zod schemas, OpenAPI JSON/YAML, YAML, CSV/TSV, SQL DDL, JSON Schema, sample JSON, and plain `field: type` lists.
+- **SQL IN Builder Single-Row & Multi-Row `VALUES` Workflows (`sql-in`)**: Added `Single ('a', 'b')` (`valuesLayout: 'tuple'`) alongside `Rows ('a'), ('b')` (`'rows'`) and `Multi-Row` (`'multi-row'`) CSV/tab tuple parsing, optional `Table (INSERT INTO ...)` wrapper, right-click `ContextMenuService` menu, and `Ctrl+K` `ToolActionsService` actions.
+- **General-User UX Upgrades**: Added `Everyday Essentials` vs `All 76 Tools` view mode, `Quick Start` / `Most Used` hub tiers, non-hijacking clipboard paste banner, auto-expanded guides on first visit to complex workbenches, `Undo Clear` + `Try sample` in `EditorPanelComponent`, friendly `formatJsonError` hints, QR PNG export, Markdown table export in `csv-xml`, and Playwright audit coverage for `.prefs-popover` scrolling (`scripts/ui-audit.mjs`).
+
+### Fixed
+- **Workspace Preferences Popover Overflow & Segmented Controls (`styles.scss`)**: Added viewport-relative `max-height` + `overflow-y: auto` + `> * { flex-shrink: 0; }` on `.prefs-popover` so bottom actions (`Smart tooltips`, `Clear all saved drafts`, `Export Settings`, `Import Settings`) remain accessible on shorter viewports, and switched `.prefs-seg` to even column sizing (`grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr)`).
+
+### Changed
+- **Initial Bundle & Component Style Optimization**: Extracted `sidecar-protocol.ts` and `feedback.util.ts`, lazy-loaded `WebMcpService`, `smart-hover.util.ts`, and `changelog.data.ts`, compacted `svg-optimizer.scss`, and extracted `validation-rules/_vr-panels.scss` to bring the production initial bundle under the `600 kB` budget and clear component SCSS budget warnings.
+- **Service Worker**: Bumped PWA cache version to `dev-tools-pwa-v10`.
+
+## [1.7.0] - 2026-12-14
+
+### Added
+- **Unified Cross-Tool Ecosystem (`ToolHandoffService`, `OutputActions`, `ToolShell`, `SidecarBridgeService`)**:
+  - Wired `ToolHandoffService.consume()` and `#fragment` share hydration across all remaining accepting tools (`markup-formatter`, `xpath-tester`, `text-counter`, `markdown-preview`, `k8s-compose-validator`, `sql-type-mapper`, `sql-plan`, `sql-sp-crud`, `dto-validator`, `dotnet-endpoints`, `date-format-tester`, `ng-service-gen`, `totp`, `password-tool`, `color-contrast`, `number-byte-converter`, `semver`, `qr-generator`, `svg-optimizer`, `validation-rules`), plus `<app-send-to>` in `fullstack-slice`.
+  - Auto-resolved compatible Send-To catalog targets + universal **Ecosystem** submenu inside `SendToMenuComponent` / `OutputActionsComponent`, and added one-click **Apply to Host** (`dev-tools:apply-payload`) when running in `?embed=1` Sidecar mode.
+  - Registered universal `Ctrl+K` Ecosystem actions (`Toggle Guide`, `Time-Travel History`, `Sidecar Studio`, `Copy Direct Link`) via `ToolShellComponent` + `ToolActionsService.registerBase()`.
+  - Recorded automatic `'handoff'` snapshots in `TimeTravel` whenever payloads flow between tools, with `{ toolFilter }` and `{ tool }` metadata routing.
+- **Expanded Visual Node Pipeline & WebMCP Bridge**:
+  - Added 13 new ecosystem nodes to `node-pipeline` (`xray-peel`, `pii-scrub`, `json-schema-infer`, `config-convert`, `sql-dialect`, `sql-advisor`, `json-to-java`, `curl-codegen`, `markup-format`, `svg-optimize`, `markdown-html`, `url-codec`, `html-entities`) plus the `pii-safe-export` preset and output Send-To menu.
+  - Doubled `WebMcpService` from 10 to **20 deterministic browser-local tools** (`devtools_json_clean_repair`, `devtools_jsonpath_query`, `devtools_schema_validate_infer`, `devtools_contract_diff`, `devtools_data_shield_scrub`, `devtools_sql_advisor_audit`, `devtools_svg_optimize`, `devtools_jwt_inspect`, `devtools_encode_decode`, `devtools_run_node_pipeline`).
+- **Workbench Right-Click Context Menus**: Added `ContextMenuService` menus across **X-Ray Omni-Paste** (layer & artifact cards), **Time-Travel History** (snapshot rows), **Data Shield** (PII field rules & seed table cards), **Contract Diff Auditor** (finding cards), and **SQL Index Advisor** (finding & recommended index cards).
+
+### Changed
+- **Service Worker**: Bumped PWA cache version to `dev-tools-pwa-v9`.
+
 ## [1.6.0] - 2026-12-14
 
 ### Added

@@ -13,18 +13,22 @@ import { MatIconModule } from '@angular/material/icon';
 import { DbSqlDialect } from '../schema-designer/db-schema.util';
 import { copyToClipboard } from '../shared/clipboard';
 import { CodeEditorComponent } from '../shared/code-editor';
+import { ContextMenuService } from '../shared/context-menu.service';
 import { downloadTextFile } from '../shared/download';
 import { ToolActionsService } from '../shared/tool-actions.service';
+import { buildSendToSubmenu } from '../shared/tool-context-menu';
 import { HandoffTarget, readToolDraft, saveToolDraft, ToolHandoffService } from '../shared/tool-handoff';
 import { ToolShellComponent } from '../shared/tool-shell';
 import {
   DATA_SHIELD_PRESETS,
   DataShieldMode,
+  DetectedPiiField,
   generateRelationalSeed,
   MaskingStrategy,
   scrubPayload,
   ScrubInputFormat,
   SeedExportFormat,
+  SeedTableSummary,
 } from './data-shield.util';
 
 interface DataShieldDraft {
@@ -52,6 +56,7 @@ interface DataShieldDraft {
 export class DataShieldTool implements OnInit {
   private readonly handoff = inject(ToolHandoffService);
   private readonly toolActions = inject(ToolActionsService);
+  private readonly ctxMenu = inject(ContextMenuService);
   private readonly destroyRef = inject(DestroyRef);
 
   readonly presets = DATA_SHIELD_PRESETS;
@@ -154,6 +159,7 @@ export class DataShieldTool implements OnInit {
   }
 
   ngOnInit(): void {
+    this.destroyRef.onDestroy(() => this.ctxMenu.close());
     const rawDraft = readToolDraft('data-shield');
     if (rawDraft) {
       try {
@@ -279,6 +285,63 @@ export class DataShieldTool implements OnInit {
 
   sendTo(target: HandoffTarget): void {
     this.handoff.send(target.path, this.activeOutputText(), { from: 'data-shield' });
+  }
+
+  openPiiFieldMenu(event: MouseEvent, field: DetectedPiiField): void {
+    this.ctxMenu.open(event, {
+      title: `${field.key} (${field.category.toUpperCase()})`,
+      items: [
+        {
+          label: 'Masking Strategy',
+          icon: 'enhanced_encryption',
+          children: this.strategies.map(s => ({
+            label: s.label,
+            checked: field.strategy === s.value,
+            action: () => {
+              this.setFieldStrategy(field.key, s.value);
+              this.flashStatus(`Set "${field.key}" strategy to ${s.label}.`);
+            },
+          })),
+        },
+        {
+          label: 'Copy Masked Sample',
+          icon: 'content_copy',
+          action: () => void copyToClipboard(field.sampleMasked),
+        },
+        {
+          label: 'Copy Field Key',
+          icon: 'key',
+          action: () => void copyToClipboard(field.key),
+        },
+        { kind: 'separator' },
+        {
+          label: 'Reset All Field Overrides',
+          icon: 'restart_alt',
+          action: () => this.resetOverrides(),
+        },
+        buildSendToSubmenu(this.handoff, this.sendTargets, () => this.activeOutputText()),
+      ],
+    });
+  }
+
+  openSeedTableMenu(event: MouseEvent, tbl: SeedTableSummary): void {
+    this.ctxMenu.open(event, {
+      title: `${tbl.name} (${tbl.rowCount} rows)`,
+      items: [
+        {
+          label: 'Copy Generated Seed Output',
+          icon: 'content_copy',
+          action: () => void this.copyOutput(),
+        },
+        {
+          label: 'Rotate PRNG Seed',
+          icon: 'casino',
+          action: () => this.rotateSeed(),
+        },
+        { kind: 'separator' },
+        buildSendToSubmenu(this.handoff, this.sendTargets, () => this.activeOutputText()),
+      ],
+    });
   }
 
   private flashStatus(msg: string): void {

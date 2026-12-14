@@ -92,6 +92,7 @@
       emptyHint="Converted output appears here"
       [showOutputActions]="true"
       [outputPayload]="output()"
+      [copyVariants]="mode() === 'json-to-csv' || mode() === 'csv-to-json' ? tableCopyVariants : []"
       [downloadFilename]="outputFilename()"
       shareTool="csv-xml"
       [shareState]="{ mode: mode(), input: rawInput() }"

@@ -1,5 +1,6 @@
 @use '@angular/material' as mat;
 @use './tokens';
+@use './app/validation-rules/vr-panels';
 
 html {
   height: 100%;
@@ -1737,6 +1738,13 @@ pre, textarea {
     row-gap: 6px;
     padding: 8px 12px !important;
   }
+  .np-canvas-scroll,
+  .vr-canvas-viewport,
+  .sd-canvas-viewport,
+  .svg-editor-stage {
+    overscroll-behavior: contain;
+    touch-action: pan-x pan-y;
+  }
 }
 
 @media (max-width: 480px) {
@@ -2382,11 +2390,15 @@ pre, textarea {
 }
 
 .prefs-popover {
+  box-sizing: border-box;
   position: fixed;
   top: 56px;
   right: 16px;
   z-index: 60;
-  width: min(340px, calc(100vw - 24px));
+  width: min(360px, calc(100vw - 24px));
+  max-height: calc(100dvh - 72px - env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 12px;
   border-radius: var(--dt-radius-card);
   border: 1px solid var(--dt-border-strong);
@@ -2396,6 +2408,7 @@ pre, textarea {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  > * { flex-shrink: 0; }
 }
 .prefs-head {
   display: flex;
@@ -2425,7 +2438,8 @@ pre, textarea {
 .prefs-label { font-size: var(--dt-font-xs); font-weight: 600; color: var(--dt-text-muted); }
 .prefs-seg {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 3px;
   padding: 3px;
   border-radius: var(--dt-radius-md);
@@ -2818,4 +2832,27 @@ textarea:focus-visible,
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+.paste-detect-toast {
+  position: fixed;
+  left: 50%;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 96;
+  max-width: calc(100vw - 24px);
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--dt-radius-pill);
+  border: 1px solid var(--dt-accent-border);
+  background: var(--dt-surface-elevated);
+  color: var(--dt-text);
+  box-shadow: var(--dt-shadow-popover);
+  font-size: var(--dt-font-xs);
+  font-weight: 600;
+  > mat-icon { font-size: 16px; width: 16px; height: 16px; color: var(--dt-accent-text); }
+  .paste-act-btn { min-height: 28px; padding: 0 10px; font-size: var(--dt-font-xs); }
 }

@@ -337,6 +337,337 @@ export class WebMcpService {
         return okText({ navigatedTo: `/${path}`, payloadLength: payload.length });
       },
     },
+    {
+      name: 'devtools_json_clean_repair',
+      title: 'Clean, Sort & Repair Relaxed JSON',
+      description: 'Auto-repair JSON5 comments/trailing commas, strip null/empty values, sort keys, and format or minify.',
+      readOnly: true,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          input: { type: 'string', description: 'JSON or relaxed JSON5/JSONC string' },
+          stripEmpty: { type: 'boolean', description: 'Strip nulls, empty strings, and empty {} / [] (default true)' },
+          sortKeys: { type: 'boolean', description: 'Sort object keys alphabetically (default false)' },
+          minify: { type: 'boolean', description: 'Minify output instead of indenting (default false)' },
+        },
+        required: ['input'],
+      },
+      sampleArgs: {
+        input: '{ // comment\n  user_id: 1, note: "", obsolete: null, meta: { b: 2, a: 1, }, }',
+        stripEmpty: true,
+        sortKeys: true,
+        minify: false,
+      },
+      execute: async args => {
+        const { sortKeysDeep, tryFixRelaxedJson } = await import('../shared/text-metrics.util');
+        const raw = String(args['input'] ?? '');
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(raw);
+        } catch {
+          const fixed = tryFixRelaxedJson(raw);
+          if (!fixed) return errText('Input is not valid JSON and could not be auto-repaired.');
+          parsed = JSON.parse(fixed);
+        }
+        const strip = (val: unknown): unknown => {
+          if (Array.isArray(val)) {
+            return val
+              .map(strip)
+              .filter(v => !(v === null || v === '' || v === undefined || (Array.isArray(v) && v.length === 0) || (v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length === 0)));
+          }
+          if (val && typeof val === 'object') {
+            const out: Record<string, unknown> = {};
+            for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
+              const c = strip(v);
+              if (c === null || c === '' || c === undefined) continue;
+              if (Array.isArray(c) && c.length === 0) continue;
+              if (c && typeof c === 'object' && !Array.isArray(c) && Object.keys(c).length === 0) continue;
+              out[k] = c;
+            }
+            return out;
+          }
+          return val;
+        };
+        let next = args['stripEmpty'] !== false ? strip(parsed) : parsed;
+        if (args['sortKeys']) next = sortKeysDeep(next);
+        return okText(args['minify'] ? JSON.stringify(next) : JSON.stringify(next, null, 2));
+      },
+    },
+    {
+      name: 'devtools_jsonpath_query',
+      title: 'JSONPath Query Evaluator',
+      description: 'Evaluate a JSONPath expression against a JSON payload and return matched values and paths.',
+      readOnly: true,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          json: { type: 'string', description: 'JSON payload string' },
+          expression: { type: 'string', description: 'JSONPath expression (e.g. $.items[*].name)' },
+        },
+        required: ['json', 'expression'],
+      },
+      sampleArgs: {
+        json: '{"items":[{"id":1,"name":"Alpha","active":true},{"id":2,"name":"Beta","active":false}]}',
+        expression: '$.items[?(@.active==true)].name',
+      },
+      execute: async args => {
+        const { evaluateJsonPath } = await import('../jsonpath/jsonpath.util');
+        const parsed = JSON.parse(String(args['json'] ?? ''));
+        const res = evaluateJsonPath(parsed, String(args['expression'] ?? '$'));
+        return okText(res);
+      },
+    },
+    {
+      name: 'devtools_schema_validate_infer',
+      title: 'JSON Schema Validate / Infer',
+      description: 'Validate JSON against a JSON Schema (Draft-07 / 2020-12) or infer a starter schema when schema is omitted.',
+      readOnly: true,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          json: { type: 'string', description: 'JSON payload to validate or infer from' },
+          schema: { type: 'string', description: 'Optional JSON Schema string; omit to infer a schema' },
+          title: { type: 'string', description: 'Root schema title when inferring' },
+        },
+        required: ['json'],
+      },
+      sampleArgs: {
+        json: '{"id":101,"email":"ada@example.com","roles":["admin"]}',
+      },
+      execute: async args => {
+        const { inferJsonSchema, validateAgainstSchema } = await import('../json-schema/json-schema.util');
+        const parsed = JSON.parse(String(args['json'] ?? ''));
+        const schemaRaw = String(args['schema'] ?? '').trim();
+        if (!schemaRaw) {
+          return okText(inferJsonSchema(parsed, String(args['title'] ?? 'Root') || 'Root'));
+        }
+        const schemaObj = JSON.parse(schemaRaw) as Record<string, unknown>;
+        const errors = validateAgainstSchema(parsed, schemaObj);
+        return okText({ valid: errors.length === 0, errors });
+      },
+    },
+    {
+      name: 'devtools_contract_diff',
+      title: 'Contract Diff Auditor (v1 → v2)',
+      description: 'Compare v1 vs v2 OpenAPI, JSON Schema, SQL DDL, or JSON contracts for breaking changes, SemVer bump, and migrations.',
+      readOnly: true,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          v1: { type: 'string', description: 'Baseline v1 contract (OpenAPI, JSON Schema, SQL DDL, or JSON)' },
+          v2: { type: 'string', description: 'Target v2 contract' },
+          baseVersion: { type: 'string', description: 'Current SemVer (default 1.0.0)' },
+        },
+        required: ['v1', 'v2'],
+      },
+      sampleArgs: {
+        v1: 'CREATE TABLE Users (Id INT PRIMARY KEY, Email NVARCHAR(120) NOT NULL);',
+        v2: 'CREATE TABLE Users (Id BIGINT PRIMARY KEY, Email NVARCHAR(120) NOT NULL, Role NVARCHAR(40));',
+        baseVersion: '1.2.0',
+      },
+      execute: async args => {
+        const { auditContractDiff } = await import('../contract-diff/contract-diff.util');
+        const report = auditContractDiff({
+          v1: String(args['v1'] ?? ''),
+          v2: String(args['v2'] ?? ''),
+          baseVersion: String(args['baseVersion'] ?? '1.0.0'),
+        });
+        return okText(report);
+      },
+    },
+    {
+      name: 'devtools_data_shield_scrub',
+      title: 'PII Scrubber & Anonymizer',
+      description: 'Detect and deterministically mask/pseudonymize PII (email, phone, SSN, card, JWT, IP) across JSON, CSV, SQL, or logs.',
+      readOnly: true,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          input: { type: 'string', description: 'JSON, CSV, SQL INSERT, or log text' },
+          strategy: { type: 'string', enum: ['pseudonymize', 'redact', 'partial', 'synthetic', 'keep'] },
+        },
+        required: ['input'],
+      },
+      sampleArgs: {
+        input: '{"user":"Ada","email":"ada@example.com","ssn":"123-45-6789","ip":"203.0.113.19"}',
+        strategy: 'pseudonymize',
+      },
+      execute: async args => {
+        const { scrubPayload } = await import('../data-shield/data-shield.util');
+        const report = scrubPayload({
+          input: String(args['input'] ?? ''),
+          format: 'auto',
+          defaultStrategy: (args['strategy'] as 'pseudonymize' | 'redact' | 'partial' | 'synthetic' | 'keep') || 'pseudonymize',
+        });
+        return okText({
+          detectedFormat: report.detectedFormat,
+          totalHits: report.totalHits,
+          maskedHits: report.maskedHits,
+          privacyScore: report.privacyScore,
+          sanitizedOutput: report.sanitizedOutput,
+        });
+      },
+    },
+    {
+      name: 'devtools_sql_advisor_audit',
+      title: 'SQL Index Advisor & Proc Linter',
+      description: 'Audit SQL queries and stored procedures against CREATE TABLE DDL for missing indexes, SARGability, and SQL injection risks.',
+      readOnly: true,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          sql: { type: 'string', description: 'SQL query or stored procedure' },
+          ddl: { type: 'string', description: 'Optional CREATE TABLE DDL context' },
+          dialect: { type: 'string', enum: ['tsql', 'postgres', 'mysql', 'sqlite'] },
+        },
+        required: ['sql'],
+      },
+      sampleArgs: {
+        ddl: 'CREATE TABLE Orders (Id INT PRIMARY KEY, CustomerId INT NOT NULL, CreatedAt DATETIME2);',
+        sql: 'SELECT * FROM Orders WHERE YEAR(CreatedAt) = 2026 AND CustomerId = 42 ORDER BY CreatedAt DESC;',
+        dialect: 'tsql',
+      },
+      execute: async args => {
+        const { analyzeSqlAdvisor } = await import('../sql-advisor/sql-advisor.util');
+        const report = analyzeSqlAdvisor({
+          sql: String(args['sql'] ?? ''),
+          ddl: String(args['ddl'] ?? ''),
+          dialect: (args['dialect'] as 'tsql' | 'postgres' | 'mysql' | 'sqlite') || 'tsql',
+        });
+        return okText(report);
+      },
+    },
+    {
+      name: 'devtools_svg_optimize',
+      title: 'SVG AST Optimizer & XSS Sanitizer',
+      description: 'Strip editor metadata, compact path coordinates, sanitize XSS vectors, and report byte savings on SVG markup.',
+      readOnly: true,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          svg: { type: 'string', description: 'Raw SVG markup' },
+          prettify: { type: 'boolean', description: 'Format output cleanly instead of minifying' },
+        },
+        required: ['svg'],
+      },
+      sampleArgs: {
+        svg: '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><!-- Figma --><g><path d="M 4.000 12.000 L 20.000 12.000" stroke="#000000" stroke-width="2"/></g></svg>',
+        prettify: false,
+      },
+      execute: async args => {
+        const { optimizeSvg } = await import('../svg-optimizer/svg-optimizer.util');
+        const res = optimizeSvg(String(args['svg'] ?? ''), {
+          sanitizeXss: true,
+          prettify: Boolean(args['prettify']),
+        });
+        return okText({
+          beforeBytes: res.beforeBytes,
+          afterBytes: res.afterBytes,
+          savedPercent: res.savedPercent,
+          securityIssuesFixed: res.stats.securityIssuesFixed,
+          optimizedSvg: res.optimized,
+        });
+      },
+    },
+    {
+      name: 'devtools_jwt_inspect',
+      title: 'JWT Decoder & Signature Verifier',
+      description: 'Decode JWT header/payload claims offline and optionally verify HS/RS/ES signatures against a secret, PEM, or JWK.',
+      readOnly: true,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          token: { type: 'string', description: 'JWT token string' },
+          keyOrSecret: { type: 'string', description: 'Optional HMAC secret, PEM public key, or JWK JSON' },
+        },
+        required: ['token'],
+      },
+      sampleArgs: {
+        token: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c3JfMSIsInJvbGUiOiJhZG1pbiJ9.sig',
+      },
+      execute: async args => {
+        const { fromBase64Url, verifyJwtToken } = await import('../jwt/jwt.util');
+        const token = String(args['token'] ?? '').trim();
+        const parts = token.split('.');
+        if (parts.length < 2) return errText('Invalid JWT format (expected header.payload.signature).');
+        const header = JSON.parse(new TextDecoder().decode(fromBase64Url(parts[0])));
+        const payload = JSON.parse(new TextDecoder().decode(fromBase64Url(parts[1])));
+        const secret = String(args['keyOrSecret'] ?? '').trim();
+        const verification = secret ? await verifyJwtToken(token, secret) : 'not-checked';
+        return okText({ header, payload, verification });
+      },
+    },
+    {
+      name: 'devtools_encode_decode',
+      title: 'Encode / Decode (Base64, URL, HTML, Hex)',
+      description: 'Encode or decode UTF-8 payloads using Base64, Base64URL, URI component, HTML Entities, or Hex.',
+      readOnly: true,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          input: { type: 'string', description: 'Text to encode or decode' },
+          codec: { type: 'string', enum: ['base64', 'base64url', 'url', 'html', 'hex'] },
+          direction: { type: 'string', enum: ['encode', 'decode'] },
+        },
+        required: ['input', 'codec', 'direction'],
+      },
+      sampleArgs: { input: 'Hello Dev Tools!', codec: 'base64', direction: 'encode' },
+      execute: async args => {
+        const codecs = await import('../encode-hub/codecs.util');
+        const input = String(args['input'] ?? '');
+        const codec = String(args['codec'] ?? 'base64');
+        const dir = args['direction'] === 'decode' ? 'decode' : 'encode';
+        switch (codec) {
+          case 'base64':
+            return okText(dir === 'encode' ? codecs.encodeBase64(input, false) : codecs.decodeBase64(input));
+          case 'base64url':
+            return okText(dir === 'encode' ? codecs.encodeBase64(input, true) : codecs.decodeBase64(input));
+          case 'url':
+            return okText(dir === 'encode' ? encodeURIComponent(input) : decodeURIComponent(input));
+          case 'html':
+            return okText(dir === 'encode' ? codecs.encodeHtmlEntities(input) : codecs.decodeHtmlEntities(input));
+          case 'hex':
+            return okText(dir === 'encode' ? codecs.encodeHex(input) : codecs.decodeHex(input));
+          default:
+            return errText(`Unsupported codec "${codec}".`);
+        }
+      },
+    },
+    {
+      name: 'devtools_run_node_pipeline',
+      title: 'Run Visual Node Pipeline Preset',
+      description: 'Execute a built-in Visual Node Pipeline preset (optionally overriding the source input) and return all node outputs.',
+      readOnly: true,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          presetId: {
+            type: 'string',
+            enum: ['api-fanout', 'log-jwt-yaml', 'csv-sql-pipeline', 'pii-safe-export'],
+            description: 'Built-in pipeline preset ID',
+          },
+          inputOverride: { type: 'string', description: 'Optional payload to inject into source-input' },
+        },
+        required: ['presetId'],
+      },
+      sampleArgs: { presetId: 'pii-safe-export' },
+      execute: async args => {
+        const { BUILTIN_GRAPH_PRESETS, executePipelineGraphAsync } = await import('../node-pipeline/node-pipeline.util');
+        const presetId = String(args['presetId'] ?? 'api-fanout');
+        const preset = BUILTIN_GRAPH_PRESETS.find(p => p.id === presetId);
+        if (!preset) return errText(`Unknown pipeline preset "${presetId}".`);
+        const cloned = {
+          nodes: preset.graph.nodes.map(n => ({ ...n, config: { ...n.config } })),
+          edges: preset.graph.edges.map(e => ({ ...e })),
+        };
+        if (typeof args['inputOverride'] === 'string' && args['inputOverride'].trim()) {
+          const src = cloned.nodes.find(n => n.defId === 'source-input');
+          if (src) src.config['text'] = args['inputOverride'];
+        }
+        const res = await executePipelineGraphAsync(cloned);
+        return okText(res);
+      },
+    },
   ];
 
   init(): void {

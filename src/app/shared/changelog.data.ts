@@ -7,6 +7,29 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    version: '1.7.1',
+    date: '2026-12-14',
+    title: 'Everyday UX Polish, Scrollable Preferences, SQL VALUES Tuple Modes & Bundle Optimization',
+    highlights: [
+      'Added Everyday Essentials vs All 76 Tools view mode, hub Quick Start filters, non-hijacking global paste banner, first-visit complex-tool guides, Undo Clear + Try Sample actions, friendly JSON error hints, QR PNG download, Markdown table copy, and scrollable Workspace Preferences popover with 50/50 segmented toggles.',
+      'Expanded Visual Validation Rule Designer field importer to parse TypeScript interfaces/classes/unions, C# classes/records/DataAnnotations, Java classes/records/Bean Validation, Go structs, Python Pydantic/dataclasses, GraphQL SDL, Prisma models, Zod schemas, OpenAPI/YAML, CSV, SQL DDL, and JSON/JSON Schema.',
+      'Expanded SQL IN Clause Builder with Single Tuple VALUES (\'a\', \'b\'), Multi-Row CSV tuples, optional INSERT INTO table wrapper, right-click SQL output context menu, and Ctrl+K quick actions.',
+      'Decoupled Sidecar protocol constants and lazy-loaded Smart Hover, WebMCP registration, and Changelog data to cut the initial production bundle by ~260 kB and eliminate component SCSS budget warnings.',
+      'Extended Playwright UI audit to verify Workspace Preferences popover scrolling, bottom action reachability, and segmented toggle fit across desktop and 360px mobile viewports; bumped PWA cache to dev-tools-pwa-v10.',
+    ],
+  },
+  {
+    version: '1.7.0',
+    date: '2026-12-14',
+    title: 'Unified Cross-Tool Ecosystem, 20 WebMCP Tools, 34 Pipeline Nodes & Workbench Context Menus',
+    highlights: [
+      'Wired ToolHandoffService consumers, share URL hydration, and auto-resolved Send-To + Ecosystem menus across all accepting catalog tools, plus automatic Time-Travel handoff snapshots.',
+      'Registered universal ToolShell Ctrl+K ecosystem actions across all 76 catalog routes and added one-click Sidecar "Apply to Host" (dev-tools:apply-payload) inside ?embed=1 mode.',
+      'Expanded Visual Node Pipeline with 13 ecosystem nodes (X-Ray Peel, PII Scrub, JSON Schema Infer, SQL Dialect, SQL Advisor, Java Models, cURL Codegen, Config/Env, Markup, SVG Optimizer, Markdown HTML, URL & HTML codecs) and expanded WebMCP Bridge to 20 deterministic browser-local tools.',
+      'Added rich right-click Context Menus across X-Ray Omni-Paste, Time-Travel History, Data Shield, Contract Diff Auditor, and SQL Index Advisor; bumped PWA cache to dev-tools-pwa-v9.',
+    ],
+  },
+  {
     version: '1.6.0',
     date: '2026-12-14',
     title: 'Visual SVG Editor, AST SVG Optimizer Studio, Context Menus & Sprite Builder',
@@ -74,23 +97,4 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   },
 ];
 
-export const REPO_URL = 'https://github.com/Surajsinghpawar/dev-tools';
-export const REPO_ISSUES_NEW_URL = `${REPO_URL}/issues/new`;
-
-/** Builds a pre-filled GitHub issue URL with app version and active tool route (never includes user data). */
-export function buildFeedbackIssueUrl(version: string, activeRoute: string, kind: 'bug' | 'feature' = 'bug'): string {
-  const title = kind === 'bug'
-    ? `[Bug] Tool: /${activeRoute || 'tools'} (v${version})`
-    : `[Feature Request] Dev Tools v${version}`;
-  const body = [
-    `**App Version:** v${version}`,
-    `**Route:** /${activeRoute || 'tools'}`,
-    '',
-    '### Description',
-    'Describe what happened or what you would like added:',
-    '',
-    '*(No personal or input data was attached automatically.)*',
-  ].join('\n');
-  const params = new URLSearchParams({ title, body });
-  return `${REPO_ISSUES_NEW_URL}?${params.toString()}`;
-}
+export { buildFeedbackIssueUrl, REPO_ISSUES_NEW_URL, REPO_URL } from './feedback.util';

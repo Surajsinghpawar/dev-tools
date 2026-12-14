@@ -1,4 +1,4 @@
-import { Component, computed, DestroyRef, ElementRef, inject, OnInit, signal, ViewChild } from '@angular/core';
+import { Component, computed, DestroyRef, ElementRef, inject, Injector, OnInit, signal, ViewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
@@ -16,16 +16,20 @@ import {
   StartPageMode,
 } from './shared/app-preferences';
 import { getSafeStorage, onCopySuccess } from './shared/clipboard';
-import { buildFeedbackIssueUrl, CHANGELOG_ENTRIES, REPO_URL } from './shared/changelog.data';
+import type { ChangelogEntry } from './shared/changelog.data';
+import { buildFeedbackIssueUrl, REPO_URL } from './shared/feedback.util';
 import { ContextMenuService } from './shared/context-menu.service';
 import { downloadTextFile } from './shared/download';
 import { FavoritesService, normalizeToolPath } from './shared/favorites';
 import { EditorAssistDirective } from './shared/editor-assist.directive';
 import { ToolActionsService } from './shared/tool-actions.service';
 import { openToolNavContextMenu } from './shared/tool-context-menu';
+import { SidecarBridgeService } from './shared/sidecar-bridge.service';
 import {
+  detectPayloadToolSuggestions,
   getFuzzyHighlightSegments,
   HighlightSegment,
+  isEssentialTool,
   scoreFuzzyToolMatch,
   TOOL_CATALOG,
   TOOL_CATEGORY_GROUPS,
@@ -34,8 +38,7 @@ import {
   toolSupportsEditorPrefs,
 } from './shared/tool-catalog';
 import { onDraftSaved, isDraftMemoryEnabled, setDraftMemoryEnabled, ToolHandoffService } from './shared/tool-handoff';
-import { isValidSidecarMessage, SIDECAR_CHANNEL, SidecarHostId } from './sidecar/sidecar.util';
-import { WebMcpService } from './webmcp/webmcp.service';
+import { isValidSidecarMessage, SIDECAR_CHANNEL, SidecarHostId } from './shared/sidecar-protocol';
 
 @Component({
   selector: 'app-root',
@@ -97,23 +100,31 @@ export class App implements OnInit {
   readonly hiddenPaths = this.prefs.hiddenPaths;
   readonly prefsOpen = signal(false);
   readonly changelogOpen = signal(false);
-  readonly changelogEntries = CHANGELOG_ENTRIES;
+  readonly changelogEntries = signal<ChangelogEntry[]>([]);
   readonly draftsClearedNote = signal('');
   readonly settingsNote = signal('');
   readonly swUpdateWorker = signal<ServiceWorker | null>(null);
+  readonly pasteSuggestion = signal<{
+    text: string;
+    kindLabel: string;
+    primaryTool: { path: string; label: string; icon: string } | null;
+  } | null>(null);
   private previousFocusEl: HTMLElement | null = null;
+  private pasteSuggestionTimer: ReturnType<typeof setTimeout> | null = null;
   readonly feedbackUrl = computed(() => buildFeedbackIssueUrl(this.version, this.canonicalPath(), 'bug'));
   readonly featureRequestUrl = computed(() => buildFeedbackIssueUrl(this.version, this.canonicalPath(), 'feature'));
   readonly repoUrl = REPO_URL;
 
   private draftSaveTimer: ReturnType<typeof setTimeout> | null = null;
   private draftsClearedTimer: ReturnType<typeof setTimeout> | null = null;
+  private destroyed = false;
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly ctxMenu = inject(ContextMenuService);
   private readonly lineNumberSettings = inject(LineNumberSettings);
   private readonly handoff = inject(ToolHandoffService);
-  private readonly webMcp = inject(WebMcpService);
+  private readonly injector = inject(Injector);
+  private readonly sidecarBridge = inject(SidecarBridgeService);
   private lastCopyButton: { el: HTMLElement; time: number } | null = null;
   private toastLeaveTimer: ReturnType<typeof setTimeout> | null = null;
   private toastHideTimer: ReturnType<typeof setTimeout> | null = null;
@@ -364,6 +375,7 @@ export class App implements OnInit {
     const favsOnly = this.favoritesOnly() && this.favoritePaths().length > 0;
     const favSet = favsOnly ? new Set(this.favoritePaths()) : null;
     const hiddenSet = new Set(this.hiddenPaths());
+    const essentialOnly = this.prefs.experienceMode() === 'essential';
     const pinnedList = this.pinnedPaths();
     const pinRank = new Map(pinnedList.map((p, idx) => [p, idx]));
     const query = this.toolQuery().trim().toLowerCase();
@@ -374,6 +386,7 @@ export class App implements OnInit {
           .filter(tab => {
             if (tab.group !== group.id) return false;
             if (!query && !favsOnly && hiddenSet.has(tab.path)) return false;
+            if (!query && !favsOnly && essentialOnly && !isEssentialTool(tab.path)) return false;
             if (favSet && !favSet.has(tab.path)) return false;
             if (!query) return true;
             return (
@@ -392,7 +405,7 @@ export class App implements OnInit {
           });
         return { ...group, items };
       })
-      .filter(sec => (!query && !favsOnly) || sec.items.length > 0);
+      .filter(sec => (!query && !favsOnly && !essentialOnly) || sec.items.length > 0);
   });
 
   readonly totalMatchingTools = computed(() =>
@@ -427,6 +440,7 @@ export class App implements OnInit {
         const path = this.pathFromUrl(event.urlAfterRedirects);
         this.currentPath.set(path);
         const canonical = normalizeToolPath(path);
+        this.sidecarBridge.setEmbedState(this.embedMode(), this.embedHost(), canonical);
         this.lineNumberSettings.setActiveTool(canonical);
         this.recordRecent(canonical);
         this.expandGroupForPath(canonical);
@@ -474,6 +488,30 @@ export class App implements OnInit {
 
   toggleSmartTooltips(): void {
     this.prefs.setSmartTooltips(!this.prefs.smartTooltips());
+  }
+
+  toggleFirstVisitGuide(): void {
+    this.prefs.setFirstVisitGuide(!this.prefs.firstVisitGuide());
+  }
+
+  toggleAutoOpenGlobalPaste(): void {
+    this.prefs.setAutoOpenOnGlobalPaste(!this.prefs.autoOpenOnGlobalPaste());
+  }
+
+  acceptPasteSuggestion(path: string): void {
+    const sug = this.pasteSuggestion();
+    this.dismissPasteSuggestion();
+    if (sug?.text) {
+      this.handoff.send(path, sug.text);
+    }
+  }
+
+  dismissPasteSuggestion(): void {
+    if (this.pasteSuggestionTimer) {
+      clearTimeout(this.pasteSuggestionTimer);
+      this.pasteSuggestionTimer = null;
+    }
+    this.pasteSuggestion.set(null);
   }
 
   setDefaultIndent(indent: 2 | 4): void {
@@ -781,16 +819,30 @@ export class App implements OnInit {
     if (themeParam === 'light' || themeParam === 'dark') {
       this.setTheme(themeParam === 'dark', false);
     }
+    this.sidecarBridge.setEmbedState(this.embedMode(), this.embedHost(), this.canonicalPath());
+  }
+
+  openChangelog(): void {
+    this.changelogOpen.set(true);
+    if (!this.changelogEntries().length) {
+      void import('./shared/changelog.data').then(m => this.changelogEntries.set(m.CHANGELOG_ENTRIES));
+    }
   }
 
   exitEmbedMode(): void {
     this.embedMode.set(false);
+    this.sidecarBridge.setEmbedState(false, this.embedHost(), this.canonicalPath());
     void this.router.navigate(['/' + (this.canonicalPath() || 'tools')]);
   }
 
   async ngOnInit(): Promise<void> {
-    this.webMcp.init();
+    this.destroyRef.onDestroy(() => { this.destroyed = true; });
     if (typeof window !== 'undefined') {
+      void import('./webmcp/webmcp.service').then(m => {
+        if (!this.destroyed) {
+          this.injector.get(m.WebMcpService).init();
+        }
+      });
       const storage = getSafeStorage();
       this.setTheme(storage?.getItem('dev-tools-theme') !== 'light', false);
       this.syncEmbedQueryParams();
@@ -856,6 +908,10 @@ export class App implements OnInit {
             this.closeSidebar();
             return;
           }
+          if (this.pasteSuggestion()) {
+            this.dismissPasteSuggestion();
+            return;
+          }
         }
         const target = event.target as HTMLElement | null;
         const inEditable = Boolean(
@@ -891,14 +947,27 @@ export class App implements OnInit {
         ) {
           return;
         }
-        const target = event.target as HTMLElement | null;
-        if (target?.closest('input, textarea, select, [contenteditable], .monaco-editor')) {
+        const target = event.target;
+        if (target instanceof HTMLElement && target.closest('input, textarea, select, [contenteditable], .monaco-editor')) {
           return;
         }
         const text = event.clipboardData?.getData('text/plain') ?? '';
         if (text.trim().length < 8) return;
         event.preventDefault();
-        this.handoff.send('xray', text);
+        if (this.prefs.autoOpenOnGlobalPaste()) {
+          this.handoff.send('xray', text);
+          return;
+        }
+        const detected = detectPayloadToolSuggestions(text);
+        const top = detected?.tools[0] ?? null;
+        const primaryTool = top && top.path !== 'xray' ? { path: top.path, label: top.label, icon: top.icon } : null;
+        this.pasteSuggestion.set({
+          text,
+          kindLabel: detected ? `${detected.kindLabel} (${text.trim().length.toLocaleString()} chars)` : `Clipboard snippet ready (${text.trim().length.toLocaleString()} chars)`,
+          primaryTool,
+        });
+        if (this.pasteSuggestionTimer) clearTimeout(this.pasteSuggestionTimer);
+        this.pasteSuggestionTimer = setTimeout(() => this.pasteSuggestion.set(null), 12000);
       };
       const onSwUpdate = (ev: Event) => {
         const detail = (ev as CustomEvent<ServiceWorker>).detail;
@@ -956,6 +1025,7 @@ export class App implements OnInit {
         if (ttDraftTimer) clearTimeout(ttDraftTimer);
         if (this.draftSaveTimer) clearTimeout(this.draftSaveTimer);
         if (this.draftsClearedTimer) clearTimeout(this.draftsClearedTimer);
+        if (this.pasteSuggestionTimer) clearTimeout(this.pasteSuggestionTimer);
         this.clearToastTimers();
       });
     }

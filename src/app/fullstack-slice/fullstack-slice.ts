@@ -5,6 +5,7 @@ import { DotnetApiStyle } from '../dotnet-tools/dotnet-endpoints/dotnet-endpoint
 import { shouldAutoLoadExample } from '../shared/app-preferences';
 import { copyToClipboard } from '../shared/clipboard';
 import { EditorPanelComponent } from '../shared/editor-panel';
+import { SendToMenuComponent } from '../shared/send-to';
 import { ToolActionsService } from '../shared/tool-actions.service';
 import { clearToolDraft, readShareState, readToolDraft, saveToolDraft, ToolHandoffService } from '../shared/tool-handoff';
 import { ToolShellComponent } from '../shared/tool-shell';
@@ -22,7 +23,7 @@ import {
 @Component({
   selector: 'app-fullstack-slice',
   standalone: true,
-  imports: [MatCardModule, MatIconModule, ToolShellComponent, EditorPanelComponent],
+  imports: [MatCardModule, MatIconModule, ToolShellComponent, EditorPanelComponent, SendToMenuComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './fullstack-slice.html',
   styleUrl: './fullstack-slice.scss',

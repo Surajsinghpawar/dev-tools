@@ -230,5 +230,16 @@ describe('Diff, Query String, UUID Context Menus + Shell Features', () => {
     expect(sideMenu.textContent).toContain('Copy Markdown Link');
     expect(sideMenu.textContent).toContain('Open Tool Guide');
     expect(sideMenu.textContent).toContain('Hide from Sidebar & Hub');
+
+    // Workspace Preferences popover renders all sections including bottom action controls
+    app.prefsOpen.set(true);
+    fixture.detectChanges();
+    const prefsPopover = fixture.nativeElement.querySelector('.prefs-popover') as HTMLElement;
+    expect(prefsPopover).toBeTruthy();
+    expect(prefsPopover.textContent).toContain('Everyday Essentials');
+    expect(prefsPopover.textContent).toContain('Smart tooltips');
+    expect(prefsPopover.textContent).toContain('Clear all saved drafts');
+    expect(prefsPopover.textContent).toContain('Export Settings');
+    expect(prefsPopover.textContent).toContain('Import Settings');
   });
 });

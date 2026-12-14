@@ -1,7 +1,8 @@
-import { Component, computed, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { shouldAutoLoadExample } from '../../shared/app-preferences';
 import { EditorPanelComponent } from '../../shared/editor-panel';
+import { readShareState, ToolHandoffService } from '../../shared/tool-handoff';
 import { ToolShellComponent } from '../../shared/tool-shell';
 import { SyntaxHighlightPipe } from '../../syntax-highlight/syntax-highlight.pipe';
 import { DtoValidatorTarget, generateDtoValidationCode, SAMPLE_DTO_VALIDATOR_INPUT } from './dto-validator.util';
@@ -74,6 +75,7 @@ import { DtoValidatorTarget, generateDtoValidationCode, SAMPLE_DTO_VALIDATOR_INP
   `,
 })
 export class DtoValidatorTool implements OnInit {
+  private readonly handoff = inject(ToolHandoffService);
   readonly source = signal('');
   readonly target = signal<DtoValidatorTarget>('fluent-validation');
   readonly res = computed(() => {
@@ -87,6 +89,17 @@ export class DtoValidatorTool implements OnInit {
   });
 
   ngOnInit(): void {
+    const handed = this.handoff.consume('dto-validator');
+    if (handed !== null) {
+      this.source.set(handed);
+      return;
+    }
+    const shared = readShareState<{ source?: string; target?: DtoValidatorTarget }>();
+    if (shared?.target) this.target.set(shared.target);
+    if (typeof shared?.source === 'string') {
+      this.source.set(shared.source);
+      return;
+    }
     if (shouldAutoLoadExample('dto-validator')) this.loadSample();
   }
 

@@ -1,9 +1,24 @@
 import { scrubPayload } from '../data-shield/data-shield.util';
 import { convertJsonKeys } from '../json-converter/json-converter.util';
+import {
+  isValidSidecarMessage,
+  SIDECAR_CHANNEL,
+  SidecarHostId,
+  SidecarMessageEnvelope,
+  SidecarMessageType,
+  SidecarTheme,
+} from '../shared/sidecar-protocol';
 import { analyzeXraySync, XrayNode } from '../xray-paste/xray.util';
 
-export type SidecarHostId = 'vscode' | 'chrome' | 'teams' | 'widget';
-export type SidecarTheme = 'dark' | 'light';
+export {
+  isValidSidecarMessage,
+  SIDECAR_CHANNEL,
+  type SidecarHostId,
+  type SidecarMessageEnvelope,
+  type SidecarMessageType,
+  type SidecarTheme,
+};
+
 export type SidecarQuickActionId =
   | 'xray'
   | 'json-pretty'
@@ -14,25 +29,6 @@ export type SidecarQuickActionId =
   | 'pii-scrub'
   | 'base64-decode'
   | 'base64-encode';
-
-export type SidecarMessageType =
-  | 'dev-tools:ready'
-  | 'dev-tools:set-payload'
-  | 'dev-tools:apply-payload'
-  | 'dev-tools:navigate'
-  | 'dev-tools:theme';
-
-export interface SidecarMessageEnvelope {
-  channel: 'dev-tools-sidecar';
-  version: 1;
-  type: SidecarMessageType;
-  host?: SidecarHostId;
-  tool?: string;
-  payload?: string;
-  theme?: SidecarTheme;
-  applyMode?: 'replace-selection' | 'copy-clipboard' | 'insert-below';
-  timestamp: string;
-}
 
 export interface SidecarHostDescriptor {
   id: SidecarHostId;
@@ -69,8 +65,6 @@ export interface SidecarTransformResult {
   badge: string;
   error?: string;
 }
-
-export const SIDECAR_CHANNEL = 'dev-tools-sidecar';
 
 export const SIDECAR_HOSTS: SidecarHostDescriptor[] = [
   {
@@ -165,17 +159,6 @@ export const SIDECAR_QUICK_ACTIONS: Array<{ id: SidecarQuickActionId; label: str
   { id: 'base64-decode', label: 'Base64 Decode', icon: 'lock_open' },
   { id: 'base64-encode', label: 'Base64 Encode', icon: 'enhanced_encryption' },
 ];
-
-export function isValidSidecarMessage(raw: unknown): raw is SidecarMessageEnvelope {
-  if (typeof raw !== 'object' || raw === null) return false;
-  const obj = raw as Record<string, unknown>;
-  return (
-    obj['channel'] === SIDECAR_CHANNEL &&
-    obj['version'] === 1 &&
-    typeof obj['type'] === 'string' &&
-    obj['type'].startsWith('dev-tools:')
-  );
-}
 
 export function buildSidecarEmbedUrl(
   baseUrl: string,

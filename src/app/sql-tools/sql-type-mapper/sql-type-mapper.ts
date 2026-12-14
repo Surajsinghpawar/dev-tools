@@ -1,6 +1,7 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { EditorPanelComponent } from '../../shared/editor-panel';
+import { readShareState, ToolHandoffService } from '../../shared/tool-handoff';
 import { ToolShellComponent } from '../../shared/tool-shell';
 import { SQL_DIALECTS, SqlDialect } from '../sql-dialect.registry';
 import { SqlDialectSelectorComponent } from '../sql-dialect-selector';
@@ -87,8 +88,9 @@ import { buildTypeComparisonSnippet, filterSqlTypeMatrix, SQL_TYPE_MATRIX, SqlTy
     </app-tool-shell>
   `,
 })
-export class SqlTypeMapperTool {
+export class SqlTypeMapperTool implements OnInit {
   private readonly dialectService = inject(SqlDialectService);
+  private readonly handoff = inject(ToolHandoffService);
   readonly dialect = signal<SqlDialect>(this.dialectService.dialect());
   readonly nullable = signal(false);
   readonly query = signal('');
@@ -97,6 +99,27 @@ export class SqlTypeMapperTool {
   readonly dialectLabel = computed(() => SQL_DIALECTS.find(d => d.id === this.dialect())?.label ?? this.dialect());
   readonly filteredRows = computed(() => filterSqlTypeMatrix(this.query()));
   readonly snippet = computed(() => buildTypeComparisonSnippet(this.selected(), this.dialect(), this.nullable()));
+
+  ngOnInit(): void {
+    const handed = this.handoff.consume('sql-type-mapper');
+    if (handed !== null) {
+      const firstLine = handed.trim().split(/\r?\n/)[0]?.slice(0, 60) ?? '';
+      if (firstLine) {
+        this.query.set(firstLine);
+        const matches = filterSqlTypeMatrix(firstLine);
+        if (matches[0]) this.selected.set(matches[0]);
+      }
+      return;
+    }
+    const shared = readShareState<{ dialect?: SqlDialect; nullable?: boolean; query?: string }>();
+    if (shared?.dialect) this.dialect.set(shared.dialect);
+    if (typeof shared?.nullable === 'boolean') this.nullable.set(shared.nullable);
+    if (typeof shared?.query === 'string') {
+      this.query.set(shared.query);
+      const matches = filterSqlTypeMatrix(shared.query);
+      if (matches[0]) this.selected.set(matches[0]);
+    }
+  }
 
   setDialect(d: SqlDialect): void {
     this.dialect.set(d);

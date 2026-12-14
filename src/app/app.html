@@ -18,7 +18,7 @@
         <mat-icon class="app-icon">data_object</mat-icon>
         <span>Dev Tools</span>
       </a>
-      <button type="button" class="app-version" style="cursor:pointer;font-family:inherit" [attr.title]="versionSummary() + ' · Click for changelog & feedback'" (click)="changelogOpen.set(true)">v{{ version }}</button>
+      <button type="button" class="app-version" style="cursor:pointer;font-family:inherit" [attr.title]="versionSummary() + ' · Click for changelog & feedback'" (click)="openChangelog()">v{{ version }}</button>
       @if (activeToolLabel(); as activeTool) {
         <span class="top-crumb" aria-hidden="true">/</span>
         <span class="top-active-tool" [attr.title]="activeTool">{{ activeTool }}</span>
@@ -151,6 +151,35 @@
               <button type="button" role="radio" [attr.aria-checked]="prefs.defaultLineEnding() === '\r\n'" [class.active]="prefs.defaultLineEnding() === '\r\n'" (click)="setDefaultLineEnding('\r\n')">CRLF</button>
             </div>
           </div>
+
+          <div class="prefs-section">
+            <span class="prefs-label">Tool View Mode</span>
+            <div class="prefs-seg" role="radiogroup" aria-label="Tool visibility mode">
+              <button type="button" role="radio" [attr.aria-checked]="prefs.experienceMode() === 'essential'"
+                [class.active]="prefs.experienceMode() === 'essential'" (click)="prefs.setExperienceMode('essential')">Everyday Essentials</button>
+              <button type="button" role="radio" [attr.aria-checked]="prefs.experienceMode() === 'all'"
+                [class.active]="prefs.experienceMode() === 'all'" (click)="prefs.setExperienceMode('all')">All {{ totalToolsCount() }} Tools</button>
+            </div>
+            <span class="prefs-hint">
+              {{ prefs.experienceMode() === 'essential' ? 'Focused set of everyday JSON, Text, QR, Password & Color tools.' : 'Shows every developer, SQL, .NET, and architecture workbench.' }}
+            </span>
+          </div>
+
+          <button type="button" class="prefs-toggle-row" [attr.aria-pressed]="prefs.firstVisitGuide()" (click)="toggleFirstVisitGuide()">
+            <div class="prefs-toggle-copy">
+              <strong>First-visit guides</strong>
+              <span>Show quick 3-step guide on first visit to complex tools</span>
+            </div>
+            <span class="prefs-pill-state" [class.on]="prefs.firstVisitGuide()">{{ prefs.firstVisitGuide() ? 'ON' : 'OFF' }}</span>
+          </button>
+
+          <button type="button" class="prefs-toggle-row" [attr.aria-pressed]="prefs.autoOpenOnGlobalPaste()" (click)="toggleAutoOpenGlobalPaste()">
+            <div class="prefs-toggle-copy">
+              <strong>Auto-open X-Ray on paste</strong>
+              <span>Navigate immediately on page paste instead of showing banner</span>
+            </div>
+            <span class="prefs-pill-state" [class.on]="prefs.autoOpenOnGlobalPaste()">{{ prefs.autoOpenOnGlobalPaste() ? 'ON' : 'OFF' }}</span>
+          </button>
 
           <button type="button" class="prefs-toggle-row" [attr.aria-pressed]="prefs.smartTooltips()" (click)="toggleSmartTooltips()">
             <div class="prefs-toggle-copy">
@@ -317,7 +346,7 @@
         </div>
 
         <div class="changelog-list">
-          @for (rel of changelogEntries; track rel.version) {
+          @for (rel of changelogEntries(); track rel.version) {
             <div class="changelog-card">
               <div class="changelog-rel-head">
                 <span class="app-version">v{{ rel.version }}</span>
@@ -354,6 +383,26 @@
       </span>
       <span class="copy-island-text">Copied</span>
       <span class="copy-island-meta">{{ toast.meta }}</span>
+    </div>
+  }
+
+  @if (pasteSuggestion(); as ps) {
+    <div class="paste-detect-toast" role="status" aria-live="polite">
+      <mat-icon aria-hidden="true">content_paste_go</mat-icon>
+      <span class="paste-detect-msg">{{ ps.kindLabel }}</span>
+      @if (ps.primaryTool; as pt) {
+        <button type="button" class="dt-btn-primary paste-act-btn" (click)="acceptPasteSuggestion(pt.path)">
+          <mat-icon aria-hidden="true">{{ pt.icon }}</mat-icon>
+          <span>Open in {{ pt.label }}</span>
+        </button>
+      }
+      <button type="button" class="dt-btn-secondary paste-act-btn" (click)="acceptPasteSuggestion('xray')">
+        <mat-icon aria-hidden="true">biotech</mat-icon>
+        <span>X-Ray</span>
+      </button>
+      <button type="button" class="dt-btn-ghost sw-dismiss-btn" aria-label="Dismiss clipboard suggestion" (click)="dismissPasteSuggestion()">
+        <mat-icon aria-hidden="true">close</mat-icon>
+      </button>
     </div>
   }
 
@@ -494,7 +543,7 @@
       </nav>
       <footer class="sidebar-footer" [attr.title]="versionSummary() + ' · Runs locally in your browser, nothing uploaded'">
         <div class="footer-ver-line">
-          <button type="button" class="footer-ver-btn" (click)="changelogOpen.set(true)" title="View release changelog &amp; send feedback">v{{ version }}</button>
+          <button type="button" class="footer-ver-btn" (click)="openChangelog()" title="View release changelog &amp; send feedback">v{{ version }}</button>
           <span class="version-meta">· {{ totalToolsCount() }} tools ·</span>
           <a class="footer-ext-link" [href]="repoUrl" target="_blank" rel="noopener noreferrer" title="Open Dev Tools repository on GitHub">GitHub</a>
           <span class="version-meta">·</span>

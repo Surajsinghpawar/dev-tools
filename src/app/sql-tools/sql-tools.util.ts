@@ -11,10 +11,13 @@ export type { SqlDialect } from './sql-dialect.registry';
 
 export type InValueMode = 'auto' | 'string' | 'number';
 export type InOutputMode = 'in' | 'not-in' | 'values';
+export type InValuesLayout = 'rows' | 'tuple' | 'multi-row';
 
 export interface SqlInOptions {
   valueMode: InValueMode;
   outputMode: InOutputMode;
+  valuesLayout?: InValuesLayout;
+  insertTable?: string;
   multiline: boolean;
   deduplicate: boolean;
   unicodePrefix?: boolean;
@@ -67,8 +70,95 @@ function parseRawInItems(raw: string): string[] {
     .filter(Boolean);
 }
 
+const IN_NUMBER_RE = /^-?(0|[1-9]\d*)(\.\d+)?$/;
+
+function stripOuterQuotes(part: string): string {
+  return part.trim().replace(/^(['"`])(.*)\1$/, '$2').trim();
+}
+
+function formatSqlInToken(item: string, opts: Pick<SqlInOptions, 'valueMode' | 'unicodePrefix'>, forceQuote: boolean): string {
+  const unicode = opts.unicodePrefix === true;
+  if (opts.valueMode === 'number') {
+    const n = Number(item);
+    if (!Number.isFinite(n) || item === '') {
+      throw new Error(`"${item}" is not a valid number (switch Value Type to Text or Auto)`);
+    }
+    return String(n);
+  }
+  if (forceQuote || opts.valueMode === 'string') {
+    return quoteSqlString(item, unicode);
+  }
+  return IN_NUMBER_RE.test(item) ? item : quoteSqlString(item, unicode);
+}
+
+function parseRawInRows(raw: string): string[][] {
+  const trimmed = raw.trim();
+  if (!trimmed) return [];
+  if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) {
+        if (parsed.every(Array.isArray)) {
+          return parsed
+            .map(row => (row as unknown[]).map(v => v === null || v === undefined ? '' : String(v).trim()))
+            .filter(row => row.some(Boolean));
+        }
+        const single = parsed.map(v => v === null || v === undefined ? '' : String(v).trim()).filter(Boolean);
+        return single.length ? [single] : [];
+      }
+    } catch {
+      // Fall through to line-delimited parsing
+    }
+  }
+  return trimmed
+    .split(/\r?\n/)
+    .map(line => line.split(/[,;\t]+/).map(stripOuterQuotes).filter(Boolean))
+    .filter(row => row.length > 0);
+}
+
+function wrapValuesClause(
+  baseValuesSql: string,
+  opts: Pick<SqlInOptions, 'insertTable' | 'valuesAlias' | 'columnName' | 'multiline'>,
+  indentAliasRows: boolean
+): string {
+  const insertTbl = opts.insertTable?.trim() ?? '';
+  const aliasRaw = opts.valuesAlias?.trim() ?? '';
+  const colTrim = opts.columnName?.trim() ?? '';
+  if (insertTbl) {
+    return `INSERT INTO ${insertTbl}${colTrim ? ` (${colTrim})` : ''}\n${baseValuesSql};`;
+  }
+  const aliasExpr = aliasRaw
+    ? (aliasRaw.includes('(') || !colTrim ? aliasRaw : `${aliasRaw}(${colTrim})`)
+    : '';
+  if (!aliasExpr) return baseValuesSql;
+  return opts.multiline && indentAliasRows
+    ? `(\n  ${baseValuesSql.replace(/\n/g, '\n  ')}\n) AS ${aliasExpr}`
+    : `(${baseValuesSql}) AS ${aliasExpr}`;
+}
+
 /** Converts pasted lists / CSV / JSON arrays into SQL IN, NOT IN, or VALUES clauses. */
 export function buildSqlInClause(raw: string, opts: SqlInOptions): SqlInResult {
+  const layout: InValuesLayout = opts.valuesLayout ?? 'rows';
+  if (opts.outputMode === 'values' && layout === 'multi-row') {
+    const rawRows = parseRawInRows(raw);
+    if (!rawRows.length) {
+      return { sql: '', totalParsed: 0, uniqueCount: 0, duplicatesRemoved: 0, chunkCount: 0 };
+    }
+    const tupleStrings = rawRows.map(cells => `(${cells.map(c => formatSqlInToken(c, opts, false)).join(', ')})`);
+    const finalTuples = opts.deduplicate ? Array.from(new Set(tupleStrings)) : tupleStrings;
+    const baseValuesSql = opts.multiline
+      ? `VALUES\n  ${finalTuples.join(',\n  ')}`
+      : `VALUES ${finalTuples.join(', ')}`;
+
+    return {
+      sql: wrapValuesClause(baseValuesSql, opts, true),
+      totalParsed: rawRows.reduce((sum, r) => sum + r.length, 0),
+      uniqueCount: finalTuples.length,
+      duplicatesRemoved: tupleStrings.length - finalTuples.length,
+      chunkCount: 1,
+    };
+  }
+
   const parsed = parseRawInItems(raw);
   if (!parsed.length) {
     return { sql: '', totalParsed: 0, uniqueCount: 0, duplicatesRemoved: 0, chunkCount: 0 };
@@ -78,34 +168,20 @@ export function buildSqlInClause(raw: string, opts: SqlInOptions): SqlInResult {
   const duplicatesRemoved = parsed.length - finalItems.length;
 
   const isNumericAll = opts.valueMode === 'number' ||
-    (opts.valueMode === 'auto' && finalItems.every(v => /^-?(0|[1-9]\d*)(\.\d+)?$/.test(v)));
+    (opts.valueMode === 'auto' && finalItems.every(v => IN_NUMBER_RE.test(v)));
 
-  const unicode = opts.unicodePrefix === true;
-  const formatted = finalItems.map(item => {
-    if (opts.valueMode === 'number') {
-      const n = Number(item);
-      if (!Number.isFinite(n)) {
-        throw new Error(`"${item}" is not a valid number (switch Value Type to Text or Auto)`);
-      }
-      return String(n);
-    }
-    return isNumericAll ? item : quoteSqlString(item, unicode);
-  });
+  const formatted = finalItems.map(item => formatSqlInToken(item, opts, !isNumericAll));
 
   if (opts.outputMode === 'values') {
-    const tuples = formatted.map(v => `(${v})`);
-    const aliasRaw = opts.valuesAlias?.trim() ?? '';
-    const colTrim = opts.columnName?.trim() ?? '';
-    const aliasExpr = aliasRaw
-      ? (aliasRaw.includes('(') || !colTrim ? aliasRaw : `${aliasRaw}(${colTrim})`)
-      : '';
-    const sql = aliasExpr
-      ? (opts.multiline
-          ? `(\n  VALUES\n    ${tuples.join(',\n    ')}\n) AS ${aliasExpr}`
-          : `(VALUES ${tuples.join(', ')}) AS ${aliasExpr}`)
-      : (opts.multiline ? `VALUES\n  ${tuples.join(',\n  ')}` : `VALUES ${tuples.join(', ')}`);
+    const baseValuesSql = layout === 'tuple'
+      ? (opts.multiline ? `VALUES (\n  ${formatted.join(',\n  ')}\n)` : `VALUES (${formatted.join(', ')})`)
+      : (() => {
+          const tuples = formatted.map(v => `(${v})`);
+          return opts.multiline ? `VALUES\n  ${tuples.join(',\n  ')}` : `VALUES ${tuples.join(', ')}`;
+        })();
+
     return {
-      sql,
+      sql: wrapValuesClause(baseValuesSql, opts, layout === 'rows'),
       totalParsed: parsed.length,
       uniqueCount: finalItems.length,
       duplicatesRemoved,

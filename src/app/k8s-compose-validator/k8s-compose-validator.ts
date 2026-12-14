@@ -1,7 +1,8 @@
-import { Component, computed, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { shouldAutoLoadExample } from '../shared/app-preferences';
 import { EditorPanelComponent } from '../shared/editor-panel';
+import { readShareState, ToolHandoffService } from '../shared/tool-handoff';
 import { ToolShellComponent } from '../shared/tool-shell';
 import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
 import {
@@ -89,6 +90,7 @@ import {
   `,
 })
 export class K8sComposeValidatorTool implements OnInit {
+  private readonly handoff = inject(ToolHandoffService);
   readonly k8sSample = SAMPLE_K8S_YAML;
   readonly composeSample = SAMPLE_COMPOSE_YAML;
   readonly yaml = signal('');
@@ -105,6 +107,16 @@ export class K8sComposeValidatorTool implements OnInit {
   readonly hasErrors = computed(() => Boolean(this.res().data?.issues.some(i => i.severity === 'error')));
 
   ngOnInit(): void {
+    const handed = this.handoff.consume('k8s-compose-validator');
+    if (handed !== null) {
+      this.yaml.set(handed);
+      return;
+    }
+    const shared = readShareState<{ yaml?: string }>();
+    if (typeof shared?.yaml === 'string') {
+      this.yaml.set(shared.yaml);
+      return;
+    }
     if (shouldAutoLoadExample('k8s-compose-validator')) this.loadSample();
   }
 

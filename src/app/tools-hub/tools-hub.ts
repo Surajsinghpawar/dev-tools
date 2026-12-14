@@ -19,6 +19,8 @@ import { ToolActionsService } from '../shared/tool-actions.service';
 import {
   DetectedInputSuggestion,
   detectPayloadToolSuggestions,
+  ESSENTIAL_TOOL_PATHS,
+  isEssentialTool,
   scoreFuzzyToolMatch,
   TOOL_CATALOG,
   TOOL_CATEGORY_GROUPS,
@@ -34,27 +36,31 @@ interface WorkflowShortcut {
   desc: string;
   path: string;
   icon: string;
+  tier: 'everyday' | 'workbench';
 }
 
 const FEATURED_WORKFLOWS: WorkflowShortcut[] = [
-  { id: 'xray', label: 'X-Ray Omni-Paste', desc: 'Peel nested logs, JWT, Base64, cURL & redact secrets', path: '/xray', icon: 'biotech' },
-  { id: 'node-pipeline', label: 'Visual Node Pipeline', desc: 'Branching node graph chaining JSON, SQL, Regex & Codegen', path: '/node-pipeline', icon: 'device_hub' },
-  { id: 'fullstack-slice', label: 'Full-Stack .zip Slice', desc: 'One DDL or JSON → SQL + .NET + Angular .zip bundle', path: '/fullstack-slice', icon: 'folder_zip' },
-  { id: 'sql-playground', label: 'In-Browser SQL Playground', desc: 'Query JSON & CSV live with JOIN, GROUP BY & DDL', path: '/sql-playground', icon: 'query_stats' },
-  { id: 'war-room', label: 'P2P War Room', desc: 'Zero-server WebRTC + QR synced diff & scratchpad', path: '/war-room', icon: 'podcasts' },
-  { id: 'webmcp', label: 'WebMCP Agent Bridge', desc: 'Expose deterministic tools via navigator.modelContext', path: '/webmcp', icon: 'smart_toy' },
-  { id: 'time-travel', label: 'Time-Travel History', desc: 'Scrub snapshots, diff revisions & roll back 1-click', path: '/time-travel', icon: 'history' },
-  { id: 'validation-rules', label: 'Validation Rule Designer', desc: 'Visual AND/OR rules, live test & conflict/cycle audit', path: '/validation-rules', icon: 'rule_folder' },
-  { id: 'mock-api', label: 'HAR & Mock API Studio', desc: 'Inspect .har waterfalls, infer contracts & simulate mocks', path: '/mock-api', icon: 'waterfall_chart' },
-  { id: 'contract-diff', label: 'Contract Diff Auditor', desc: 'Detect v1->v2 breaking changes, SemVer bumps & migrations', path: '/contract-diff', icon: 'published_with_changes' },
-  { id: 'data-shield', label: 'PII Scrubber & Seed Factory', desc: 'Pseudonymize PII across JSON/SQL/CSV & synthesize FK seeds', path: '/data-shield', icon: 'enhanced_encryption' },
-  { id: 'sidecar', label: 'Swiss-Army Sidecar', desc: 'Embed in VS Code, Chrome DevTools & Teams with host SDKs', path: '/sidecar', icon: 'picture_in_picture' },
-  { id: 'sql-advisor', label: 'SQL Index Advisor', desc: 'Audit queries & procs for SARGability, FKs & CREATE INDEX', path: '/sql-advisor', icon: 'speed' },
-  { id: 'json', label: 'Format & Rename JSON', desc: 'Case keys, repair JSON & tree inspect', path: '/converter', icon: 'data_object' },
-  { id: 'diff', label: 'Compare Payloads', desc: 'Structural JSON & line diff viewer', path: '/diff', icon: 'difference' },
-  { id: 'jwt', label: 'Decode JWT / Certs', desc: 'Inspect claims, verify & PEM X.509', path: '/jwt', icon: 'verified_user' },
-  { id: 'spring', label: 'Spring Boot & Config', desc: 'YAML ↔ .properties, RestClient & POM', path: '/config-env', icon: 'settings' },
-  { id: 'sql', label: 'SQL Format & DDL', desc: 'Beautify SQL, IN lists, Dapper & JPA', path: '/sql-formatter', icon: 'storage' },
+  { id: 'clean-json', label: 'Clean & Fix JSON', desc: 'Format, repair comments/commas & remove empty fields', path: '/clean', icon: 'cleaning_services', tier: 'everyday' },
+  { id: 'diff', label: 'Compare Two Texts', desc: 'Spot differences between JSON, code, or text side-by-side', path: '/diff', icon: 'difference', tier: 'everyday' },
+  { id: 'text-counter', label: 'Count Words & Chars', desc: 'Measure words, characters, UTF-8 bytes & reading time', path: '/text-counter', icon: 'analytics', tier: 'everyday' },
+  { id: 'qr-generator', label: 'Create QR Code', desc: 'Make offline SVG & PNG QR codes for links or Wi-Fi', path: '/qr-generator', icon: 'qr_code_2', tier: 'everyday' },
+  { id: 'password-tool', label: 'Generate Password', desc: 'Create strong random passwords or passphrases offline', path: '/password-tool', icon: 'password', tier: 'everyday' },
+  { id: 'markdown-preview', label: 'Preview Markdown', desc: 'Write Markdown with live safe preview & HTML export', path: '/markdown-preview', icon: 'preview', tier: 'everyday' },
+  { id: 'color-contrast', label: 'Check Color Contrast', desc: 'Convert HEX/RGB/HSL and verify readable text contrast', path: '/color-contrast', icon: 'palette', tier: 'everyday' },
+  { id: 'xray-everyday', label: 'Decode Anything (X-Ray)', desc: 'Paste any messy log, link, Base64, or token to decode', path: '/xray', icon: 'biotech', tier: 'everyday' },
+
+  { id: 'node-pipeline', label: 'Visual Node Pipeline', desc: 'Branching node graph chaining JSON, SQL, Regex & Codegen', path: '/node-pipeline', icon: 'device_hub', tier: 'workbench' },
+  { id: 'fullstack-slice', label: 'Full-Stack .zip Slice', desc: 'One DDL or JSON → SQL + .NET + Angular .zip bundle', path: '/fullstack-slice', icon: 'folder_zip', tier: 'workbench' },
+  { id: 'sql-playground', label: 'In-Browser SQL Playground', desc: 'Query JSON & CSV live with JOIN, GROUP BY & DDL', path: '/sql-playground', icon: 'query_stats', tier: 'workbench' },
+  { id: 'war-room', label: 'P2P War Room', desc: 'Zero-server WebRTC + QR synced diff & scratchpad', path: '/war-room', icon: 'podcasts', tier: 'workbench' },
+  { id: 'webmcp', label: 'WebMCP Agent Bridge', desc: 'Expose deterministic tools via navigator.modelContext', path: '/webmcp', icon: 'smart_toy', tier: 'workbench' },
+  { id: 'time-travel', label: 'Time-Travel History', desc: 'Scrub snapshots, diff revisions & roll back 1-click', path: '/time-travel', icon: 'history', tier: 'workbench' },
+  { id: 'validation-rules', label: 'Validation Rule Designer', desc: 'Visual AND/OR rules, live test & conflict/cycle audit', path: '/validation-rules', icon: 'rule_folder', tier: 'workbench' },
+  { id: 'mock-api', label: 'HAR & Mock API Studio', desc: 'Inspect .har waterfalls, infer contracts & simulate mocks', path: '/mock-api', icon: 'waterfall_chart', tier: 'workbench' },
+  { id: 'contract-diff', label: 'Contract Diff Auditor', desc: 'Detect v1->v2 breaking changes, SemVer bumps & migrations', path: '/contract-diff', icon: 'published_with_changes', tier: 'workbench' },
+  { id: 'data-shield', label: 'PII Scrubber & Seed Factory', desc: 'Pseudonymize PII across JSON/SQL/CSV & synthesize FK seeds', path: '/data-shield', icon: 'enhanced_encryption', tier: 'workbench' },
+  { id: 'sidecar', label: 'Swiss-Army Sidecar', desc: 'Embed in VS Code, Chrome DevTools & Teams with host SDKs', path: '/sidecar', icon: 'picture_in_picture', tier: 'workbench' },
+  { id: 'sql-advisor', label: 'SQL Index Advisor', desc: 'Audit queries & procs for SARGability, FKs & CREATE INDEX', path: '/sql-advisor', icon: 'speed', tier: 'workbench' },
 ];
 
 @Component({
@@ -82,6 +88,14 @@ export class ToolsHubComponent {
   readonly groups = TOOL_CATEGORY_GROUPS;
   readonly tools = TOOL_CATALOG;
   readonly workflows = FEATURED_WORKFLOWS;
+  readonly essentialCount = ESSENTIAL_TOOL_PATHS.size;
+  readonly experienceMode = this.prefs.experienceMode;
+  readonly workflowTier = signal<'everyday' | 'workbench'>(
+    this.prefs.experienceMode() === 'essential' ? 'everyday' : 'everyday'
+  );
+  readonly visibleWorkflows = computed(() =>
+    this.workflows.filter(w => w.tier === this.workflowTier())
+  );
 
   readonly query = signal('');
   readonly pastedSample = signal('');
@@ -164,6 +178,7 @@ export class ToolsHubComponent {
 
     const matches = (t: ToolCatalogEntry) => {
       if (!q && sel !== 'starred' && hiddenSet.has(t.path)) return false;
+      if (!q && sel !== 'starred' && this.experienceMode() === 'essential' && !isEssentialTool(t.path)) return false;
       if (sel === 'starred' && !favSet.has(t.path)) return false;
       if (sel !== 'all' && sel !== 'starred' && t.group !== sel) return false;
       if (!q) return true;
@@ -202,7 +217,17 @@ export class ToolsHubComponent {
     this.hubSearchInput?.nativeElement.focus();
   }
 
+  toggleExperienceMode(): void {
+    this.prefs.toggleExperienceMode();
+    if (this.prefs.experienceMode() === 'essential') {
+      this.workflowTier.set('everyday');
+    }
+  }
+
   groupCount(id: ToolGroupId): number {
+    if (this.experienceMode() === 'essential') {
+      return this.tools.filter(t => t.group === id && isEssentialTool(t.path)).length;
+    }
     return this.groupCountsMap[id] ?? 0;
   }
 

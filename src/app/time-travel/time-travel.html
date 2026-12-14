@@ -83,7 +83,7 @@
       </div>
       <div class="tt-list-body">
         @for (snap of filteredSnapshots(); track snap.id) {
-          <div class="tt-item" [class.active]="selectedSnapshot()?.id === snap.id">
+          <div class="tt-item" [class.active]="selectedSnapshot()?.id === snap.id" (contextmenu)="openSnapshotMenu($event, snap)">
             <button
               type="button"
               class="tt-item-select"

@@ -1,7 +1,8 @@
-import { Component, computed, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { shouldAutoLoadExample } from '../shared/app-preferences';
 import { EditorPanelComponent } from '../shared/editor-panel';
+import { readShareState, ToolHandoffService } from '../shared/tool-handoff';
 import { ToolShellComponent } from '../shared/tool-shell';
 import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
 import { parseMarkdownAst, renderMarkdownToSafeHtml, SAMPLE_MARKDOWN } from './markdown-preview.util';
@@ -136,12 +137,24 @@ import { parseMarkdownAst, renderMarkdownToSafeHtml, SAMPLE_MARKDOWN } from './m
   `,
 })
 export class MarkdownPreviewTool implements OnInit {
+  private readonly handoff = inject(ToolHandoffService);
   readonly md = signal('');
   readonly view = signal<'preview' | 'html'>('preview');
   readonly blocks = computed(() => parseMarkdownAst(this.md()));
   readonly htmlOut = computed(() => renderMarkdownToSafeHtml(this.md()));
 
   ngOnInit(): void {
+    const handed = this.handoff.consume('markdown-preview');
+    if (handed !== null) {
+      this.md.set(handed);
+      return;
+    }
+    const shared = readShareState<{ md?: string; view?: 'preview' | 'html' }>();
+    if (shared?.view === 'preview' || shared?.view === 'html') this.view.set(shared.view);
+    if (typeof shared?.md === 'string') {
+      this.md.set(shared.md);
+      return;
+    }
     if (shouldAutoLoadExample('markdown-preview')) this.loadSample();
   }
 

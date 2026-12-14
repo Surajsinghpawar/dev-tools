@@ -2,7 +2,10 @@ import '@angular/compiler';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { describe, expect, it } from 'vitest';
+import { ContextMenuService } from '../shared/context-menu.service';
+import { ToolActionsService } from '../shared/tool-actions.service';
 import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
+import { SqlInBuilder } from './sql-in/sql-in';
 import { SqlParamsTool } from './sql-params/sql-params';
 import { formatSql, formatSqlExportString, lintSql, minifySql, removeSqlNoLock, repairWrappedSql } from './sql-formatter.util';
 import * as spDapperUtil from './sql-sp-dapper/sql-sp-dapper.util';
@@ -546,4 +549,82 @@ describe('SQL Param Builder stored procedure (EXEC) and UI workflows', () => {
     expect(res.sql).not.toContain('"notes" VARCHAR(100) NOT NULL');
     expect(res.sql).toContain(`(1, 'Ada, Lovelace', TRUE, 99.5, '2026-01-15T10:30:00Z', NULL)`);
   });
+
+  it('supports both per-row tuples and single-row tuple in VALUES mode (util + SqlInBuilder)', async () => {
+    const raw = 'sdasda,asd,asda,asdd';
+
+    const rowsRes = buildSqlInClause(raw, {
+      valueMode: 'auto',
+      outputMode: 'values',
+      valuesLayout: 'rows',
+      multiline: false,
+      deduplicate: true,
+    });
+    expect(rowsRes.sql).toBe(`VALUES ('sdasda'), ('asd'), ('asda'), ('asdd')`);
+
+    const singleTupleRes = buildSqlInClause(raw, {
+      valueMode: 'auto',
+      outputMode: 'values',
+      valuesLayout: 'tuple',
+      multiline: false,
+      deduplicate: true,
+    });
+    expect(singleTupleRes.sql).toBe(`VALUES ('sdasda', 'asd', 'asda', 'asdd')`);
+
+    const multilineTupleRes = buildSqlInClause(raw, {
+      valueMode: 'auto',
+      outputMode: 'values',
+      valuesLayout: 'tuple',
+      multiline: true,
+      deduplicate: true,
+      valuesAlias: 'v(a, b, c, d)',
+    });
+    expect(multilineTupleRes.sql).toBe(`(VALUES (\n  'sdasda',\n  'asd',\n  'asda',\n  'asdd'\n)) AS v(a, b, c, d)`);
+
+    await TestBed.configureTestingModule({
+      imports: [SqlInBuilder],
+      providers: [provideRouter([])],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(SqlInBuilder);
+    const comp = fixture.componentInstance;
+    comp.onPanelPaste(raw);
+    comp.setOutputMode('values');
+    fixture.detectChanges();
+
+    const host = fixture.nativeElement as HTMLElement;
+    const singleBtn = Array.from(host.querySelectorAll('button')).find(b =>
+      b.textContent?.includes("Single ('a', 'b')")
+    ) as HTMLButtonElement | undefined;
+    expect(singleBtn).toBeTruthy();
+    singleBtn!.click();
+    fixture.detectChanges();
+
+    expect(comp.output()).toBe(`VALUES ('sdasda', 'asd', 'asda', 'asdd')`);
+
+    // Multi-row CSV input with INSERT INTO table wrapper
+    const multiRowRes = buildSqlInClause('101,Alice,42\n102,Bob,99\n101,Alice,42', {
+      valueMode: 'auto',
+      outputMode: 'values',
+      valuesLayout: 'multi-row',
+      multiline: false,
+      deduplicate: true,
+      insertTable: 'dbo.users',
+      columnName: 'id, name, score',
+    });
+    expect(multiRowRes.duplicatesRemoved).toBe(1);
+    expect(multiRowRes.sql).toBe(`INSERT INTO dbo.users (id, name, score)\nVALUES (101, 'Alice', 42), (102, 'Bob', 99);`);
+
+    // ToolActionsService registers Ctrl+K actions & ContextMenuService opens on <pre>
+    const actions = TestBed.inject(ToolActionsService).getActiveActions();
+    expect(actions.some(a => a.id === 'values-single')).toBe(true);
+    expect(actions.some(a => a.id === 'values-multi-row')).toBe(true);
+
+    const preEl = host.querySelector('pre') as HTMLElement;
+    preEl.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 80, clientY: 80 }));
+    const ctxMenu = window.document.body.querySelector('.app-ctx-menu') as HTMLElement;
+    expect(ctxMenu?.textContent).toContain("VALUES Single Row ('a', 'b')");
+    expect(ctxMenu?.textContent).toContain('VALUES Multi-Row CSV');
+    TestBed.inject(ContextMenuService).close();
+  }, 15000);
 });

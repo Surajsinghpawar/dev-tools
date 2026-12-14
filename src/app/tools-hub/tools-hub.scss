@@ -18,9 +18,10 @@
 .hub-clear-btn { width: 22px; height: 22px; padding: 0; border-radius: 50%; cursor: pointer; }
 .hub-resume-btn { align-self: flex-end; padding: 6px 13px; border-radius: 999px; background: var(--dt-primary-bg); color: var(--dt-primary-fg); font-size: 12px; font-weight: 600; @media (max-width: 760px) { align-self: flex-start; } }
 .hub-workflows { padding-top: 10px; border-top: 1px solid var(--dt-border); }
-.hub-workflows-label { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; }
+.hub-tier-switch { display: inline-flex; padding: 2px; border-radius: 999px; border: 1px solid var(--dt-border); background: var(--dt-surface-2); gap: 2px; }
+.hub-tier-btn { padding: 3px 10px; border: 0; border-radius: 999px; background: transparent; color: var(--dt-text-muted); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; &.active { background: var(--dt-accent-soft); color: var(--dt-accent-text); } }
 .hub-workflow-pill { padding: 4px 10px; border-radius: 9px; color: var(--dt-text); font-size: 12px; font-weight: 500; mat-icon { color: var(--dt-accent-text); } &:hover { border-color: var(--dt-accent-border); background: var(--dt-accent-soft); color: var(--dt-accent-text); } }
-.hub-chips .pill-btn { padding: 5px 11px; border-radius: 999px; color: inherit; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; &.active { background: var(--dt-accent-soft); border-color: var(--dt-accent-border); color: var(--dt-accent-text); } }
+.hub-chips .pill-btn { padding: 5px 11px; border-radius: 999px; color: inherit; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; &.active { background: var(--dt-accent-soft); border-color: var(--dt-accent-border); color: var(--dt-accent-text); } &.mode-pill { border-style: dashed; } }
 .hub-section-title { gap: 8px; margin: 0 0 10px; font-size: 12.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; mat-icon { font-size: 17px; width: 17px; height: 17px; color: var(--dt-accent-text); } }
 .hub-count { padding: 1px 7px; border-radius: 999px; font-size: 12px; }
 .hub-quick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
@@ -39,7 +40,7 @@
 .hub-workflow-pill mat-icon, .hub-resume-btn mat-icon, .hub-card-arrow, .hub-card-icon.small mat-icon { font-size: 15px; width: 15px; height: 15px; }
 .hub-card-title { font-size: 13.5px; font-weight: 600; color: var(--dt-text); }
 .hub-star-btn { width: 24px; height: 24px; padding: 0; border: 0; background: transparent; color: var(--dt-text-muted); cursor: pointer; opacity: 1; transition: opacity 0.14s, color 0.14s; mat-icon { font-size: 16px; width: 16px; height: 16px; font-variation-settings: 'FILL' 0; } &:hover, &.favorited { opacity: 1; color: var(--dt-star); } &.favorited mat-icon { font-variation-settings: 'FILL' 1; } }
-@media (max-width: 760px) { .hub-star-btn { min-width: var(--dt-touch-min); min-height: var(--dt-touch-min); } .hub-workflow-pill, .hub-resume-btn, .hub-chips .pill-btn { min-height: var(--dt-touch-min); } }
+@media (max-width: 760px) { .hub-star-btn { min-width: var(--dt-touch-min); min-height: var(--dt-touch-min); } .hub-tier-btn, .hub-workflow-pill, .hub-resume-btn, .hub-chips .pill-btn { min-height: var(--dt-touch-min); } }
 .hub-card-desc { flex: 1; margin: 0; font-size: 12px; line-height: 1.45; }
 .hub-card-foot { padding-top: 6px; border-top: 1px solid var(--dt-border); font-size: 12px; }
 .hub-card-route { font-family: var(--dt-code-font); opacity: 0.85; }

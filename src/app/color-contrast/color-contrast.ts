@@ -1,10 +1,10 @@
-import { Component, computed, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { copyToClipboard } from '../shared/clipboard';
 import { ToolShellComponent } from '../shared/tool-shell';
 import { OutputActionsComponent } from '../shared/output-actions';
-import { readShareState } from '../shared/tool-handoff';
+import { readShareState, ToolHandoffService } from '../shared/tool-handoff';
 import { evaluateContrast, suggestContrastForeground } from './color-contrast.util';
 
 const PRESETS = [
@@ -23,6 +23,7 @@ const PRESETS = [
   styleUrl: './color-contrast.scss',
 })
 export class ColorContrastTool implements OnInit {
+  private readonly handoff = inject(ToolHandoffService);
   readonly fgInput = signal('#e2e8f0');
   readonly bgInput = signal('#1e293b');
   readonly copiedKey = signal('');
@@ -30,6 +31,19 @@ export class ColorContrastTool implements OnInit {
   readonly presets = PRESETS;
 
   ngOnInit(): void {
+    const handed = this.handoff.consume('color-contrast');
+    if (handed !== null) {
+      const matches = handed.match(/#[0-9a-f]{3,8}|rgba?\([^)]+\)|hsla?\([^)]+\)/gi);
+      if (matches && matches.length >= 2) {
+        this.fgInput.set(matches[0]);
+        this.bgInput.set(matches[1]);
+      } else if (matches?.[0]) {
+        this.fgInput.set(matches[0]);
+      } else if (handed.trim()) {
+        this.fgInput.set(handed.trim());
+      }
+      return;
+    }
     const s = readShareState<{ fg?: string; bg?: string }>();
     if (s?.fg) this.fgInput.set(s.fg);
     if (s?.bg) this.bgInput.set(s.bg);

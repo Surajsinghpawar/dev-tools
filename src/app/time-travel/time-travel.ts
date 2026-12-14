@@ -2,9 +2,11 @@ import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnIni
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { copyToClipboard } from '../shared/clipboard';
+import { ContextMenuService } from '../shared/context-menu.service';
 import { downloadTextFile } from '../shared/download';
 import { ToolActionsService } from '../shared/tool-actions.service';
-import { ToolHandoffService } from '../shared/tool-handoff';
+import { buildSendToSubmenu } from '../shared/tool-context-menu';
+import { HandoffTarget, ToolHandoffService } from '../shared/tool-handoff';
 import { ToolShellComponent } from '../shared/tool-shell';
 import {
   clearUnpinnedTimeTravelSnapshots,
@@ -32,6 +34,7 @@ type TimeTravelTab = 'payload' | 'diff';
 export class TimeTravelTool implements OnInit {
   private readonly handoff = inject(ToolHandoffService);
   private readonly toolActions = inject(ToolActionsService);
+  private readonly ctxMenu = inject(ContextMenuService);
   private readonly destroyRef = inject(DestroyRef);
 
   readonly snapshots = signal<TimeTravelSnapshot[]>(readTimeTravelSnapshots());
@@ -96,6 +99,11 @@ export class TimeTravelTool implements OnInit {
   });
 
   ngOnInit(): void {
+    const meta = this.handoff.consumeMeta<{ toolFilter?: string }>('time-travel');
+    if (meta?.toolFilter) {
+      this.toolFilter.set(meta.toolFilter);
+    }
+
     this.toolActions.register(this.destroyRef, () => [
       {
         id: 'tt-seed-demo',
@@ -117,7 +125,10 @@ export class TimeTravelTool implements OnInit {
     const unsub = onTimeTravelUpdated(() => {
       this.snapshots.set(readTimeTravelSnapshots());
     });
-    this.destroyRef.onDestroy(unsub);
+    this.destroyRef.onDestroy(() => {
+      unsub();
+      this.ctxMenu.close();
+    });
   }
 
   toggleEnabled(): void {
@@ -150,7 +161,7 @@ export class TimeTravelTool implements OnInit {
   restoreSelected(): void {
     const sel = this.selectedSnapshot();
     if (!sel) return;
-    this.handoff.send(sel.toolPath, sel.payload);
+    this.handoff.send(sel.toolPath, sel.payload, { skipTimeTravel: true });
   }
 
   sendToXray(): void {
@@ -196,5 +207,59 @@ export class TimeTravelTool implements OnInit {
     const sel = this.selectedSnapshot();
     if (!sel) return;
     downloadTextFile(`${sel.toolPath}-snapshot.txt`, sel.payload, 'text/plain;charset=utf-8');
+  }
+
+  openSnapshotMenu(event: MouseEvent, snap: TimeTravelSnapshot): void {
+    const targets: HandoffTarget[] = [
+      { path: 'xray', label: 'X-Ray Omni-Paste', icon: 'biotech' },
+      { path: 'diff', label: 'Diff Viewer', icon: 'difference' },
+      { path: 'node-pipeline', label: 'Visual Node Pipeline', icon: 'device_hub' },
+      { path: 'data-shield', label: 'PII Scrubber', icon: 'enhanced_encryption' },
+      { path: 'war-room', label: 'P2P War Room', icon: 'podcasts' },
+    ];
+
+    this.ctxMenu.open(event, {
+      title: `${snap.toolLabel} (${snap.kind})`,
+      items: [
+        {
+          label: `Restore into ${snap.toolLabel}`,
+          icon: 'restore',
+          action: () => this.handoff.send(snap.toolPath, snap.payload, { skipTimeTravel: true }),
+        },
+        {
+          label: 'Compare Against Selected',
+          icon: 'difference',
+          disabled: this.selectedSnapshot()?.id === snap.id,
+          action: () => {
+            this.compareId.set(snap.id);
+            this.activeTab.set('diff');
+          },
+        },
+        {
+          label: snap.pinned ? 'Unpin Snapshot' : 'Pin Snapshot',
+          icon: 'push_pin',
+          checked: !!snap.pinned,
+          action: () => {
+            this.snapshots.set(togglePinTimeTravelSnapshot(snap.id));
+          },
+        },
+        { kind: 'separator' },
+        {
+          label: 'Copy Snapshot Payload',
+          icon: 'content_copy',
+          action: () => void this.copyPayload(snap.payload),
+        },
+        buildSendToSubmenu(this.handoff, targets, () => snap.payload),
+        { kind: 'separator' },
+        {
+          label: 'Delete Snapshot',
+          icon: 'delete',
+          danger: true,
+          action: () => {
+            this.snapshots.set(deleteTimeTravelSnapshot(snap.id));
+          },
+        },
+      ],
+    });
   }
 }

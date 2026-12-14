@@ -1,13 +1,59 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { Router } from '@angular/router';
-import { getSafeStorage } from './clipboard';
+import { AppPreferencesService } from './app-preferences';
+import { copyToClipboard, getSafeStorage } from './clipboard';
 import { normalizeToolPath } from './favorites';
 import { ToolActionsService } from './tool-actions.service';
 import { resolveRelatedTools, TOOL_CATALOG } from './tool-catalog';
+import { ToolHandoffService } from './tool-handoff';
 import type { ToolGuideInfo } from '../tool-guide/tool-guides.data';
 
 const GUIDE_STORAGE_KEY = 'dev-tools-guide-open';
+const SEEN_GUIDES_STORAGE_KEY = 'dev-tools-seen-guides-v1';
+const COMPLEX_FIRST_VISIT_TOOLS = new Set([
+  'node-pipeline',
+  'xray',
+  'validation-rules',
+  'contract-diff',
+  'data-shield',
+  'sql-advisor',
+  'sql-playground',
+  'schema-designer',
+  'json-schema-designer',
+  'regex',
+  'jsonpath',
+  'cron',
+  'mock-api',
+]);
+
+const memorySeenGuides = new Set<string>();
+
+function hasSeenToolGuide(canonical: string): boolean {
+  if (memorySeenGuides.has(canonical)) return true;
+  try {
+    const raw = getSafeStorage()?.getItem(SEEN_GUIDES_STORAGE_KEY);
+    if (!raw) return false;
+    const list = JSON.parse(raw);
+    return Array.isArray(list) && list.includes(canonical);
+  } catch {
+    return false;
+  }
+}
+
+function markToolGuideSeen(canonical: string): void {
+  memorySeenGuides.add(canonical);
+  try {
+    const storage = getSafeStorage();
+    if (!storage) return;
+    const raw = storage.getItem(SEEN_GUIDES_STORAGE_KEY);
+    const list = raw ? (JSON.parse(raw) as unknown[]) : [];
+    const next = Array.isArray(list) ? Array.from(new Set([...list, canonical])) : [canonical];
+    storage.setItem(SEEN_GUIDES_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage errors.
+  }
+}
 
 function readStoredGuideOpen(): boolean {
   try {
@@ -188,7 +234,10 @@ function readStoredGuideOpen(): boolean {
 })
 export class ToolShellComponent {
   private readonly toolActions = inject(ToolActionsService);
+  private readonly destroyRef = inject(DestroyRef);
   private readonly router = inject(Router, { optional: true });
+  private readonly handoff = inject(ToolHandoffService, { optional: true });
+  private readonly prefs = inject(AppPreferencesService, { optional: true });
 
   readonly toolPath = input<string>('');
   readonly title = input<string>('');
@@ -246,8 +295,18 @@ export class ToolShellComponent {
   constructor() {
     effect(() => {
       const p = this.toolPath().trim();
+      const canonical = this.canonicalPath();
       if (p && !this.loadStarted) {
         this.loadStarted = true;
+        if (
+          canonical &&
+          COMPLEX_FIRST_VISIT_TOOLS.has(canonical) &&
+          this.prefs?.firstVisitGuide() !== false &&
+          !hasSeenToolGuide(canonical)
+        ) {
+          markToolGuideSeen(canonical);
+          this.guideOpen.set(true);
+        }
         import('../tool-guide/tool-guides.data')
           .then(m => this.guidesMap.set(m.TOOL_GUIDES))
           .catch(() => {});
@@ -268,6 +327,55 @@ export class ToolShellComponent {
         this.extraInitialized = true;
         this.extraOptionsOpen.set(true);
       }
+    });
+
+    this.toolActions.registerBase(this.destroyRef, () => {
+      const canonical = this.canonicalPath();
+      const label = this.resolvedTitle();
+      const items = [];
+      if (this.guide()) {
+        items.push({
+          id: 'shell-toggle-guide',
+          label: this.guideOpen() ? `Hide ${label} Guide` : `Show ${label} Guide`,
+          icon: 'help_outline',
+          category: 'Ecosystem',
+          run: () => this.toggleGuide(),
+        });
+      }
+      if (canonical && canonical !== 'time-travel' && this.handoff) {
+        items.push({
+          id: 'shell-time-travel',
+          label: `View ${label} History in Time-Travel`,
+          icon: 'history',
+          category: 'Ecosystem',
+          run: () => this.handoff?.send('time-travel', '', { toolFilter: canonical, skipTimeTravel: true }),
+        });
+      }
+      if (canonical && canonical !== 'sidecar' && this.handoff) {
+        items.push({
+          id: 'shell-sidecar',
+          label: `Preview ${label} in Sidecar Studio`,
+          icon: 'picture_in_picture',
+          category: 'Ecosystem',
+          run: () => this.handoff?.send('sidecar', '', { tool: canonical, skipTimeTravel: true }),
+        });
+      }
+      if (canonical) {
+        items.push({
+          id: 'shell-copy-link',
+          label: `Copy Direct Link to ${label}`,
+          icon: 'link',
+          category: 'Ecosystem',
+          run: () => {
+            const url =
+              typeof window !== 'undefined'
+                ? `${window.location.origin}${window.location.pathname}#/${canonical}`
+                : `#/${canonical}`;
+            void copyToClipboard(url);
+          },
+        });
+      }
+      return items;
     });
   }
 

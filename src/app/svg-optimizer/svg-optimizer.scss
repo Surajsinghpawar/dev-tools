@@ -102,7 +102,17 @@
 
 .svg-preset-hint,
 .svg-savings-meta,
-.svg-coords-hud {
+.svg-coords-hud,
+.svg-inline-label,
+.svg-editor-subbar,
+.svg-stat-k,
+.svg-codegen-bar,
+.svg-uri-compare,
+.svg-slider-row,
+.svg-pass-detail,
+.svg-batch-summary,
+.svg-batch-bytes,
+.svg-batch-err {
   font-size: var(--dt-font-xs);
   color: var(--dt-text-muted);
 }
@@ -112,9 +122,29 @@
   font-family: var(--dt-code-font);
 }
 
-.svg-savings-banner {
+.svg-savings-banner,
+.svg-editor-shell,
+.svg-editor-canvas-col,
+.svg-editor-side,
+.svg-panel-card,
+.svg-prop-grid,
+.svg-prop,
+.svg-layers-list,
+.svg-inspector,
+.svg-stat,
+.svg-pane,
+.svg-split-wrap,
+.svg-section,
+.svg-pass-card,
+.svg-alerts,
+.svg-batch-layout,
+.svg-batch-list,
+.svg-batch-meta {
   display: flex;
   flex-direction: column;
+}
+
+.svg-savings-banner {
   gap: 8px;
   padding: 10px 12px;
   border-radius: var(--dt-radius-md);
@@ -192,11 +222,7 @@
   }
 }
 
-.svg-editor-shell {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
+.svg-editor-shell { gap: 12px; }
 
 .svg-editor-toolbar,
 .svg-editor-tools,
@@ -222,8 +248,6 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: var(--dt-font-xs);
-  color: var(--dt-text-muted);
 }
 
 .svg-mini-select {
@@ -239,47 +263,17 @@
 }
 
 .svg-editor-canvas-col,
-.svg-editor-side {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
+.svg-editor-side { gap: 10px; }
 
 .svg-editor-subbar {
   justify-content: space-between;
-  font-size: var(--dt-font-xs);
-  color: var(--dt-text-muted);
 }
 
 .svg-editor-stage {
-  display: flex;
-  align-items: center;
-  justify-content: center;
   min-height: 360px;
   padding: 20px;
-  border-radius: var(--dt-radius-md);
-  border: 1px solid var(--dt-border);
   user-select: none;
   touch-action: none;
-
-  &.bg-checker {
-    background-color: var(--dt-surface-2);
-    background-image:
-      linear-gradient(45deg, var(--dt-border) 25%, transparent 25%),
-      linear-gradient(-45deg, var(--dt-border) 25%, transparent 25%),
-      linear-gradient(45deg, transparent 75%, var(--dt-border) 75%),
-      linear-gradient(-45deg, transparent 75%, var(--dt-border) 75%);
-    background-size: 16px 16px;
-    background-position: 0 0, 0 8px, 8px -8px, -8px 0;
-  }
-
-  &.bg-dark {
-    background: var(--dt-code-bg);
-  }
-
-  &.bg-light {
-    background: var(--dt-surface);
-  }
 }
 
 .svg-artboard {
@@ -344,8 +338,6 @@
 }
 
 .svg-panel-card {
-  display: flex;
-  flex-direction: column;
   gap: 10px;
   padding: 12px;
   border-radius: var(--dt-radius-md);
@@ -353,11 +345,7 @@
   background: var(--dt-surface);
 }
 
-.svg-prop-grid {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
+.svg-prop-grid { gap: 8px; }
 
 .svg-prop-row {
   display: grid;
@@ -366,8 +354,6 @@
 }
 
 .svg-prop {
-  display: flex;
-  flex-direction: column;
   gap: 4px;
   font-size: var(--dt-font-xs);
   color: var(--dt-text-muted);
@@ -385,8 +371,6 @@
 }
 
 .svg-layers-list {
-  display: flex;
-  flex-direction: column;
   gap: 6px;
   max-height: 260px;
   overflow-y: auto;
@@ -474,8 +458,6 @@
 }
 
 .svg-inspector {
-  display: flex;
-  flex-direction: column;
   gap: 12px;
   padding: 12px;
 }
@@ -487,8 +469,6 @@
 }
 
 .svg-stat {
-  display: flex;
-  flex-direction: column;
   gap: 2px;
   padding: 8px 10px;
   border-radius: var(--dt-radius-sm);
@@ -496,10 +476,7 @@
   border: 1px solid var(--dt-border);
 }
 
-.svg-stat-k {
-  font-size: var(--dt-font-xs);
-  color: var(--dt-text-muted);
-}
+.svg-stat-k { margin: 0; }
 
 .svg-stat-v {
   font-size: var(--dt-font-sm);
@@ -526,8 +503,6 @@
   padding: 10px 12px;
   border-bottom: 1px solid var(--dt-border);
   background: var(--dt-surface-2);
-  font-size: var(--dt-font-xs);
-  color: var(--dt-text-muted);
 }
 
 .svg-uri-winner {
@@ -550,11 +525,7 @@
   gap: 10px;
 }
 
-.svg-pane {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
+.svg-pane { gap: 6px; }
 
 .svg-pane-badge {
   align-self: flex-start;
@@ -573,13 +544,12 @@
   }
 }
 
-.svg-stage {
+.svg-stage,
+.svg-editor-stage {
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 190px;
-  padding: 16px;
   border-radius: var(--dt-radius-md);
   border: 1px solid var(--dt-border);
   overflow: hidden;
@@ -604,6 +574,11 @@
   }
 }
 
+.svg-stage {
+  min-height: 190px;
+  padding: 16px;
+}
+
 .svg-frame {
   display: inline-flex;
   align-items: center;
@@ -623,11 +598,7 @@
   }
 }
 
-.svg-split-wrap {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
+.svg-split-wrap { gap: 8px; }
 
 .svg-split-stage {
   min-height: 220px;
@@ -655,8 +626,6 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  font-size: var(--dt-font-xs);
-  color: var(--dt-text-muted);
 
   input[type='range'] {
     flex: 1;
@@ -664,8 +633,6 @@
 }
 
 .svg-section {
-  display: flex;
-  flex-direction: column;
   gap: 8px;
   padding-top: 8px;
   border-top: 1px solid var(--dt-border);
@@ -724,8 +691,6 @@
 }
 
 .svg-pass-card {
-  display: flex;
-  flex-direction: column;
   gap: 2px;
   padding: 8px 10px;
   border-radius: var(--dt-radius-sm);
@@ -746,16 +711,9 @@
   color: var(--dt-text);
 }
 
-.svg-pass-detail {
-  font-size: var(--dt-font-xs);
-  color: var(--dt-text-muted);
-}
+.svg-pass-detail { line-height: 1.35; }
 
-.svg-alerts {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
+.svg-alerts { gap: 6px; }
 
 .svg-alert {
   display: flex;
@@ -787,11 +745,7 @@
   }
 }
 
-.svg-batch-layout {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
+.svg-batch-layout { gap: 14px; }
 
 .svg-batch-drop {
   display: flex;
@@ -814,10 +768,7 @@
   gap: 8px;
 }
 
-.svg-batch-summary {
-  font-size: var(--dt-font-xs);
-  color: var(--dt-text-muted);
-}
+.svg-batch-summary { line-height: 1.35; }
 
 .svg-batch-columns {
   display: grid;
@@ -826,11 +777,7 @@
   align-items: start;
 }
 
-.svg-batch-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
+.svg-batch-list { gap: 8px; }
 
 .svg-batch-row {
   display: flex;
@@ -855,18 +802,10 @@
 .svg-batch-meta {
   flex: 1;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
   gap: 4px;
 }
 
 .svg-id-input {
   height: 28px;
   font-family: var(--dt-code-font);
-}
-
-.svg-batch-bytes,
-.svg-batch-err {
-  font-size: var(--dt-font-xs);
-  color: var(--dt-text-muted);
 }

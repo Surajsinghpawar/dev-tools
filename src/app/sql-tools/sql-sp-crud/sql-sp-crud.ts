@@ -2,6 +2,7 @@ import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { shouldAutoLoadExample } from '../../shared/app-preferences';
 import { EditorPanelComponent } from '../../shared/editor-panel';
+import { readShareState, ToolHandoffService } from '../../shared/tool-handoff';
 import { ToolShellComponent } from '../../shared/tool-shell';
 import { SyntaxHighlightPipe } from '../../syntax-highlight/syntax-highlight.pipe';
 import { buildSqlOutputCopyVariants, SqlDialect } from '../sql-dialect.registry';
@@ -84,6 +85,7 @@ import { generateStoredProcedureCrud, SAMPLE_CRUD_DDL } from './sql-sp-crud.util
 })
 export class SqlSpCrudTool implements OnInit {
   private readonly dialectService = inject(SqlDialectService);
+  private readonly handoff = inject(ToolHandoffService);
   readonly ddl = signal('');
   readonly dialect = signal<SqlDialect>(this.dialectService.dialect());
   readonly result = computed(() => {
@@ -100,6 +102,17 @@ export class SqlSpCrudTool implements OnInit {
   readonly copyVariants = buildSqlOutputCopyVariants(() => this.output());
 
   ngOnInit(): void {
+    const handed = this.handoff.consume('sql-sp-crud');
+    if (handed !== null) {
+      this.apply(handed);
+      return;
+    }
+    const shared = readShareState<{ ddl?: string; dialect?: SqlDialect }>();
+    if (shared?.dialect) this.dialect.set(shared.dialect);
+    if (typeof shared?.ddl === 'string') {
+      this.apply(shared.ddl);
+      return;
+    }
     if (shouldAutoLoadExample('sql-sp-crud')) this.loadSample();
   }
 

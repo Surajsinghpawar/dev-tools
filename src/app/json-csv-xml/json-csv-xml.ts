@@ -8,6 +8,7 @@ import { copyToClipboard, insertPlainTextAtSelection } from '../shared/clipboard
 import { downloadTextFile } from '../shared/download';
 import { EditorPanelComponent } from '../shared/editor-panel';
 import { JsonTreeComponent } from '../shared/json-tree';
+import { OutputCopyVariant } from '../shared/output-actions';
 import { tryFixRelaxedJson } from '../shared/text-metrics.util';
 import { HandoffTarget, readShareState, ToolHandoffService } from '../shared/tool-handoff';
 import { ToolShellComponent } from '../shared/tool-shell';
@@ -176,6 +177,35 @@ export class JsonCsvXml implements AfterViewInit {
     { value: 'json-to-xml', label: 'JSON → XML' },
     { value: 'xml-to-json', label: 'XML → JSON' },
   ];
+
+  readonly tableCopyVariants: OutputCopyVariant[] = [
+    {
+      id: 'md-table',
+      label: 'Copy as Markdown Table',
+      icon: 'table_rows',
+      getValue: () => this.buildMarkdownTable(),
+    },
+  ];
+
+  buildMarkdownTable(): string {
+    const m = this.mode();
+    const rows =
+      m === 'json-to-csv'
+        ? parseCsvRows(this.output(), this.csvDelimiter())
+        : m === 'csv-to-json'
+          ? parseCsvRows(this.inputRaw.trim(), this.csvDelimiter())
+          : [];
+    if (rows.length === 0) return this.output();
+    const esc = (cell: string) => cell.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+    const header = rows[0].map(esc);
+    const sep = header.map(() => '---');
+    const body = rows.slice(1).map(r => header.map((_, i) => esc(r[i] ?? '')));
+    return [
+      `| ${header.join(' | ')} |`,
+      `| ${sep.join(' | ')} |`,
+      ...body.map(r => `| ${r.join(' | ')} |`),
+    ].join('\n');
+  }
 
   readonly inputLabel = computed(() => {
     const m = this.mode();

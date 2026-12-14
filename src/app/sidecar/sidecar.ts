@@ -150,6 +150,10 @@ export class SidecarStudioTool implements OnInit {
     }
 
     const incoming = this.handoff.consume('sidecar');
+    const meta = this.handoff.consumeMeta<{ tool?: string }>('sidecar');
+    if (meta?.tool) {
+      this.initialTool.set(meta.tool);
+    }
     if (incoming) {
       this.simInput.set(incoming);
       this.flashStatus('Loaded incoming handoff payload into Sidecar Simulator.');

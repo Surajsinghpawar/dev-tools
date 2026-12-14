@@ -12,15 +12,18 @@ import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { copyToClipboard } from '../shared/clipboard';
 import { CodeEditorComponent } from '../shared/code-editor';
+import { ContextMenuService } from '../shared/context-menu.service';
 import { downloadTextFile } from '../shared/download';
 import { DbSqlDialect } from '../schema-designer/db-schema.util';
 import { ToolActionsService } from '../shared/tool-actions.service';
+import { buildSendToSubmenu } from '../shared/tool-context-menu';
 import { HandoffTarget, readToolDraft, saveToolDraft, ToolHandoffService } from '../shared/tool-handoff';
 import { ToolShellComponent } from '../shared/tool-shell';
 import { yamlToJson } from '../yaml-converter/yaml.util';
 import {
   auditContractDiff,
   CONTRACT_PRESETS,
+  ContractChangeItem,
   ContractFormatMode,
   ContractSeverity,
   DetectedContractFormat,
@@ -49,6 +52,7 @@ interface ContractDraftState {
 export class ContractDiffTool implements OnInit {
   private readonly handoff = inject(ToolHandoffService);
   private readonly toolActions = inject(ToolActionsService);
+  private readonly ctxMenu = inject(ContextMenuService);
   private readonly destroyRef = inject(DestroyRef);
 
   readonly presets = CONTRACT_PRESETS;
@@ -140,6 +144,7 @@ export class ContractDiffTool implements OnInit {
   }
 
   ngOnInit(): void {
+    this.destroyRef.onDestroy(() => this.ctxMenu.close());
     const rawDraft = readToolDraft('contract-diff');
     if (rawDraft) {
       try {
@@ -266,6 +271,38 @@ export class ContractDiffTool implements OnInit {
           ? this.activeMigrationCode()
           : this.v2Text();
     this.handoff.send(target.path, payload, { from: 'contract-diff' });
+  }
+
+  openFindingMenu(event: MouseEvent, item: ContractChangeItem): void {
+    const summary = `[${item.severity.toUpperCase()}] ${item.path} — ${item.title}\n${item.detail}${item.remediation ? `\nRemediation: ${item.remediation}` : ''}`;
+    this.ctxMenu.open(event, {
+      title: `${item.severity.toUpperCase()} · ${item.path}`,
+      items: [
+        {
+          label: 'Copy Contract Path',
+          icon: 'content_copy',
+          action: () => void copyToClipboard(item.path),
+        },
+        {
+          label: 'Copy Finding & Remediation',
+          icon: 'article',
+          action: () => void copyToClipboard(summary),
+        },
+        {
+          label: `Filter: ${item.severity.toUpperCase()} Only`,
+          icon: 'filter_alt',
+          checked: this.severityFilter() === item.severity,
+          action: () => this.severityFilter.set(this.severityFilter() === item.severity ? 'all' : item.severity),
+        },
+        {
+          label: 'Inspect Generated Migrations',
+          icon: 'integration_instructions',
+          action: () => this.activeTab.set('migrations'),
+        },
+        { kind: 'separator' },
+        buildSendToSubmenu(this.handoff, this.sendTargets, () => this.activeMigrationCode() || this.v2Text()),
+      ],
+    });
   }
 
   formatLabel(fmt: DetectedContractFormat): string {

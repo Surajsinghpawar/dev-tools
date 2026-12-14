@@ -148,6 +148,7 @@
                     <mat-icon>library_add_check</mat-icon>
                     <span>Copy All</span>
                   </button>
+                  <app-send-to [payload]="file.content" sourceTool="fullstack-slice" />
                 </div>
               </div>
               <pre class="fs-code-pre">{{ file.content }}</pre>

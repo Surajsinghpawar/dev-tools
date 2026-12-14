@@ -1,7 +1,8 @@
-import { Component, computed, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { shouldAutoLoadExample } from '../../shared/app-preferences';
 import { EditorPanelComponent } from '../../shared/editor-panel';
+import { readShareState, ToolHandoffService } from '../../shared/tool-handoff';
 import { ToolShellComponent } from '../../shared/tool-shell';
 import { parseSqlExecutionPlanXml, SAMPLE_SQLPLAN_XML, SqlPlanSummary } from './sql-plan.util';
 
@@ -63,7 +64,9 @@ import { parseSqlExecutionPlanXml, SAMPLE_SQLPLAN_XML, SqlPlanSummary } from './
           emptyHint="Plan summary appears here"
           [showOutputActions]="!!reportText()"
           [outputPayload]="reportText()"
-          downloadFilename="execution-plan-summary.sql">
+          downloadFilename="execution-plan-summary.sql"
+          shareTool="sql-plan"
+          [shareState]="{ rawXml: rawXml() }">
           @if (summary(); as s) {
             <div style="padding:12px 14px; display:flex; flex-direction:column; gap:12px;">
               @for (op of s.operators; track op.nodeId) {
@@ -102,6 +105,7 @@ import { parseSqlExecutionPlanXml, SAMPLE_SQLPLAN_XML, SqlPlanSummary } from './
   `,
 })
 export class SqlPlanTool implements OnInit {
+  private readonly handoff = inject(ToolHandoffService);
   readonly rawXml = signal('');
   readonly summary = signal<SqlPlanSummary | null>(null);
   readonly error = signal('');
@@ -124,6 +128,16 @@ export class SqlPlanTool implements OnInit {
   });
 
   ngOnInit(): void {
+    const handed = this.handoff.consume('sql-plan');
+    if (handed !== null) {
+      this.applyXml(handed);
+      return;
+    }
+    const shared = readShareState<{ rawXml?: string }>();
+    if (typeof shared?.rawXml === 'string') {
+      this.applyXml(shared.rawXml);
+      return;
+    }
     if (shouldAutoLoadExample('sql-plan')) this.loadSample();
   }
 

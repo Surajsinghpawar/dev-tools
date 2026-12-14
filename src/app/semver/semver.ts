@@ -1,6 +1,7 @@
-import { Component, computed, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { EditorPanelComponent } from '../shared/editor-panel';
+import { readShareState, ToolHandoffService } from '../shared/tool-handoff';
 import { ToolShellComponent } from '../shared/tool-shell';
 import { compareSemver, parseSemver, satisfiesSemverRange } from './semver.util';
 
@@ -70,11 +71,38 @@ import { compareSemver, parseSemver, satisfiesSemverRange } from './semver.util'
     </app-tool-shell>
   `,
 })
-export class SemverTool {
+export class SemverTool implements OnInit {
+  private readonly handoff = inject(ToolHandoffService);
   readonly verA = signal('2.4.0-rc.2');
   readonly verB = signal('2.4.0');
   readonly range = signal('^2.2.0');
   readonly listInput = signal('1.0.0\n2.4.0\n2.4.0-rc.2\n2.4.0-alpha.1\n3.0.0');
+
+  ngOnInit(): void {
+    const handed = this.handoff.consume('semver');
+    if (handed !== null) {
+      const lines = handed.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      if (lines.length > 1) {
+        this.listInput.set(lines.join('\n'));
+        if (parseSemver(lines[0])) this.verA.set(lines[0]);
+        if (parseSemver(lines[1])) this.verB.set(lines[1]);
+      } else if (lines[0]) {
+        const parts = lines[0].split(/\s+/);
+        if (parts.length >= 2 && parseSemver(parts[0]) && parseSemver(parts[1])) {
+          this.verA.set(parts[0]);
+          this.verB.set(parts[1]);
+        } else {
+          this.verA.set(lines[0]);
+        }
+      }
+      return;
+    }
+    const shared = readShareState<{ verA?: string; verB?: string; range?: string; listInput?: string }>();
+    if (typeof shared?.verA === 'string') this.verA.set(shared.verA);
+    if (typeof shared?.verB === 'string') this.verB.set(shared.verB);
+    if (typeof shared?.range === 'string') this.range.set(shared.range);
+    if (typeof shared?.listInput === 'string') this.listInput.set(shared.listInput);
+  }
 
   readonly res = computed(() => {
     try {

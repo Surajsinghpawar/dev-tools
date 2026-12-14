@@ -651,16 +651,24 @@ function buildRecommendedTools(kind: XrayNodeKind, payload: string): XrayToolTar
         toolTarget('json-models', 'TS / C# / Java Models', 'code_blocks', payload),
         toolTarget('jsonpath', 'JSONPath Tester', 'filter_alt', payload),
         toolTarget('clean', 'Clean JSON', 'cleaning_services', payload),
+        toolTarget('data-shield', 'PII Scrubber', 'enhanced_encryption', payload),
+        toolTarget('node-pipeline', 'Node Pipeline', 'device_hub', payload),
       ];
     case 'curl':
       return [toolTarget('api-client', 'API Client Codegen', 'api', payload)];
     case 'url':
-      return [toolTarget('query-string', 'URL / Query Parser', 'manage_search', payload)];
+      return [
+        toolTarget('query-string', 'URL / Query Parser', 'manage_search', payload),
+        toolTarget('qr-generator', 'QR Code SVG', 'qr_code_2', payload),
+      ];
     case 'cert':
       return [toolTarget('cert-decoder', 'X.509 Inspector', 'verified_user', payload)];
     case 'escaped':
     case 'log':
-      return [toolTarget('log-unescape', 'Log Unescaper', 'bug_report', payload)];
+      return [
+        toolTarget('log-unescape', 'Log Unescaper', 'bug_report', payload),
+        toolTarget('data-shield', 'PII Scrubber', 'enhanced_encryption', payload),
+      ];
     case 'base64':
     case 'url-encoded':
     case 'hex':
@@ -670,12 +678,20 @@ function buildRecommendedTools(kind: XrayNodeKind, payload: string): XrayToolTar
       return [
         toolTarget('sql-formatter', 'SQL Formatter', 'format_align_left', payload),
         toolTarget('sql-dialect', 'SQL Dialect', 'translate', payload),
+        toolTarget('sql-advisor', 'SQL Index Advisor', 'speed', payload),
+        toolTarget('sql-playground', 'SQL Playground', 'query_stats', payload),
       ];
     case 'xml':
-      return [
-        toolTarget('markup-formatter', 'XML Formatter', 'html', payload),
-        toolTarget('xpath-tester', 'XPath Tester', 'troubleshoot', payload),
-      ];
+      return /^\s*<svg\b/i.test(payload)
+        ? [
+            toolTarget('svg-optimizer', 'SVG Editor & Optimizer', 'draw', payload),
+            toolTarget('markup-formatter', 'XML Formatter', 'html', payload),
+            toolTarget('xpath-tester', 'XPath Tester', 'troubleshoot', payload),
+          ]
+        : [
+            toolTarget('markup-formatter', 'XML Formatter', 'html', payload),
+            toolTarget('xpath-tester', 'XPath Tester', 'troubleshoot', payload),
+          ];
     case 'yaml':
       return [
         toolTarget('yaml', 'YAML ↔ JSON', 'swap_vert', payload),

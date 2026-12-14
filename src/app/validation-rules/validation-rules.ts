@@ -10,6 +10,7 @@ import {
   OnInit,
   signal,
   ViewChild,
+  ViewEncapsulation,
 } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
@@ -92,6 +93,7 @@ interface RenderedRuleWire {
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './validation-rules.html',
   styleUrl: './validation-rules.scss',
+  encapsulation: ViewEncapsulation.None,
 })
 export class ValidationRulesTool implements OnInit, AfterViewInit {
   private readonly toolActions = inject(ToolActionsService);
@@ -473,15 +475,51 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
       },
     ]);
 
-    const draft = readToolDraft('validation-rules');
-    if (draft) {
+    const handed = this.handoff.consume('validation-rules');
+    if (handed !== null && handed.trim()) {
+      let applied = false;
       try {
-        const restored = parseValidationDoc(draft);
-        this.doc.set(restored);
-        this.baselineDoc.set(this.cloneDoc(restored));
-        this.selectedNodeId.set(restored.nodes[0]?.id ?? '');
+        const parsed = parseValidationDoc(handed);
+        this.doc.set(parsed);
+        this.baselineDoc.set(this.cloneDoc(parsed));
+        this.selectedNodeId.set(parsed.nodes[0]?.id ?? '');
+        applied = true;
       } catch {
-        // Ignore invalid draft
+        try {
+          const imported = importFieldsFromDdlOrJson(handed);
+          if (imported.fields.length > 0) {
+            this.doc.update(cur => ({ ...cur, fields: imported.fields }));
+            this.selectedFieldId.set(imported.fields[0].id);
+            applied = true;
+          }
+        } catch {
+          // Ignore non-DDL/JSON handoff payloads
+        }
+      }
+      if (!applied) {
+        const draft = readToolDraft('validation-rules');
+        if (draft) {
+          try {
+            const restored = parseValidationDoc(draft);
+            this.doc.set(restored);
+            this.baselineDoc.set(this.cloneDoc(restored));
+            this.selectedNodeId.set(restored.nodes[0]?.id ?? '');
+          } catch {
+            // Ignore invalid draft
+          }
+        }
+      }
+    } else {
+      const draft = readToolDraft('validation-rules');
+      if (draft) {
+        try {
+          const restored = parseValidationDoc(draft);
+          this.doc.set(restored);
+          this.baselineDoc.set(this.cloneDoc(restored));
+          this.selectedNodeId.set(restored.nodes[0]?.id ?? '');
+        } catch {
+          // Ignore invalid draft
+        }
       }
     }
 
@@ -1351,9 +1389,30 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
       this.quickTargetFieldId.set(fields[0]?.id ?? '');
       this.ioDrawer.set('none');
       this.importError.set('');
-      this.flashCopyNote(sourceKind === 'sql-ddl' ? `Loaded ${fields.length} SQL column(s)` : `Loaded ${fields.length} schema field(s)`);
+      const kindLabels: Record<string, string> = {
+        'sql-ddl': 'SQL column(s)',
+        'json-schema': 'JSON Schema field(s)',
+        json: 'JSON field(s)',
+        typescript: 'TypeScript field(s)',
+        csharp: 'C# property field(s)',
+        java: 'Java field(s)',
+        go: 'Go struct field(s)',
+        python: 'Python model field(s)',
+        graphql: 'GraphQL field(s)',
+        prisma: 'Prisma field(s)',
+        zod: 'Zod schema field(s)',
+        openapi: 'OpenAPI field(s)',
+        yaml: 'YAML field(s)',
+        csv: 'CSV column(s)',
+        'field-list': 'field(s)',
+      };
+      this.flashCopyNote(`Loaded ${fields.length} ${kindLabels[sourceKind] ?? 'schema field(s)'}`);
     } catch (err) {
-      this.importError.set(err instanceof Error ? err.message : 'Could not parse SQL DDL, JSON, or JSON Schema');
+      this.importError.set(
+        err instanceof Error
+          ? err.message
+          : 'Could not parse TypeScript, C#, Java, SQL DDL, JSON/JSON Schema, YAML, GraphQL, Zod, or CSV fields.'
+      );
     }
   }
 

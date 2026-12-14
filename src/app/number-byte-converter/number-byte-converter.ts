@@ -1,6 +1,7 @@
-import { Component, computed, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { EditorPanelComponent } from '../shared/editor-panel';
+import { readShareState, ToolHandoffService } from '../shared/tool-handoff';
 import { ToolShellComponent } from '../shared/tool-shell';
 import {
   BYTE_UNITS,
@@ -76,7 +77,8 @@ import {
     </app-tool-shell>
   `,
 })
-export class NumberByteConverterTool {
+export class NumberByteConverterTool implements OnInit {
+  private readonly handoff = inject(ToolHandoffService);
   readonly bases: { id: NumberBaseId; label: string }[] = [
     { id: 10, label: 'Dec (10)' },
     { id: 16, label: 'Hex (16)' },
@@ -88,6 +90,37 @@ export class NumberByteConverterTool {
   readonly intInput = signal('CAFE_BABE');
   readonly byteAmount = signal('512');
   readonly byteUnit = signal<ByteUnitId>('MiB');
+
+  ngOnInit(): void {
+    const handed = this.handoff.consume('number-byte-converter');
+    if (handed !== null) {
+      const t = handed.trim();
+      const byteMatch = /^(\d+(?:\.\d+)?)\s*(B|KB|MB|GB|TB|KiB|MiB|GiB|TiB)$/i.exec(t);
+      if (byteMatch) {
+        this.byteAmount.set(byteMatch[1]);
+        const matchedUnit = BYTE_UNITS.find(u => u.toLowerCase() === byteMatch[2].toLowerCase());
+        if (matchedUnit) this.byteUnit.set(matchedUnit);
+      } else if (/^0x[0-9a-f_]+$/i.test(t)) {
+        this.base.set(16);
+        this.intInput.set(t.slice(2));
+      } else if (/^0b[01_]+$/i.test(t)) {
+        this.base.set(2);
+        this.intInput.set(t.slice(2));
+      } else if (/^0o[0-7_]+$/i.test(t)) {
+        this.base.set(8);
+        this.intInput.set(t.slice(2));
+      } else if (/^[0-9a-f_]+$/i.test(t)) {
+        this.base.set(/[a-f]/i.test(t) ? 16 : 10);
+        this.intInput.set(t);
+      }
+      return;
+    }
+    const shared = readShareState<{ intInput?: string; base?: NumberBaseId; byteAmount?: string; byteUnit?: ByteUnitId }>();
+    if (shared?.base) this.base.set(shared.base);
+    if (typeof shared?.intInput === 'string') this.intInput.set(shared.intInput);
+    if (typeof shared?.byteAmount === 'string') this.byteAmount.set(shared.byteAmount);
+    if (shared?.byteUnit) this.byteUnit.set(shared.byteUnit);
+  }
 
   readonly baseRes = computed(() => {
     try {

@@ -309,9 +309,18 @@ export function repairRelaxedJson(raw: string): string {
   }
 }
 
-/** Formats a JsonParseErrorInfo into a single-line human-readable Ln/Col error message. */
+/** Formats a JsonParseErrorInfo into a single-line human-readable Ln/Col error message with a helpful hint. */
 export function formatJsonError(err: JsonParseErrorInfo): string {
-  return `Ln ${err.line}, Col ${err.column}: ${err.message}`;
+  const msg = err.message || 'Invalid JSON syntax';
+  let hint = '';
+  if (/expected property name|double-quoted property name/i.test(msg)) {
+    hint = ' — Use double quotes around keys, or click Fix JSON';
+  } else if (/unexpected token '?\}'?|unexpected token '?,|trailing comma/i.test(msg)) {
+    hint = ' — Remove trailing comma or click Fix JSON';
+  } else if (/unexpected end of json|unterminated/i.test(msg)) {
+    hint = ' — Check for a missing closing quote, } or ]';
+  }
+  return `Ln ${err.line}, Col ${err.column}: ${msg}${hint}`;
 }
 
 /** Returns pretty-printed repaired JSON if repairRelaxedJson produces valid JSON, otherwise null. */

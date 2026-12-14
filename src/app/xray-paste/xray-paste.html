@@ -130,7 +130,7 @@
           }
           <ng-template #layerNodeTpl let-node>
             <div class="xray-node" [class]="'xray-node depth-' + (node.depth > 3 ? 3 : node.depth)">
-              <div class="xray-node-head">
+              <div class="xray-node-head" (contextmenu)="openNodeMenu($event, node)">
                 <button
                   type="button"
                   class="xray-collapse-btn"
@@ -209,7 +209,7 @@
             } @else {
               <div class="xray-artifacts-grid">
                 @for (f of report().findings; track f.id) {
-                  <div class="xray-artifact-card" [class.warn]="f.severity === 'warn'" [class.danger]="f.severity === 'danger'">
+                  <div class="xray-artifact-card" [class.warn]="f.severity === 'warn'" [class.danger]="f.severity === 'danger'" (contextmenu)="openArtifactMenu($event, f)">
                     <div class="xray-artifact-top">
                       <span class="xray-badge" [class]="'xray-badge status-' + (f.severity === 'danger' ? 'danger' : f.severity === 'warn' ? 'warn' : 'info')">{{ f.badge }}</span>
                       <span class="xray-source">{{ f.source }}</span>

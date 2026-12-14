@@ -1,8 +1,11 @@
 import { Component, computed, ElementRef, HostListener, inject, input, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
+import { Router } from '@angular/router';
 import { copyToClipboard } from './clipboard';
 import { downloadTextFile } from './download';
+import { normalizeToolPath } from './favorites';
 import { SendToMenuComponent } from './send-to';
+import { SidecarBridgeService } from './sidecar-bridge.service';
 import { buildCompressedShareUrl, HandoffTarget } from './tool-handoff';
 
 export interface OutputCopyVariant {
@@ -89,8 +92,19 @@ export interface OutputCopyVariant {
           <span>{{ shareStatus() === 'copied' ? 'Link Copied' : (shareStatus() === 'too-large' ? 'Too long for URL' : 'Share') }}</span>
         </button>
       }
-      @if (targets().length > 0) {
-        <app-send-to [payload]="payload()" [targets]="targets()" />
+      @if (showSendTo() && (targets().length > 0 || resolvedSourceTool())) {
+        <app-send-to [payload]="payload()" [targets]="targets()" [sourceTool]="resolvedSourceTool()" />
+      }
+      @if (sidecar.embedMode()) {
+        <button
+          type="button"
+          class="copy-btn sidecar-apply-btn"
+          [disabled]="!hasPayload()"
+          (click)="applyToHost()"
+          title="Send output back to embedding host (VS Code, Chrome DevTools, Teams, or Portal)">
+          <mat-icon>{{ appliedToHost() ? 'check' : 'reply' }}</mat-icon>
+          <span>{{ appliedToHost() ? 'Applied' : 'Apply to Host' }}</span>
+        </button>
       }
     </div>
   `,
@@ -101,10 +115,13 @@ export interface OutputCopyVariant {
 })
 export class OutputActionsComponent {
   private readonly el = inject(ElementRef<HTMLElement>);
+  private readonly router = inject(Router, { optional: true });
+  readonly sidecar = inject(SidecarBridgeService);
 
   readonly payload = input<string>('');
   readonly downloadFilename = input<string>('');
   readonly targets = input<HandoffTarget[]>([]);
+  readonly sourceTool = input<string>('');
   readonly shareTool = input<string>('');
   readonly shareState = input<unknown>(null);
   readonly copyLabel = input<string>('Copy');
@@ -112,13 +129,22 @@ export class OutputActionsComponent {
   readonly showCopy = input<boolean>(true);
   readonly showDownload = input<boolean>(true);
   readonly showShare = input<boolean>(true);
+  readonly showSendTo = input<boolean>(true);
   readonly copyVariants = input<OutputCopyVariant[]>([]);
 
   readonly copied = signal(false);
+  readonly appliedToHost = signal(false);
   readonly copiedVariantLabel = signal('Copied');
   readonly shareStatus = signal<'idle' | 'copied' | 'too-large'>('idle');
   readonly shared = computed(() => this.shareStatus() === 'copied');
   readonly menuOpen = signal(false);
+
+  readonly resolvedSourceTool = computed(() => {
+    const explicit = this.sourceTool().trim() || this.shareTool().trim();
+    if (explicit) return normalizeToolPath(explicit);
+    const urlPath = (this.router?.url ?? '').split(/[?#]/, 1)[0].replace(/^\/+|\/+$/g, '');
+    return urlPath ? normalizeToolPath(urlPath) : '';
+  });
 
   readonly hasPayload = computed(() => Boolean(this.payload()));
   readonly hasSharePayload = computed(() => {
@@ -194,6 +220,15 @@ export class OutputActionsComponent {
     if (await copyToClipboard(url)) {
       this.shareStatus.set('copied');
       setTimeout(() => this.shareStatus.set('idle'), 2000);
+    }
+  }
+
+  applyToHost(): void {
+    const text = this.payload();
+    if (!text) return;
+    if (this.sidecar.applyToHost(text, 'replace-selection')) {
+      this.appliedToHost.set(true);
+      setTimeout(() => this.appliedToHost.set(false), 1800);
     }
   }
 }

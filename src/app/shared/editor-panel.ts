@@ -75,10 +75,17 @@ import { HandoffTarget } from './tool-handoff';
               </button>
             }
             @if (showClear()) {
-              <button type="button" class="copy-btn" [disabled]="!hasContentValue()" (click)="clearClick.emit()" title="Clear input">
-                <mat-icon>clear</mat-icon>
-                <span>Clear</span>
-              </button>
+              @if (!hasContentValue() && lastClearedText()) {
+                <button type="button" class="copy-btn undo-clear-btn" (click)="onUndoClear()" title="Restore cleared text">
+                  <mat-icon>undo</mat-icon>
+                  <span>Undo Clear</span>
+                </button>
+              } @else {
+                <button type="button" class="copy-btn" [disabled]="!hasContentValue()" (click)="onClearClick()" title="Clear input">
+                  <mat-icon>clear</mat-icon>
+                  <span>Clear</span>
+                </button>
+              }
             }
           } @else if (mode() === 'output' && showOutputActions()) {
             <app-output-actions
@@ -158,7 +165,14 @@ import { HandoffTarget } from './tool-handoff';
           } @else if (infoLabel()) {
             <span class="status-badge info">{{ infoLabel() }}</span>
           } @else if (!hasContentValue() && emptyHint()) {
-            <span class="status-tip">{{ emptyHint() }}</span>
+            <span class="status-tip">
+              {{ emptyHint() }}
+              @if (mode() === 'input' && showExample() && !lastClearedText()) {
+                <button type="button" class="dt-inline-try" (click)="onExampleClick()" title="Load an example to try immediately">
+                  Try sample
+                </button>
+              }
+            </span>
           }
         </div>
       }
@@ -189,6 +203,27 @@ import { HandoffTarget } from './tool-handoff';
       min-height: 120px;
       flex: 1 1 auto;
       overflow: hidden;
+    }
+    .dt-inline-try {
+      margin-left: 8px;
+      padding: 2px 10px;
+      min-height: 24px;
+      border-radius: 999px;
+      border: 1px solid var(--dt-accent-border);
+      background: var(--dt-accent-soft);
+      color: var(--dt-accent-text);
+      font: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    @media (max-width: 760px) {
+      .dt-inline-try { min-height: var(--dt-touch-min, 40px); padding: 0 12px; }
+    }
+    .undo-clear-btn {
+      border-color: var(--dt-accent-border);
+      background: var(--dt-accent-soft);
+      color: var(--dt-accent-text);
     }
   `],
 })
@@ -257,7 +292,9 @@ export class EditorPanelComponent {
 
   readonly isDragging = signal(false);
   readonly panelHeightValue = signal<number | null>(null);
+  readonly lastClearedText = signal('');
   private prevText = '';
+  private clearUndoTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
     effect(() => {
@@ -344,6 +381,28 @@ export class EditorPanelComponent {
 
   onFormat(): void {
     this.formatClick.emit();
+    this.resetScroll();
+  }
+
+  onClearClick(): void {
+    const prev = this.text();
+    if (prev.trim()) {
+      this.lastClearedText.set(prev);
+      if (this.clearUndoTimer) clearTimeout(this.clearUndoTimer);
+      this.clearUndoTimer = setTimeout(() => this.lastClearedText.set(''), 8000);
+    }
+    this.clearClick.emit();
+  }
+
+  onUndoClear(): void {
+    const prev = this.lastClearedText();
+    if (!prev) return;
+    if (this.clearUndoTimer) {
+      clearTimeout(this.clearUndoTimer);
+      this.clearUndoTimer = null;
+    }
+    this.lastClearedText.set('');
+    this.pasteText.emit(prev);
     this.resetScroll();
   }
 

@@ -1,7 +1,8 @@
-import { Component, computed, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { shouldAutoLoadExample } from '../../shared/app-preferences';
 import { EditorPanelComponent } from '../../shared/editor-panel';
+import { readShareState, ToolHandoffService } from '../../shared/tool-handoff';
 import { ToolShellComponent } from '../../shared/tool-shell';
 import { SyntaxHighlightPipe } from '../../syntax-highlight/syntax-highlight.pipe';
 import { generateAngularServiceFromCSharp, SAMPLE_CSHARP_CONTROLLER } from './ng-service-gen.util';
@@ -67,6 +68,7 @@ import { generateAngularServiceFromCSharp, SAMPLE_CSHARP_CONTROLLER } from './ng
   `,
 })
 export class NgServiceGenTool implements OnInit {
+  private readonly handoff = inject(ToolHandoffService);
   readonly source = signal('');
   readonly res = computed(() => {
     const s = this.source().trim();
@@ -79,6 +81,16 @@ export class NgServiceGenTool implements OnInit {
   });
 
   ngOnInit(): void {
+    const handed = this.handoff.consume('ng-service-gen');
+    if (handed !== null) {
+      this.source.set(handed);
+      return;
+    }
+    const shared = readShareState<{ source?: string }>();
+    if (typeof shared?.source === 'string') {
+      this.source.set(shared.source);
+      return;
+    }
     if (shouldAutoLoadExample('ng-service-gen')) this.loadSample();
   }
 

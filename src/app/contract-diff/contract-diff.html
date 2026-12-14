@@ -293,7 +293,7 @@
           } @else {
             <div class="cd-findings-list">
               @for (item of filteredChanges(); track item.id) {
-                <article class="cd-finding-card" [class]="item.severity">
+                <article class="cd-finding-card" [class]="item.severity" (contextmenu)="openFindingMenu($event, item)">
                   <div class="cd-finding-top">
                     <div class="cd-finding-badges">
                       <span class="cd-sev-badge" [class]="item.severity">{{ item.severity.toUpperCase() }}</span>

@@ -1,7 +1,8 @@
-import { Component, computed, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { shouldAutoLoadExample } from '../shared/app-preferences';
 import { EditorPanelComponent } from '../shared/editor-panel';
+import { readShareState, ToolHandoffService } from '../shared/tool-handoff';
 import { ToolShellComponent } from '../shared/tool-shell';
 import { generateQrSvg } from './qr-generator.util';
 
@@ -14,6 +15,10 @@ import { generateQrSvg } from './qr-generator.util';
       <div shellHeaderActions class="dt-header-actions">
         <button type="button" class="dt-btn-secondary" (click)="payload.set('https://github.com/')">URL Preset</button>
         <button type="button" class="dt-btn-secondary" (click)="payload.set('WIFI:T:WPA;S:StudioNet;P:correct-horse-battery;;')">Wi-Fi Preset</button>
+        <button type="button" class="dt-btn-secondary" [disabled]="!res().data" (click)="downloadPng()" title="Download crisp 512×512 PNG image offline">
+          <mat-icon>image</mat-icon>
+          <span>Download PNG</span>
+        </button>
       </div>
 
       <ng-container toolOptions>
@@ -68,6 +73,7 @@ import { generateQrSvg } from './qr-generator.util';
   `,
 })
 export class QrGeneratorTool implements OnInit {
+  private readonly handoff = inject(ToolHandoffService);
   readonly payload = signal('');
   readonly darkColor = signal('#0f172a');
   readonly lightColor = signal('#ffffff');
@@ -86,10 +92,45 @@ export class QrGeneratorTool implements OnInit {
   });
 
   ngOnInit(): void {
+    const handed = this.handoff.consume('qr-generator');
+    if (handed !== null) {
+      this.payload.set(handed);
+      return;
+    }
+    const shared = readShareState<{ payload?: string; darkColor?: string; lightColor?: string }>();
+    if (typeof shared?.darkColor === 'string') this.darkColor.set(shared.darkColor);
+    if (typeof shared?.lightColor === 'string') this.lightColor.set(shared.lightColor);
+    if (typeof shared?.payload === 'string') {
+      this.payload.set(shared.payload);
+      return;
+    }
     if (shouldAutoLoadExample('qr-generator')) this.loadSample();
   }
 
   loadSample(): void {
     this.payload.set('https://angular.dev/overview');
+  }
+
+  downloadPng(): void {
+    const qr = this.res().data;
+    if (!qr || typeof document === 'undefined') return;
+    const sizePx = 512;
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = sizePx;
+      canvas.height = sizePx;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.fillStyle = this.lightColor();
+      ctx.fillRect(0, 0, sizePx, sizePx);
+      ctx.drawImage(img, 0, 0, sizePx, sizePx);
+      const url = canvas.toDataURL('image/png');
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'qrcode.png';
+      a.click();
+    };
+    img.src = qr.dataUri;
   }
 }

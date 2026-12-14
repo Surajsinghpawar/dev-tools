@@ -1,7 +1,8 @@
-import { Component, computed, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { shouldAutoLoadExample } from '../shared/app-preferences';
 import { EditorPanelComponent } from '../shared/editor-panel';
+import { readShareState, ToolHandoffService } from '../shared/tool-handoff';
 import { ToolShellComponent } from '../shared/tool-shell';
 import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
 import {
@@ -92,12 +93,29 @@ import {
   `,
 })
 export class MarkupFormatterTool implements OnInit {
+  private readonly handoff = inject(ToolHandoffService);
   readonly lang = signal<MarkupFormatLang>('xml');
   readonly mode = signal<MarkupFormatMode>('beautify');
   readonly raw = signal('');
   readonly output = computed(() => formatMarkupOrCss(this.raw(), this.lang(), this.mode()));
 
   ngOnInit(): void {
+    const handed = this.handoff.consume('markup-formatter');
+    if (handed !== null) {
+      const t = handed.trim();
+      if (/^<!doctype\s+html|<html\b|<body\b|<div\b/i.test(t)) this.lang.set('html');
+      else if (t && !t.startsWith('<') && /\{[^}]*\}/.test(t)) this.lang.set('css');
+      else this.lang.set('xml');
+      this.raw.set(handed);
+      return;
+    }
+    const shared = readShareState<{ raw?: string; lang?: MarkupFormatLang; mode?: MarkupFormatMode }>();
+    if (shared?.lang) this.lang.set(shared.lang);
+    if (shared?.mode) this.mode.set(shared.mode);
+    if (typeof shared?.raw === 'string') {
+      this.raw.set(shared.raw);
+      return;
+    }
     if (shouldAutoLoadExample('markup-formatter')) this.loadSample();
   }
 

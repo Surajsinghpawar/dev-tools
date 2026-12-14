@@ -556,6 +556,54 @@ async function run() {
     const active = document.activeElement;
     return Boolean(active && active.closest('.cmd-palette'));
   });
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(100);
+
+  // Verify Workspace Preferences popover fits within viewport and scrolls cleanly to bottom actions on desktop & mobile
+  const prefsAudit = {};
+  for (const vp of [
+    { name: 'desktop', width: 1280, height: 640 },
+    { name: 'mobile', width: 360, height: 640 },
+  ]) {
+    await page.setViewportSize({ width: vp.width, height: vp.height });
+    await page.goto(`${BASE_URL}/#/converter`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('.prefs-toggle', { timeout: 15000 });
+    if (!(await page.locator('.prefs-popover').isVisible().catch(() => false))) {
+      await page.click('.prefs-toggle');
+    }
+    await page.waitForSelector('.prefs-popover', { timeout: 5000 });
+    await page.waitForTimeout(100);
+    prefsAudit[vp.name] = await page.evaluate(() => {
+      const pop = document.querySelector('.prefs-popover');
+      if (!pop) return { ok: false, reason: 'missing' };
+      const popRect = pop.getBoundingClientRect();
+      const segButtons = Array.from(pop.querySelectorAll('.prefs-seg button'));
+      const segOverflow = segButtons.some(b => b.scrollWidth > b.clientWidth + 2);
+      pop.scrollTop = pop.scrollHeight;
+      const exportBtn = Array.from(pop.querySelectorAll('button')).find(b => b.textContent?.includes('Export Settings'));
+      const importBtn = Array.from(pop.querySelectorAll('button')).find(b => b.textContent?.includes('Import Settings'));
+      const expRect = exportBtn?.getBoundingClientRect();
+      const impRect = importBtn?.getBoundingClientRect();
+      const withinViewport = popRect.top >= 0 && popRect.bottom <= window.innerHeight + 1;
+      const bottomReachable = Boolean(
+        expRect &&
+          impRect &&
+          expRect.bottom <= popRect.bottom + 2 &&
+          impRect.bottom <= popRect.bottom + 2 &&
+          expRect.top >= popRect.top - 2
+      );
+      return {
+        ok: withinViewport && bottomReachable && !segOverflow,
+        withinViewport,
+        bottomReachable,
+        segOverflow,
+        scrollHeight: Math.round(pop.scrollHeight),
+        clientHeight: Math.round(pop.clientHeight),
+      };
+    });
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(80);
+  }
 
   const report = {
     generatedAt: new Date().toISOString(),
@@ -567,6 +615,7 @@ async function run() {
     failedRequestsCount: failedRequests.length,
     failedRequests,
     paletteFocusOk,
+    prefsAudit,
     findingsCount: findings.length,
     findings,
     axeRouteIssueCount: axeViolations.length,
@@ -585,6 +634,7 @@ async function run() {
         axeRouteIssueCount: report.axeRouteIssueCount,
         perfAnomalies: report.perfMetrics.length,
         paletteFocusOk,
+        prefsAuditOk: Boolean(prefsAudit.desktop?.ok && prefsAudit.mobile?.ok),
         reportPath: OUT_PATH,
       },
       null,
@@ -597,6 +647,8 @@ async function run() {
       report.consoleErrorCount > 0 ||
       report.failedRequestsCount > 0 ||
       report.axeRouteIssueCount > 0 ||
+      !report.prefsAudit?.desktop?.ok ||
+      !report.prefsAudit?.mobile?.ok ||
       report.findings.some(
         f =>
           f.docOverflow ||
