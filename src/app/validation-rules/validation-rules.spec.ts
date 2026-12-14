@@ -729,5 +729,33 @@ public class RootOrder {
     expect(comp.doc().nodes).toEqual([]);
     expect(comp.doc().edges).toEqual([]);
     expect(comp.doc().testValues).toEqual({ orderId: '', totalAmount: 0, isPaid: false });
+
+    // 7. Partial schema re-import preserves overlapping rules & flags unmapped fields instead of wiping
+    comp.loadPreset('account-tax-exempt');
+    fixture.detectChanges();
+    const ruleCountBefore = comp.doc().nodes.length;
+    comp.openIoDrawer('import-fields');
+    comp.importText.set(`export interface PartialAccount {\n  accountType: 'current' | 'saving';\n  orderTotal: number;\n  taxExempt: boolean;\n}`);
+    comp.applyFieldsJsonImport();
+    fixture.detectChanges();
+    expect(comp.doc().nodes.length).toBe(ruleCountBefore);
+    expect(comp.diagnostics().some(d => d.kind === 'unmapped-field' && d.fieldIds.includes('billingCountry'))).toBe(true);
+
+    // 8. Extended plain-English Quick Rule parsing + SQL/TS/C# export parity
+    const extFields = [
+      { id: 'promoCode', name: 'promoCode', label: 'Promo Code', type: 'string' as const },
+      { id: 'score', name: 'score', label: 'Score', type: 'integer' as const },
+    ];
+    const parsedBetween = parseQuickRuleSentence('promoCode is read-only when score between 10 and 20', extFields);
+    expect(parsedBetween.ok).toBe(true);
+    expect(parsedBetween.spec?.operator).toBe('between');
+    expect(parsedBetween.spec?.value).toBe('10..20');
+    expect(parsedBetween.spec?.effectType).toBe('readonly');
+
+    const sqlWithElse = generateValidationSqlScript(comp.doc(), { dialect: 'postgresql', mode: 'full' });
+    expect(sqlWithElse).toContain('else_effect_type');
+    const tsServerOut = generateServerValidatorCode(comp.doc(), { target: 'typescript', className: 'PartialAcct' });
+    expect(tsServerOut).toContain('readonlyFields');
+    expect(tsServerOut).toContain('parseServerArrayPath');
   });
 });

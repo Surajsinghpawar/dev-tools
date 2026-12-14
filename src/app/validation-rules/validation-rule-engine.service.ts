@@ -55,9 +55,21 @@ export interface FormRuleApplicationResult {
   hiddenFields: Record<string, boolean>;
   requiredFields: Record<string, boolean>;
   disabledFields: Record<string, boolean>;
+  readonlyFields: Record<string, boolean>;
   assignedValues: Record<string, unknown>;
   messages: Record<string, string[]>;
+  warnings: Record<string, string[]>;
   diagnostics: RuleDiagnostic[];
+}
+
+function valuesEqual(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) return true;
+  if (a === null || b === null || typeof a !== 'object' || typeof b !== 'object') return false;
+  try {
+    return JSON.stringify(a) === JSON.stringify(b);
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -97,17 +109,21 @@ export class ValidationRuleEngineService {
     const hiddenFields: Record<string, boolean> = {};
     const requiredFields: Record<string, boolean> = {};
     const disabledFields: Record<string, boolean> = {};
+    const readonlyFields: Record<string, boolean> = {};
     const assignedValues: Record<string, unknown> = {};
     const messages: Record<string, string[]> = {};
+    const warnings: Record<string, string[]> = {};
 
     for (const [fid, st] of Object.entries(evalResult.fieldStates)) {
       hiddenFields[fid] = st.hidden;
       requiredFields[fid] = st.required;
       disabledFields[fid] = st.disabled;
+      readonlyFields[fid] = st.readonly;
       if (st.hasValueOverride) {
         assignedValues[fid] = st.assignedValue;
       }
       messages[fid] = st.messages;
+      warnings[fid] = st.warnings ?? [];
     }
 
     return {
@@ -117,8 +133,10 @@ export class ValidationRuleEngineService {
       hiddenFields,
       requiredFields,
       disabledFields,
+      readonlyFields,
       assignedValues,
       messages,
+      warnings,
       diagnostics,
     };
   }
@@ -164,21 +182,41 @@ export class ValidationRuleEngineService {
         if (!coveredKinds.has('required')) pushMsg(`${label} is required.`);
       } else if (key === 'email') {
         pushMsg(`${label} must be a valid email address.`);
-      } else if (key === 'minlength' && val && typeof val === 'object') {
-        const reqLen = (val as { requiredLength?: number }).requiredLength;
-        pushMsg(`${label} must be at least ${reqLen ?? ''} characters.`);
-      } else if (key === 'maxlength' && val && typeof val === 'object') {
-        const reqLen = (val as { requiredLength?: number }).requiredLength;
-        pushMsg(`${label} must be at most ${reqLen ?? ''} characters.`);
-      } else if (key === 'min' && val && typeof val === 'object') {
-        if (!coveredKinds.has('min')) {
-          const minVal = (val as { min?: unknown }).min;
-          pushMsg(`${label} must be ≥ ${minVal ?? ''}.`);
+      } else if (key === 'minlength') {
+        if (!coveredKinds.has('minLength')) {
+          if (val && typeof val === 'object') {
+            const reqLen = (val as { requiredLength?: number }).requiredLength;
+            pushMsg(`${label} must be at least ${reqLen ?? ''} characters.`);
+          } else if (typeof val === 'string') {
+            pushMsg(val);
+          }
         }
-      } else if (key === 'max' && val && typeof val === 'object') {
+      } else if (key === 'maxlength') {
+        if (!coveredKinds.has('maxLength')) {
+          if (val && typeof val === 'object') {
+            const reqLen = (val as { requiredLength?: number }).requiredLength;
+            pushMsg(`${label} must be at most ${reqLen ?? ''} characters.`);
+          } else if (typeof val === 'string') {
+            pushMsg(val);
+          }
+        }
+      } else if (key === 'min') {
+        if (!coveredKinds.has('min')) {
+          if (val && typeof val === 'object') {
+            const minVal = (val as { min?: unknown }).min;
+            pushMsg(`${label} must be ≥ ${minVal ?? ''}.`);
+          } else if (typeof val === 'string') {
+            pushMsg(val);
+          }
+        }
+      } else if (key === 'max') {
         if (!coveredKinds.has('max')) {
-          const maxVal = (val as { max?: unknown }).max;
-          pushMsg(`${label} must be ≤ ${maxVal ?? ''}.`);
+          if (val && typeof val === 'object') {
+            const maxVal = (val as { max?: unknown }).max;
+            pushMsg(`${label} must be ≤ ${maxVal ?? ''}.`);
+          } else if (typeof val === 'string') {
+            pushMsg(val);
+          }
         }
       } else if (key === 'pattern') {
         if (!coveredKinds.has('pattern')) pushMsg(`${label} does not match the required pattern.`);
@@ -253,13 +291,13 @@ export class ValidationRuleEngineService {
       if (!this.restoreValues.has(ctrl)) {
         this.restoreValues.set(ctrl, { value: ctrl.value, resetOnFalse: Boolean(st.resetOnFalse) });
       }
-      if (ctrl.value !== st.assignedValue) {
+      if (!valuesEqual(ctrl.value, st.assignedValue)) {
         ctrl.setValue(st.assignedValue, { emitEvent: false });
       }
     } else if (this.restoreValues.has(ctrl)) {
       const snap = this.restoreValues.get(ctrl)!;
       this.restoreValues.delete(ctrl);
-      if (snap.resetOnFalse && ctrl.value !== snap.value) {
+      if (snap.resetOnFalse && !valuesEqual(ctrl.value, snap.value)) {
         ctrl.setValue(snap.value, { emitEvent: false });
       }
     }
@@ -300,11 +338,30 @@ export class ValidationRuleEngineService {
           return null;
         });
       }
-      if (st.pattern) {
-        if (isSafeRegexPattern(st.pattern)) {
-          fns.push(Validators.pattern(st.pattern));
+      if (st.minLength !== undefined) {
+        const minLen = st.minLength;
+        fns.push((c: AbstractControl) => {
+          if (isBlankValue(c.value, fieldDef?.type)) return null;
+          const isArr = fieldDef?.type === 'array' || Array.isArray(c.value);
+          const actualLength = isArr ? normalizeArrayItems(c.value).length : String(c.value).length;
+          return actualLength < minLen ? { minlength: { requiredLength: minLen, actualLength } } : null;
+        });
+      }
+      if (st.maxLength !== undefined) {
+        const maxLen = st.maxLength;
+        fns.push((c: AbstractControl) => {
+          if (isBlankValue(c.value, fieldDef?.type)) return null;
+          const isArr = fieldDef?.type === 'array' || Array.isArray(c.value);
+          const actualLength = isArr ? normalizeArrayItems(c.value).length : String(c.value).length;
+          return actualLength > maxLen ? { maxlength: { requiredLength: maxLen, actualLength } } : null;
+        });
+      }
+      const patternList = st.patterns?.length ? st.patterns : st.pattern ? [{ regex: st.pattern }] : [];
+      for (const pat of patternList) {
+        if (isSafeRegexPattern(pat.regex)) {
+          fns.push(Validators.pattern(pat.regex));
         } else {
-          fns.push(() => ({ invalidPattern: st.pattern }));
+          fns.push(() => ({ invalidPattern: pat.regex }));
         }
       }
       if (st.customErrors.length > 0) {
@@ -487,7 +544,14 @@ export class VrFormRulesDirective implements AfterContentInit, OnChanges {
     if (this.ngForm?.form) return this.ngForm.form.getRawValue() as Record<string, unknown>;
     const collected: Record<string, unknown> = {};
     for (const f of this.fields) {
-      if (f.fieldId && !parseArrayFieldPath(f.fieldId)) {
+      if (!f.fieldId) continue;
+      const arr = parseArrayFieldPath(f.fieldId);
+      if (arr && f.rowIndex !== undefined) {
+        if (!Array.isArray(collected[arr.arrayKey])) collected[arr.arrayKey] = [];
+        const rows = collected[arr.arrayKey] as Array<Record<string, unknown>>;
+        if (!rows[f.rowIndex] || typeof rows[f.rowIndex] !== 'object') rows[f.rowIndex] = {};
+        this.writeDotValue(rows[f.rowIndex], arr.itemPath, f.getControlValue());
+      } else if (!arr) {
         this.writeDotValue(collected, f.fieldId, f.getControlValue());
       }
     }
@@ -667,8 +731,10 @@ export class VrFieldRuleDirective implements Validator, OnChanges {
 
   fieldId = '';
   readonly disabled = signal(false);
+  readonly readonly = signal(false);
   readonly hidden = signal(false);
   readonly required = signal(false);
+  readonly warnings = signal<string[]>([]);
   revalidationCount = 0;
 
   private onValidatorChange?: () => void;
@@ -724,6 +790,8 @@ export class VrFieldRuleDirective implements Validator, OnChanges {
       if (err.kind === 'required') out['required'] = true;
       else if (err.kind === 'min') out['min'] = err.message;
       else if (err.kind === 'max') out['max'] = err.message;
+      else if (err.kind === 'minLength') out['minlength'] = err.message;
+      else if (err.kind === 'maxLength') out['maxlength'] = err.message;
       else if (err.kind === 'pattern') out['pattern'] = err.message;
       else customMsgs.push(err.message);
     }
@@ -746,12 +814,20 @@ export class VrFieldRuleDirective implements Validator, OnChanges {
   syncStateDeferred(st: FieldEffectiveState | undefined, triggerRevalidate: boolean): void {
     if (!st) return;
     this.disabled.set(st.disabled);
+    this.readonly.set(st.readonly);
     this.hidden.set(st.hidden);
     this.required.set(st.required);
+    this.warnings.set(st.warnings ?? []);
 
     const host = this.el.nativeElement;
     this.renderer.setProperty(host, 'disabled', st.disabled);
+    this.renderer.setProperty(host, 'readOnly', st.readonly);
     this.renderer.setProperty(host, 'hidden', st.hidden);
+    if (st.readonly) {
+      this.renderer.setAttribute(host, 'aria-readonly', 'true');
+    } else {
+      this.renderer.removeAttribute(host, 'aria-readonly');
+    }
     if (st.hidden) {
       this.renderer.setAttribute(host, 'aria-hidden', 'true');
     } else {
@@ -764,13 +840,13 @@ export class VrFieldRuleDirective implements Validator, OnChanges {
         if (!this.restoreSnap) {
           this.restoreSnap = { value: ctrl.value, resetOnFalse: Boolean(st.resetOnFalse) };
         }
-        if (ctrl.value !== st.assignedValue) {
+        if (!valuesEqual(ctrl.value, st.assignedValue)) {
           ctrl.setValue(st.assignedValue, { emitEvent: false });
         }
       } else if (this.restoreSnap) {
         const snap = this.restoreSnap;
         this.restoreSnap = undefined;
-        if (snap.resetOnFalse && ctrl.value !== snap.value) {
+        if (snap.resetOnFalse && !valuesEqual(ctrl.value, snap.value)) {
           ctrl.setValue(snap.value, { emitEvent: false });
         }
       }

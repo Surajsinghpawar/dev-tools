@@ -381,22 +381,27 @@
                   (change)="quickEffectType.set($any($event.target).value)"
                   aria-label="Quick rule effect">
                   <option value="required">Required</option>
+                  <option value="optional">Optional</option>
                   <option value="disabled">Disabled</option>
+                  <option value="readonly">Read-Only</option>
                   <option value="hidden">Hidden</option>
                   <option value="setValue">Set Value</option>
                   <option value="clearValue">Clear Value</option>
                   <option value="min">Min Value</option>
                   <option value="max">Max Value</option>
+                  <option value="minLength">Min Length</option>
+                  <option value="maxLength">Max Length</option>
                   <option value="pattern">Regex Pattern</option>
+                  <option value="warning">Warning</option>
                   <option value="customError">Custom Error</option>
                 </select>
-                @if (quickEffectType() === 'setValue' || quickEffectType() === 'min' || quickEffectType() === 'max' || quickEffectType() === 'pattern' || quickEffectType() === 'customError') {
+                @if (quickEffectType() === 'setValue' || quickEffectType() === 'min' || quickEffectType() === 'max' || quickEffectType() === 'minLength' || quickEffectType() === 'maxLength' || quickEffectType() === 'pattern' || quickEffectType() === 'warning' || quickEffectType() === 'customError') {
                   <input
                     type="text"
                     class="vr-inline-input"
                     [value]="quickSetValue()"
                     (input)="quickSetValue.set($any($event.target).value)"
-                    [placeholder]="quickEffectType() === 'customError' ? 'Error message' : quickEffectType() === 'pattern' ? 'Regex pattern' : 'Value'"
+                    [placeholder]="quickEffectType() === 'customError' ? 'Error message' : quickEffectType() === 'warning' ? 'Warning message' : quickEffectType() === 'pattern' ? 'Regex pattern' : 'Value'"
                     aria-label="Quick rule effect argument" />
                 }
                 <button type="button" class="dt-btn-primary" (click)="addQuickRule()">
@@ -731,7 +736,51 @@
                           }
                         </div>
                       } @else {
-                        <span class="vr-table-cond" [attr.title]="row.conditionText">{{ row.conditionText }}</span>
+                        <div class="vr-row between">
+                          <span class="vr-table-cond" [attr.title]="row.conditionText">{{ row.conditionText }}</span>
+                          <button
+                            type="button"
+                            class="vr-table-btn"
+                            (click)="toggleTableRowExpand(row.id)">
+                            {{ isTableRowExpanded(row.id) ? 'Hide' : 'Edit' }}
+                          </button>
+                        </div>
+                        @if (isTableRowExpanded(row.id)) {
+                          <div class="vr-table-compound-list">
+                            @for (cn of getUpstreamConditionNodesForEffect(row.effectNodeId); track cn.id) {
+                              @if (cn.condition) {
+                                <div class="vr-row">
+                                  <select
+                                    class="vr-ctrl vr-inline-select"
+                                    [value]="cn.condition.fieldId"
+                                    (change)="updateConditionNodeById(cn.id, { fieldId: $any($event.target).value })"
+                                    aria-label="Compound condition field">
+                                    @for (f of doc().fields; track f.id) {
+                                      <option [value]="f.id">{{ f.label }}</option>
+                                    }
+                                  </select>
+                                  <select
+                                    class="vr-ctrl vr-inline-select"
+                                    [value]="cn.condition.operator"
+                                    (change)="updateConditionNodeById(cn.id, { operator: $any($event.target).value })"
+                                    aria-label="Compound condition operator">
+                                    @for (op of getOperatorsForFieldId(cn.condition.fieldId); track op.value) {
+                                      <option [value]="op.value">{{ op.label }}</option>
+                                    }
+                                  </select>
+                                  @if (operatorNeedsValueFor(cn.condition.operator)) {
+                                    <input
+                                      type="text"
+                                      class="vr-ctrl vr-inline-input"
+                                      [value]="cn.condition.value"
+                                      (input)="updateConditionNodeById(cn.id, { value: $any($event.target).value })"
+                                      aria-label="Compound condition value" />
+                                  }
+                                </div>
+                              }
+                            }
+                          </div>
+                        }
                       }
                       @if (row.warningCount > 0) {
                         <div class="vr-table-warn" [attr.title]="row.warningText">{{ row.warningText }}</div>
@@ -745,22 +794,27 @@
                           (change)="updateEffectNode(row.effectNodeId, { effectType: $any($event.target).value })"
                           [attr.aria-label]="'Effect for ' + row.targetFieldLabel">
                           <option value="required">required</option>
+                          <option value="optional">optional</option>
                           <option value="disabled">disabled</option>
+                          <option value="readonly">readonly</option>
                           <option value="hidden">hidden</option>
                           <option value="setValue">setValue</option>
                           <option value="clearValue">clearValue</option>
                           <option value="min">min</option>
                           <option value="max">max</option>
+                          <option value="minLength">minLength</option>
+                          <option value="maxLength">maxLength</option>
                           <option value="pattern">pattern</option>
+                          <option value="warning">warning</option>
                           <option value="customError">customError</option>
                         </select>
-                        @if (row.effectType === 'setValue' || row.effectType === 'min' || row.effectType === 'max' || row.effectType === 'pattern' || row.effectType === 'customError') {
+                        @if (row.effectType === 'setValue' || row.effectType === 'min' || row.effectType === 'max' || row.effectType === 'minLength' || row.effectType === 'maxLength' || row.effectType === 'pattern' || row.effectType === 'warning' || row.effectType === 'customError') {
                           <input
                             type="text"
                             class="vr-inline-input vr-tbl-val"
                             [value]="row.effectValue"
                             (input)="updateEffectNode(row.effectNodeId, { setValue: $any($event.target).value })"
-                            [placeholder]="row.effectType === 'pattern' ? 'regex' : row.effectType === 'customError' ? 'error' : 'value'"
+                            [placeholder]="row.effectType === 'pattern' ? 'regex' : row.effectType === 'customError' ? 'error' : row.effectType === 'warning' ? 'warning' : 'value'"
                             [attr.aria-label]="'Effect argument for ' + row.targetFieldLabel" />
                         }
                         <input
@@ -1175,13 +1229,18 @@
                       <span>Effect Applied to Target</span>
                       <div class="seg-group vr-wrap-seg" role="radiogroup" aria-label="Effect type">
                         <button type="button" class="seg-btn" [class.active]="sel.effect.effectType === 'required'" (click)="updateEffectNode(sel.id, { effectType: 'required' })">Required</button>
+                        <button type="button" class="seg-btn" [class.active]="sel.effect.effectType === 'optional'" (click)="updateEffectNode(sel.id, { effectType: 'optional' })">Optional</button>
                         <button type="button" class="seg-btn" [class.active]="sel.effect.effectType === 'disabled'" (click)="updateEffectNode(sel.id, { effectType: 'disabled' })">Disabled</button>
+                        <button type="button" class="seg-btn" [class.active]="sel.effect.effectType === 'readonly'" (click)="updateEffectNode(sel.id, { effectType: 'readonly' })">Read-Only</button>
                         <button type="button" class="seg-btn" [class.active]="sel.effect.effectType === 'hidden'" (click)="updateEffectNode(sel.id, { effectType: 'hidden' })">Hidden</button>
                         <button type="button" class="seg-btn" [class.active]="sel.effect.effectType === 'setValue'" (click)="updateEffectNode(sel.id, { effectType: 'setValue' })">Set Value</button>
                         <button type="button" class="seg-btn" [class.active]="sel.effect.effectType === 'clearValue'" (click)="updateEffectNode(sel.id, { effectType: 'clearValue' })">Clear</button>
                         <button type="button" class="seg-btn" [class.active]="sel.effect.effectType === 'min'" (click)="updateEffectNode(sel.id, { effectType: 'min' })">Min</button>
                         <button type="button" class="seg-btn" [class.active]="sel.effect.effectType === 'max'" (click)="updateEffectNode(sel.id, { effectType: 'max' })">Max</button>
+                        <button type="button" class="seg-btn" [class.active]="sel.effect.effectType === 'minLength'" (click)="updateEffectNode(sel.id, { effectType: 'minLength' })">Min Len</button>
+                        <button type="button" class="seg-btn" [class.active]="sel.effect.effectType === 'maxLength'" (click)="updateEffectNode(sel.id, { effectType: 'maxLength' })">Max Len</button>
                         <button type="button" class="seg-btn" [class.active]="sel.effect.effectType === 'pattern'" (click)="updateEffectNode(sel.id, { effectType: 'pattern' })">Regex</button>
+                        <button type="button" class="seg-btn" [class.active]="sel.effect.effectType === 'warning'" (click)="updateEffectNode(sel.id, { effectType: 'warning' })">Warning</button>
                         <button type="button" class="seg-btn" [class.active]="sel.effect.effectType === 'customError'" (click)="updateEffectNode(sel.id, { effectType: 'customError' })">Error</button>
                       </div>
                     </div>
@@ -1225,15 +1284,15 @@
                       </div>
                     }
 
-                    @if (sel.effect.effectType === 'min' || sel.effect.effectType === 'max' || sel.effect.effectType === 'pattern' || sel.effect.effectType === 'customError') {
+                    @if (sel.effect.effectType === 'min' || sel.effect.effectType === 'max' || sel.effect.effectType === 'minLength' || sel.effect.effectType === 'maxLength' || sel.effect.effectType === 'pattern' || sel.effect.effectType === 'warning' || sel.effect.effectType === 'customError') {
                       @let effTarget = selectedEffectTargetField();
                       <label class="vr-field-ctrl">
                         <span>
-                          {{ sel.effect.effectType === 'pattern' ? 'Regex Pattern' : sel.effect.effectType === 'customError' ? 'Error Text' : effTarget?.type === 'date' || effTarget?.type === 'datetime' || effTarget?.type === 'time' ? 'Bound Value' : 'Constraint Number' }}
+                          {{ sel.effect.effectType === 'pattern' ? 'Regex Pattern' : sel.effect.effectType === 'customError' ? 'Error Text' : sel.effect.effectType === 'warning' ? 'Warning Text' : (sel.effect.effectType === 'minLength' || sel.effect.effectType === 'maxLength') ? 'Length Limit' : effTarget?.type === 'date' || effTarget?.type === 'datetime' || effTarget?.type === 'time' ? 'Bound Value' : 'Constraint Number' }}
                         </span>
                         <input
                           class="vr-ctrl"
-                          [type]="(sel.effect.effectType === 'min' || sel.effect.effectType === 'max') ? (effTarget?.type === 'date' ? 'date' : effTarget?.type === 'datetime' ? 'datetime-local' : effTarget?.type === 'time' ? 'time' : 'number') : 'text'"
+                          [type]="(sel.effect.effectType === 'min' || sel.effect.effectType === 'max') ? (effTarget?.type === 'date' ? 'date' : effTarget?.type === 'datetime' ? 'datetime-local' : effTarget?.type === 'time' ? 'time' : 'number') : (sel.effect.effectType === 'minLength' || sel.effect.effectType === 'maxLength') ? 'number' : 'text'"
                           [value]="sel.effect.setValue ?? ''"
                           (input)="updateEffectNode(sel.id, { setValue: $any($event.target).value })"
                           placeholder="Constraint value…" />
@@ -1287,6 +1346,35 @@
                         (input)="updateEffectNode(sel.id, { message: $any($event.target).value })"
                         placeholder="Reason shown when rule fires…" />
                     </label>
+
+                    <label class="vr-field-ctrl">
+                      <span>Else Effect (When Condition is False)</span>
+                      <select
+                        class="vr-ctrl"
+                        [value]="sel.effect.elseEffectType || ''"
+                        (change)="updateEffectNode(sel.id, { elseEffectType: $any($event.target).value })">
+                        <option value="">None (No inverse action)</option>
+                        <option value="required">Required</option>
+                        <option value="optional">Optional</option>
+                        <option value="disabled">Disabled</option>
+                        <option value="readonly">Read-Only</option>
+                        <option value="hidden">Hidden</option>
+                        <option value="setValue">Set Value</option>
+                        <option value="clearValue">Clear Value</option>
+                        <option value="warning">Warning</option>
+                      </select>
+                    </label>
+                    @if (sel.effect.elseEffectType === 'setValue' || sel.effect.elseEffectType === 'warning') {
+                      <label class="vr-field-ctrl">
+                        <span>{{ sel.effect.elseEffectType === 'warning' ? 'Else Warning Text' : 'Else Value' }}</span>
+                        <input
+                          class="vr-ctrl"
+                          type="text"
+                          [value]="sel.effect.elseSetValue ?? ''"
+                          (input)="updateEffectNode(sel.id, { elseSetValue: $any($event.target).value })"
+                          placeholder="Value when condition is false…" />
+                      </label>
+                    }
 
                     <div class="vr-row vr-quick-target-row">
                       <select
@@ -1409,8 +1497,10 @@
                       <div class="vr-test-chips">
                         @if (eff?.required) { <span class="vr-chip req">Required</span> }
                         @if (eff?.disabled) { <span class="vr-chip dis">Disabled</span> }
+                        @if (eff?.readonly) { <span class="vr-chip dis">Read-Only</span> }
                         @if (eff?.hidden) { <span class="vr-chip hid">Hidden</span> }
                         @if (eff?.hasValueOverride) { <span class="vr-chip req">Auto-Set</span> }
+                        @if (eff?.warnings?.length) { <span class="vr-chip dis">Warning</span> }
                         @if (eff?.conflict) { <span class="vr-chip conflict">Conflict</span> }
                       </div>
                     </div>
@@ -1422,7 +1512,7 @@
                         <input
                           [id]="'vr-test-' + f.id"
                           type="checkbox"
-                          [disabled]="isLocked"
+                          [disabled]="isLocked || (realFormMode() && !!eff?.readonly)"
                           [checked]="!!(eff?.hasValueOverride ? eff!.assignedValue : doc().testValues[f.id])"
                           (change)="setTestValue(f, $any($event.target).checked)" />
                         <span>{{ (eff?.hasValueOverride ? eff!.assignedValue : doc().testValues[f.id]) ? 'Checked (true)' : 'Unchecked (false)' }}</span>
@@ -1431,7 +1521,7 @@
                       <select
                         class="vr-ctrl"
                         [id]="'vr-test-' + f.id"
-                        [disabled]="isLocked"
+                        [disabled]="isLocked || (realFormMode() && !!eff?.readonly)"
                         [value]="eff?.hasValueOverride ? eff!.assignedValue : (doc().testValues[f.id] ?? '')"
                         (change)="setTestValue(f, $any($event.target).value)">
                         <option value="">-- Blank / Unset --</option>
@@ -1444,14 +1534,18 @@
                         class="vr-ctrl"
                         [id]="'vr-test-' + f.id"
                         [disabled]="isLocked"
+                        [readOnly]="realFormMode() && !!eff?.readonly"
                         [type]="fieldInputType(f.type)"
                         [value]="eff?.hasValueOverride ? eff!.assignedValue : (doc().testValues[f.id] ?? '')"
                         (input)="setTestValue(f, $any($event.target).value)"
-                        [placeholder]="eff?.disabled ? 'Disabled by active rule' : eff?.hidden ? 'Hidden by active rule' : 'Enter test value…'" />
+                        [placeholder]="eff?.disabled ? 'Disabled by active rule' : eff?.readonly ? 'Read-only by active rule' : eff?.hidden ? 'Hidden by active rule' : 'Enter test value…'" />
                     }
 
                     @if (eff?.messages?.length) {
                       <div class="vr-test-msg">{{ eff!.messages.join(' • ') }}</div>
+                    }
+                    @if (eff?.warnings?.length) {
+                      <div class="vr-test-warn">{{ eff!.warnings.join(' • ') }}</div>
                     }
                     @if (eff?.validationErrors?.length) {
                       <div class="vr-test-conflict">{{ eff!.validationErrors.join(' • ') }}</div>
@@ -1484,13 +1578,40 @@
                             <span>
                               {{ col.field.label }}@if (cellEff?.required) {<em class="vr-req-star">*</em>}
                               @if (cellEff?.disabled) { (disabled) }
+                              @if (cellEff?.readonly) { (read-only) }
                             </span>
-                            <input
-                              class="vr-ctrl"
-                              [type]="col.field.type === 'number' || col.field.type === 'integer' ? 'number' : 'text'"
-                              [disabled]="realFormMode() && !!cellEff?.disabled"
-                              [value]="rowObj[col.itemPath] ?? ''"
-                              (input)="updateArrayTestCell(arrGrp.arrayKey, rowIdx, col, $any($event.target).value)" />
+                            @if (col.field.type === 'boolean') {
+                              <label class="vr-check-row">
+                                <input
+                                  type="checkbox"
+                                  [disabled]="realFormMode() && (!!cellEff?.disabled || !!cellEff?.readonly)"
+                                  [checked]="!!rowObj[col.itemPath]"
+                                  (change)="updateArrayTestCell(arrGrp.arrayKey, rowIdx, col, $any($event.target).checked)" />
+                                <span>{{ rowObj[col.itemPath] ? 'Checked (true)' : 'Unchecked (false)' }}</span>
+                              </label>
+                            } @else if (col.field.type === 'enum' && col.field.enumValues?.length) {
+                              <select
+                                class="vr-ctrl"
+                                [disabled]="realFormMode() && (!!cellEff?.disabled || !!cellEff?.readonly)"
+                                [value]="rowObj[col.itemPath] ?? ''"
+                                (change)="updateArrayTestCell(arrGrp.arrayKey, rowIdx, col, $any($event.target).value)">
+                                <option value="">-- Blank --</option>
+                                @for (opt of col.field.enumValues!; track opt) {
+                                  <option [value]="opt">{{ opt }}</option>
+                                }
+                              </select>
+                            } @else {
+                              <input
+                                class="vr-ctrl"
+                                [type]="fieldInputType(col.field.type)"
+                                [disabled]="realFormMode() && !!cellEff?.disabled"
+                                [readOnly]="realFormMode() && !!cellEff?.readonly"
+                                [value]="rowObj[col.itemPath] ?? ''"
+                                (input)="updateArrayTestCell(arrGrp.arrayKey, rowIdx, col, $any($event.target).value)" />
+                            }
+                            @if (cellEff?.warnings?.length) {
+                              <span class="vr-test-warn">{{ cellEff!.warnings.join(' • ') }}</span>
+                            }
                             @if (cellEff?.validationErrors?.length) {
                               <span class="vr-test-conflict">{{ cellEff!.validationErrors.join(' • ') }}</span>
                             }

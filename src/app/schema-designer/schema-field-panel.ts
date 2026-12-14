@@ -124,7 +124,7 @@ import {
               }
             </div>
 
-            @if (field.enumValues?.length || eff?.required || eff?.disabled || eff?.hidden || eff?.hasValueOverride || eff?.conflict) {
+            @if (field.enumValues?.length || eff?.required || eff?.disabled || eff?.readonly || eff?.hidden || eff?.hasValueOverride || eff?.warnings?.length || eff?.conflict) {
               <div class="sfp-badges">
                 @if (field.enumValues?.length) {
                   <span class="sfp-chip">enum({{ field.enumValues!.length }})</span>
@@ -135,11 +135,17 @@ import {
                 @if (eff?.disabled) {
                   <span class="sfp-chip dis">Disabled</span>
                 }
+                @if (eff?.readonly) {
+                  <span class="sfp-chip dis">Read-Only</span>
+                }
                 @if (eff?.hidden) {
                   <span class="sfp-chip hid">Hidden</span>
                 }
                 @if (eff?.hasValueOverride) {
                   <span class="sfp-chip req">Auto-Set</span>
+                }
+                @if (eff?.warnings?.length) {
+                  <span class="sfp-chip dis">Warn</span>
                 }
                 @if (eff?.conflict) {
                   <span class="sfp-chip conflict">Conflict</span>

@@ -10,7 +10,9 @@
   tr.row-warn { background: var(--dt-warning-bg); }
 }
 .vr-table-cond { display: block; font-family: var(--dt-code-font); }
+.vr-table-compound-list { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--dt-border); }
 .vr-table-warn, .vr-test-conflict { font-weight: 700; color: var(--dt-error); }
+.vr-test-warn { font-weight: 600; color: var(--dt-warning); }
 .vr-empty-td { text-align: center; padding: 24px 12px; color: var(--dt-text-muted); }
 
 .vr-english-box { padding: 8px 10px; border-radius: var(--dt-radius-sm); border: 1px solid var(--dt-accent-border); background: var(--dt-accent-soft); p { margin: 4px 0 0; font-family: var(--dt-code-font); } }

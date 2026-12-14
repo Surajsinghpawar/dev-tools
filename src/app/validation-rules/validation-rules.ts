@@ -196,6 +196,8 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
   private panCanvasState: { startX: number; startY: number; origPanX: number; origPanY: number } | null = null;
   private seq = 200;
 
+  readonly expandedTableRowIds = signal<Set<string>>(new Set());
+
   readonly evalResult = computed(() => evaluateValidationRules(this.doc()));
   readonly diagnostics = computed(() => detectRuleDiagnostics(this.doc(), this.evalResult()));
   readonly versionDiff = computed(() => diffValidationRuleDocs(this.baselineDoc(), this.doc()));
@@ -524,6 +526,8 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
       }
     }
 
+    this.syncSeqFromDoc(this.doc());
+
     if (!this.quickTargetFieldId()) {
       this.quickTargetFieldId.set(this.doc().fields[0]?.id ?? '');
     }
@@ -590,6 +594,7 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
     const preset = this.presets.find(p => p.id === presetId) ?? this.presets[0];
     this.selectedPresetId.set(preset.id);
     const snap = this.cloneDoc(preset.doc);
+    this.syncSeqFromDoc(snap);
     this.baselineDoc.set(this.cloneDoc(preset.doc));
     this.commitDoc(snap);
     this.selectedNodeId.set(preset.doc.nodes[0]?.id ?? '');
@@ -728,7 +733,7 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
   ): void {
     const cur = this.doc();
     const sel = this.selectedNode();
-    const id = `vr_${++this.seq}`;
+    const id = this.nextUniqueId('vr');
     const fieldId = options?.fieldId ?? this.selectedFieldId() ?? cur.fields[0]?.id ?? 'field';
     const field = cur.fields.find(f => f.id === fieldId);
 
@@ -801,9 +806,9 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
 
     const wireFrom = options?.connectFromId ?? sel?.id;
     if (wireFrom && canConnectRuleNodes(nextNodes, nextEdges, wireFrom, id, this.allowCycleEdges()).ok) {
-      nextEdges.push({ id: `ve_${++this.seq}`, fromNodeId: wireFrom, toNodeId: id });
+      nextEdges.push({ id: this.nextUniqueId('ve'), fromNodeId: wireFrom, toNodeId: id });
     } else if (options?.connectToId && canConnectRuleNodes(nextNodes, nextEdges, id, options.connectToId, this.allowCycleEdges()).ok) {
-      nextEdges.push({ id: `ve_${++this.seq}`, fromNodeId: id, toNodeId: options.connectToId });
+      nextEdges.push({ id: this.nextUniqueId('ve'), fromNodeId: id, toNodeId: options.connectToId });
     }
 
     this.commitDoc({ ...cur, nodes: nextNodes, edges: nextEdges });
@@ -865,7 +870,7 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
       (fromNode.kind === 'condition' || fromNode.kind === 'group') &&
       toNode.kind === 'target'
     ) {
-      const effId = `vr_${++this.seq}`;
+      const effId = this.nextUniqueId('vr');
       const midX = Math.round((fromNode.x + toNode.x) / 2);
       const midY = Math.round((fromNode.y + toNode.y) / 2);
       const newEff: ValidationBlockNode = {
@@ -880,8 +885,8 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
         nodes: [...cur.nodes, newEff],
         edges: [
           ...cur.edges,
-          { id: `ve_${++this.seq}`, fromNodeId: fromId, toNodeId: effId },
-          { id: `ve_${++this.seq}`, fromNodeId: effId, toNodeId: targetNodeId },
+          { id: this.nextUniqueId('ve'), fromNodeId: fromId, toNodeId: effId },
+          { id: this.nextUniqueId('ve'), fromNodeId: effId, toNodeId: targetNodeId },
         ],
       };
       this.commitDoc(next);
@@ -900,7 +905,7 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
     this.wireFeedback.set('');
     const next: ValidationRuleDocument = {
       ...cur,
-      edges: [...cur.edges, { id: `ve_${++this.seq}`, fromNodeId: fromId, toNodeId: targetNodeId }],
+      edges: [...cur.edges, { id: this.nextUniqueId('ve'), fromNodeId: fromId, toNodeId: targetNodeId }],
     };
     this.commitDoc(next);
     this.selectedNodeId.set(targetNodeId);
@@ -1036,7 +1041,7 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
         setValue: this.quickSetValue(),
         targetFieldId,
       },
-      () => `vr_${++this.seq}`
+      () => this.nextUniqueId('vr')
     );
     this.commitDoc(created.doc);
     this.selectedNodeId.set(created.ids.effectId);
@@ -1057,7 +1062,7 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
     this.quickEffectType.set(res.spec.effectType);
     this.quickSetValue.set(res.spec.setValue ?? '');
     this.quickTargetFieldId.set(res.spec.targetFieldId);
-    const created = createQuickRuleTriplet(this.doc(), res.spec, () => `vr_${++this.seq}`);
+    const created = createQuickRuleTriplet(this.doc(), res.spec, () => this.nextUniqueId('vr'));
     this.commitDoc(created.doc);
     this.selectedNodeId.set(created.ids.effectId);
     this.quickEnglishText.set('');
@@ -1066,7 +1071,7 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
   }
 
   cloneRule(effectNodeId: string): void {
-    const cloned = duplicateRuleChain(this.doc(), effectNodeId, () => `vr_${++this.seq}`);
+    const cloned = duplicateRuleChain(this.doc(), effectNodeId, () => this.nextUniqueId('vr'));
     this.commitDoc(cloned.doc);
     if (cloned.clonedEffectId) this.selectedNodeId.set(cloned.clonedEffectId);
     this.flashCopyNote('Duplicated rule chain.');
@@ -1098,7 +1103,7 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
     const existing = cur.scenarios ?? [];
     const name = this.newScenarioName().trim() || `Scenario ${existing.length + 1}`;
     const snap: SavedTestScenario = {
-      id: `sc_${++this.seq}`,
+      id: this.nextUniqueId('sc'),
       name,
       values: JSON.parse(JSON.stringify(cur.testValues)) as Record<string, unknown>,
     };
@@ -1258,18 +1263,63 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
       priority: number;
       onlyIfEmpty: boolean;
       resetOnFalse: boolean;
+      elseEffectType: RuleEffectKind | '';
+      elseSetValue: string;
+      elseMessage: string;
     }>
   ): void {
     const cur = this.doc();
     const nextNodes = cur.nodes.map(n => {
       if (n.id !== effectNodeId || !n.effect) return n;
-      const merged = { ...n.effect, ...patch };
+      const merged = { ...n.effect, ...patch } as ValidationBlockNode['effect'] & { elseEffectType?: RuleEffectKind | '' };
       if (patch.effectType === 'setValue' && merged.setValue === undefined) {
         merged.setValue = 'true';
       }
-      return { ...n, effect: merged };
+      if (patch.elseEffectType === '') {
+        delete merged.elseEffectType;
+        delete merged.elseSetValue;
+        delete merged.elseMessage;
+      } else if (patch.elseEffectType === 'setValue' && merged.elseSetValue === undefined) {
+        merged.elseSetValue = 'true';
+      }
+      return { ...n, effect: merged as ValidationBlockNode['effect'] };
     });
     this.commitDoc({ ...cur, nodes: nextNodes });
+  }
+
+  toggleTableRowExpand(rowId: string): void {
+    this.expandedTableRowIds.update(set => {
+      const next = new Set(set);
+      if (next.has(rowId)) next.delete(rowId);
+      else next.add(rowId);
+      return next;
+    });
+  }
+
+  isTableRowExpanded(rowId: string): boolean {
+    return this.expandedTableRowIds().has(rowId);
+  }
+
+  getUpstreamConditionNodesForEffect(effectNodeId: string): ValidationBlockNode[] {
+    const d = this.doc();
+    const nodeById = new Map(d.nodes.map(n => [n.id, n]));
+    const visited = new Set<string>();
+    const out: ValidationBlockNode[] = [];
+    const walk = (nid: string) => {
+      if (visited.has(nid)) return;
+      visited.add(nid);
+      const node = nodeById.get(nid);
+      if (!node) return;
+      if (node.kind === 'condition') {
+        out.push(node);
+        return;
+      }
+      for (const e of d.edges) {
+        if (e.toNodeId === nid) walk(e.fromNodeId);
+      }
+    };
+    walk(effectNodeId);
+    return out;
   }
 
   updateSelectedTargetField(fieldId: string): void {
@@ -1363,6 +1413,7 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
       this.importError.set(res.error ?? 'Invalid Validation Rules JSON');
       return;
     }
+    this.syncSeqFromDoc(res.doc);
     this.commitDoc(res.doc);
     this.selectedNodeId.set(res.doc.nodes[0]?.id ?? '');
     this.ioDrawer.set('none');
@@ -1401,12 +1452,15 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
       }
       const allRulesStillCompatible =
         referencedFieldIds.size > 0 && Array.from(referencedFieldIds).every(fid => newFieldIds.has(fid));
+      const someRulesMatch =
+        referencedFieldIds.size > 0 && Array.from(referencedFieldIds).some(fid => newFieldIds.has(fid));
+      const keepExistingRules = someRulesMatch;
 
-      const nextNodes = allRulesStillCompatible ? cur.nodes : [];
-      const nextEdges = allRulesStillCompatible ? cur.edges : [];
-      const nextScenarios = allRulesStillCompatible ? cur.scenarios : [];
+      const nextNodes = keepExistingRules ? cur.nodes : [];
+      const nextEdges = keepExistingRules ? cur.edges : [];
+      const nextScenarios = keepExistingRules ? cur.scenarios : [];
       const nextTestValues: Record<string, unknown> = { ...testValues };
-      if (allRulesStillCompatible) {
+      if (keepExistingRules) {
         for (const f of fields) {
           if (f.id in cur.testValues && !(f.id in nextTestValues)) {
             nextTestValues[f.id] = cur.testValues[f.id];
@@ -1422,10 +1476,13 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
         scenarios: nextScenarios,
         testValues: nextTestValues,
       });
-      if (!allRulesStillCompatible) {
+      if (!keepExistingRules) {
         this.selectedNodeId.set('');
         this.wiringFromNodeId.set(null);
         this.resetView();
+      } else if (!allRulesStillCompatible) {
+        this.inspectorCollapsed.set(false);
+        this.rightTab.set('diagnostics');
       }
       this.selectedFieldId.set(fields[0]?.id ?? null);
       this.quickTargetFieldId.set(fields[0]?.id ?? '');
@@ -1451,7 +1508,9 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
       this.flashCopyNote(
         allRulesStillCompatible
           ? `Loaded ${fields.length} ${kindLabels[sourceKind] ?? 'schema field(s)'}`
-          : `Loaded ${fields.length} ${kindLabels[sourceKind] ?? 'schema field(s)'} (canvas cleared for new schema)`
+          : keepExistingRules
+            ? `Loaded ${fields.length} ${kindLabels[sourceKind] ?? 'schema field(s)'} (kept rules — check Audit for unmapped fields)`
+            : `Loaded ${fields.length} ${kindLabels[sourceKind] ?? 'schema field(s)'} (canvas cleared for new schema)`
       );
     } catch (err) {
       this.importError.set(
@@ -1518,7 +1577,7 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
     const src = cur.nodes.find(n => n.id === nodeId);
     if (!src) return;
     const cloned = JSON.parse(JSON.stringify(src)) as ValidationBlockNode;
-    cloned.id = `vr_${++this.seq}`;
+    cloned.id = this.nextUniqueId('vr');
     cloned.x = src.x + 30;
     cloned.y = src.y + 42;
     this.commitDoc({ ...cur, nodes: [...cur.nodes, cloned] });
@@ -1572,10 +1631,13 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
           icon: 'bolt',
           children: [
             { label: 'Set Required', icon: 'star', action: () => this.addBlock('effect', { effectType: 'required', x: pt.x, y: pt.y }) },
+            { label: 'Set Optional', icon: 'star_border', action: () => this.addBlock('effect', { effectType: 'optional', x: pt.x, y: pt.y }) },
             { label: 'Set Disabled', icon: 'block', action: () => this.addBlock('effect', { effectType: 'disabled', x: pt.x, y: pt.y }) },
+            { label: 'Set Read-Only', icon: 'lock', action: () => this.addBlock('effect', { effectType: 'readonly', x: pt.x, y: pt.y }) },
             { label: 'Set Hidden', icon: 'visibility_off', action: () => this.addBlock('effect', { effectType: 'hidden', x: pt.x, y: pt.y }) },
             { label: 'Set Field Value', icon: 'edit_note', action: () => this.addBlock('effect', { effectType: 'setValue', x: pt.x, y: pt.y }) },
             { label: 'Clear Field Value', icon: 'backspace', action: () => this.addBlock('effect', { effectType: 'clearValue', x: pt.x, y: pt.y }) },
+            { label: 'Set Warning', icon: 'warning_amber', action: () => this.addBlock('effect', { effectType: 'warning', x: pt.x, y: pt.y }) },
           ],
         },
         {
@@ -1675,13 +1737,18 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
         { label: node.effect.enabled === false ? 'Unmute Rule' : 'Mute Rule (Keep Wired)', icon: node.effect.enabled === false ? 'volume_up' : 'volume_off', action: () => this.toggleEffectMuted(node.id) },
         { kind: 'separator' },
         { label: 'Effect: Required', icon: 'star', checked: node.effect.effectType === 'required', action: () => this.updateEffectNode(node.id, { effectType: 'required' }) },
+        { label: 'Effect: Optional', icon: 'star_border', checked: node.effect.effectType === 'optional', action: () => this.updateEffectNode(node.id, { effectType: 'optional' }) },
         { label: 'Effect: Disabled', icon: 'block', checked: node.effect.effectType === 'disabled', action: () => this.updateEffectNode(node.id, { effectType: 'disabled' }) },
+        { label: 'Effect: Read-Only', icon: 'lock', checked: node.effect.effectType === 'readonly', action: () => this.updateEffectNode(node.id, { effectType: 'readonly' }) },
         { label: 'Effect: Hidden', icon: 'visibility_off', checked: node.effect.effectType === 'hidden', action: () => this.updateEffectNode(node.id, { effectType: 'hidden' }) },
         { label: 'Effect: Set Value', icon: 'edit_note', checked: node.effect.effectType === 'setValue', action: () => this.updateEffectNode(node.id, { effectType: 'setValue' }) },
         { label: 'Effect: Clear Value', icon: 'backspace', checked: node.effect.effectType === 'clearValue', action: () => this.updateEffectNode(node.id, { effectType: 'clearValue' }) },
         { label: 'Effect: Min Value', icon: 'vertical_align_bottom', checked: node.effect.effectType === 'min', action: () => this.updateEffectNode(node.id, { effectType: 'min' }) },
         { label: 'Effect: Max Value', icon: 'vertical_align_top', checked: node.effect.effectType === 'max', action: () => this.updateEffectNode(node.id, { effectType: 'max' }) },
+        { label: 'Effect: Min Length', icon: 'short_text', checked: node.effect.effectType === 'minLength', action: () => this.updateEffectNode(node.id, { effectType: 'minLength' }) },
+        { label: 'Effect: Max Length', icon: 'notes', checked: node.effect.effectType === 'maxLength', action: () => this.updateEffectNode(node.id, { effectType: 'maxLength' }) },
         { label: 'Effect: Regex Pattern', icon: 'regular_expression', checked: node.effect.effectType === 'pattern', action: () => this.updateEffectNode(node.id, { effectType: 'pattern' }) },
+        { label: 'Effect: Warning', icon: 'warning_amber', checked: node.effect.effectType === 'warning', action: () => this.updateEffectNode(node.id, { effectType: 'warning' }) },
         { label: 'Effect: Custom Error', icon: 'error_outline', checked: node.effect.effectType === 'customError', action: () => this.updateEffectNode(node.id, { effectType: 'customError' }) },
         {
           label: '→ Connect Target Field',
@@ -1842,7 +1909,10 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
       const type = node.effect?.effectType ?? 'required';
       if (type === 'setValue') return `Set Value (${node.effect?.setValue ?? ''})`;
       if (type === 'clearValue') return 'Clear Value';
-      if (type === 'min' || type === 'max' || type === 'pattern') return `${type.toUpperCase()} (${node.effect?.setValue ?? ''})`;
+      if (type === 'min' || type === 'max' || type === 'minLength' || type === 'maxLength' || type === 'pattern') {
+        return `${type.toUpperCase()} (${node.effect?.setValue ?? ''})`;
+      }
+      if (type === 'warning') return 'Warning';
       if (type === 'customError') return 'Custom Error';
       return `Set ${type.charAt(0).toUpperCase() + type.slice(1)}`;
     }
@@ -1862,7 +1932,8 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
       return node.group?.label?.trim() || 'Combine incoming conditions';
     }
     if (node.kind === 'effect') {
-      return node.effect?.message?.trim() || (node.effect?.enabled === false ? 'Rule is muted' : 'Apply UI & validation rule');
+      const elseTag = node.effect?.elseEffectType ? ` · else ${node.effect.elseEffectType}` : '';
+      return (node.effect?.message?.trim() || (node.effect?.enabled === false ? 'Rule is muted' : 'Apply UI & validation rule')) + elseTag;
     }
     return node.target?.fieldId ?? '';
   }
@@ -1873,11 +1944,14 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
     if (node.kind === 'effect') {
       if (node.effect?.enabled === false) return 'volume_off';
       if (node.effect?.effectType === 'disabled') return 'block';
+      if (node.effect?.effectType === 'readonly') return 'lock';
+      if (node.effect?.effectType === 'optional') return 'star_border';
       if (node.effect?.effectType === 'hidden') return 'visibility_off';
       if (node.effect?.effectType === 'setValue') return 'edit_note';
       if (node.effect?.effectType === 'clearValue') return 'backspace';
-      if (node.effect?.effectType === 'min' || node.effect?.effectType === 'max') return 'straighten';
+      if (node.effect?.effectType === 'min' || node.effect?.effectType === 'max' || node.effect?.effectType === 'minLength' || node.effect?.effectType === 'maxLength') return 'straighten';
       if (node.effect?.effectType === 'pattern') return 'code';
+      if (node.effect?.effectType === 'warning') return 'warning_amber';
       if (node.effect?.effectType === 'customError') return 'error_outline';
       return 'star';
     }
@@ -1944,6 +2018,32 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
 
   private persistDoc(d: ValidationRuleDocument): void {
     saveToolDraft('validation-rules', serializeValidationDoc(d));
+  }
+
+  private syncSeqFromDoc(d: ValidationRuleDocument): void {
+    let maxNum = this.seq;
+    const scan = (id: string) => {
+      const m = /(\d+)$/.exec(id);
+      if (m) maxNum = Math.max(maxNum, Number(m[1]));
+    };
+    d.nodes.forEach(n => scan(n.id));
+    d.edges.forEach(e => scan(e.id));
+    d.scenarios?.forEach(s => scan(s.id));
+    this.seq = maxNum;
+  }
+
+  private nextUniqueId(prefix: 'vr' | 've' | 'sc' = 'vr'): string {
+    const cur = this.doc();
+    const used = new Set<string>([
+      ...cur.nodes.map(n => n.id),
+      ...cur.edges.map(e => e.id),
+      ...(cur.scenarios ?? []).map(s => s.id),
+    ]);
+    let candidate = `${prefix}_${++this.seq}`;
+    while (used.has(candidate)) {
+      candidate = `${prefix}_${++this.seq}`;
+    }
+    return candidate;
   }
 
   private cloneDoc(d: ValidationRuleDocument): ValidationRuleDocument {

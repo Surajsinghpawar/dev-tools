@@ -35,10 +35,16 @@ export type RuleOperator =
   | 'in'
   | 'notIn'
   | 'contains'
+  | 'notContains'
+  | 'startsWith'
+  | 'endsWith'
   | 'gt'
   | 'gte'
   | 'lt'
   | 'lte'
+  | 'between'
+  | 'lengthGt'
+  | 'lengthLt'
   | 'isEmpty'
   | 'isNotEmpty'
   | 'isTrue'
@@ -68,10 +74,16 @@ export const RULE_OPERATORS: RuleOperatorDef[] = [
     types: ['string', 'enum', 'number', 'integer', 'decimal', 'date', 'datetime', 'time', 'guid', 'array'],
   },
   { value: 'contains', label: 'contains', needsValue: true, types: ['string', 'enum', 'guid', 'array', 'object'] },
+  { value: 'notContains', label: 'does not contain', needsValue: true, types: ['string', 'enum', 'guid', 'array', 'object'] },
+  { value: 'startsWith', label: 'starts with', needsValue: true, types: ['string', 'enum', 'guid'] },
+  { value: 'endsWith', label: 'ends with', needsValue: true, types: ['string', 'enum', 'guid'] },
   { value: 'gt', label: 'greater than (>)', needsValue: true, types: ['number', 'integer', 'decimal', 'date', 'datetime', 'time'] },
   { value: 'gte', label: 'greater or equal (≥)', needsValue: true, types: ['number', 'integer', 'decimal', 'date', 'datetime', 'time'] },
   { value: 'lt', label: 'less than (<)', needsValue: true, types: ['number', 'integer', 'decimal', 'date', 'datetime', 'time'] },
   { value: 'lte', label: 'less or equal (≤)', needsValue: true, types: ['number', 'integer', 'decimal', 'date', 'datetime', 'time'] },
+  { value: 'between', label: 'between (min, max)', needsValue: true, types: ['number', 'integer', 'decimal', 'date', 'datetime', 'time'] },
+  { value: 'lengthGt', label: 'length greater than', needsValue: true, types: ['string', 'guid', 'array'] },
+  { value: 'lengthLt', label: 'length less than', needsValue: true, types: ['string', 'guid', 'array'] },
   { value: 'isEmpty', label: 'is empty / blank', needsValue: false },
   { value: 'isNotEmpty', label: 'is provided / not empty', needsValue: false },
   { value: 'isTrue', label: 'is true', needsValue: false, types: ['boolean'] },
@@ -82,13 +94,18 @@ export const RULE_OPERATORS: RuleOperatorDef[] = [
 export type RuleGroupCombinator = 'AND' | 'OR';
 export type RuleEffectKind =
   | 'required'
+  | 'optional'
   | 'disabled'
+  | 'readonly'
   | 'hidden'
   | 'setValue'
   | 'clearValue'
   | 'customError'
+  | 'warning'
   | 'min'
   | 'max'
+  | 'minLength'
+  | 'maxLength'
   | 'pattern';
 export type ValidationBlockKind = 'condition' | 'group' | 'effect' | 'target';
 
@@ -114,6 +131,9 @@ export interface EffectConfig {
   priority?: number;
   onlyIfEmpty?: boolean;
   resetOnFalse?: boolean;
+  elseEffectType?: RuleEffectKind;
+  elseSetValue?: string;
+  elseMessage?: string;
 }
 
 export interface TargetConfig {
@@ -154,7 +174,7 @@ export interface NodeEvaluationState {
   inCycle?: boolean;
 }
 
-export type ValidationErrorKind = 'required' | 'min' | 'max' | 'pattern' | 'customError';
+export type ValidationErrorKind = 'required' | 'min' | 'max' | 'minLength' | 'maxLength' | 'pattern' | 'customError';
 
 export interface ValidationModelError {
   field: string;
@@ -178,6 +198,7 @@ export interface FieldEffectiveState {
   baseRequired: boolean;
   required: boolean;
   disabled: boolean;
+  readonly: boolean;
   hidden: boolean;
   hasValueOverride: boolean;
   assignedValue?: unknown;
@@ -187,13 +208,19 @@ export interface FieldEffectiveState {
   maxValue?: number;
   minBound?: string;
   maxBound?: string;
+  minLength?: number;
+  maxLength?: number;
   requiredMessage?: string;
   minMessage?: string;
   maxMessage?: string;
+  minLengthMessage?: string;
+  maxLengthMessage?: string;
   patternMessage?: string;
   otherLabel?: string;
   pattern?: string;
+  patterns?: Array<{ regex: string; message?: string }>;
   customErrors: string[];
+  warnings: string[];
   validationErrors: string[];
   structuredErrors?: Array<{ kind: ValidationErrorKind; message: string }>;
   activeEffects: RuleEffectKind[];
@@ -214,7 +241,16 @@ export interface ValidationEvalResult {
 export interface RuleDiagnostic {
   id: string;
   severity: 'error' | 'warning' | 'info';
-  kind: 'graph-cycle' | 'field-cycle' | 'contradiction' | 'self-dependency' | 'unconnected' | 'invalid-operator' | 'invalid-regex';
+  kind:
+    | 'graph-cycle'
+    | 'field-cycle'
+    | 'contradiction'
+    | 'self-dependency'
+    | 'unconnected'
+    | 'invalid-operator'
+    | 'invalid-regex'
+    | 'pass-limit'
+    | 'unmapped-field';
   title: string;
   detail: string;
   nodeIds: string[];
@@ -258,6 +294,9 @@ export interface RuleTableRow {
   primaryCompareFieldId?: string;
   enabled: boolean;
   priority: number;
+  elseEffectType?: RuleEffectKind;
+  elseEffectValue?: string;
+  elseMessage?: string;
 }
 
 export interface ValidationPreset {
@@ -709,11 +748,31 @@ export function readRuleFieldValue(values: Record<string, unknown>, fieldId: str
   return cur;
 }
 
+function parseBetweenBounds(raw: unknown): [unknown, unknown] | null {
+  if (Array.isArray(raw) && raw.length >= 2) {
+    return [raw[0], raw[1]];
+  }
+  const s = String(raw ?? '').trim();
+  if (!s) return null;
+  if (s.includes('..')) {
+    const parts = s.split('..').map(p => p.trim()).filter(Boolean);
+    if (parts.length >= 2) return [parts[0], parts[1]];
+  }
+  if (/\s+to\s+/i.test(s)) {
+    const parts = s.split(/\s+to\s+/i).map(p => p.trim()).filter(Boolean);
+    if (parts.length >= 2) return [parts[0], parts[1]];
+  }
+  const list = parseListConstant(s);
+  if (list.length >= 2) return [list[0], list[1]];
+  return null;
+}
+
 /** Evaluates a single condition block against live form `testValues`. */
 export function evaluateConditionBlock(
   cond: ConditionConfig,
   testValues: Record<string, unknown>,
-  field?: RuleFieldDef
+  field?: RuleFieldDef,
+  compareField?: RuleFieldDef
 ): { active: boolean; reason: string } {
   if (field && !isOperatorCompatible(cond.operator, field.type)) {
     return { active: false, reason: `Operator "${cond.operator}" is incompatible with ${field.type}` };
@@ -721,6 +780,7 @@ export function evaluateConditionBlock(
 
   const actual = readRuleFieldValue(testValues, cond.fieldId);
   const isFieldCompare = cond.compareMode === 'field' && Boolean(cond.compareFieldId);
+  const targetField = isFieldCompare ? (compareField ?? field) : field;
   const targetRaw = isFieldCompare ? readRuleFieldValue(testValues, cond.compareFieldId!) : (cond.value ?? '');
   const expectedLabel =
     targetRaw instanceof Date
@@ -758,7 +818,7 @@ export function evaluateConditionBlock(
     case 'equals':
     case 'notEquals': {
       const pActual = parseComparableForType(actual, field, false);
-      const pTarget = parseComparableForType(targetRaw, field, !isFieldCompare);
+      const pTarget = parseComparableForType(targetRaw, targetField, !isFieldCompare);
       const bothEmpty = pActual.empty && pTarget.empty;
       let eq = false;
       if (pActual.ok && pTarget.ok) {
@@ -782,7 +842,7 @@ export function evaluateConditionBlock(
     case 'notIn': {
       const rawChoices = Array.isArray(targetRaw) ? targetRaw.map(String) : parseListConstant(expectedLabel);
       const parsedChoices = rawChoices
-        .map(c => parseComparableForType(c, field, !isFieldCompare))
+        .map(c => parseComparableForType(c, targetField, !isFieldCompare))
         .filter(c => c.ok);
       const pActual = parseComparableForType(actual, field, false);
       let matched = false;
@@ -798,21 +858,39 @@ export function evaluateConditionBlock(
       const ok = cond.operator === 'in' ? matched : !matched;
       return { active: ok, reason: `${fieldLabel} (${actualLabel}) ${cond.operator} [${expectedLabel}]` };
     }
-    case 'contains': {
-      if (actualBlank || isBlankValue(targetRaw)) {
-        return { active: false, reason: `${fieldLabel} (${actualLabel}) contains "${expectedLabel}"` };
+    case 'contains':
+    case 'notContains': {
+      if (isBlankValue(targetRaw)) {
+        return { active: false, reason: `${fieldLabel} (${actualLabel}) ${cond.operator} "${expectedLabel}"` };
+      }
+      if (actualBlank) {
+        return {
+          active: cond.operator === 'notContains',
+          reason: `${fieldLabel} (${actualLabel}) ${cond.operator} "${expectedLabel}"`,
+        };
       }
       const needle = expectedLabel.trim().toLowerCase();
-      let ok = false;
+      let has = false;
       if (field?.type === 'array' || Array.isArray(actual)) {
         const items = normalizeArrayItems(actual);
-        ok = items.some(item => String(item).trim().toLowerCase().includes(needle));
+        has = items.some(item => String(item).trim().toLowerCase().includes(needle));
       } else if (field?.type === 'object' && typeof actual === 'object' && actual !== null) {
-        ok = Object.keys(actual as object).some(k => k.toLowerCase() === needle) || JSON.stringify(actual).toLowerCase().includes(needle);
+        has = Object.keys(actual as object).some(k => k.toLowerCase() === needle) || JSON.stringify(actual).toLowerCase().includes(needle);
       } else {
-        ok = normalizeComparable(actual, field?.type).toLowerCase().includes(needle);
+        has = normalizeComparable(actual, field?.type).toLowerCase().includes(needle);
       }
-      return { active: ok, reason: `${fieldLabel} (${actualLabel}) contains "${expectedLabel}"` };
+      const ok = cond.operator === 'contains' ? has : !has;
+      return { active: ok, reason: `${fieldLabel} (${actualLabel}) ${cond.operator} "${expectedLabel}"` };
+    }
+    case 'startsWith':
+    case 'endsWith': {
+      if (actualBlank || isBlankValue(targetRaw)) {
+        return { active: false, reason: `${fieldLabel} (${actualLabel}) ${cond.operator} "${expectedLabel}"` };
+      }
+      const hay = normalizeComparable(actual, field?.type).toLowerCase();
+      const needle = expectedLabel.trim().toLowerCase();
+      const ok = needle.length > 0 && (cond.operator === 'startsWith' ? hay.startsWith(needle) : hay.endsWith(needle));
+      return { active: ok, reason: `${fieldLabel} (${actualLabel}) ${cond.operator} "${expectedLabel}"` };
     }
     case 'gt':
     case 'gte':
@@ -820,8 +898,12 @@ export function evaluateConditionBlock(
     case 'lte': {
       const effectiveNumType: RuleFieldType =
         field?.type === 'date' || field?.type === 'datetime' || field?.type === 'time' ? field.type : 'number';
+      const targetNumType: RuleFieldType =
+        targetField?.type === 'date' || targetField?.type === 'datetime' || targetField?.type === 'time'
+          ? targetField.type
+          : effectiveNumType;
       const a = toNumeric(actual, effectiveNumType);
-      const b = toNumeric(targetRaw, effectiveNumType);
+      const b = toNumeric(targetRaw, targetNumType);
       if (a === null || b === null) {
         return { active: false, reason: `${fieldLabel} (${actualLabel}) not comparable to "${expectedLabel}"` };
       }
@@ -834,6 +916,37 @@ export function evaluateConditionBlock(
               ? a < b
               : a <= b;
       return { active: ok, reason: `${fieldLabel} (${actualLabel}) ${cond.operator} ${expectedLabel}` };
+    }
+    case 'between': {
+      const effectiveNumType: RuleFieldType =
+        field?.type === 'date' || field?.type === 'datetime' || field?.type === 'time' ? field.type : 'number';
+      const bounds = parseBetweenBounds(targetRaw);
+      const a = toNumeric(actual, effectiveNumType);
+      if (!bounds || a === null) {
+        return { active: false, reason: `${fieldLabel} (${actualLabel}) between "${expectedLabel}"` };
+      }
+      const b1 = toNumeric(bounds[0], effectiveNumType);
+      const b2 = toNumeric(bounds[1], effectiveNumType);
+      if (b1 === null || b2 === null) {
+        return { active: false, reason: `${fieldLabel} (${actualLabel}) between "${expectedLabel}"` };
+      }
+      const lo = Math.min(b1, b2);
+      const hi = Math.max(b1, b2);
+      const ok = a >= lo && a <= hi;
+      return { active: ok, reason: `${fieldLabel} (${actualLabel}) between ${bounds[0]} and ${bounds[1]}` };
+    }
+    case 'lengthGt':
+    case 'lengthLt': {
+      if (actualBlank) {
+        return { active: false, reason: `${fieldLabel} (${actualLabel}) ${cond.operator} ${expectedLabel}` };
+      }
+      const len = field?.type === 'array' || Array.isArray(actual) ? normalizeArrayItems(actual).length : String(actual).length;
+      const targetLen = parseLocaleNumber(targetRaw);
+      if (targetLen === null) {
+        return { active: false, reason: `${fieldLabel} length not comparable to "${expectedLabel}"` };
+      }
+      const ok = cond.operator === 'lengthGt' ? len > targetLen : len < targetLen;
+      return { active: ok, reason: `${fieldLabel} length (${len}) ${cond.operator === 'lengthGt' ? '>' : '<'} ${targetLen}` };
     }
     case 'matchesRegex': {
       if (actualBlank || !expectedLabel || !isSafeRegexPattern(expectedLabel)) {
@@ -919,6 +1032,14 @@ function resolveRuleOtherLabel(
   }
   const firstId = conds[0]?.condition?.fieldId;
   return firstId ? fieldById.get(firstId)?.label ?? firstId : '';
+}
+
+function parseBoundComparable(field: RuleFieldDef | undefined, bound: string): number | null {
+  const ft = field?.type;
+  if (ft === 'date' || ft === 'datetime' || ft === 'time') {
+    return toNumeric(bound, ft);
+  }
+  return parseLocaleNumber(bound);
 }
 
 function compareMinMaxBound(
@@ -1027,7 +1148,11 @@ function evaluateSingleValueMap(
 
       if (node.kind === 'condition' && node.condition) {
         const f = fieldById.get(node.condition.fieldId);
-        const res = evaluateConditionBlock(node.condition, effectiveValues, f);
+        const cmpF =
+          node.condition.compareMode === 'field' && node.condition.compareFieldId
+            ? fieldById.get(node.condition.compareFieldId)
+            : undefined;
+        const res = evaluateConditionBlock(node.condition, effectiveValues, f, cmpF);
         state = { nodeId, evaluated: true, active: res.active, reason: res.reason };
       } else if (node.kind === 'group' && node.group) {
         if (parentIds.length === 0) {
@@ -1093,9 +1218,12 @@ function evaluateSingleValueMap(
         baseRequired: Boolean(f.required),
         required: Boolean(f.required),
         disabled: false,
+        readonly: false,
         hidden: false,
         hasValueOverride: false,
         customErrors: [],
+        warnings: [],
+        patterns: [],
         validationErrors: [],
         structuredErrors: [],
         activeEffects: [],
@@ -1109,13 +1237,46 @@ function evaluateSingleValueMap(
     const customErrEntriesPerField = new Map<string, Array<{ raw: string; otherLabel: string }>>();
     const nextEffectiveValues: Record<string, unknown> = { ...baseValues };
 
-    const activeEffectsSorted = doc.nodes
-      .filter(n => n.kind === 'effect' && Boolean(n.effect) && nodeStates[n.id]?.active)
-      .sort((a, b) => (a.effect?.priority ?? 100) - (b.effect?.priority ?? 100));
+    const firingEffects: Array<{
+      node: ValidationBlockNode;
+      effectType: RuleEffectKind;
+      setValue?: string;
+      message?: string;
+      onlyIfEmpty?: boolean;
+      resetOnFalse?: boolean;
+      priority: number;
+    }> = [];
 
-    for (const n of activeEffectsSorted) {
-      if (!n.effect) continue;
+    for (const n of doc.nodes) {
+      if (n.kind !== 'effect' || !n.effect || n.effect.enabled === false) continue;
+      const st = nodeStates[n.id];
+      const priority = n.effect.priority ?? 100;
+      if (st?.active) {
+        firingEffects.push({
+          node: n,
+          effectType: n.effect.effectType,
+          setValue: n.effect.setValue,
+          message: n.effect.message,
+          onlyIfEmpty: n.effect.onlyIfEmpty,
+          resetOnFalse: n.effect.resetOnFalse,
+          priority,
+        });
+      } else if (st?.evaluated && n.effect.elseEffectType) {
+        firingEffects.push({
+          node: n,
+          effectType: n.effect.elseEffectType,
+          setValue: n.effect.elseSetValue,
+          message: n.effect.elseMessage,
+          onlyIfEmpty: n.effect.onlyIfEmpty,
+          resetOnFalse: n.effect.resetOnFalse,
+          priority,
+        });
+      }
+    }
+    firingEffects.sort((a, b) => a.priority - b.priority);
 
+    for (const effEntry of firingEffects) {
+      const n = effEntry.node;
       const outgoingTargets = doc.edges
         .filter(e => e.fromNodeId === n.id)
         .map(e => nodeById.get(e.toNodeId))
@@ -1129,9 +1290,12 @@ function evaluateSingleValueMap(
           baseRequired: false,
           required: false,
           disabled: false,
+          readonly: false,
           hidden: false,
           hasValueOverride: false,
           customErrors: [],
+          warnings: [],
+          patterns: [],
           validationErrors: [],
           structuredErrors: [],
           activeEffects: [],
@@ -1140,47 +1304,105 @@ function evaluateSingleValueMap(
         };
         fieldStates[fid] = fs;
 
-        const kind = n.effect.effectType;
+        const kind = effEntry.effectType;
+        const rawSetVal = effEntry.setValue;
+        const rawMsg = effEntry.message;
         const otherLabel = resolveRuleOtherLabel(n.id, fid, nodeById, fieldById, incomingByTarget);
         if (!fs.otherLabel && otherLabel) fs.otherLabel = otherLabel;
         activeEffectCount++;
         if (!fs.activeEffects.includes(kind)) fs.activeEffects.push(kind);
         if (kind === 'required') {
           fs.required = true;
-          if (n.effect.message?.trim()) fs.requiredMessage = n.effect.message.trim();
+          if (rawMsg?.trim()) fs.requiredMessage = rawMsg.trim();
+        }
+        if (kind === 'optional') {
+          fs.required = false;
+          fs.requiredMessage = undefined;
         }
         if (kind === 'disabled') fs.disabled = true;
+        if (kind === 'readonly') fs.readonly = true;
         if (kind === 'hidden') fs.hidden = true;
-        if (kind === 'min' && n.effect.setValue !== undefined && n.effect.setValue.trim() !== '') {
-          fs.minBound = n.effect.setValue.trim();
-          const minNum = parseLocaleNumber(fs.minBound);
-          if (minNum !== null) fs.minValue = minNum;
-          if (n.effect.message?.trim()) fs.minMessage = n.effect.message.trim();
+        if (kind === 'min' && rawSetVal !== undefined && rawSetVal.trim() !== '') {
+          const candidate = rawSetVal.trim();
+          const candComp = parseBoundComparable(targetField, candidate);
+          const curComp = fs.minBound !== undefined ? parseBoundComparable(targetField, fs.minBound) : null;
+          if (fs.minBound === undefined || (candComp !== null && (curComp === null || candComp > curComp))) {
+            fs.minBound = candidate;
+            const minNum = parseLocaleNumber(candidate);
+            if (minNum !== null) fs.minValue = minNum;
+            if (rawMsg?.trim()) fs.minMessage = rawMsg.trim();
+          }
         }
-        if (kind === 'max' && n.effect.setValue !== undefined && n.effect.setValue.trim() !== '') {
-          fs.maxBound = n.effect.setValue.trim();
-          const maxNum = parseLocaleNumber(fs.maxBound);
-          if (maxNum !== null) fs.maxValue = maxNum;
-          if (n.effect.message?.trim()) fs.maxMessage = n.effect.message.trim();
+        if (kind === 'max' && rawSetVal !== undefined && rawSetVal.trim() !== '') {
+          const candidate = rawSetVal.trim();
+          const candComp = parseBoundComparable(targetField, candidate);
+          const curComp = fs.maxBound !== undefined ? parseBoundComparable(targetField, fs.maxBound) : null;
+          if (fs.maxBound === undefined || (candComp !== null && (curComp === null || candComp < curComp))) {
+            fs.maxBound = candidate;
+            const maxNum = parseLocaleNumber(candidate);
+            if (maxNum !== null) fs.maxValue = maxNum;
+            if (rawMsg?.trim()) fs.maxMessage = rawMsg.trim();
+          }
         }
-        if (kind === 'pattern' && n.effect.setValue) {
-          fs.pattern = n.effect.setValue;
-          if (n.effect.message?.trim()) fs.patternMessage = n.effect.message.trim();
+        if (kind === 'minLength' && rawSetVal !== undefined && rawSetVal.trim() !== '') {
+          const lenNum = parseLocaleNumber(rawSetVal.trim());
+          if (lenNum !== null) {
+            const intLen = Math.max(0, Math.trunc(lenNum));
+            if (fs.minLength === undefined || intLen > fs.minLength) {
+              fs.minLength = intLen;
+              if (rawMsg?.trim()) fs.minLengthMessage = rawMsg.trim();
+            }
+          }
+        }
+        if (kind === 'maxLength' && rawSetVal !== undefined && rawSetVal.trim() !== '') {
+          const lenNum = parseLocaleNumber(rawSetVal.trim());
+          if (lenNum !== null) {
+            const intLen = Math.max(0, Math.trunc(lenNum));
+            if (fs.maxLength === undefined || intLen < fs.maxLength) {
+              fs.maxLength = intLen;
+              if (rawMsg?.trim()) fs.maxLengthMessage = rawMsg.trim();
+            }
+          }
+        }
+        if (kind === 'pattern' && rawSetVal) {
+          const patMsg = rawMsg?.trim() || undefined;
+          if (!fs.patterns) fs.patterns = [];
+          if (!fs.patterns.some(p => p.regex === rawSetVal)) {
+            fs.patterns.push({ regex: rawSetVal, message: patMsg });
+          }
+          if (!fs.pattern) {
+            fs.pattern = rawSetVal;
+            if (patMsg) fs.patternMessage = patMsg;
+          }
         }
         if (kind === 'customError') {
-          const errRaw = n.effect.message?.trim() || n.effect.setValue?.trim() || '';
+          const errRaw = rawMsg?.trim() || rawSetVal?.trim() || '';
           const entries = customErrEntriesPerField.get(fid) ?? [];
           entries.push({ raw: errRaw, otherLabel });
           customErrEntriesPerField.set(fid, entries);
         }
+        if (kind === 'warning') {
+          const warnRaw = rawMsg?.trim() || rawSetVal?.trim() || '';
+          if (warnRaw) {
+            const label = targetField?.label ?? fid;
+            const displayVal = formatDisplayValue(readRuleFieldValue(nextEffectiveValues, fid), targetField);
+            const formattedWarn = formatValidationMessage(warnRaw, warnRaw, {
+              label,
+              value: displayVal,
+              otherLabel,
+            });
+            if (!fs.warnings.includes(formattedWarn)) fs.warnings.push(formattedWarn);
+            if (!fs.messages.includes(formattedWarn)) fs.messages.push(formattedWarn);
+          }
+        }
         if (kind === 'setValue') {
           const curEmpty = isBlankValue(readRuleFieldValue(baseValues, fid), targetField?.type);
-          const onlyIfEmpty = Boolean(n.effect.onlyIfEmpty);
+          const onlyIfEmpty = Boolean(effEntry.onlyIfEmpty);
           if (!onlyIfEmpty || curEmpty) {
-            const typedVal = parseEffectTypedValue(n.effect.setValue, targetField);
+            const typedVal = parseEffectTypedValue(rawSetVal, targetField);
             fs.hasValueOverride = true;
             fs.onlyIfEmpty = onlyIfEmpty;
-            fs.resetOnFalse = Boolean(n.effect.resetOnFalse);
+            fs.resetOnFalse = Boolean(effEntry.resetOnFalse);
             fs.assignedValue = typedVal;
             nextEffectiveValues[fid] = typedVal;
             const prevList = assignedRawPerField.get(fid) ?? [];
@@ -1198,17 +1420,17 @@ function evaluateSingleValueMap(
                   ? {}
                   : '';
           fs.hasValueOverride = true;
-          fs.resetOnFalse = Boolean(n.effect.resetOnFalse);
+          fs.resetOnFalse = Boolean(effEntry.resetOnFalse);
           fs.assignedValue = clearedVal;
           nextEffectiveValues[fid] = clearedVal;
           const prevList = assignedRawPerField.get(fid) ?? [];
           prevList.push('clear');
           assignedRawPerField.set(fid, prevList);
         }
-        if (kind !== 'customError' && n.effect.message?.trim()) {
+        if (kind !== 'customError' && kind !== 'warning' && rawMsg?.trim()) {
           const label = targetField?.label ?? fid;
-          const valCtx = n.effect.setValue ?? formatDisplayValue(readRuleFieldValue(nextEffectiveValues, fid), targetField);
-          const formattedMsg = formatValidationMessage(n.effect.message, n.effect.message, {
+          const valCtx = rawSetVal ?? formatDisplayValue(readRuleFieldValue(nextEffectiveValues, fid), targetField);
+          const formattedMsg = formatValidationMessage(rawMsg, rawMsg, {
             label,
             value: valCtx,
             otherLabel,
@@ -1259,16 +1481,47 @@ function evaluateSingleValueMap(
             structured.push({ kind: 'max', message: msg });
           }
         }
-        if (fs.pattern && !emptyVal) {
-          if (!isSafeRegexPattern(fs.pattern)) {
-            structured.push({ kind: 'pattern', message: 'Invalid or unsafe regex pattern configured.' });
-          } else if (!new RegExp(fs.pattern).test(String(fVal))) {
-            const msg = formatValidationMessage(fs.patternMessage, `${label} does not match pattern /${fs.pattern}/.`, {
-              label,
-              value: displayVal,
-              otherLabel: fs.otherLabel,
-            });
-            structured.push({ kind: 'pattern', message: msg });
+        if ((fs.minLength !== undefined || fs.maxLength !== undefined) && !emptyVal) {
+          const isArr = targetField?.type === 'array' || Array.isArray(fVal);
+          const actualLen = isArr ? normalizeArrayItems(fVal).length : String(fVal).length;
+          const unit = isArr ? 'items' : 'characters';
+          if (fs.minLength !== undefined && actualLen < fs.minLength) {
+            const msg = formatValidationMessage(
+              fs.minLengthMessage,
+              `${label} must have at least ${fs.minLength} ${unit}.`,
+              { label, value: String(fs.minLength), otherLabel: fs.otherLabel }
+            );
+            structured.push({ kind: 'minLength', message: msg });
+          }
+          if (fs.maxLength !== undefined && actualLen > fs.maxLength) {
+            const msg = formatValidationMessage(
+              fs.maxLengthMessage,
+              `${label} must have at most ${fs.maxLength} ${unit}.`,
+              { label, value: String(fs.maxLength), otherLabel: fs.otherLabel }
+            );
+            structured.push({ kind: 'maxLength', message: msg });
+          }
+        }
+        const patternList = fs.patterns?.length
+          ? fs.patterns
+          : fs.pattern
+            ? [{ regex: fs.pattern, message: fs.patternMessage }]
+            : [];
+        for (const pat of patternList) {
+          if (emptyVal) continue;
+          if (!isSafeRegexPattern(pat.regex)) {
+            if (!structured.some(s => s.kind === 'pattern' && s.message === 'Invalid or unsafe regex pattern configured.')) {
+              structured.push({ kind: 'pattern', message: 'Invalid or unsafe regex pattern configured.' });
+            }
+          } else if (!new RegExp(pat.regex).test(String(fVal))) {
+            const msg = formatValidationMessage(
+              pat.message ?? fs.patternMessage,
+              `${label} does not match pattern /${pat.regex}/.`,
+              { label, value: displayVal, otherLabel: fs.otherLabel }
+            );
+            if (!structured.some(s => s.kind === 'pattern' && s.message === msg)) {
+              structured.push({ kind: 'pattern', message: msg });
+            }
           }
         }
         for (const ce of customErrEntriesPerField.get(fs.fieldId) ?? []) {
@@ -1289,12 +1542,20 @@ function evaluateSingleValueMap(
       const hasDynHidden = fs.activeEffects.includes('hidden');
       const hasDynDisabled = fs.activeEffects.includes('disabled');
       const valueOps = Array.from(new Set(assignedRawPerField.get(fs.fieldId) ?? []));
+      const minBoundComp = fs.minBound !== undefined ? parseBoundComparable(targetField, fs.minBound) : null;
+      const maxBoundComp = fs.maxBound !== undefined ? parseBoundComparable(targetField, fs.maxBound) : null;
       if ((fs.required && hasDynHidden) || (hasDynReq && hasDynHidden)) {
         fs.conflict = true;
         fs.conflictDetail = 'Contradiction: field is both required and hidden at runtime.';
       } else if (hasDynReq && hasDynDisabled) {
         fs.conflict = true;
         fs.conflictDetail = 'Contradiction: field is dynamically required while disabled.';
+      } else if (minBoundComp !== null && maxBoundComp !== null && minBoundComp > maxBoundComp) {
+        fs.conflict = true;
+        fs.conflictDetail = `Contradiction: minimum (${fs.minBound}) exceeds maximum (${fs.maxBound}).`;
+      } else if (fs.minLength !== undefined && fs.maxLength !== undefined && fs.minLength > fs.maxLength) {
+        fs.conflict = true;
+        fs.conflictDetail = `Contradiction: min length (${fs.minLength}) exceeds max length (${fs.maxLength}).`;
       } else if (valueOps.length > 1) {
         fs.conflict = true;
         fs.conflictDetail = `Contradiction: multiple active rules assign conflicting values (${valueOps.join(' vs ')}).`;
@@ -1541,6 +1802,12 @@ export function buildPlainEnglishExpression(
         return `${label} is none of [${val}]`;
       case 'contains':
         return `${label} contains ${valDisplay}`;
+      case 'notContains':
+        return `${label} does not contain ${valDisplay}`;
+      case 'startsWith':
+        return `${label} starts with ${valDisplay}`;
+      case 'endsWith':
+        return `${label} ends with ${valDisplay}`;
       case 'gt':
         return `${label} > ${val}`;
       case 'gte':
@@ -1549,6 +1816,12 @@ export function buildPlainEnglishExpression(
         return `${label} < ${val}`;
       case 'lte':
         return `${label} ≤ ${val}`;
+      case 'between':
+        return `${label} between ${val}`;
+      case 'lengthGt':
+        return `${label} length > ${val}`;
+      case 'lengthLt':
+        return `${label} length < ${val}`;
       case 'matchesRegex':
         return `${label} matches /${val}/`;
     }
@@ -1570,14 +1843,19 @@ export function buildPlainEnglishExpression(
   return parts.length === 1 ? parts[0] : parts.join(' OR ');
 }
 
-function effectVerb(effect: EffectConfig): string {
+function effectVerb(effect: { effectType: RuleEffectKind; setValue?: string; message?: string }): string {
   if (effect.effectType === 'required') return 'make required';
+  if (effect.effectType === 'optional') return 'make optional';
   if (effect.effectType === 'disabled') return 'disable';
+  if (effect.effectType === 'readonly') return 'make read-only';
   if (effect.effectType === 'hidden') return 'hide';
   if (effect.effectType === 'clearValue') return 'clear value of';
   if (effect.effectType === 'min') return `enforce min ${effect.setValue ?? '0'} on`;
   if (effect.effectType === 'max') return `enforce max ${effect.setValue ?? '0'} on`;
+  if (effect.effectType === 'minLength') return `enforce min length ${effect.setValue ?? '0'} on`;
+  if (effect.effectType === 'maxLength') return `enforce max length ${effect.setValue ?? '0'} on`;
   if (effect.effectType === 'pattern') return `enforce regex /${effect.setValue ?? ''}/ on`;
+  if (effect.effectType === 'warning') return `warn ("${effect.message || effect.setValue || 'Check value'}") on`;
   if (effect.effectType === 'customError') return `fail validation ("${effect.message || effect.setValue || 'Invalid'}") on`;
   return `set value to "${effect.setValue ?? ''}" on`;
 }
@@ -1608,12 +1886,20 @@ export function buildPlainEnglishRuleList(
     const targetLabel = targetField?.label ?? tgt.target.fieldId;
     const condText = buildPlainEnglishExpression(eff.id, doc);
     const condNodes = collectUpstreamConditions(eff.id, nodeById, incomingByTarget);
-    const drivingFieldIds = Array.from(
-      new Set(condNodes.map(c => c.condition?.fieldId).filter((id): id is string => Boolean(id)))
-    );
+    const drivingIds = new Set<string>();
+    for (const c of condNodes) {
+      if (c.condition?.fieldId) drivingIds.add(c.condition.fieldId);
+      if (c.condition?.compareMode === 'field' && c.condition.compareFieldId) {
+        drivingIds.add(c.condition.compareFieldId);
+      }
+    }
+    const drivingFieldIds = Array.from(drivingIds);
     const effActive = Boolean(res.nodeStates[eff.id]?.active);
     const fState = res.fieldStates[tgt.target.fieldId];
     const msgSuffix = eff.effect.message?.trim() ? ` — "${eff.effect.message.trim()}"` : '';
+    const elseSuffix = eff.effect.elseEffectType
+      ? ` (else ${effectVerb({ effectType: eff.effect.elseEffectType, setValue: eff.effect.elseSetValue, message: eff.effect.elseMessage })} ${targetLabel})`
+      : '';
 
     summaries.push({
       id: `${eff.id}__${tgt.id}`,
@@ -1623,7 +1909,7 @@ export function buildPlainEnglishRuleList(
       targetFieldLabel: targetLabel,
       effectType: eff.effect.effectType,
       conditionText: condText,
-      sentence: `When ${condText}, ${effectVerb(eff.effect)} ${targetLabel}${msgSuffix}.`,
+      sentence: `When ${condText}, ${effectVerb(eff.effect)} ${targetLabel}${elseSuffix}${msgSuffix}.`,
       active: effActive,
       drivingFieldIds,
       hasConflict: Boolean(fState?.conflict),
@@ -1694,23 +1980,27 @@ export function detectRuleDiagnostics(
 
     const upstreamConds = collectUpstreamConditions(eff.id, nodeById, incomingByTarget);
     for (const condNode of upstreamConds) {
-      const srcFieldId = condNode.condition?.fieldId;
-      if (!srcFieldId) continue;
+      const condFields = [
+        condNode.condition?.fieldId,
+        condNode.condition?.compareMode === 'field' ? condNode.condition.compareFieldId : undefined,
+      ].filter((id): id is string => Boolean(id));
 
-      if (srcFieldId === targetFieldId) {
-        const label = fieldById.get(srcFieldId)?.label ?? srcFieldId;
-        diagnostics.push({
-          id: `diag-self-${condNode.id}-${tgt.id}`,
-          severity: 'warning',
-          kind: 'self-dependency',
-          title: `Self-referential rule on ${label}`,
-          detail: `A condition reading "${label}" drives an "${eff.effect.effectType}" effect on "${label}" itself.`,
-          nodeIds: [condNode.id, eff.id, tgt.id],
-          fieldIds: [srcFieldId],
-        });
-      } else {
-        if (!fieldAdj.has(srcFieldId)) fieldAdj.set(srcFieldId, new Set());
-        fieldAdj.get(srcFieldId)!.add(targetFieldId);
+      for (const srcFieldId of condFields) {
+        if (srcFieldId === targetFieldId) {
+          const label = fieldById.get(srcFieldId)?.label ?? srcFieldId;
+          diagnostics.push({
+            id: `diag-self-${condNode.id}-${tgt.id}-${srcFieldId}`,
+            severity: 'warning',
+            kind: 'self-dependency',
+            title: `Self-referential rule on ${label}`,
+            detail: `A condition reading "${label}" drives an "${eff.effect.effectType}" effect on "${label}" itself.`,
+            nodeIds: [condNode.id, eff.id, tgt.id],
+            fieldIds: [srcFieldId],
+          });
+        } else {
+          if (!fieldAdj.has(srcFieldId)) fieldAdj.set(srcFieldId, new Set());
+          fieldAdj.get(srcFieldId)!.add(targetFieldId);
+        }
       }
     }
   }
@@ -1805,6 +2095,53 @@ export function detectRuleDiagnostics(
         fieldIds: [fid],
       });
     }
+
+    const fieldDef = fieldById.get(fid);
+    const minRules = effects.filter(x => x.effectType === 'min' && x.setValue !== undefined && x.setValue.trim() !== '');
+    const maxRules = effects.filter(x => x.effectType === 'max' && x.setValue !== undefined && x.setValue.trim() !== '');
+    if (minRules.length > 0 && maxRules.length > 0) {
+      for (const mn of minRules) {
+        for (const mx of maxRules) {
+          const minC = parseBoundComparable(fieldDef, mn.setValue!.trim());
+          const maxC = parseBoundComparable(fieldDef, mx.setValue!.trim());
+          if (minC !== null && maxC !== null && minC > maxC) {
+            const bothActive = mn.active && mx.active;
+            diagnostics.push({
+              id: `diag-conflict-minmax-${fid}-${mn.effectNodeId}-${mx.effectNodeId}`,
+              severity: bothActive ? 'error' : 'warning',
+              kind: 'contradiction',
+              title: bothActive ? `Impossible min/max range on ${label}` : `Potential min > max conflict on ${label}`,
+              detail: `"${label}" has min (${mn.setValue}) greater than max (${mx.setValue}).`,
+              nodeIds: [mn.effectNodeId, mx.effectNodeId, mn.targetNodeId],
+              fieldIds: [fid],
+            });
+          }
+        }
+      }
+    }
+
+    const minLenRules = effects.filter(x => x.effectType === 'minLength' && x.setValue !== undefined && x.setValue.trim() !== '');
+    const maxLenRules = effects.filter(x => x.effectType === 'maxLength' && x.setValue !== undefined && x.setValue.trim() !== '');
+    if (minLenRules.length > 0 && maxLenRules.length > 0) {
+      for (const mn of minLenRules) {
+        for (const mx of maxLenRules) {
+          const minL = parseLocaleNumber(mn.setValue!.trim());
+          const maxL = parseLocaleNumber(mx.setValue!.trim());
+          if (minL !== null && maxL !== null && minL > maxL) {
+            const bothActive = mn.active && mx.active;
+            diagnostics.push({
+              id: `diag-conflict-len-${fid}-${mn.effectNodeId}-${mx.effectNodeId}`,
+              severity: bothActive ? 'error' : 'warning',
+              kind: 'contradiction',
+              title: bothActive ? `Impossible length range on ${label}` : `Potential minLength > maxLength conflict on ${label}`,
+              detail: `"${label}" has minLength (${mn.setValue}) greater than maxLength (${mx.setValue}).`,
+              nodeIds: [mn.effectNodeId, mx.effectNodeId, mn.targetNodeId],
+              fieldIds: [fid],
+            });
+          }
+        }
+      }
+    }
   }
 
   // 4. Disconnected blocks
@@ -1854,10 +2191,32 @@ export function detectRuleDiagnostics(
     }
   }
 
-  // 5. Operator compatibility, unsafe regex, and pass-limit checks
+  // 5. Operator compatibility, unsafe regex, unmapped fields, and pass-limit checks
   for (const n of doc.nodes) {
     if (n.kind === 'condition' && n.condition) {
       const f = fieldById.get(n.condition.fieldId);
+      if (n.condition.fieldId && !f) {
+        diagnostics.push({
+          id: `diag-unmapped-cond-${n.id}`,
+          severity: 'warning',
+          kind: 'unmapped-field',
+          title: `Missing schema field "${n.condition.fieldId}"`,
+          detail: `Condition block references "${n.condition.fieldId}", which is not in the current schema fields.`,
+          nodeIds: [n.id],
+          fieldIds: [n.condition.fieldId],
+        });
+      }
+      if (n.condition.compareMode === 'field' && n.condition.compareFieldId && !fieldById.has(n.condition.compareFieldId)) {
+        diagnostics.push({
+          id: `diag-unmapped-cmp-${n.id}`,
+          severity: 'warning',
+          kind: 'unmapped-field',
+          title: `Missing comparison field "${n.condition.compareFieldId}"`,
+          detail: `Condition compares against "${n.condition.compareFieldId}", which is not in the current schema fields.`,
+          nodeIds: [n.id],
+          fieldIds: [n.condition.compareFieldId],
+        });
+      }
       if (f && !isOperatorCompatible(n.condition.operator, f.type)) {
         diagnostics.push({
           id: `diag-op-${n.id}`,
@@ -1890,7 +2249,29 @@ export function detectRuleDiagnostics(
         nodeIds: [n.id],
         fieldIds: [],
       });
+    } else if (n.kind === 'target' && n.target?.fieldId && !fieldById.has(n.target.fieldId)) {
+      diagnostics.push({
+        id: `diag-unmapped-tgt-${n.id}`,
+        severity: 'warning',
+        kind: 'unmapped-field',
+        title: `Missing target field "${n.target.fieldId}"`,
+        detail: `Target block references "${n.target.fieldId}", which is not in the current schema fields.`,
+        nodeIds: [n.id],
+        fieldIds: [n.target.fieldId],
+      });
     }
+  }
+
+  if (res.passLimitReached) {
+    diagnostics.push({
+      id: 'diag-pass-limit',
+      severity: 'warning',
+      kind: 'pass-limit',
+      title: 'Evaluation pass limit reached (oscillating setValue/clearValue rules)',
+      detail: `Rule propagation did not stabilize within ${MAX_EVAL_PASSES} passes. Check mutually triggering setValue/clearValue rules.`,
+      nodeIds: [],
+      fieldIds: [],
+    });
   }
 
   return diagnostics;
@@ -1943,6 +2324,11 @@ export function buildRuleTableRows(
       primaryCompareFieldId: singleCond?.condition?.compareFieldId ?? '',
       enabled: effNode?.effect?.enabled !== false,
       priority: effNode?.effect?.priority ?? 100,
+      ...(effNode?.effect?.elseEffectType ? {
+        elseEffectType: effNode.effect.elseEffectType,
+        elseEffectValue: effNode.effect.elseSetValue ?? '',
+        elseMessage: effNode.effect.elseMessage ?? '',
+      } : {}),
     };
   });
 }
@@ -2066,6 +2452,9 @@ export function parseValidationDoc(rawJson: string): ValidationRuleDocument {
             ...(typeof n.effect?.priority === 'number' ? { priority: n.effect.priority } : {}),
             ...(n.effect?.onlyIfEmpty !== undefined ? { onlyIfEmpty: Boolean(n.effect.onlyIfEmpty) } : {}),
             ...(n.effect?.resetOnFalse !== undefined ? { resetOnFalse: Boolean(n.effect.resetOnFalse) } : {}),
+            ...(n.effect?.elseEffectType ? { elseEffectType: n.effect.elseEffectType } : {}),
+            ...(n.effect?.elseSetValue !== undefined ? { elseSetValue: String(n.effect.elseSetValue) } : {}),
+            ...(n.effect?.elseMessage !== undefined ? { elseMessage: String(n.effect.elseMessage) } : {}),
           }
         : n.effect,
     target:
@@ -2376,18 +2765,44 @@ function parseSingleConditionClause(
   } else if (/\bis\s+true\b/i.test(condClause)) {
     operator = 'isTrue';
   } else {
-    const cmpMatch = condClause.match(/(?:\bdoes\s+not\s+equal\b|\bis\s+not\b|!=|<>|\bequals?\b|\bis\b|>=|<=|>|<|\bcontains?\b|=)\s*['"]?(.+?)['"]?$/i);
-    if (cmpMatch) {
-      const opTok = cmpMatch[0].toLowerCase();
-      value = cmpMatch[1].trim();
-      if (opTok.startsWith('does not') || opTok.startsWith('is not') || opTok.startsWith('!=') || opTok.startsWith('<>')) {
-        operator = 'notEquals';
-      } else if (opTok.startsWith('>=')) operator = 'gte';
-      else if (opTok.startsWith('<=')) operator = 'lte';
-      else if (opTok.startsWith('>')) operator = 'gt';
-      else if (opTok.startsWith('<')) operator = 'lt';
-      else if (opTok.startsWith('contain')) operator = 'contains';
-      else operator = 'equals';
+    const betweenMatch = condClause.match(/\bbetween\s+['"]?([^\s'"]+)['"]?\s+(?:and|to|\.\.)\s+['"]?([^\s'"]+)['"]?$/i)
+      || condClause.match(/\bbetween\s+['"]?(.+?\.\..+?)['"]?$/i);
+    const lenMatch = condClause.match(/\blength\s*(>|>=|<|<=|is\s+(?:greater|more)\s+than|is\s+less\s+than)\s*(-?\d+)\s*$/i);
+    const regexMatch = condClause.match(/\bmatches(?:\s+regex)?\s+\/?(.+?)\/?$/i);
+    const listMatch = condClause.match(/(?:\bis\s+not\s+one\s+of\b|\bnot\s+in\b|\bis\s+one\s+of\b|\bin\b)\s*\[?(.+?)\]?$/i);
+    const strMatch = condClause.match(/(?:\bstarts\s+with\b|\bends\s+with\b|\bdoes\s+not\s+contain\b|\bdoesn't\s+contain\b|\bnot\s+contains?\b)\s*['"]?(.+?)['"]?$/i);
+    if (betweenMatch) {
+      operator = 'between';
+      value = betweenMatch.length >= 3 && betweenMatch[2] ? `${betweenMatch[1].trim()}..${betweenMatch[2].trim()}` : betweenMatch[1].trim();
+    } else if (lenMatch) {
+      const tok = lenMatch[1].toLowerCase();
+      operator = tok.includes('<') || tok.includes('less') ? 'lengthLt' : 'lengthGt';
+      value = lenMatch[2].trim();
+    } else if (regexMatch) {
+      operator = 'matchesRegex';
+      value = regexMatch[1].trim();
+    } else if (listMatch) {
+      const tok = listMatch[0].toLowerCase();
+      operator = tok.includes('not') ? 'notIn' : 'in';
+      value = listMatch[1].replace(/\]$/, '').trim();
+    } else if (strMatch) {
+      const tok = strMatch[0].toLowerCase();
+      operator = tok.startsWith('starts') ? 'startsWith' : tok.startsWith('ends') ? 'endsWith' : 'notContains';
+      value = strMatch[1].trim();
+    } else {
+      const cmpMatch = condClause.match(/(?:\bdoes\s+not\s+equal\b|\bis\s+not\b|!=|<>|\bequals?\b|\bis\b|>=|<=|>|<|\bcontains?\b|=)\s*['"]?(.+?)['"]?$/i);
+      if (cmpMatch) {
+        const opTok = cmpMatch[0].toLowerCase();
+        value = cmpMatch[1].trim();
+        if (opTok.startsWith('does not') || opTok.startsWith('is not') || opTok.startsWith('!=') || opTok.startsWith('<>')) {
+          operator = 'notEquals';
+        } else if (opTok.startsWith('>=')) operator = 'gte';
+        else if (opTok.startsWith('<=')) operator = 'lte';
+        else if (opTok.startsWith('>')) operator = 'gt';
+        else if (opTok.startsWith('<')) operator = 'lt';
+        else if (opTok.startsWith('contain')) operator = 'contains';
+        else operator = 'equals';
+      }
     }
   }
 
@@ -2431,9 +2846,11 @@ export function parseQuickRuleSentence(sentence: string, fields: readonly RuleFi
     };
   }
 
-  const hasOr = /\s+or\s+/i.test(condClause);
+  // Protect `between X and Y` from splitting on `and`
+  const protectedCond = condClause.replace(/(\bbetween\s+\S+)\s+and\s+(\S+)/gi, '$1..$2');
+  const hasOr = /\s+or\s+/i.test(protectedCond);
   const combinator: RuleGroupCombinator = hasOr ? 'OR' : 'AND';
-  const subClauses = condClause
+  const subClauses = protectedCond
     .split(hasOr ? /\s+or\s+/i : /\s+and\s+/i)
     .map(c => c.trim())
     .filter(Boolean);
@@ -2456,15 +2873,28 @@ export function parseQuickRuleSentence(sentence: string, fields: readonly RuleFi
 
   let effectType: RuleEffectKind = 'required';
   let setValue: string | undefined;
-  if (/\b(?:disabled?|read\s*-?\s*only|locked)\b/i.test(actionClause)) {
+  if (/\b(?:read\s*-?\s*only|readonly)\b/i.test(actionClause)) {
+    effectType = 'readonly';
+  } else if (/\b(?:disabled?|locked)\b/i.test(actionClause)) {
     effectType = 'disabled';
   } else if (/\b(?:hidden|hide)\b/i.test(actionClause)) {
     effectType = 'hidden';
+  } else if (/\boptional\b/i.test(actionClause)) {
+    effectType = 'optional';
   } else if (/\b(?:clear|reset|empty)\b/i.test(actionClause)) {
     effectType = 'clearValue';
+  } else if (/\b(?:warn(?:ing)?)\b/i.test(actionClause)) {
+    effectType = 'warning';
+    setValue = actionClause.replace(/^.*?\bwarn(?:ing)?\s*(?::|with)?\s*/i, '').trim() || 'Check this field';
   } else if (/\b(?:error|fail|reject|invalid)\b/i.test(actionClause)) {
     effectType = 'customError';
     setValue = actionClause.replace(/^.*?(?:error|fail|reject|invalid)\s*(?::|with)?\s*/i, '').trim() || 'Rule validation failed';
+  } else if (/\bmin(?:imum)?\s*length\s*(?:=|is|of)?\s*(\d+)/i.test(actionClause)) {
+    effectType = 'minLength';
+    setValue = actionClause.match(/\bmin(?:imum)?\s*length\s*(?:=|is|of)?\s*(\d+)/i)?.[1] ?? '1';
+  } else if (/\bmax(?:imum)?\s*length\s*(?:=|is|of)?\s*(\d+)/i.test(actionClause)) {
+    effectType = 'maxLength';
+    setValue = actionClause.match(/\bmax(?:imum)?\s*length\s*(?:=|is|of)?\s*(\d+)/i)?.[1] ?? '50';
   } else if (/\bmin(?:imum)?\s*(?:=|is|of)?\s*(-?\d+(?:\.\d+)?)/i.test(actionClause)) {
     effectType = 'min';
     setValue = actionClause.match(/\bmin(?:imum)?\s*(?:=|is|of)?\s*(-?\d+(?:\.\d+)?)/i)?.[1] ?? '0';
@@ -2562,7 +2992,7 @@ export function createQuickRuleTriplet(
     addedEdges.push({ id: nextId(), fromNodeId: condIds[0], toNodeId: effectId });
   }
 
-  const needsVal = ['setValue', 'min', 'max', 'pattern', 'customError'].includes(spec.effectType);
+  const needsVal = ['setValue', 'min', 'max', 'minLength', 'maxLength', 'pattern', 'customError', 'warning'].includes(spec.effectType);
   addedNodes.push({
     id: effectId,
     kind: 'effect',
@@ -2571,7 +3001,12 @@ export function createQuickRuleTriplet(
     effect: {
       effectType: spec.effectType,
       ...(needsVal ? { setValue: spec.setValue ?? '' } : {}),
-      message: spec.effectType === 'customError' ? (spec.message || spec.setValue || 'Rule failed') : (spec.message ?? ''),
+      message:
+        spec.effectType === 'customError'
+          ? (spec.message || spec.setValue || 'Rule failed')
+          : spec.effectType === 'warning'
+            ? (spec.message || spec.setValue || 'Check value')
+            : (spec.message ?? ''),
       enabled: true,
       priority: 100,
     },
@@ -2791,7 +3226,7 @@ export function diffValidationRuleDocs(
 
   const baseRules = collectRuleSignatures(baseDoc);
   const targetRules = collectRuleSignatures(targetDoc);
-  const tighteningEffects = new Set<RuleEffectKind>(['required', 'min', 'max', 'pattern', 'customError']);
+  const tighteningEffects = new Set<RuleEffectKind>(['required', 'min', 'max', 'minLength', 'maxLength', 'pattern', 'customError']);
 
   for (const [rKey, tr] of targetRules) {
     const br = baseRules.get(rKey);

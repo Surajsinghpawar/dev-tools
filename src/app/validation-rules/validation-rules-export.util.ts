@@ -99,6 +99,9 @@ interface CompiledRuleRecord {
   targetFieldId: string;
   effectType: RuleEffectKind;
   effectValue: string | null;
+  elseEffectType: RuleEffectKind | null;
+  elseEffectValue: string | null;
+  elseEffectMessage: string | null;
   conditionExprJson: string;
   englishSummary: string;
   effectMessage: string;
@@ -106,7 +109,16 @@ interface CompiledRuleRecord {
   isActive: boolean;
 }
 
-const VALUE_CARRYING_EFFECTS = new Set<RuleEffectKind>(['setValue', 'min', 'max', 'pattern', 'customError']);
+const VALUE_CARRYING_EFFECTS = new Set<RuleEffectKind>([
+  'setValue',
+  'min',
+  'max',
+  'minLength',
+  'maxLength',
+  'pattern',
+  'customError',
+  'warning',
+]);
 
 function extractCompiledRuleRecords(doc: ValidationRuleDocument): CompiledRuleRecord[] {
   const nodeById = new Map(doc.nodes.map(n => [n.id, n]));
@@ -127,6 +139,13 @@ function extractCompiledRuleRecords(doc: ValidationRuleDocument): CompiledRuleRe
       : effType === 'clearValue'
         ? ''
         : null;
+    const elseEffType = eff.effect.elseEffectType ?? null;
+    const elseEffectValue = elseEffType && VALUE_CARRYING_EFFECTS.has(elseEffType)
+      ? eff.effect.elseSetValue ?? ''
+      : elseEffType === 'clearValue'
+        ? ''
+        : null;
+    const elseEffectMessage = eff.effect.elseMessage ?? null;
     const priority = typeof eff.effect.priority === 'number' && Number.isFinite(eff.effect.priority)
       ? Math.round(eff.effect.priority)
       : 100;
@@ -137,6 +156,9 @@ function extractCompiledRuleRecords(doc: ValidationRuleDocument): CompiledRuleRe
       targetFieldId: tgt.target.fieldId,
       effectType: effType,
       effectValue,
+      elseEffectType: elseEffType,
+      elseEffectValue,
+      elseEffectMessage,
       conditionExprJson: JSON.stringify(exprAst),
       englishSummary: `When ${condEnglish} -> ${effType}${effectValue !== null ? ` (${effectValue})` : ''} ${targetLabel}`,
       effectMessage: eff.effect.message ?? '',
@@ -182,9 +204,12 @@ BEGIN
     compare_field_id NVARCHAR(120) NULL,
     combinator       NVARCHAR(10)  NULL CHECK (combinator IS NULL OR combinator IN ('AND', 'OR')),
     negate_flag      BIT           NOT NULL DEFAULT 0,
-    effect_type      NVARCHAR(24)  NULL CHECK (effect_type IS NULL OR effect_type IN ('required', 'disabled', 'hidden', 'setValue', 'clearValue', 'customError', 'min', 'max', 'pattern')),
+    effect_type      NVARCHAR(24)  NULL CHECK (effect_type IS NULL OR effect_type IN ('required', 'optional', 'disabled', 'readonly', 'hidden', 'setValue', 'clearValue', 'customError', 'warning', 'min', 'max', 'minLength', 'maxLength', 'pattern')),
     effect_value     NVARCHAR(MAX) NULL,
     effect_message   NVARCHAR(500) NULL,
+    else_effect_type NVARCHAR(24)  NULL,
+    else_effect_value NVARCHAR(MAX) NULL,
+    else_effect_message NVARCHAR(500) NULL,
     is_enabled       BIT           NOT NULL DEFAULT 1,
     priority         INT           NOT NULL DEFAULT 100,
     only_if_empty    BIT           NOT NULL DEFAULT 0,
@@ -215,7 +240,7 @@ BEGIN
     rule_set_key         NVARCHAR(120) NOT NULL,
     compiled_rule_id     NVARCHAR(160) NOT NULL,
     target_field_id      NVARCHAR(120) NOT NULL,
-    effect_type          NVARCHAR(24)  NOT NULL CHECK (effect_type IN ('required', 'disabled', 'hidden', 'setValue', 'clearValue', 'customError', 'min', 'max', 'pattern')),
+    effect_type          NVARCHAR(24)  NOT NULL CHECK (effect_type IN ('required', 'optional', 'disabled', 'readonly', 'hidden', 'setValue', 'clearValue', 'customError', 'warning', 'min', 'max', 'minLength', 'maxLength', 'pattern')),
     effect_value         NVARCHAR(MAX) NULL,
     condition_expr_json  NVARCHAR(MAX) NOT NULL,
     english_summary      NVARCHAR(500) NOT NULL,
@@ -255,9 +280,12 @@ CREATE TABLE IF NOT EXISTS vr_rule_blocks (
   compare_field_id VARCHAR(120),
   combinator       VARCHAR(10)  CHECK (combinator IS NULL OR combinator IN ('AND', 'OR')),
   negate_flag      BOOLEAN      NOT NULL DEFAULT FALSE,
-  effect_type      VARCHAR(24)  CHECK (effect_type IS NULL OR effect_type IN ('required', 'disabled', 'hidden', 'setValue', 'clearValue', 'customError', 'min', 'max', 'pattern')),
+  effect_type      VARCHAR(24)  CHECK (effect_type IS NULL OR effect_type IN ('required', 'optional', 'disabled', 'readonly', 'hidden', 'setValue', 'clearValue', 'customError', 'warning', 'min', 'max', 'minLength', 'maxLength', 'pattern')),
   effect_value     TEXT,
   effect_message   VARCHAR(500),
+  else_effect_type VARCHAR(24),
+  else_effect_value TEXT,
+  else_effect_message VARCHAR(500),
   is_enabled       BOOLEAN      NOT NULL DEFAULT TRUE,
   priority         INTEGER      NOT NULL DEFAULT 100,
   only_if_empty    BOOLEAN      NOT NULL DEFAULT FALSE,
@@ -280,7 +308,7 @@ CREATE TABLE IF NOT EXISTS vr_compiled_rules (
   rule_set_key         VARCHAR(120) NOT NULL REFERENCES vr_rule_sets (rule_set_key) ON DELETE CASCADE,
   compiled_rule_id     VARCHAR(160) NOT NULL,
   target_field_id      VARCHAR(120) NOT NULL,
-  effect_type          VARCHAR(24)  NOT NULL CHECK (effect_type IN ('required', 'disabled', 'hidden', 'setValue', 'clearValue', 'customError', 'min', 'max', 'pattern')),
+  effect_type          VARCHAR(24)  NOT NULL CHECK (effect_type IN ('required', 'optional', 'disabled', 'readonly', 'hidden', 'setValue', 'clearValue', 'customError', 'warning', 'min', 'max', 'minLength', 'maxLength', 'pattern')),
   effect_value         TEXT,
   condition_expr_json  JSONB        NOT NULL,
   english_summary      VARCHAR(500) NOT NULL,
@@ -320,6 +348,9 @@ CREATE TABLE IF NOT EXISTS vr_rule_blocks (
   effect_type      VARCHAR(24)  NULL,
   effect_value     TEXT         NULL,
   effect_message   VARCHAR(500) NULL,
+  else_effect_type VARCHAR(24)  NULL,
+  else_effect_value TEXT        NULL,
+  else_effect_message VARCHAR(500) NULL,
   is_enabled       TINYINT(1)   NOT NULL DEFAULT 1,
   priority         INT          NOT NULL DEFAULT 100,
   only_if_empty    TINYINT(1)   NOT NULL DEFAULT 0,
@@ -376,6 +407,13 @@ function buildUpsertBlock(doc: ValidationRuleDocument, dialect: SqlRuleDialect, 
         ? ''
         : null;
     const effMsg = n.effect?.message ?? null;
+    const elseEffType = n.effect?.elseEffectType ?? null;
+    const elseEffVal = elseEffType && VALUE_CARRYING_EFFECTS.has(elseEffType)
+      ? (n.effect!.elseSetValue ?? '')
+      : elseEffType === 'clearValue'
+        ? ''
+        : null;
+    const elseEffMsg = n.effect?.elseMessage ?? null;
     const isEnabled = n.effect?.enabled === false ? 0 : 1;
     const priority = typeof n.effect?.priority === 'number' ? Math.round(n.effect.priority) : 100;
     const onlyIfEmpty = n.effect?.onlyIfEmpty ? 1 : 0;
@@ -394,6 +432,9 @@ function buildUpsertBlock(doc: ValidationRuleDocument, dialect: SqlRuleDialect, 
       effType,
       effVal,
       effMsg,
+      elseEffType,
+      elseEffVal,
+      elseEffMsg,
       isEnabled,
       priority,
       onlyIfEmpty,
@@ -442,18 +483,18 @@ function buildUpsertBlock(doc: ValidationRuleDocument, dialect: SqlRuleDialect, 
       const valuesSql = blockRows
         .map(
           b =>
-            `  (${keySql}, ${sqlStr(b.id)}, ${sqlStr(b.kind)}, ${b.fieldId ? sqlStr(b.fieldId) : 'NULL'}, ${b.op ? sqlStr(b.op) : 'NULL'}, ${b.val !== null ? sqlStr(b.val) : 'NULL'}, ${b.compareMode ? sqlStr(b.compareMode) : 'NULL'}, ${b.compareFieldId ? sqlStr(b.compareFieldId) : 'NULL'}, ${b.comb ? sqlStr(b.comb) : 'NULL'}, ${b.neg}, ${b.effType ? sqlStr(b.effType) : 'NULL'}, ${b.effVal !== null ? sqlStr(b.effVal) : 'NULL'}, ${b.effMsg ? sqlStr(b.effMsg) : 'NULL'}, ${b.isEnabled}, ${b.priority}, ${b.onlyIfEmpty}, ${b.resetOnFalse}, ${b.label ? sqlStr(b.label) : 'NULL'}, ${b.x}, ${b.y})`
+            `  (${keySql}, ${sqlStr(b.id)}, ${sqlStr(b.kind)}, ${b.fieldId ? sqlStr(b.fieldId) : 'NULL'}, ${b.op ? sqlStr(b.op) : 'NULL'}, ${b.val !== null ? sqlStr(b.val) : 'NULL'}, ${b.compareMode ? sqlStr(b.compareMode) : 'NULL'}, ${b.compareFieldId ? sqlStr(b.compareFieldId) : 'NULL'}, ${b.comb ? sqlStr(b.comb) : 'NULL'}, ${b.neg}, ${b.effType ? sqlStr(b.effType) : 'NULL'}, ${b.effVal !== null ? sqlStr(b.effVal) : 'NULL'}, ${b.effMsg ? sqlStr(b.effMsg) : 'NULL'}, ${b.elseEffType ? sqlStr(b.elseEffType) : 'NULL'}, ${b.elseEffVal !== null ? sqlStr(b.elseEffVal) : 'NULL'}, ${b.elseEffMsg ? sqlStr(b.elseEffMsg) : 'NULL'}, ${b.isEnabled}, ${b.priority}, ${b.onlyIfEmpty}, ${b.resetOnFalse}, ${b.label ? sqlStr(b.label) : 'NULL'}, ${b.x}, ${b.y})`
         )
         .join(',\n');
       lines.push(
         `MERGE INTO dbo.vr_rule_blocks AS target`,
-        `USING (VALUES\n${valuesSql}\n) AS src (rule_set_key, block_id, block_kind, field_id, operator, compare_value, compare_mode, compare_field_id, combinator, negate_flag, effect_type, effect_value, effect_message, is_enabled, priority, only_if_empty, reset_on_false, label, pos_x, pos_y)`,
+        `USING (VALUES\n${valuesSql}\n) AS src (rule_set_key, block_id, block_kind, field_id, operator, compare_value, compare_mode, compare_field_id, combinator, negate_flag, effect_type, effect_value, effect_message, else_effect_type, else_effect_value, else_effect_message, is_enabled, priority, only_if_empty, reset_on_false, label, pos_x, pos_y)`,
         `ON target.rule_set_key = src.rule_set_key AND target.block_id = src.block_id`,
         `WHEN MATCHED THEN`,
-        `  UPDATE SET block_kind = src.block_kind, field_id = src.field_id, operator = src.operator, compare_value = src.compare_value, compare_mode = src.compare_mode, compare_field_id = src.compare_field_id, combinator = src.combinator, negate_flag = src.negate_flag, effect_type = src.effect_type, effect_value = src.effect_value, effect_message = src.effect_message, is_enabled = src.is_enabled, priority = src.priority, only_if_empty = src.only_if_empty, reset_on_false = src.reset_on_false, label = src.label, pos_x = src.pos_x, pos_y = src.pos_y`,
+        `  UPDATE SET block_kind = src.block_kind, field_id = src.field_id, operator = src.operator, compare_value = src.compare_value, compare_mode = src.compare_mode, compare_field_id = src.compare_field_id, combinator = src.combinator, negate_flag = src.negate_flag, effect_type = src.effect_type, effect_value = src.effect_value, effect_message = src.effect_message, else_effect_type = src.else_effect_type, else_effect_value = src.else_effect_value, else_effect_message = src.else_effect_message, is_enabled = src.is_enabled, priority = src.priority, only_if_empty = src.only_if_empty, reset_on_false = src.reset_on_false, label = src.label, pos_x = src.pos_x, pos_y = src.pos_y`,
         `WHEN NOT MATCHED THEN`,
-        `  INSERT (rule_set_key, block_id, block_kind, field_id, operator, compare_value, compare_mode, compare_field_id, combinator, negate_flag, effect_type, effect_value, effect_message, is_enabled, priority, only_if_empty, reset_on_false, label, pos_x, pos_y)`,
-        `  VALUES (src.rule_set_key, src.block_id, src.block_kind, src.field_id, src.operator, src.compare_value, src.compare_mode, src.compare_field_id, src.combinator, src.negate_flag, src.effect_type, src.effect_value, src.effect_message, src.is_enabled, src.priority, src.only_if_empty, src.reset_on_false, src.label, src.pos_x, src.pos_y);`
+        `  INSERT (rule_set_key, block_id, block_kind, field_id, operator, compare_value, compare_mode, compare_field_id, combinator, negate_flag, effect_type, effect_value, effect_message, else_effect_type, else_effect_value, else_effect_message, is_enabled, priority, only_if_empty, reset_on_false, label, pos_x, pos_y)`,
+        `  VALUES (src.rule_set_key, src.block_id, src.block_kind, src.field_id, src.operator, src.compare_value, src.compare_mode, src.compare_field_id, src.combinator, src.negate_flag, src.effect_type, src.effect_value, src.effect_message, src.else_effect_type, src.else_effect_value, src.else_effect_message, src.is_enabled, src.priority, src.only_if_empty, src.reset_on_false, src.label, src.pos_x, src.pos_y);`
       );
     }
 
@@ -539,18 +580,20 @@ function buildUpsertBlock(doc: ValidationRuleDocument, dialect: SqlRuleDialect, 
       const vals = blockRows
         .map(
           b =>
-            `  (${keySql}, ${sqlStr(b.id)}, ${sqlStr(b.kind)}, ${b.fieldId ? sqlStr(b.fieldId) : 'NULL'}, ${b.op ? sqlStr(b.op) : 'NULL'}, ${b.val !== null ? sqlStr(b.val) : 'NULL'}, ${b.compareMode ? sqlStr(b.compareMode) : 'NULL'}, ${b.compareFieldId ? sqlStr(b.compareFieldId) : 'NULL'}, ${b.comb ? sqlStr(b.comb) : 'NULL'}, ${b.neg ? 'TRUE' : 'FALSE'}, ${b.effType ? sqlStr(b.effType) : 'NULL'}, ${b.effVal !== null ? sqlStr(b.effVal) : 'NULL'}, ${b.effMsg ? sqlStr(b.effMsg) : 'NULL'}, ${b.isEnabled ? 'TRUE' : 'FALSE'}, ${b.priority}, ${b.onlyIfEmpty ? 'TRUE' : 'FALSE'}, ${b.resetOnFalse ? 'TRUE' : 'FALSE'}, ${b.label ? sqlStr(b.label) : 'NULL'}, ${b.x}, ${b.y})`
+            `  (${keySql}, ${sqlStr(b.id)}, ${sqlStr(b.kind)}, ${b.fieldId ? sqlStr(b.fieldId) : 'NULL'}, ${b.op ? sqlStr(b.op) : 'NULL'}, ${b.val !== null ? sqlStr(b.val) : 'NULL'}, ${b.compareMode ? sqlStr(b.compareMode) : 'NULL'}, ${b.compareFieldId ? sqlStr(b.compareFieldId) : 'NULL'}, ${b.comb ? sqlStr(b.comb) : 'NULL'}, ${b.neg ? 'TRUE' : 'FALSE'}, ${b.effType ? sqlStr(b.effType) : 'NULL'}, ${b.effVal !== null ? sqlStr(b.effVal) : 'NULL'}, ${b.effMsg ? sqlStr(b.effMsg) : 'NULL'}, ${b.elseEffType ? sqlStr(b.elseEffType) : 'NULL'}, ${b.elseEffVal !== null ? sqlStr(b.elseEffVal) : 'NULL'}, ${b.elseEffMsg ? sqlStr(b.elseEffMsg) : 'NULL'}, ${b.isEnabled ? 'TRUE' : 'FALSE'}, ${b.priority}, ${b.onlyIfEmpty ? 'TRUE' : 'FALSE'}, ${b.resetOnFalse ? 'TRUE' : 'FALSE'}, ${b.label ? sqlStr(b.label) : 'NULL'}, ${b.x}, ${b.y})`
         )
         .join(',\n');
       lines.push(
         ``,
-        `INSERT INTO vr_rule_blocks (rule_set_key, block_id, block_kind, field_id, operator, compare_value, compare_mode, compare_field_id, combinator, negate_flag, effect_type, effect_value, effect_message, is_enabled, priority, only_if_empty, reset_on_false, label, pos_x, pos_y)`,
+        `INSERT INTO vr_rule_blocks (rule_set_key, block_id, block_kind, field_id, operator, compare_value, compare_mode, compare_field_id, combinator, negate_flag, effect_type, effect_value, effect_message, else_effect_type, else_effect_value, else_effect_message, is_enabled, priority, only_if_empty, reset_on_false, label, pos_x, pos_y)`,
         `VALUES\n${vals}`,
         `ON CONFLICT (rule_set_key, block_id) DO UPDATE SET`,
         `  block_kind = EXCLUDED.block_kind, field_id = EXCLUDED.field_id, operator = EXCLUDED.operator,`,
         `  compare_value = EXCLUDED.compare_value, compare_mode = EXCLUDED.compare_mode, compare_field_id = EXCLUDED.compare_field_id,`,
         `  combinator = EXCLUDED.combinator, negate_flag = EXCLUDED.negate_flag, effect_type = EXCLUDED.effect_type,`,
-        `  effect_value = EXCLUDED.effect_value, effect_message = EXCLUDED.effect_message, is_enabled = EXCLUDED.is_enabled,`,
+        `  effect_value = EXCLUDED.effect_value, effect_message = EXCLUDED.effect_message,`,
+        `  else_effect_type = EXCLUDED.else_effect_type, else_effect_value = EXCLUDED.else_effect_value, else_effect_message = EXCLUDED.else_effect_message,`,
+        `  is_enabled = EXCLUDED.is_enabled,`,
         `  priority = EXCLUDED.priority, only_if_empty = EXCLUDED.only_if_empty, reset_on_false = EXCLUDED.reset_on_false,`,
         `  label = EXCLUDED.label, pos_x = EXCLUDED.pos_x, pos_y = EXCLUDED.pos_y;`
       );
@@ -631,18 +674,20 @@ function buildUpsertBlock(doc: ValidationRuleDocument, dialect: SqlRuleDialect, 
     const vals = blockRows
       .map(
         b =>
-          `  (${keySql}, ${sqlStr(b.id)}, ${sqlStr(b.kind)}, ${b.fieldId ? sqlStr(b.fieldId) : 'NULL'}, ${b.op ? sqlStr(b.op) : 'NULL'}, ${b.val !== null ? sqlStr(b.val) : 'NULL'}, ${b.compareMode ? sqlStr(b.compareMode) : 'NULL'}, ${b.compareFieldId ? sqlStr(b.compareFieldId) : 'NULL'}, ${b.comb ? sqlStr(b.comb) : 'NULL'}, ${b.neg}, ${b.effType ? sqlStr(b.effType) : 'NULL'}, ${b.effVal !== null ? sqlStr(b.effVal) : 'NULL'}, ${b.effMsg ? sqlStr(b.effMsg) : 'NULL'}, ${b.isEnabled}, ${b.priority}, ${b.onlyIfEmpty}, ${b.resetOnFalse}, ${b.label ? sqlStr(b.label) : 'NULL'}, ${b.x}, ${b.y})`
+          `  (${keySql}, ${sqlStr(b.id)}, ${sqlStr(b.kind)}, ${b.fieldId ? sqlStr(b.fieldId) : 'NULL'}, ${b.op ? sqlStr(b.op) : 'NULL'}, ${b.val !== null ? sqlStr(b.val) : 'NULL'}, ${b.compareMode ? sqlStr(b.compareMode) : 'NULL'}, ${b.compareFieldId ? sqlStr(b.compareFieldId) : 'NULL'}, ${b.comb ? sqlStr(b.comb) : 'NULL'}, ${b.neg}, ${b.effType ? sqlStr(b.effType) : 'NULL'}, ${b.effVal !== null ? sqlStr(b.effVal) : 'NULL'}, ${b.effMsg ? sqlStr(b.effMsg) : 'NULL'}, ${b.elseEffType ? sqlStr(b.elseEffType) : 'NULL'}, ${b.elseEffVal !== null ? sqlStr(b.elseEffVal) : 'NULL'}, ${b.elseEffMsg ? sqlStr(b.elseEffMsg) : 'NULL'}, ${b.isEnabled}, ${b.priority}, ${b.onlyIfEmpty}, ${b.resetOnFalse}, ${b.label ? sqlStr(b.label) : 'NULL'}, ${b.x}, ${b.y})`
       )
       .join(',\n');
     lines.push(
       ``,
-      `INSERT INTO vr_rule_blocks (rule_set_key, block_id, block_kind, field_id, operator, compare_value, compare_mode, compare_field_id, combinator, negate_flag, effect_type, effect_value, effect_message, is_enabled, priority, only_if_empty, reset_on_false, label, pos_x, pos_y)`,
+      `INSERT INTO vr_rule_blocks (rule_set_key, block_id, block_kind, field_id, operator, compare_value, compare_mode, compare_field_id, combinator, negate_flag, effect_type, effect_value, effect_message, else_effect_type, else_effect_value, else_effect_message, is_enabled, priority, only_if_empty, reset_on_false, label, pos_x, pos_y)`,
       `VALUES\n${vals}`,
       `ON DUPLICATE KEY UPDATE`,
       `  block_kind = VALUES(block_kind), field_id = VALUES(field_id), operator = VALUES(operator),`,
       `  compare_value = VALUES(compare_value), compare_mode = VALUES(compare_mode), compare_field_id = VALUES(compare_field_id),`,
       `  combinator = VALUES(combinator), negate_flag = VALUES(negate_flag), effect_type = VALUES(effect_type),`,
-      `  effect_value = VALUES(effect_value), effect_message = VALUES(effect_message), is_enabled = VALUES(is_enabled),`,
+      `  effect_value = VALUES(effect_value), effect_message = VALUES(effect_message),`,
+      `  else_effect_type = VALUES(else_effect_type), else_effect_value = VALUES(else_effect_value), else_effect_message = VALUES(else_effect_message),`,
+      `  is_enabled = VALUES(is_enabled),`,
       `  priority = VALUES(priority), only_if_empty = VALUES(only_if_empty), reset_on_false = VALUES(reset_on_false),`,
       `  label = VALUES(label), pos_x = VALUES(pos_x), pos_y = VALUES(pos_y);`
     );
@@ -777,6 +822,9 @@ BEGIN
       rb.effect_type,
       rb.effect_value,
       rb.effect_message,
+      rb.else_effect_type,
+      rb.else_effect_value,
+      rb.else_effect_message,
       rb.is_enabled,
       rb.priority,
       rb.only_if_empty,
@@ -882,6 +930,9 @@ AS $$
           'effectType', rb.effect_type,
           'setValue', rb.effect_value,
           'message', rb.effect_message,
+          'elseEffectType', rb.else_effect_type,
+          'elseSetValue', rb.else_effect_value,
+          'elseMessage', rb.else_effect_message,
           'enabled', rb.is_enabled,
           'priority', rb.priority,
           'onlyIfEmpty', rb.only_if_empty,
@@ -985,6 +1036,9 @@ BEGIN
       rb.effect_type,
       rb.effect_value,
       rb.effect_message,
+      rb.else_effect_type,
+      rb.else_effect_value,
+      rb.else_effect_message,
       rb.is_enabled,
       rb.priority,
       rb.only_if_empty,
@@ -1101,13 +1155,14 @@ export type RuleFieldType =
   | 'array'
   | 'object';
 export type RuleOperator =
-  | 'equals' | 'notEquals' | 'in' | 'notIn' | 'contains'
-  | 'gt' | 'gte' | 'lt' | 'lte'
+  | 'equals' | 'notEquals' | 'in' | 'notIn' | 'contains' | 'notContains' | 'startsWith' | 'endsWith'
+  | 'gt' | 'gte' | 'lt' | 'lte' | 'between' | 'lengthGt' | 'lengthLt'
   | 'isEmpty' | 'isNotEmpty' | 'isTrue' | 'isFalse' | 'matchesRegex';
 export type RuleEffectKind =
-  | 'required' | 'disabled' | 'hidden' | 'setValue' | 'clearValue' | 'customError' | 'min' | 'max' | 'pattern';
+  | 'required' | 'optional' | 'disabled' | 'readonly' | 'hidden' | 'setValue' | 'clearValue'
+  | 'customError' | 'warning' | 'min' | 'max' | 'minLength' | 'maxLength' | 'pattern';
 export type ValidationBlockKind = 'condition' | 'group' | 'effect' | 'target';
-export type ValidationErrorKind = 'required' | 'min' | 'max' | 'pattern' | 'customError';
+export type ValidationErrorKind = 'required' | 'min' | 'max' | 'minLength' | 'maxLength' | 'pattern' | 'customError';
 
 export interface RuleFieldDef {
   id: string;
@@ -1128,7 +1183,18 @@ export interface ValidationBlockNode {
   y: number;
   condition?: { fieldId: string; operator: RuleOperator; value: string; compareMode?: 'constant' | 'field'; compareFieldId?: string };
   group?: { combinator: 'AND' | 'OR'; negate?: boolean; label?: string };
-  effect?: { effectType: RuleEffectKind; setValue?: string; message?: string; enabled?: boolean; priority?: number; onlyIfEmpty?: boolean; resetOnFalse?: boolean };
+  effect?: {
+    effectType: RuleEffectKind;
+    setValue?: string;
+    message?: string;
+    enabled?: boolean;
+    priority?: number;
+    onlyIfEmpty?: boolean;
+    resetOnFalse?: boolean;
+    elseEffectType?: RuleEffectKind;
+    elseSetValue?: string;
+    elseMessage?: string;
+  };
   target?: { fieldId: string };
 }
 
@@ -1168,6 +1234,7 @@ export interface FieldRuleState {
   fieldId: string;
   required: boolean;
   disabled: boolean;
+  readonly: boolean;
   hidden: boolean;
   hasValueOverride: boolean;
   assignedValue?: unknown;
@@ -1177,13 +1244,19 @@ export interface FieldRuleState {
   maxValue?: number;
   minBound?: string;
   maxBound?: string;
+  minLength?: number;
+  maxLength?: number;
   requiredMessage?: string;
   minMessage?: string;
   maxMessage?: string;
+  minLengthMessage?: string;
+  maxLengthMessage?: string;
   patternMessage?: string;
   otherLabel?: string;
   pattern?: string;
+  patterns?: Array<{ regex: string; message?: string }>;
   customErrors: string[];
+  warnings: string[];
   validationErrors?: string[];
   structuredErrors?: Array<{ kind: ValidationErrorKind; message: string }>;
   messages: string[];
@@ -1197,8 +1270,10 @@ export interface RuleEvaluationResult {
   hiddenFields: Record<string, boolean>;
   requiredFields: Record<string, boolean>;
   disabledFields: Record<string, boolean>;
+  readonlyFields: Record<string, boolean>;
   assignedValues: Record<string, unknown>;
   messages: Record<string, string[]>;
+  warnings: Record<string, string[]>;
   passLimitReached?: boolean;
 }
 ${presetBlock}
@@ -1209,10 +1284,16 @@ const OPERATOR_ALLOWED_TYPES: Partial<Record<RuleOperator, RuleFieldType[]>> = {
   in: ['string', 'enum', 'number', 'integer', 'decimal', 'date', 'datetime', 'time', 'guid', 'array'],
   notIn: ['string', 'enum', 'number', 'integer', 'decimal', 'date', 'datetime', 'time', 'guid', 'array'],
   contains: ['string', 'enum', 'guid', 'array', 'object'],
+  notContains: ['string', 'enum', 'guid', 'array', 'object'],
+  startsWith: ['string', 'enum', 'guid'],
+  endsWith: ['string', 'enum', 'guid'],
   gt: ['number', 'integer', 'decimal', 'date', 'datetime', 'time'],
   gte: ['number', 'integer', 'decimal', 'date', 'datetime', 'time'],
   lt: ['number', 'integer', 'decimal', 'date', 'datetime', 'time'],
   lte: ['number', 'integer', 'decimal', 'date', 'datetime', 'time'],
+  between: ['number', 'integer', 'decimal', 'date', 'datetime', 'time'],
+  lengthGt: ['string', 'guid', 'array'],
+  lengthLt: ['string', 'guid', 'array'],
   isTrue: ['boolean'],
   isFalse: ['boolean'],
   matchesRegex: ['string', 'guid'],
@@ -1638,9 +1719,19 @@ export class ${className} {
     const hiddenFields: Record<string, boolean> = {};
     const requiredFields: Record<string, boolean> = {};
     const disabledFields: Record<string, boolean> = {};
+    const readonlyFields: Record<string, boolean> = {};
     const assignedValues: Record<string, unknown> = {};
     const messages: Record<string, string[]> = {};
+    const warnings: Record<string, string[]> = {};
     let passLimitReached = false;
+
+    const parseBoundNum = (field: RuleFieldDef | undefined, bound: string): number | null => {
+      const ft = field?.type;
+      if (ft === 'date') return parseDateYmdMs(bound);
+      if (ft === 'datetime') return parseDateTimeMs(bound);
+      if (ft === 'time') return parseTimeMs(bound);
+      return parseLocaleNumber(bound);
+    };
 
     for (let pass = 0; pass < MAX_EVAL_PASSES; pass++) {
       nodeStates = {};
@@ -1655,7 +1746,8 @@ export class ${className} {
 
         let result = false;
         if (node.kind === 'condition' && node.condition) {
-          result = this.evalCondition(node.condition, effectiveValues, fieldById.get(node.condition.fieldId));
+          const cmpF = node.condition.compareMode === 'field' && node.condition.compareFieldId ? fieldById.get(node.condition.compareFieldId) : undefined;
+          result = this.evalCondition(node.condition, effectiveValues, fieldById.get(node.condition.fieldId), cmpF);
         } else if (node.kind === 'group' && node.group) {
           if (parents.length > 0) {
             const base = node.group.combinator === 'AND'
@@ -1678,24 +1770,48 @@ export class ${className} {
       for (const f of doc.fields) {
         const req = Boolean(f.required);
         fieldStates[f.id] = {
-          fieldId: f.id, required: req, disabled: false, hidden: false, hasValueOverride: false,
-          customErrors: [], validationErrors: [], structuredErrors: [], messages: [], conflict: false,
+          fieldId: f.id, required: req, disabled: false, readonly: false, hidden: false, hasValueOverride: false,
+          customErrors: [], warnings: [], patterns: [], validationErrors: [], structuredErrors: [], messages: [], conflict: false,
         };
         requiredFields[f.id] = req;
         disabledFields[f.id] = false;
+        readonlyFields[f.id] = false;
         hiddenFields[f.id] = false;
         delete assignedValues[f.id];
         messages[f.id] = [];
+        warnings[f.id] = [];
       }
 
       const customErrEntries = new Map<string, Array<{ raw: string; otherLabel: string }>>();
       const nextEffectiveValues: Record<string, unknown> = { ...rawValues };
-      const sortedEffects = doc.nodes
-        .filter(n => n.kind === 'effect' && Boolean(n.effect) && nodeStates[n.id])
-        .sort((a, b) => (a.effect?.priority ?? 100) - (b.effect?.priority ?? 100));
+      const firingEffects: Array<{
+        node: ValidationBlockNode;
+        effectType: RuleEffectKind;
+        setValue?: string;
+        message?: string;
+        onlyIfEmpty?: boolean;
+        resetOnFalse?: boolean;
+        priority: number;
+      }> = [];
+      for (const n of doc.nodes) {
+        if (n.kind !== 'effect' || !n.effect || n.effect.enabled === false) continue;
+        const prio = n.effect.priority ?? 100;
+        if (nodeStates[n.id]) {
+          firingEffects.push({
+            node: n, effectType: n.effect.effectType, setValue: n.effect.setValue, message: n.effect.message,
+            onlyIfEmpty: n.effect.onlyIfEmpty, resetOnFalse: n.effect.resetOnFalse, priority: prio,
+          });
+        } else if ((incoming.get(n.id)?.length ?? 0) > 0 && n.effect.elseEffectType) {
+          firingEffects.push({
+            node: n, effectType: n.effect.elseEffectType, setValue: n.effect.elseSetValue, message: n.effect.elseMessage,
+            onlyIfEmpty: n.effect.onlyIfEmpty, resetOnFalse: n.effect.resetOnFalse, priority: prio,
+          });
+        }
+      }
+      firingEffects.sort((a, b) => a.priority - b.priority);
 
-      for (const n of sortedEffects) {
-        if (!n.effect) continue;
+      for (const effEntry of firingEffects) {
+        const n = effEntry.node;
         const targets = doc.edges
           .filter(e => e.fromNodeId === n.id)
           .map(e => nodeById.get(e.toNodeId))
@@ -1705,64 +1821,125 @@ export class ${className} {
           const fid = t.target!.fieldId;
           const targetField = fieldById.get(fid);
           const st = fieldStates[fid] ?? (fieldStates[fid] = {
-            fieldId: fid, required: false, disabled: false, hidden: false, hasValueOverride: false,
-            customErrors: [], validationErrors: [], structuredErrors: [], messages: [], conflict: false,
+            fieldId: fid, required: false, disabled: false, readonly: false, hidden: false, hasValueOverride: false,
+            customErrors: [], warnings: [], patterns: [], validationErrors: [], structuredErrors: [], messages: [], conflict: false,
           });
           const otherLabel = resolveOtherLabel(n.id, fid);
           if (!st.otherLabel && otherLabel) st.otherLabel = otherLabel;
+          const kind = effEntry.effectType;
+          const rawSet = effEntry.setValue;
+          const rawMsg = effEntry.message;
 
-          if (n.effect.effectType === 'required') {
+          if (kind === 'required') {
             st.required = requiredFields[fid] = true;
-            if (n.effect.message?.trim()) st.requiredMessage = n.effect.message.trim();
+            if (rawMsg?.trim()) st.requiredMessage = rawMsg.trim();
           }
-          if (n.effect.effectType === 'disabled') st.disabled = disabledFields[fid] = true;
-          if (n.effect.effectType === 'hidden') st.hidden = hiddenFields[fid] = true;
-          if (n.effect.effectType === 'min' && n.effect.setValue !== undefined && n.effect.setValue.trim() !== '') {
-            st.minBound = n.effect.setValue.trim();
-            const minN = parseLocaleNumber(st.minBound);
-            if (minN !== null) st.minValue = minN;
-            if (n.effect.message?.trim()) st.minMessage = n.effect.message.trim();
+          if (kind === 'optional') {
+            st.required = requiredFields[fid] = false;
+            st.requiredMessage = undefined;
           }
-          if (n.effect.effectType === 'max' && n.effect.setValue !== undefined && n.effect.setValue.trim() !== '') {
-            st.maxBound = n.effect.setValue.trim();
-            const maxN = parseLocaleNumber(st.maxBound);
-            if (maxN !== null) st.maxValue = maxN;
-            if (n.effect.message?.trim()) st.maxMessage = n.effect.message.trim();
+          if (kind === 'disabled') st.disabled = disabledFields[fid] = true;
+          if (kind === 'readonly') st.readonly = readonlyFields[fid] = true;
+          if (kind === 'hidden') st.hidden = hiddenFields[fid] = true;
+          if (kind === 'min' && rawSet !== undefined && rawSet.trim() !== '') {
+            const cand = rawSet.trim();
+            const candC = parseBoundNum(targetField, cand);
+            const curC = st.minBound !== undefined ? parseBoundNum(targetField, st.minBound) : null;
+            if (st.minBound === undefined || (candC !== null && (curC === null || candC > curC))) {
+              st.minBound = cand;
+              const minN = parseLocaleNumber(cand);
+              if (minN !== null) st.minValue = minN;
+              if (rawMsg?.trim()) st.minMessage = rawMsg.trim();
+            }
           }
-          if (n.effect.effectType === 'pattern' && n.effect.setValue) {
-            st.pattern = n.effect.setValue;
-            if (n.effect.message?.trim()) st.patternMessage = n.effect.message.trim();
+          if (kind === 'max' && rawSet !== undefined && rawSet.trim() !== '') {
+            const cand = rawSet.trim();
+            const candC = parseBoundNum(targetField, cand);
+            const curC = st.maxBound !== undefined ? parseBoundNum(targetField, st.maxBound) : null;
+            if (st.maxBound === undefined || (candC !== null && (curC === null || candC < curC))) {
+              st.maxBound = cand;
+              const maxN = parseLocaleNumber(cand);
+              if (maxN !== null) st.maxValue = maxN;
+              if (rawMsg?.trim()) st.maxMessage = rawMsg.trim();
+            }
           }
-          if (n.effect.effectType === 'customError') {
-            const errRaw = n.effect.message?.trim() || n.effect.setValue?.trim() || '';
+          if (kind === 'minLength' && rawSet !== undefined && rawSet.trim() !== '') {
+            const ln = parseLocaleNumber(rawSet.trim());
+            if (ln !== null) {
+              const intLen = Math.max(0, Math.trunc(ln));
+              if (st.minLength === undefined || intLen > st.minLength) {
+                st.minLength = intLen;
+                if (rawMsg?.trim()) st.minLengthMessage = rawMsg.trim();
+              }
+            }
+          }
+          if (kind === 'maxLength' && rawSet !== undefined && rawSet.trim() !== '') {
+            const ln = parseLocaleNumber(rawSet.trim());
+            if (ln !== null) {
+              const intLen = Math.max(0, Math.trunc(ln));
+              if (st.maxLength === undefined || intLen < st.maxLength) {
+                st.maxLength = intLen;
+                if (rawMsg?.trim()) st.maxLengthMessage = rawMsg.trim();
+              }
+            }
+          }
+          if (kind === 'pattern' && rawSet) {
+            const patMsg = rawMsg?.trim() || undefined;
+            if (!st.patterns) st.patterns = [];
+            if (!st.patterns.some(p => p.regex === rawSet)) st.patterns.push({ regex: rawSet, message: patMsg });
+            if (!st.pattern) {
+              st.pattern = rawSet;
+              if (patMsg) st.patternMessage = patMsg;
+            }
+          }
+          if (kind === 'customError') {
+            const errRaw = rawMsg?.trim() || rawSet?.trim() || '';
             const arr = customErrEntries.get(fid) ?? [];
             arr.push({ raw: errRaw, otherLabel });
             customErrEntries.set(fid, arr);
           }
-          if (n.effect.effectType === 'setValue') {
+          if (kind === 'warning') {
+            const warnRaw = rawMsg?.trim() || rawSet?.trim() || '';
+            if (warnRaw) {
+              const formattedWarn = formatMessageTemplate(warnRaw, warnRaw, {
+                label: targetField?.label ?? fid,
+                value: String(this.readFieldValue(nextEffectiveValues, fid) ?? ''),
+                otherLabel,
+              });
+              if (!st.warnings.includes(formattedWarn)) {
+                st.warnings.push(formattedWarn);
+                warnings[fid] = st.warnings;
+              }
+              if (!st.messages.includes(formattedWarn)) {
+                st.messages.push(formattedWarn);
+                messages[fid] = st.messages;
+              }
+            }
+          }
+          if (kind === 'setValue') {
             const rawCur = this.readFieldValue(rawValues, fid);
-            if (!n.effect.onlyIfEmpty || isEmptyValue(rawCur, targetField?.type)) {
-              const val = this.parseTypedValue(n.effect.setValue, targetField);
+            if (!effEntry.onlyIfEmpty || isEmptyValue(rawCur, targetField?.type)) {
+              const val = this.parseTypedValue(rawSet, targetField);
               st.hasValueOverride = true;
-              st.onlyIfEmpty = Boolean(n.effect.onlyIfEmpty);
-              st.resetOnFalse = Boolean(n.effect.resetOnFalse);
+              st.onlyIfEmpty = Boolean(effEntry.onlyIfEmpty);
+              st.resetOnFalse = Boolean(effEntry.resetOnFalse);
               st.assignedValue = val;
               assignedValues[fid] = val;
               nextEffectiveValues[fid] = val;
             }
           }
-          if (n.effect.effectType === 'clearValue') {
+          if (kind === 'clearValue') {
             const cleared = targetField?.type === 'boolean' ? false : targetField?.type === 'array' ? [] : targetField?.type === 'object' ? {} : '';
             st.hasValueOverride = true;
-            st.resetOnFalse = Boolean(n.effect.resetOnFalse);
+            st.resetOnFalse = Boolean(effEntry.resetOnFalse);
             st.assignedValue = cleared;
             assignedValues[fid] = cleared;
             nextEffectiveValues[fid] = cleared;
           }
-          if (n.effect.effectType !== 'customError' && n.effect.message?.trim()) {
-            const formatted = formatMessageTemplate(n.effect.message, n.effect.message, {
+          if (kind !== 'customError' && kind !== 'warning' && rawMsg?.trim()) {
+            const formatted = formatMessageTemplate(rawMsg, rawMsg, {
               label: targetField?.label ?? fid,
-              value: n.effect.setValue ?? String(this.readFieldValue(nextEffectiveValues, fid) ?? ''),
+              value: rawSet ?? String(this.readFieldValue(nextEffectiveValues, fid) ?? ''),
               otherLabel,
             });
             if (!st.messages.includes(formatted)) {
@@ -1802,13 +1979,32 @@ export class ${className} {
               message: formatMessageTemplate(st.maxMessage, this.defaultBoundMessage(tf, label, st.maxBound, 'max'), { label, value: st.maxBound, otherLabel: st.otherLabel }),
             });
           }
-          if (st.pattern && !emptyVal) {
-            if (!isSafeRegexPattern(st.pattern)) {
+          if ((st.minLength !== undefined || st.maxLength !== undefined) && !emptyVal) {
+            const isArr = tf?.type === 'array' || Array.isArray(fVal);
+            const actualLen = isArr ? normalizeArrayItems(fVal).length : String(fVal).length;
+            const unit = isArr ? 'items' : 'characters';
+            if (st.minLength !== undefined && actualLen < st.minLength) {
+              structured.push({
+                kind: 'minLength',
+                message: formatMessageTemplate(st.minLengthMessage, \`\${label} must have at least \${st.minLength} \${unit}.\`, { label, value: String(st.minLength), otherLabel: st.otherLabel }),
+              });
+            }
+            if (st.maxLength !== undefined && actualLen > st.maxLength) {
+              structured.push({
+                kind: 'maxLength',
+                message: formatMessageTemplate(st.maxLengthMessage, \`\${label} must have at most \${st.maxLength} \${unit}.\`, { label, value: String(st.maxLength), otherLabel: st.otherLabel }),
+              });
+            }
+          }
+          const patList = st.patterns?.length ? st.patterns : st.pattern ? [{ regex: st.pattern, message: st.patternMessage }] : [];
+          for (const pat of patList) {
+            if (emptyVal) continue;
+            if (!isSafeRegexPattern(pat.regex)) {
               structured.push({ kind: 'pattern', message: 'Invalid or unsafe regex pattern configured.' });
-            } else if (!new RegExp(st.pattern).test(String(fVal))) {
+            } else if (!new RegExp(pat.regex).test(String(fVal))) {
               structured.push({
                 kind: 'pattern',
-                message: formatMessageTemplate(st.patternMessage, \`\${label} does not match pattern /\${st.pattern}/.\`, { label, value: displayVal, otherLabel: st.otherLabel }),
+                message: formatMessageTemplate(pat.message ?? st.patternMessage, \`\${label} does not match pattern /\${pat.regex}/.\`, { label, value: displayVal, otherLabel: st.otherLabel }),
               });
             }
           }
@@ -1827,7 +2023,7 @@ export class ${className} {
       if (pass === MAX_EVAL_PASSES - 1) passLimitReached = true;
     }
 
-    return { nodeStates, fieldStates, hiddenFields, requiredFields, disabledFields, assignedValues, messages, ...(passLimitReached ? { passLimitReached: true } : {}) };
+    return { nodeStates, fieldStates, hiddenFields, requiredFields, disabledFields, readonlyFields, assignedValues, messages, warnings, ...(passLimitReached ? { passLimitReached: true } : {}) };
   }
 
   /** Resolves human-friendly error messages for a single control, combining active rule errors & Angular built-in validators cleanly. */
@@ -1975,8 +2171,25 @@ export class ${className} {
         const b = st.maxBound ?? String(st.maxValue);
         fns.push(c => (!isEmptyValue(c.value, fieldDef?.type) && this.isBoundViolated(fieldDef, c.value, b, 'max') ? { max: { max: b, actual: c.value } } : null));
       }
-      if (st.pattern) {
-        fns.push(isSafeRegexPattern(st.pattern) ? Validators.pattern(st.pattern) : () => ({ invalidPattern: st.pattern }));
+      if (st.minLength !== undefined) {
+        const minL = st.minLength;
+        fns.push(c => {
+          if (isEmptyValue(c.value, fieldDef?.type)) return null;
+          const actualLength = fieldDef?.type === 'array' || Array.isArray(c.value) ? normalizeArrayItems(c.value).length : String(c.value).length;
+          return actualLength < minL ? { minlength: { requiredLength: minL, actualLength } } : null;
+        });
+      }
+      if (st.maxLength !== undefined) {
+        const maxL = st.maxLength;
+        fns.push(c => {
+          if (isEmptyValue(c.value, fieldDef?.type)) return null;
+          const actualLength = fieldDef?.type === 'array' || Array.isArray(c.value) ? normalizeArrayItems(c.value).length : String(c.value).length;
+          return actualLength > maxL ? { maxlength: { requiredLength: maxL, actualLength } } : null;
+        });
+      }
+      const patList = st.patterns?.length ? st.patterns : st.pattern ? [{ regex: st.pattern }] : [];
+      for (const pat of patList) {
+        fns.push(isSafeRegexPattern(pat.regex) ? Validators.pattern(pat.regex) : () => ({ invalidPattern: pat.regex }));
       }
       if (st.customErrors.length > 0) {
         const errs = [...st.customErrors];
@@ -2124,11 +2337,13 @@ export class ${className} {
   private evalCondition(
     cond: NonNullable<ValidationBlockNode['condition']>,
     values: Record<string, unknown>,
-    field?: RuleFieldDef
+    field?: RuleFieldDef,
+    compareField?: RuleFieldDef
   ): boolean {
     if (field && !isOperatorCompatible(cond.operator, field.type)) return false;
     const actual = this.readFieldValue(values, cond.fieldId);
     const isFieldCompare = cond.compareMode === 'field' && Boolean(cond.compareFieldId);
+    const targetField = isFieldCompare ? (compareField ?? field) : field;
     const targetRaw = isFieldCompare ? this.readFieldValue(values, cond.compareFieldId!) : (cond.value ?? '');
     const actualBlank = isEmptyValue(actual, field?.type);
 
@@ -2140,7 +2355,7 @@ export class ${className} {
       case 'equals':
       case 'notEquals': {
         const pa = this.parseComparable(actual, field, false);
-        const pt = this.parseComparable(targetRaw, field, !isFieldCompare);
+        const pt = this.parseComparable(targetRaw, targetField, !isFieldCompare);
         let eq = false;
         if (pa.ok && pt.ok) {
           if (pa.kind === 'array' && Array.isArray(pa.val) && Array.isArray(pt.val)) {
@@ -2154,7 +2369,7 @@ export class ${className} {
       case 'in':
       case 'notIn': {
         const rawList = Array.isArray(targetRaw) ? targetRaw.map(String) : parseListConstant(String(targetRaw ?? ''));
-        const choices = rawList.map(c => this.parseComparable(c, field, !isFieldCompare)).filter(c => c.ok);
+        const choices = rawList.map(c => this.parseComparable(c, targetField, !isFieldCompare)).filter(c => c.ok);
         const pa = this.parseComparable(actual, field, false);
         let match = false;
         if (pa.ok && choices.length > 0) {
@@ -2165,26 +2380,62 @@ export class ${className} {
         }
         return cond.operator === 'in' ? match : !match;
       }
-      case 'contains': {
-        if (actualBlank || isEmptyValue(targetRaw)) return false;
+      case 'contains':
+      case 'notContains': {
+        if (isEmptyValue(targetRaw)) return false;
+        if (actualBlank) return cond.operator === 'notContains';
         const needle = String(targetRaw ?? '').trim().toLowerCase();
+        let has = false;
         if (field?.type === 'array' || Array.isArray(actual)) {
-          return normalizeArrayItems(actual).some(item => String(item).trim().toLowerCase().includes(needle));
+          has = normalizeArrayItems(actual).some(item => String(item).trim().toLowerCase().includes(needle));
+        } else if (field?.type === 'object' && typeof actual === 'object' && actual !== null) {
+          has = Object.keys(actual as object).some(k => k.toLowerCase() === needle) || JSON.stringify(actual).toLowerCase().includes(needle);
+        } else {
+          has = String(actual).trim().toLowerCase().includes(needle);
         }
-        if (field?.type === 'object' && typeof actual === 'object' && actual !== null) {
-          return Object.keys(actual as object).some(k => k.toLowerCase() === needle) || JSON.stringify(actual).toLowerCase().includes(needle);
-        }
-        return String(actual).trim().toLowerCase().includes(needle);
+        return cond.operator === 'contains' ? has : !has;
+      }
+      case 'startsWith':
+      case 'endsWith': {
+        if (actualBlank || isEmptyValue(targetRaw)) return false;
+        const hay = String(actual).trim().toLowerCase();
+        const needle = String(targetRaw ?? '').trim().toLowerCase();
+        return needle.length > 0 && (cond.operator === 'startsWith' ? hay.startsWith(needle) : hay.endsWith(needle));
       }
       case 'gt':
       case 'gte':
       case 'lt':
       case 'lte': {
         const ft = field?.type;
+        const tft = targetField?.type ?? ft;
         const a = ft === 'date' ? parseDateYmdMs(actual) : ft === 'datetime' ? parseDateTimeMs(actual) : ft === 'time' ? parseTimeMs(actual) : parseLocaleNumber(actual);
-        const b = ft === 'date' ? parseDateYmdMs(targetRaw) : ft === 'datetime' ? parseDateTimeMs(targetRaw) : ft === 'time' ? parseTimeMs(targetRaw) : parseLocaleNumber(targetRaw);
+        const b = tft === 'date' ? parseDateYmdMs(targetRaw) : tft === 'datetime' ? parseDateTimeMs(targetRaw) : tft === 'time' ? parseTimeMs(targetRaw) : parseLocaleNumber(targetRaw);
         if (a === null || b === null) return false;
         return cond.operator === 'gt' ? a > b : cond.operator === 'gte' ? a >= b : cond.operator === 'lt' ? a < b : a <= b;
+      }
+      case 'between': {
+        const ft = field?.type;
+        const rawStr = String(targetRaw ?? '').trim();
+        const parts = Array.isArray(targetRaw)
+          ? targetRaw
+          : rawStr.includes('..')
+            ? rawStr.split('..').map(p => p.trim()).filter(Boolean)
+            : /\\s+to\\s+/i.test(rawStr)
+              ? rawStr.split(/\\s+to\\s+/i).map(p => p.trim()).filter(Boolean)
+              : parseListConstant(rawStr);
+        if (parts.length < 2) return false;
+        const parseN = (v: unknown) => ft === 'date' ? parseDateYmdMs(v) : ft === 'datetime' ? parseDateTimeMs(v) : ft === 'time' ? parseTimeMs(v) : parseLocaleNumber(v);
+        const a = parseN(actual), b1 = parseN(parts[0]), b2 = parseN(parts[1]);
+        if (a === null || b1 === null || b2 === null) return false;
+        return a >= Math.min(b1, b2) && a <= Math.max(b1, b2);
+      }
+      case 'lengthGt':
+      case 'lengthLt': {
+        if (actualBlank) return false;
+        const len = field?.type === 'array' || Array.isArray(actual) ? normalizeArrayItems(actual).length : String(actual).length;
+        const tgtLen = parseLocaleNumber(targetRaw);
+        if (tgtLen === null) return false;
+        return cond.operator === 'lengthGt' ? len > tgtLen : len < tgtLen;
       }
       case 'matchesRegex': {
         const pat = String(targetRaw ?? '');
@@ -2382,8 +2633,10 @@ export class VrFieldRuleDirective implements Validator, OnChanges {
   @Input() vrRowIndex?: number;
   fieldId = '';
   readonly disabled = signal(false);
+  readonly readonly = signal(false);
   readonly hidden = signal(false);
   readonly required = signal(false);
+  readonly warnings = signal<string[]>([]);
   private onValidatorChange?: () => void;
   private controlRef: AbstractControl | null = null;
   private subscribedCtrl: AbstractControl | null = null;
@@ -2422,6 +2675,8 @@ export class VrFieldRuleDirective implements Validator, OnChanges {
       if (e.kind === 'required') out['required'] = true;
       else if (e.kind === 'min') out['min'] = e.message;
       else if (e.kind === 'max') out['max'] = e.message;
+      else if (e.kind === 'minLength') out['minlength'] = e.message;
+      else if (e.kind === 'maxLength') out['maxlength'] = e.message;
       else if (e.kind === 'pattern') out['pattern'] = e.message;
       else customMsgs.push(e.message);
     }
@@ -2445,9 +2700,12 @@ export class VrFieldRuleDirective implements Validator, OnChanges {
   syncStateDeferred(st: FieldRuleState | undefined, triggerRevalidate: boolean): void {
     if (!st) return;
     this.disabled.set(st.disabled);
+    this.readonly.set(st.readonly);
     this.hidden.set(st.hidden);
     this.required.set(st.required);
+    this.warnings.set(st.warnings ?? []);
     this.renderer.setProperty(this.el.nativeElement, 'disabled', st.disabled);
+    this.renderer.setProperty(this.el.nativeElement, 'readOnly', st.readonly);
     this.renderer.setProperty(this.el.nativeElement, 'hidden', st.hidden);
     const ctrl = this.controlRef;
     if (ctrl) {
@@ -2524,27 +2782,43 @@ function astToCSharpExpr(
     case 'isFalse':
       return `!EqualsTrue(${lhs})`;
     case 'equals':
-      return fType === 'number' || fType === 'integer'
+      return fType === 'number' || fType === 'integer' || fType === 'decimal'
         ? `CompareDec(${lhs}, ${rhsExpr}) == 0`
-        : `TextEq(${lhs}, ${rhsExpr})`;
+        : fType === 'date' || fType === 'datetime'
+          ? `CompareDate(${lhs}, ${rhsExpr}) == 0`
+          : `TextEq(${lhs}, ${rhsExpr})`;
     case 'notEquals':
-      return fType === 'number' || fType === 'integer'
+      return fType === 'number' || fType === 'integer' || fType === 'decimal'
         ? `CompareDec(${lhs}, ${rhsExpr}) != 0`
-        : `!TextEq(${lhs}, ${rhsExpr})`;
+        : fType === 'date' || fType === 'datetime'
+          ? `CompareDate(${lhs}, ${rhsExpr}) != 0`
+          : `!TextEq(${lhs}, ${rhsExpr})`;
     case 'in':
       return `MatchesList(${lhs}, ${rhsExpr})`;
     case 'notIn':
       return `!MatchesList(${lhs}, ${rhsExpr})`;
     case 'contains':
       return `ContainsText(${lhs}, ${rhsExpr})`;
+    case 'notContains':
+      return `!ContainsText(${lhs}, ${rhsExpr})`;
+    case 'startsWith':
+      return `StartsText(${lhs}, ${rhsExpr})`;
+    case 'endsWith':
+      return `EndsText(${lhs}, ${rhsExpr})`;
     case 'gt':
-      return `CompareDec(${lhs}, ${rhsExpr}) > 0`;
+      return fType === 'date' || fType === 'datetime' ? `CompareDate(${lhs}, ${rhsExpr}) > 0` : `CompareDec(${lhs}, ${rhsExpr}) > 0`;
     case 'gte':
-      return `CompareDec(${lhs}, ${rhsExpr}) >= 0`;
+      return fType === 'date' || fType === 'datetime' ? `CompareDate(${lhs}, ${rhsExpr}) >= 0` : `CompareDec(${lhs}, ${rhsExpr}) >= 0`;
     case 'lt':
-      return `CompareDec(${lhs}, ${rhsExpr}) < 0`;
+      return fType === 'date' || fType === 'datetime' ? `CompareDate(${lhs}, ${rhsExpr}) < 0` : `CompareDec(${lhs}, ${rhsExpr}) < 0`;
     case 'lte':
-      return `CompareDec(${lhs}, ${rhsExpr}) <= 0`;
+      return fType === 'date' || fType === 'datetime' ? `CompareDate(${lhs}, ${rhsExpr}) <= 0` : `CompareDec(${lhs}, ${rhsExpr}) <= 0`;
+    case 'between':
+      return fType === 'date' || fType === 'datetime' ? `IsBetweenDate(${lhs}, ${rhsExpr})` : `IsBetweenDec(${lhs}, ${rhsExpr})`;
+    case 'lengthGt':
+      return `(!IsBlank(${lhs}) && GetLen(${lhs}) > ParseIntSafe(${rhsExpr}))`;
+    case 'lengthLt':
+      return `(!IsBlank(${lhs}) && GetLen(${lhs}) < ParseIntSafe(${rhsExpr}))`;
     case 'matchesRegex':
       return `(!IsBlank(${lhs}) && Regex.IsMatch(${lhs}?.ToString() ?? "", ${rhsExpr}))`;
     default:
@@ -2574,7 +2848,20 @@ export function generateServerValidatorCode(
 
     const props = doc.fields
       .map(f => {
-        const csType = f.type === 'boolean' ? 'bool?' : f.type === 'integer' ? 'long?' : f.type === 'number' ? 'decimal?' : 'string?';
+        const csType =
+          f.type === 'boolean'
+            ? 'bool?'
+            : f.type === 'integer'
+              ? 'long?'
+              : f.type === 'number' || f.type === 'decimal'
+                ? 'decimal?'
+                : f.type === 'date' || f.type === 'datetime'
+                  ? 'DateTime?'
+                  : f.type === 'guid'
+                    ? 'Guid?'
+                    : f.type === 'array'
+                      ? 'List<string>?'
+                      : 'string?';
         return `    public ${csType} ${propByFieldId.get(f.id)} { get; set; }`;
       })
       .join('\n');
@@ -2591,6 +2878,10 @@ export function generateServerValidatorCode(
       effectType: RuleEffectKind;
       setValue: string;
       message: string;
+      onlyIfEmpty: boolean;
+      elseEffectType?: RuleEffectKind;
+      elseSetValue: string;
+      elseMessage: string;
       targetFieldId: string;
       targetLabel: string;
       targetProp: string;
@@ -2616,6 +2907,10 @@ export function generateServerValidatorCode(
         effectType: eff.effect.effectType,
         setValue: eff.effect.setValue ?? '',
         message: eff.effect.message?.trim() ?? '',
+        onlyIfEmpty: Boolean(eff.effect.onlyIfEmpty),
+        elseEffectType: eff.effect.elseEffectType,
+        elseSetValue: eff.effect.elseSetValue ?? '',
+        elseMessage: eff.effect.elseMessage?.trim() ?? '',
         targetFieldId: fid,
         targetLabel: tLabel,
         targetProp,
@@ -2629,57 +2924,95 @@ export function generateServerValidatorCode(
     const valueLines: string[] = [];
     const validationLines: string[] = [];
 
+    const emitCSharpAction = (
+      effType: RuleEffectKind,
+      effVal: string,
+      effMsg: string,
+      onlyIfEmpty: boolean,
+      r: (typeof wiredRules)[number],
+      condVar: string,
+      condCheck: string
+    ) => {
+      const tf = fieldById.get(r.targetFieldId);
+      if (effType === 'hidden') {
+        visibilityLines.push(`        if (${condCheck}) hiddenFields.Add(${csStr(r.targetFieldId)}); // ${r.sentence}`);
+      } else if (effType === 'disabled') {
+        visibilityLines.push(`        if (${condCheck}) disabledFields.Add(${csStr(r.targetFieldId)}); // ${r.sentence}`);
+      } else if (effType === 'readonly') {
+        visibilityLines.push(`        if (${condCheck}) readonlyFields.Add(${csStr(r.targetFieldId)}); // ${r.sentence}`);
+      } else if (effType === 'optional') {
+        visibilityLines.push(`        if (${condCheck}) optionalFields.Add(${csStr(r.targetFieldId)}); // ${r.sentence}`);
+      } else if (effType === 'setValue') {
+        const lit = tf?.type === 'boolean'
+          ? (effVal.trim().toLowerCase() === 'true' ? 'true' : 'false')
+          : tf?.type === 'integer'
+            ? `${Math.trunc(Number(effVal) || 0)}L`
+            : tf?.type === 'number' || tf?.type === 'decimal'
+              ? `${Number(effVal) || 0}m`
+              : csStr(effVal);
+        const guard = onlyIfEmpty ? `(${condCheck}) && IsBlank(dto.${r.targetProp})` : condCheck;
+        valueLines.push(`        // [Prio ${r.priority}] ${r.sentence}\n        if (${guard}) dto.${r.targetProp} = ${lit};`);
+      } else if (effType === 'clearValue') {
+        valueLines.push(`        // [Prio ${r.priority}] ${r.sentence}\n        if (${condCheck}) dto.${r.targetProp} = null;`);
+      } else if (effType === 'required') {
+        const msg = effMsg || `${r.targetLabel} is required.`;
+        validationLines.push(
+          `        // [Prio ${r.priority}] ${r.sentence}\n        if ((${condCheck}) && !hiddenFields.Contains(${csStr(r.targetFieldId)}) && !disabledFields.Contains(${csStr(r.targetFieldId)}) && !optionalFields.Contains(${csStr(r.targetFieldId)}) && IsBlank(dto.${r.targetProp}))\n        {\n            errors.Add(new ValidationResult(${csStr(msg)}, new[] { ${csStr(r.targetFieldId)} }));\n        }`
+        );
+      } else if (effType === 'min') {
+        const minNum = Number(effVal);
+        const minLit = Number.isFinite(minNum) ? `${minNum}m` : '0m';
+        const msg = effMsg || `${r.targetLabel} must be >= ${Number.isFinite(minNum) ? minNum : 0}.`;
+        validationLines.push(
+          `        // [Prio ${r.priority}] ${r.sentence}\n        if ((${condCheck}) && !hiddenFields.Contains(${csStr(r.targetFieldId)}) && !disabledFields.Contains(${csStr(r.targetFieldId)}) && !IsBlank(dto.${r.targetProp}) && CompareDec(dto.${r.targetProp}, ${minLit}) < 0)\n        {\n            errors.Add(new ValidationResult(${csStr(msg)}, new[] { ${csStr(r.targetFieldId)} }));\n        }`
+        );
+      } else if (effType === 'max') {
+        const maxNum = Number(effVal);
+        const maxLit = Number.isFinite(maxNum) ? `${maxNum}m` : '0m';
+        const msg = effMsg || `${r.targetLabel} must be <= ${Number.isFinite(maxNum) ? maxNum : 0}.`;
+        validationLines.push(
+          `        // [Prio ${r.priority}] ${r.sentence}\n        if ((${condCheck}) && !hiddenFields.Contains(${csStr(r.targetFieldId)}) && !disabledFields.Contains(${csStr(r.targetFieldId)}) && !IsBlank(dto.${r.targetProp}) && CompareDec(dto.${r.targetProp}, ${maxLit}) > 0)\n        {\n            errors.Add(new ValidationResult(${csStr(msg)}, new[] { ${csStr(r.targetFieldId)} }));\n        }`
+        );
+      } else if (effType === 'minLength') {
+        const minLen = Math.max(0, Math.trunc(Number(effVal) || 0));
+        const msg = effMsg || `${r.targetLabel} must have at least ${minLen} characters/items.`;
+        validationLines.push(
+          `        // [Prio ${r.priority}] ${r.sentence}\n        if ((${condCheck}) && !hiddenFields.Contains(${csStr(r.targetFieldId)}) && !disabledFields.Contains(${csStr(r.targetFieldId)}) && !IsBlank(dto.${r.targetProp}) && GetLen(dto.${r.targetProp}) < ${minLen})\n        {\n            errors.Add(new ValidationResult(${csStr(msg)}, new[] { ${csStr(r.targetFieldId)} }));\n        }`
+        );
+      } else if (effType === 'maxLength') {
+        const maxLen = Math.max(0, Math.trunc(Number(effVal) || 0));
+        const msg = effMsg || `${r.targetLabel} must have at most ${maxLen} characters/items.`;
+        validationLines.push(
+          `        // [Prio ${r.priority}] ${r.sentence}\n        if ((${condCheck}) && !hiddenFields.Contains(${csStr(r.targetFieldId)}) && !disabledFields.Contains(${csStr(r.targetFieldId)}) && !IsBlank(dto.${r.targetProp}) && GetLen(dto.${r.targetProp}) > ${maxLen})\n        {\n            errors.Add(new ValidationResult(${csStr(msg)}, new[] { ${csStr(r.targetFieldId)} }));\n        }`
+        );
+      } else if (effType === 'pattern') {
+        const msg = effMsg || `${r.targetLabel} does not match pattern /${effVal}/.`;
+        validationLines.push(
+          `        // [Prio ${r.priority}] ${r.sentence}\n        if ((${condCheck}) && !hiddenFields.Contains(${csStr(r.targetFieldId)}) && !disabledFields.Contains(${csStr(r.targetFieldId)}) && !IsBlank(dto.${r.targetProp}) && !Regex.IsMatch(dto.${r.targetProp}?.ToString() ?? "", ${csStr(effVal)}))\n        {\n            errors.Add(new ValidationResult(${csStr(msg)}, new[] { ${csStr(r.targetFieldId)} }));\n        }`
+        );
+      } else if (effType === 'customError') {
+        const msg = effMsg || effVal || `Validation failed for ${r.targetLabel}.`;
+        validationLines.push(
+          `        // [Prio ${r.priority}] ${r.sentence}\n        if ((${condCheck}) && !hiddenFields.Contains(${csStr(r.targetFieldId)}) && !disabledFields.Contains(${csStr(r.targetFieldId)}))\n        {\n            errors.Add(new ValidationResult(${csStr(msg)}, new[] { ${csStr(r.targetFieldId)} }));\n        }`
+        );
+      } else if (effType === 'warning') {
+        const msg = effMsg || effVal || `Check ${r.targetLabel}.`;
+        validationLines.push(
+          `        // [Prio ${r.priority} WARNING] ${r.sentence}: if (${condCheck}) -> ${csStr(msg)}`
+        );
+      }
+      void condVar;
+    };
+
     for (const r of wiredRules) {
       const condVar = `cond_${r.index}`;
       if (!r.enabled) {
         validationLines.push(`        // [MUTED Prio ${r.priority}] ${r.sentence}`);
         continue;
       }
-      if (r.effectType === 'hidden') {
-        visibilityLines.push(`        if (${r.condExpr}) hiddenFields.Add(${csStr(r.targetFieldId)}); // ${r.sentence}`);
-      } else if (r.effectType === 'disabled') {
-        visibilityLines.push(`        if (${r.condExpr}) disabledFields.Add(${csStr(r.targetFieldId)}); // ${r.sentence}`);
-      } else if (r.effectType === 'setValue') {
-        const tf = fieldById.get(r.targetFieldId);
-        const lit = tf?.type === 'boolean'
-          ? (r.setValue.trim().toLowerCase() === 'true' ? 'true' : 'false')
-          : tf?.type === 'integer'
-            ? `${Math.trunc(Number(r.setValue) || 0)}L`
-            : tf?.type === 'number'
-              ? `${Number(r.setValue) || 0}m`
-              : csStr(r.setValue);
-        valueLines.push(`        // [Prio ${r.priority}] ${r.sentence}\n        if (${r.condExpr}) dto.${r.targetProp} = ${lit};`);
-      } else if (r.effectType === 'clearValue') {
-        valueLines.push(`        // [Prio ${r.priority}] ${r.sentence}\n        if (${r.condExpr}) dto.${r.targetProp} = null;`);
-      } else if (r.effectType === 'required') {
-        const msg = r.message || `${r.targetLabel} is required.`;
-        validationLines.push(
-          `        // [Prio ${r.priority}] ${r.sentence}\n        var ${condVar} = ${r.condExpr};\n        if (${condVar} && !hiddenFields.Contains(${csStr(r.targetFieldId)}) && !disabledFields.Contains(${csStr(r.targetFieldId)}) && IsBlank(dto.${r.targetProp}))\n        {\n            errors.Add(new ValidationResult(${csStr(msg)}, new[] { ${csStr(r.targetFieldId)} }));\n        }`
-        );
-      } else if (r.effectType === 'min') {
-        const minNum = Number(r.setValue);
-        const minLit = Number.isFinite(minNum) ? `${minNum}m` : '0m';
-        const msg = r.message || `${r.targetLabel} must be >= ${Number.isFinite(minNum) ? minNum : 0}.`;
-        validationLines.push(
-          `        // [Prio ${r.priority}] ${r.sentence}\n        if ((${r.condExpr}) && !hiddenFields.Contains(${csStr(r.targetFieldId)}) && !disabledFields.Contains(${csStr(r.targetFieldId)}) && !IsBlank(dto.${r.targetProp}) && CompareDec(dto.${r.targetProp}, ${minLit}) < 0)\n        {\n            errors.Add(new ValidationResult(${csStr(msg)}, new[] { ${csStr(r.targetFieldId)} }));\n        }`
-        );
-      } else if (r.effectType === 'max') {
-        const maxNum = Number(r.setValue);
-        const maxLit = Number.isFinite(maxNum) ? `${maxNum}m` : '0m';
-        const msg = r.message || `${r.targetLabel} must be <= ${Number.isFinite(maxNum) ? maxNum : 0}.`;
-        validationLines.push(
-          `        // [Prio ${r.priority}] ${r.sentence}\n        if ((${r.condExpr}) && !hiddenFields.Contains(${csStr(r.targetFieldId)}) && !disabledFields.Contains(${csStr(r.targetFieldId)}) && !IsBlank(dto.${r.targetProp}) && CompareDec(dto.${r.targetProp}, ${maxLit}) > 0)\n        {\n            errors.Add(new ValidationResult(${csStr(msg)}, new[] { ${csStr(r.targetFieldId)} }));\n        }`
-        );
-      } else if (r.effectType === 'pattern') {
-        const msg = r.message || `${r.targetLabel} does not match pattern /${r.setValue}/.`;
-        validationLines.push(
-          `        // [Prio ${r.priority}] ${r.sentence}\n        if ((${r.condExpr}) && !hiddenFields.Contains(${csStr(r.targetFieldId)}) && !disabledFields.Contains(${csStr(r.targetFieldId)}) && !IsBlank(dto.${r.targetProp}) && !Regex.IsMatch(dto.${r.targetProp}?.ToString() ?? "", ${csStr(r.setValue)}))\n        {\n            errors.Add(new ValidationResult(${csStr(msg)}, new[] { ${csStr(r.targetFieldId)} }));\n        }`
-        );
-      } else if (r.effectType === 'customError') {
-        const msg = r.message || r.setValue || `Validation failed for ${r.targetLabel}.`;
-        validationLines.push(
-          `        // [Prio ${r.priority}] ${r.sentence}\n        if ((${r.condExpr}) && !hiddenFields.Contains(${csStr(r.targetFieldId)}) && !disabledFields.Contains(${csStr(r.targetFieldId)}))\n        {\n            errors.Add(new ValidationResult(${csStr(msg)}, new[] { ${csStr(r.targetFieldId)} }));\n        }`
-        );
+      emitCSharpAction(r.effectType, r.setValue, r.message, r.onlyIfEmpty, r, condVar, r.condExpr);
+      if (r.elseEffectType) {
+        emitCSharpAction(r.elseEffectType, r.elseSetValue, r.elseMessage, r.onlyIfEmpty, r, `${condVar}_else`, `!(${r.condExpr})`);
       }
     }
 
@@ -2747,29 +3080,34 @@ public static class ${pascal}ServerValidator
         var errors = new List<ValidationResult>();
         var hiddenFields = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var disabledFields = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var readonlyFields = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var optionalFields = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        // 1. Dynamic value overrides (sorted by rule priority)
-${valueLines.join('\n') || '        // No setValue / clearValue rules'}
+        // 1. Dynamic value overrides (sorted by rule priority, multi-pass)
+        for (int pass = 0; pass < 3; pass++)
+        {
+${valueLines.join('\n') || '            // No setValue / clearValue rules'}
+        }
 
         // 2. Dynamic visibility / lock tracking
-${visibilityLines.join('\n') || '        // No hidden / disabled rules'}
+${visibilityLines.join('\n') || '        // No hidden / disabled / readonly / optional rules'}
 
         // 3. Baseline required checks
 ${doc.fields
   .filter(f => f.required)
   .map(f => {
     const pName = propByFieldId.get(f.id) ?? toCSharpPropName(f.id);
-    return `        if (!hiddenFields.Contains(${csStr(f.id)}) && !disabledFields.Contains(${csStr(f.id)}) && IsBlank(dto.${pName})) errors.Add(new ValidationResult(${csStr(`${f.label} is required.`)}, new[] { ${csStr(f.id)} }));`;
+    return `        if (!hiddenFields.Contains(${csStr(f.id)}) && !disabledFields.Contains(${csStr(f.id)}) && !optionalFields.Contains(${csStr(f.id)}) && IsBlank(dto.${pName})) errors.Add(new ValidationResult(${csStr(`${f.label} is required.`)}, new[] { ${csStr(f.id)} }));`;
   })
   .join('\n') || '        // Optional baseline fields'}
 
-        // 4. Compiled visual rules (required, min, max, pattern, customError)
+        // 4. Compiled visual rules (required, min, max, minLength, maxLength, pattern, customError)
 ${validationLines.join('\n\n') || '        // No wired validation rules'}
 
         return errors;
     }
 
-    private static bool IsBlank(object? v) => v == null || string.IsNullOrWhiteSpace(v.ToString());
+    private static bool IsBlank(object? v) => v == null || (v is System.Collections.ICollection col ? col.Count == 0 : string.IsNullOrWhiteSpace(v.ToString()));
     private static bool EqualsTrue(object? v) => v is bool b ? b : string.Equals(v?.ToString(), "true", StringComparison.OrdinalIgnoreCase);
     private static bool TextEq(object? a, object? b) => string.Equals((a?.ToString() ?? "").Trim(), (b?.ToString() ?? "").Trim(), StringComparison.OrdinalIgnoreCase);
     private static bool ContainsText(object? haystack, object? needle)
@@ -2777,6 +3115,18 @@ ${validationLines.join('\n\n') || '        // No wired validation rules'}
         var n = (needle?.ToString() ?? "").Trim();
         return n.Length > 0 && (haystack?.ToString() ?? "").IndexOf(n, StringComparison.OrdinalIgnoreCase) >= 0;
     }
+    private static bool StartsText(object? haystack, object? needle)
+    {
+        var n = (needle?.ToString() ?? "").Trim();
+        return n.Length > 0 && (haystack?.ToString() ?? "").Trim().StartsWith(n, StringComparison.OrdinalIgnoreCase);
+    }
+    private static bool EndsText(object? haystack, object? needle)
+    {
+        var n = (needle?.ToString() ?? "").Trim();
+        return n.Length > 0 && (haystack?.ToString() ?? "").Trim().EndsWith(n, StringComparison.OrdinalIgnoreCase);
+    }
+    private static int GetLen(object? v) => v is System.Collections.ICollection col ? col.Count : (v?.ToString() ?? "").Length;
+    private static int ParseIntSafe(object? v) => int.TryParse(v?.ToString(), NumberStyles.Any, CultureInfo.InvariantCulture, out var i) ? i : 0;
     private static bool MatchesList(object? actual, object? csv)
     {
         var a = (actual?.ToString() ?? "").Trim();
@@ -2789,6 +3139,29 @@ ${validationLines.join('\n\n') || '        // No wired validation rules'}
             return d1.CompareTo(d2);
         return -1;
     }
+    private static int CompareDate(object? left, object? right)
+    {
+        var d1 = left is DateTime dt1 ? dt1 : DateTime.TryParse(left?.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var p1) ? p1 : (DateTime?)null;
+        var d2 = right is DateTime dt2 ? dt2 : DateTime.TryParse(right?.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var p2) ? p2 : (DateTime?)null;
+        if (d1.HasValue && d2.HasValue) return d1.Value.CompareTo(d2.Value);
+        return -1;
+    }
+    private static bool IsBetweenDec(object? left, object? range)
+    {
+        var parts = (range?.ToString() ?? "").Split(new[] { "..", "," }, StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 2) return false;
+        if (decimal.TryParse(left?.ToString(), NumberStyles.Any, CultureInfo.InvariantCulture, out var v) &&
+            decimal.TryParse(parts[0].Trim(), NumberStyles.Any, CultureInfo.InvariantCulture, out var lo) &&
+            decimal.TryParse(parts[1].Trim(), NumberStyles.Any, CultureInfo.InvariantCulture, out var hi))
+            return v >= Math.Min(lo, hi) && v <= Math.Max(lo, hi);
+        return false;
+    }
+    private static bool IsBetweenDate(object? left, object? range)
+    {
+        var parts = (range?.ToString() ?? "").Split(new[] { "..", "," }, StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 2) return false;
+        return CompareDate(left, parts[0].Trim()) >= 0 && CompareDate(left, parts[1].Trim()) <= 0;
+    }
 }
 ${fluentBlock}`;
   }
@@ -2796,11 +3169,27 @@ ${fluentBlock}`;
   // Self-contained zero-dependency TypeScript server validator (drop-in for Node, Express, Fastify, NestJS, Edge Workers)
   const constPrefix = baseName.replace(/[^A-Za-z0-9_]/g, '').toUpperCase() || 'RULE_SET';
   return `/* Self-contained backend validator generated for: ${doc.name} (zero external imports) */
+export type ServerRuleFieldType =
+  | 'string'
+  | 'number'
+  | 'integer'
+  | 'decimal'
+  | 'boolean'
+  | 'enum'
+  | 'date'
+  | 'datetime'
+  | 'time'
+  | 'guid'
+  | 'array'
+  | 'object';
+
 export interface ServerRuleFieldDef {
   id: string;
   label: string;
-  type: 'string' | 'number' | 'integer' | 'boolean' | 'enum' | 'date' | 'array';
+  type: ServerRuleFieldType;
+  format?: string;
   required?: boolean;
+  enumValues?: string[];
 }
 
 export interface ServerValidationRuleDocument {
@@ -2812,7 +3201,17 @@ export interface ServerValidationRuleDocument {
     kind: 'condition' | 'group' | 'effect' | 'target';
     condition?: { fieldId: string; operator: string; value: string; compareMode?: 'constant' | 'field'; compareFieldId?: string };
     group?: { combinator: 'AND' | 'OR'; negate?: boolean };
-    effect?: { effectType: string; setValue?: string; message?: string; enabled?: boolean; priority?: number; onlyIfEmpty?: boolean };
+    effect?: {
+      effectType: string;
+      setValue?: string;
+      message?: string;
+      enabled?: boolean;
+      priority?: number;
+      onlyIfEmpty?: boolean;
+      elseEffectType?: string;
+      elseSetValue?: string;
+      elseMessage?: string;
+    };
     target?: { fieldId: string };
   }>;
   edges: Array<{ id: string; fromNodeId: string; toNodeId: string }>;
@@ -2823,9 +3222,214 @@ export const ${constPrefix}_RULE_DOC: ServerValidationRuleDocument = ${serialize
 export interface ServerValidationResponse {
   valid: boolean;
   fieldErrors: Record<string, string[]>;
+  warnings: Record<string, string[]>;
   hiddenFields: string[];
   disabledFields: string[];
+  readonlyFields: string[];
   effectivePayload: Record<string, unknown>;
+}
+
+const SERVER_MAX_PASSES = 6;
+const SERVER_MAX_REGEX_LEN = 512;
+
+function isSafeServerRegex(pattern: string): boolean {
+  if (typeof pattern !== 'string' || pattern.length === 0 || pattern.length > SERVER_MAX_REGEX_LEN) return false;
+  let inClass = false;
+  const groupQuant: boolean[] = [];
+  for (let i = 0; i < pattern.length; i++) {
+    const ch = pattern[i];
+    if (ch === '\\\\') { i++; continue; }
+    if (ch === '[' && !inClass) { inClass = true; continue; }
+    if (ch === ']' && inClass) { inClass = false; continue; }
+    if (inClass) continue;
+    if (ch === '(') { groupQuant.push(false); continue; }
+    if (ch === ')') {
+      const inner = groupQuant.pop() ?? false;
+      const nxt = pattern[i + 1] ?? '';
+      if (nxt === '+' || nxt === '*' || nxt === '{') {
+        if (inner) return false;
+        if (groupQuant.length > 0) groupQuant[groupQuant.length - 1] = true;
+      }
+      continue;
+    }
+    if ((ch === '+' || ch === '*' || ch === '{') && groupQuant.length > 0) groupQuant[groupQuant.length - 1] = true;
+  }
+  try { new RegExp(pattern); return true; } catch { return false; }
+}
+
+function parseServerLocaleNumber(val: unknown): number | null {
+  if (typeof val === 'number') return Number.isFinite(val) ? val : null;
+  if (typeof val !== 'string') return null;
+  let s = val.trim().replace(/[\\s\\u00A0\\u202F']/g, '');
+  if (!s) return null;
+  const sign = /^[+-]/.exec(s)?.[0] ?? '';
+  if (sign) s = s.slice(1);
+  if (!s) return null;
+  const ld = s.lastIndexOf('.'), lc = s.lastIndexOf(',');
+  if (ld !== -1 && lc !== -1) s = lc > ld ? s.replace(/\\./g, '').replace(',', '.') : s.replace(/,/g, '');
+  else if (lc !== -1) {
+    const commas = (s.match(/,/g) || []).length;
+    if (commas > 1) { if (!/^\\d{1,3}(,\\d{3})+$/.test(s)) return null; s = s.replace(/,/g, ''); }
+    else if (/^[1-9]\\d{0,2},\\d{3}$/.test(s)) s = s.replace(',', '');
+    else s = s.replace(',', '.');
+  } else if (ld !== -1 && (s.match(/\\./g) || []).length > 1) {
+    if (!/^\\d{1,3}(\\.\\d{3})+$/.test(s)) return null;
+    s = s.replace(/\\./g, '');
+  }
+  if (!/^(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?$/.test(s)) return null;
+  const n = Number(sign + s);
+  return Number.isFinite(n) ? n : null;
+}
+
+function parseServerDateYmdMs(val: unknown): number | null {
+  if (val instanceof Date) {
+    if (Number.isNaN(val.getTime())) return null;
+    if (val.getUTCHours() === 0 && val.getUTCMinutes() === 0 && val.getUTCSeconds() === 0 && val.getUTCMilliseconds() === 0 && (val.getHours() !== 0 || val.getMinutes() !== 0)) {
+      return Date.UTC(val.getUTCFullYear(), val.getUTCMonth(), val.getUTCDate());
+    }
+    return Date.UTC(val.getFullYear(), val.getMonth(), val.getDate());
+  }
+  if (typeof val !== 'string') return null;
+  const m = /^(\\d{4})-(\\d{2})-(\\d{2})(?:$|[T\\s])/.exec(val.trim());
+  if (!m) return null;
+  const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d ? dt.getTime() : null;
+}
+
+function parseServerDateTimeMs(val: unknown): number | null {
+  if (val instanceof Date) return Number.isNaN(val.getTime()) ? null : val.getTime();
+  if (typeof val !== 'string') return null;
+  const s = val.trim();
+  if (!s) return null;
+  if (/^\\d{4}-\\d{2}-\\d{2}$/.test(s)) return parseServerDateYmdMs(s);
+  const iso = /^(\\d{4})-(\\d{2})-(\\d{2})(?:T|\\s)(\\d{2}):(\\d{2})(?::(\\d{2})(?:\\.(\\d{1,9}))?)?(Z|[+-]\\d{2}:?\\d{2})?$/.exec(s);
+  if (!iso || parseServerDateYmdMs(\`\${iso[1]}-\${iso[2]}-\${iso[3]}\`) === null) return null;
+  if (Number(iso[4]) > 23 || Number(iso[5]) > 59 || Number(iso[6] ?? '0') > 59) return null;
+  const p = Date.parse(s.includes(' ') ? s.replace(' ', 'T') : s);
+  return Number.isFinite(p) ? p : null;
+}
+
+function parseServerTimeMs(val: unknown): number | null {
+  if (val instanceof Date) return Number.isNaN(val.getTime()) ? null : ((val.getHours() * 60 + val.getMinutes()) * 60 + val.getSeconds()) * 1000 + val.getMilliseconds();
+  if (typeof val !== 'string') return null;
+  const s = val.trim();
+  const bare = /^(\\d{2}):(\\d{2})(?::(\\d{2})(?:\\.(\\d{1,3})\\d*)?)?$/.exec(s);
+  const iso = /^(?:\\d{4}-\\d{2}-\\d{2}(?:T|\\s))(\\d{2}):(\\d{2})(?::(\\d{2})(?:\\.(\\d{1,3})\\d*)?)?(?:Z|[+-]\\d{2}:?\\d{2})?$/.exec(s);
+  const m = bare ?? iso;
+  if (!m) return null;
+  const hh = Number(m[1]), mm = Number(m[2]), ss = Number(m[3] ?? '0'), ms = Number((m[4] ?? '0').padEnd(3, '0'));
+  return hh > 23 || mm > 59 || ss > 59 ? null : ((hh * 60 + mm) * 60 + ss) * 1000 + ms;
+}
+
+function parseServerBool(val: unknown): boolean | null {
+  if (typeof val === 'boolean') return val;
+  if (typeof val === 'number') return val === 1 ? true : val === 0 ? false : null;
+  if (typeof val !== 'string') return null;
+  const t = val.trim().toLowerCase();
+  return t === 'true' || t === '1' || t === 'yes' || t === 'on' ? true : t === 'false' || t === '0' || t === 'no' || t === 'off' ? false : null;
+}
+
+function normalizeServerGuid(val: unknown): string | null {
+  if (typeof val !== 'string') return null;
+  const c = val.trim().replace(/^[{(\\s]+|[})\\s]+$/g, '');
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(c)) return c.toLowerCase();
+  if (/^[0-9a-f]{32}$/i.test(c)) {
+    const h = c.toLowerCase();
+    return \`\${h.slice(0, 8)}-\${h.slice(8, 12)}-\${h.slice(12, 16)}-\${h.slice(16, 20)}-\${h.slice(20)}\`;
+  }
+  return null;
+}
+
+function parseServerList(raw: string): string[] {
+  const s = (raw ?? '').trim();
+  if (!s) return [];
+  if (s.startsWith('[') && s.endsWith(']')) {
+    try { const p = JSON.parse(s); if (Array.isArray(p)) return p.map(x => String(x).trim()).filter(Boolean); } catch { /* fallback */ }
+  }
+  const items: string[] = [];
+  let cur = '', quote: string | null = null;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if ((ch === '"' || ch === "'") && s[i - 1] !== '\\\\') {
+      if (quote === ch) quote = null; else if (!quote) quote = ch; else cur += ch;
+      continue;
+    }
+    if (!quote && (ch === ',' || ch === ';' || ch === '|')) { if (cur.trim()) items.push(cur.trim()); cur = ''; continue; }
+    cur += ch;
+  }
+  if (cur.trim()) items.push(cur.trim());
+  return items;
+}
+
+function normalizeServerArray(val: unknown): unknown[] {
+  if (val === undefined || val === null || val === -1 || val === '-1') return [];
+  if (Array.isArray(val)) return val.filter(v => v !== -1 && v !== '-1');
+  if (typeof val === 'string') {
+    const t = val.trim();
+    if (!t) return [];
+    if (t.startsWith('[') && t.endsWith(']')) {
+      try { const p = JSON.parse(t); if (Array.isArray(p)) return p.filter(v => v !== -1 && v !== '-1'); } catch { /* fallback */ }
+    }
+    return parseServerList(t).filter(v => v !== '-1');
+  }
+  return [val];
+}
+
+function isServerBlank(val: unknown, ft?: ServerRuleFieldType): boolean {
+  if (val === undefined || val === null) return true;
+  if (ft === 'boolean') return typeof val === 'boolean' ? false : typeof val === 'string' ? val.trim() === '' : typeof val === 'number' ? !Number.isFinite(val) : false;
+  if (ft === 'number' || ft === 'integer' || ft === 'decimal') return typeof val === 'number' ? !Number.isFinite(val) : typeof val === 'string' ? val.trim() === '' : false;
+  if (ft === 'array' || Array.isArray(val)) return normalizeServerArray(val).length === 0;
+  if (ft === 'object') {
+    if (typeof val === 'string') return val.trim() === '' || val.trim() === '{}';
+    if (typeof val === 'object' && !(val instanceof Date)) return Object.keys(val as object).length === 0;
+  }
+  if (val instanceof Date) return Number.isNaN(val.getTime());
+  if (typeof val === 'number') return !Number.isFinite(val);
+  if (typeof val === 'boolean') return false;
+  if (typeof val === 'string') return val.trim() === '';
+  if (typeof val === 'object') return Object.keys(val as object).length === 0;
+  return false;
+}
+
+function serverToNumeric(val: unknown, ft?: ServerRuleFieldType): number | null {
+  if (ft === 'date') return parseServerDateYmdMs(val);
+  if (ft === 'datetime') return parseServerDateTimeMs(val);
+  if (ft === 'time') return parseServerTimeMs(val);
+  return parseServerLocaleNumber(val);
+}
+
+function parseServerComparable(raw: unknown, field: ServerRuleFieldDef | undefined, isConstant: boolean): { ok: boolean; empty: boolean; kind: string; val: unknown } {
+  const ft = field?.type;
+  if (isServerBlank(raw, ft)) return { ok: false, empty: true, kind: 'string', val: null };
+  if (ft === 'date') { const m = parseServerDateYmdMs(raw); return { ok: m !== null, empty: false, kind: 'number', val: m }; }
+  if (ft === 'datetime') { const m = parseServerDateTimeMs(raw); return { ok: m !== null, empty: false, kind: 'number', val: m }; }
+  if (ft === 'time') { const m = parseServerTimeMs(raw); return { ok: m !== null, empty: false, kind: 'number', val: m }; }
+  if (ft === 'number' || ft === 'integer' || ft === 'decimal') { const n = parseServerLocaleNumber(raw); return { ok: n !== null, empty: false, kind: 'number', val: n }; }
+  if (ft === 'boolean') { const b = parseServerBool(raw); return { ok: b !== null, empty: false, kind: 'boolean', val: b }; }
+  if (ft === 'guid') { const g = normalizeServerGuid(String(raw)); return { ok: g !== null, empty: false, kind: 'guid', val: g }; }
+  if (ft === 'enum') {
+    const s = String(raw).trim();
+    if (isConstant && field?.enumValues?.length) {
+      const m = field.enumValues.find(c => c.toLowerCase() === s.toLowerCase());
+      return m !== undefined ? { ok: true, empty: false, kind: 'enum', val: m.toLowerCase() } : { ok: false, empty: false, kind: 'enum', val: null };
+    }
+    return { ok: true, empty: false, kind: 'enum', val: s.toLowerCase() };
+  }
+  if (ft === 'array') {
+    const items = normalizeServerArray(raw);
+    return items.length > 0 ? { ok: true, empty: false, kind: 'array', val: items.map(x => String(x).trim().toLowerCase()) } : { ok: false, empty: true, kind: 'array', val: [] };
+  }
+  if (ft === 'object') {
+    if (typeof raw === 'object' && !Array.isArray(raw) && !(raw instanceof Date)) return { ok: Object.keys(raw as object).length > 0, empty: false, kind: 'object', val: raw };
+    if (typeof raw === 'string') {
+      try { const p = JSON.parse(raw); if (p && typeof p === 'object' && !Array.isArray(p)) return { ok: Object.keys(p).length > 0, empty: false, kind: 'object', val: p }; } catch { return { ok: false, empty: false, kind: 'object', val: null }; }
+    }
+    return { ok: false, empty: false, kind: 'object', val: null };
+  }
+  return { ok: true, empty: false, kind: 'string', val: String(raw).trim().toLowerCase() };
 }
 
 function readServerPath(obj: Record<string, unknown>, fieldId: string): unknown {
@@ -2839,47 +3443,306 @@ function readServerPath(obj: Record<string, unknown>, fieldId: string): unknown 
   return cur;
 }
 
+function parseServerArrayPath(fieldId: string): { arrayKey: string; itemPath: string } | null {
+  const m = fieldId.match(/^([A-Za-z0-9_$.-]+?)\\[\\*\\]\\.(.+)$/);
+  return m ? { arrayKey: m[1], itemPath: m[2] } : null;
+}
+
+function formatServerMsg(tpl: string | undefined, fallback: string, ctx: { label: string; value?: string; otherLabel?: string }): string {
+  const raw = tpl && tpl.trim() ? tpl.trim() : fallback;
+  return raw.replace(/\\{label\\}/g, ctx.label).replace(/\\{value\\}/g, ctx.value ?? '').replace(/\\{otherLabel\\}/g, ctx.otherLabel ?? '');
+}
+
 function evalServerCondition(
   cond: NonNullable<ServerValidationRuleDocument['nodes'][number]['condition']>,
   values: Record<string, unknown>,
-  fieldType?: ServerRuleFieldDef['type']
+  field?: ServerRuleFieldDef,
+  compareField?: ServerRuleFieldDef
 ): boolean {
   const actual = readServerPath(values, cond.fieldId);
-  const expected = cond.compareMode === 'field' && cond.compareFieldId
-    ? String(readServerPath(values, cond.compareFieldId) ?? '')
-    : (cond.value ?? '');
-  const isBlank = actual === undefined || actual === null || (typeof actual === 'string' && actual.trim() === '') || (Array.isArray(actual) && actual.length === 0);
+  const isFieldCmp = cond.compareMode === 'field' && Boolean(cond.compareFieldId);
+  const targetField = isFieldCmp ? (compareField ?? field) : field;
+  const targetRaw = isFieldCmp ? readServerPath(values, cond.compareFieldId!) : (cond.value ?? '');
+  const expected = targetRaw === undefined || targetRaw === null ? '' : String(targetRaw);
+  const actualBlank = isServerBlank(actual, field?.type);
 
   switch (cond.operator) {
-    case 'isEmpty': return isBlank;
-    case 'isNotEmpty': return !isBlank;
-    case 'isTrue': return actual === true || String(actual).toLowerCase() === 'true';
-    case 'isFalse': return actual === false || actual === undefined || String(actual).toLowerCase() === 'false';
-    case 'equals': return String(actual ?? '').trim().toLowerCase() === expected.trim().toLowerCase();
-    case 'notEquals': return String(actual ?? '').trim().toLowerCase() !== expected.trim().toLowerCase();
+    case 'isEmpty': return actualBlank;
+    case 'isNotEmpty': return !actualBlank;
+    case 'isTrue': return parseServerBool(actual) === true;
+    case 'isFalse': return parseServerBool(actual) === false;
+    case 'equals':
+    case 'notEquals': {
+      const pa = parseServerComparable(actual, field, false);
+      const pt = parseServerComparable(targetRaw, targetField, !isFieldCmp);
+      let eq = false;
+      if (pa.ok && pt.ok) {
+        if (pa.kind === 'array' && Array.isArray(pa.val) && Array.isArray(pt.val)) {
+          const a = pa.val as string[], b = pt.val as string[];
+          eq = a.length === b.length && a.every((v, i) => v === b[i]);
+        } else if (pa.kind === 'object') eq = JSON.stringify(pa.val) === JSON.stringify(pt.val);
+        else eq = pa.val === pt.val;
+      }
+      return cond.operator === 'equals' ? eq : !(pa.empty && pt.empty) && !eq;
+    }
     case 'in':
     case 'notIn': {
-      const list = expected.split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
-      const hit = Array.isArray(actual)
-        ? actual.some(x => list.includes(String(x).trim().toLowerCase()))
-        : list.includes(String(actual ?? '').trim().toLowerCase());
+      const rawList = Array.isArray(targetRaw) ? targetRaw.map(String) : parseServerList(expected);
+      const choices = rawList.map(c => parseServerComparable(c, targetField, !isFieldCmp)).filter(c => c.ok);
+      const pa = parseServerComparable(actual, field, false);
+      let hit = false;
+      if (pa.ok && choices.length > 0) {
+        if (field?.type === 'array' && Array.isArray(pa.val)) {
+          const flat = choices.flatMap(pc => (Array.isArray(pc.val) ? pc.val : [String(pc.val)]));
+          hit = (pa.val as string[]).some(x => flat.includes(x));
+        } else hit = choices.some(pc => pc.val === pa.val);
+      }
       return cond.operator === 'in' ? hit : !hit;
     }
-    case 'contains': return Boolean(expected.trim()) && String(actual ?? '').toLowerCase().includes(expected.trim().toLowerCase());
+    case 'contains':
+    case 'notContains': {
+      if (isServerBlank(targetRaw)) return false;
+      if (actualBlank) return cond.operator === 'notContains';
+      const needle = expected.trim().toLowerCase();
+      let has = false;
+      if (field?.type === 'array' || Array.isArray(actual)) has = normalizeServerArray(actual).some(i => String(i).trim().toLowerCase().includes(needle));
+      else if (field?.type === 'object' && typeof actual === 'object' && actual !== null) has = Object.keys(actual as object).some(k => k.toLowerCase() === needle) || JSON.stringify(actual).toLowerCase().includes(needle);
+      else has = String(actual).trim().toLowerCase().includes(needle);
+      return cond.operator === 'contains' ? has : !has;
+    }
+    case 'startsWith':
+    case 'endsWith': {
+      if (actualBlank || isServerBlank(targetRaw)) return false;
+      const hay = String(actual).trim().toLowerCase(), needle = expected.trim().toLowerCase();
+      return needle.length > 0 && (cond.operator === 'startsWith' ? hay.startsWith(needle) : hay.endsWith(needle));
+    }
     case 'gt':
     case 'gte':
     case 'lt':
     case 'lte': {
-      if (fieldType === 'boolean') return false;
-      const a = typeof actual === 'number' ? actual : Number(actual);
-      const b = Number(expected);
-      if (!Number.isFinite(a) || !Number.isFinite(b)) return false;
+      if (field?.type === 'boolean') return false;
+      const ft = field?.type === 'date' || field?.type === 'datetime' || field?.type === 'time' ? field.type : 'number';
+      const tft = targetField?.type === 'date' || targetField?.type === 'datetime' || targetField?.type === 'time' ? targetField.type : ft;
+      const a = serverToNumeric(actual, ft), b = serverToNumeric(targetRaw, tft);
+      if (a === null || b === null) return false;
       return cond.operator === 'gt' ? a > b : cond.operator === 'gte' ? a >= b : cond.operator === 'lt' ? a < b : a <= b;
     }
+    case 'between': {
+      if (field?.type === 'boolean') return false;
+      const ft = field?.type === 'date' || field?.type === 'datetime' || field?.type === 'time' ? field.type : 'number';
+      const s = expected.trim();
+      const parts = Array.isArray(targetRaw) ? targetRaw : s.includes('..') ? s.split('..').map(p => p.trim()).filter(Boolean) : /\\s+to\\s+/i.test(s) ? s.split(/\\s+to\\s+/i).map(p => p.trim()).filter(Boolean) : parseServerList(s);
+      if (parts.length < 2) return false;
+      const a = serverToNumeric(actual, ft), b1 = serverToNumeric(parts[0], ft), b2 = serverToNumeric(parts[1], ft);
+      if (a === null || b1 === null || b2 === null) return false;
+      return a >= Math.min(b1, b2) && a <= Math.max(b1, b2);
+    }
+    case 'lengthGt':
+    case 'lengthLt': {
+      if (actualBlank) return false;
+      const len = field?.type === 'array' || Array.isArray(actual) ? normalizeServerArray(actual).length : String(actual).length;
+      const tgtLen = parseServerLocaleNumber(targetRaw);
+      if (tgtLen === null) return false;
+      return cond.operator === 'lengthGt' ? len > tgtLen : len < tgtLen;
+    }
     case 'matchesRegex':
-      try { return new RegExp(expected).test(String(actual ?? '')); } catch { return false; }
+      return !actualBlank && isSafeServerRegex(expected) && new RegExp(expected).test(String(actual));
     default: return false;
   }
+}
+
+function evalServerMap(
+  doc: ServerValidationRuleDocument,
+  baseValues: Record<string, unknown>,
+  fieldById: Map<string, ServerRuleFieldDef>,
+  nodeById: Map<string, ServerValidationRuleDocument['nodes'][number]>,
+  incoming: Map<string, string[]>
+) {
+  let effectiveValues: Record<string, unknown> = { ...baseValues };
+  const hiddenSet = new Set<string>();
+  const disabledSet = new Set<string>();
+  const readonlySet = new Set<string>();
+  const requiredSet = new Set<string>();
+  const minByField = new Map<string, { bound: string; msg?: string }>();
+  const maxByField = new Map<string, { bound: string; msg?: string }>();
+  const minLenByField = new Map<string, { len: number; msg?: string }>();
+  const maxLenByField = new Map<string, { len: number; msg?: string }>();
+  const patternsByField = new Map<string, Array<{ regex: string; message?: string }>>();
+  const customErrorsByField = new Map<string, Array<{ raw: string; otherLabel: string }>>();
+  const warningsByField = new Map<string, string[]>();
+  const reqMessages = new Map<string, string>();
+  const otherLabelByField = new Map<string, string>();
+
+  const resolveOtherLabel = (effId: string, tgtFid: string, seen = new Set<string>()): string => {
+    const collect = (nid: string): ServerValidationRuleDocument['nodes'] => {
+      if (seen.has(nid)) return [];
+      seen.add(nid);
+      const nd = nodeById.get(nid);
+      if (!nd) return [];
+      if (nd.kind === 'condition') return [nd];
+      return (incoming.get(nid) ?? []).flatMap(pid => collect(pid));
+    };
+    const conds = collect(effId);
+    for (const c of conds) if (c.condition?.compareMode === 'field' && c.condition.compareFieldId) return fieldById.get(c.condition.compareFieldId)?.label ?? c.condition.compareFieldId;
+    for (const c of conds) { const s = c.condition?.fieldId; if (s && s !== tgtFid) return fieldById.get(s)?.label ?? s; }
+    const first = conds[0]?.condition?.fieldId;
+    return first ? (fieldById.get(first)?.label ?? first) : '';
+  };
+
+  for (let pass = 0; pass < SERVER_MAX_PASSES; pass++) {
+    hiddenSet.clear(); disabledSet.clear(); readonlySet.clear(); requiredSet.clear();
+    for (const f of doc.fields) if (f.required) requiredSet.add(f.id);
+    minByField.clear(); maxByField.clear(); minLenByField.clear(); maxLenByField.clear();
+    patternsByField.clear(); customErrorsByField.clear(); warningsByField.clear(); reqMessages.clear(); otherLabelByField.clear();
+
+    const nodeActive = new Map<string, boolean>();
+    const evalNode = (id: string, seen = new Set<string>()): boolean => {
+      if (nodeActive.has(id)) return nodeActive.get(id)!;
+      if (seen.has(id)) return false;
+      const n = nodeById.get(id);
+      if (!n) return false;
+      const nextSeen = new Set(seen); nextSeen.add(id);
+      const parents = incoming.get(id) ?? [];
+      let res = false;
+      if (n.kind === 'condition' && n.condition) {
+        const cmpF = n.condition.compareMode === 'field' && n.condition.compareFieldId ? fieldById.get(n.condition.compareFieldId) : undefined;
+        res = evalServerCondition(n.condition, effectiveValues, fieldById.get(n.condition.fieldId), cmpF);
+      } else if (n.kind === 'group' && n.group && parents.length > 0) {
+        const base = n.group.combinator === 'AND' ? parents.every(p => evalNode(p, nextSeen)) : parents.some(p => evalNode(p, nextSeen));
+        res = n.group.negate ? !base : base;
+      } else if (n.kind === 'effect') res = n.effect?.enabled !== false && parents.some(p => evalNode(p, nextSeen));
+      else if (n.kind === 'target') res = parents.some(p => evalNode(p, nextSeen));
+      nodeActive.set(id, res);
+      return res;
+    };
+    for (const n of doc.nodes) evalNode(n.id);
+
+    const firing: Array<{ id: string; effectType: string; setValue?: string; message?: string; onlyIfEmpty?: boolean; priority: number }> = [];
+    for (const n of doc.nodes) {
+      if (n.kind !== 'effect' || !n.effect || n.effect.enabled === false) continue;
+      const prio = n.effect.priority ?? 100;
+      if (nodeActive.get(n.id)) firing.push({ id: n.id, effectType: n.effect.effectType, setValue: n.effect.setValue, message: n.effect.message, onlyIfEmpty: n.effect.onlyIfEmpty, priority: prio });
+      else if ((incoming.get(n.id)?.length ?? 0) > 0 && n.effect.elseEffectType) firing.push({ id: n.id, effectType: n.effect.elseEffectType, setValue: n.effect.elseSetValue, message: n.effect.elseMessage, onlyIfEmpty: n.effect.onlyIfEmpty, priority: prio });
+    }
+    firing.sort((a, b) => a.priority - b.priority);
+
+    const nextValues: Record<string, unknown> = { ...baseValues };
+    for (const e of firing) {
+      const targets = doc.edges.filter(ed => ed.fromNodeId === e.id).map(ed => nodeById.get(ed.toNodeId)).filter(t => t?.kind === 'target' && t.target);
+      for (const t of targets) {
+        const fid = t!.target!.fieldId;
+        const tf = fieldById.get(fid);
+        const otherLabel = resolveOtherLabel(e.id, fid);
+        if (!otherLabelByField.has(fid) && otherLabel) otherLabelByField.set(fid, otherLabel);
+        if (e.effectType === 'required') { requiredSet.add(fid); if (e.message?.trim()) reqMessages.set(fid, e.message.trim()); }
+        else if (e.effectType === 'optional') { requiredSet.delete(fid); reqMessages.delete(fid); }
+        else if (e.effectType === 'hidden') hiddenSet.add(fid);
+        else if (e.effectType === 'disabled') disabledSet.add(fid);
+        else if (e.effectType === 'readonly') readonlySet.add(fid);
+        else if (e.effectType === 'min' && e.setValue?.trim()) {
+          const cand = e.setValue.trim();
+          const ft = tf?.type === 'date' || tf?.type === 'datetime' || tf?.type === 'time' ? tf.type : 'number';
+          const candN = serverToNumeric(cand, ft), cur = minByField.get(fid), curN = cur ? serverToNumeric(cur.bound, ft) : null;
+          if (!cur || (candN !== null && (curN === null || candN > curN))) minByField.set(fid, { bound: cand, msg: e.message?.trim() });
+        } else if (e.effectType === 'max' && e.setValue?.trim()) {
+          const cand = e.setValue.trim();
+          const ft = tf?.type === 'date' || tf?.type === 'datetime' || tf?.type === 'time' ? tf.type : 'number';
+          const candN = serverToNumeric(cand, ft), cur = maxByField.get(fid), curN = cur ? serverToNumeric(cur.bound, ft) : null;
+          if (!cur || (candN !== null && (curN === null || candN < curN))) maxByField.set(fid, { bound: cand, msg: e.message?.trim() });
+        } else if (e.effectType === 'minLength' && e.setValue?.trim()) {
+          const ln = parseServerLocaleNumber(e.setValue.trim());
+          if (ln !== null) {
+            const v = Math.max(0, Math.trunc(ln)), cur = minLenByField.get(fid);
+            if (!cur || v > cur.len) minLenByField.set(fid, { len: v, msg: e.message?.trim() });
+          }
+        } else if (e.effectType === 'maxLength' && e.setValue?.trim()) {
+          const ln = parseServerLocaleNumber(e.setValue.trim());
+          if (ln !== null) {
+            const v = Math.max(0, Math.trunc(ln)), cur = maxLenByField.get(fid);
+            if (!cur || v < cur.len) maxLenByField.set(fid, { len: v, msg: e.message?.trim() });
+          }
+        } else if (e.effectType === 'pattern' && e.setValue) {
+          const list = patternsByField.get(fid) ?? [];
+          if (!list.some(p => p.regex === e.setValue)) list.push({ regex: e.setValue, message: e.message?.trim() });
+          patternsByField.set(fid, list);
+        } else if (e.effectType === 'customError') {
+          const list = customErrorsByField.get(fid) ?? [];
+          list.push({ raw: e.message?.trim() || e.setValue?.trim() || '', otherLabel });
+          customErrorsByField.set(fid, list);
+        } else if (e.effectType === 'warning') {
+          const wRaw = e.message?.trim() || e.setValue?.trim() || '';
+          if (wRaw) {
+            const list = warningsByField.get(fid) ?? [];
+            const formatted = formatServerMsg(wRaw, wRaw, { label: tf?.label ?? fid, value: String(readServerPath(nextValues, fid) ?? ''), otherLabel });
+            if (!list.includes(formatted)) list.push(formatted);
+            warningsByField.set(fid, list);
+          }
+        } else if (e.effectType === 'setValue') {
+          const curVal = readServerPath(baseValues, fid);
+          if (!e.onlyIfEmpty || isServerBlank(curVal, tf?.type)) {
+            const ft = tf?.type, s = e.setValue ?? '';
+            nextValues[fid] = ft === 'boolean' ? (parseServerBool(s) ?? false) : (ft === 'number' || ft === 'integer' || ft === 'decimal') ? (parseServerLocaleNumber(s) ?? s) : ft === 'array' ? normalizeServerArray(s) : s;
+          }
+        } else if (e.effectType === 'clearValue') {
+          const ft = tf?.type;
+          nextValues[fid] = ft === 'boolean' ? false : ft === 'array' ? [] : ft === 'object' ? {} : '';
+        }
+      }
+    }
+    if (JSON.stringify(nextValues) === JSON.stringify(effectiveValues)) break;
+    effectiveValues = nextValues;
+  }
+
+  return { effectiveValues, hiddenSet, disabledSet, readonlySet, requiredSet, minByField, maxByField, minLenByField, maxLenByField, patternsByField, customErrorsByField, warningsByField, reqMessages, otherLabelByField };
+}
+
+function collectServerFieldErrors(
+  f: ServerRuleFieldDef,
+  val: unknown,
+  state: ReturnType<typeof evalServerMap>
+): string[] {
+  if (state.hiddenSet.has(f.id) || state.disabledSet.has(f.id)) return [];
+  const errs: string[] = [];
+  const otherLabel = state.otherLabelByField.get(f.id);
+  const blank = isServerBlank(val, f.type);
+  const cbFail = f.type === 'boolean' && f.format === 'checkbox' && val !== true;
+  if (state.requiredSet.has(f.id) && (blank || cbFail)) {
+    errs.push(formatServerMsg(state.reqMessages.get(f.id), \`\${f.label} is required.\`, { label: f.label, value: String(val ?? ''), otherLabel }));
+  }
+  const minE = state.minByField.get(f.id);
+  if (minE && !blank) {
+    const violated = f.type === 'string' || f.type === 'guid'
+      ? String(val).length < (parseServerLocaleNumber(minE.bound) ?? Infinity)
+      : f.type === 'array'
+        ? normalizeServerArray(val).length < (parseServerLocaleNumber(minE.bound) ?? Infinity)
+        : (serverToNumeric(val, f.type === 'date' || f.type === 'datetime' || f.type === 'time' ? f.type : 'number') ?? Infinity) < (serverToNumeric(minE.bound, f.type === 'date' || f.type === 'datetime' || f.type === 'time' ? f.type : 'number') ?? -Infinity);
+    if (violated) errs.push(formatServerMsg(minE.msg, \`\${f.label} must be >= \${minE.bound}.\`, { label: f.label, value: minE.bound, otherLabel }));
+  }
+  const maxE = state.maxByField.get(f.id);
+  if (maxE && !blank) {
+    const violated = f.type === 'string' || f.type === 'guid'
+      ? String(val).length > (parseServerLocaleNumber(maxE.bound) ?? -Infinity)
+      : f.type === 'array'
+        ? normalizeServerArray(val).length > (parseServerLocaleNumber(maxE.bound) ?? -Infinity)
+        : (serverToNumeric(val, f.type === 'date' || f.type === 'datetime' || f.type === 'time' ? f.type : 'number') ?? -Infinity) > (serverToNumeric(maxE.bound, f.type === 'date' || f.type === 'datetime' || f.type === 'time' ? f.type : 'number') ?? Infinity);
+    if (violated) errs.push(formatServerMsg(maxE.msg, \`\${f.label} must be <= \${maxE.bound}.\`, { label: f.label, value: maxE.bound, otherLabel }));
+  }
+  const minL = state.minLenByField.get(f.id);
+  const maxL = state.maxLenByField.get(f.id);
+  if ((minL || maxL) && !blank) {
+    const actualLen = f.type === 'array' || Array.isArray(val) ? normalizeServerArray(val).length : String(val).length;
+    if (minL && actualLen < minL.len) errs.push(formatServerMsg(minL.msg, \`\${f.label} must have at least \${minL.len} characters/items.\`, { label: f.label, value: String(minL.len), otherLabel }));
+    if (maxL && actualLen > maxL.len) errs.push(formatServerMsg(maxL.msg, \`\${f.label} must have at most \${maxL.len} characters/items.\`, { label: f.label, value: String(maxL.len), otherLabel }));
+  }
+  for (const pat of state.patternsByField.get(f.id) ?? []) {
+    if (blank) continue;
+    if (!isSafeServerRegex(pat.regex)) errs.push('Invalid or unsafe regex pattern configured.');
+    else if (!new RegExp(pat.regex).test(String(val))) errs.push(formatServerMsg(pat.message, \`\${f.label} does not match /\${pat.regex}/.\`, { label: f.label, value: String(val), otherLabel }));
+  }
+  for (const ce of state.customErrorsByField.get(f.id) ?? []) {
+    errs.push(formatServerMsg(ce.raw, \`\${f.label} failed custom validation.\`, { label: f.label, value: String(val ?? ''), otherLabel: ce.otherLabel }));
+  }
+  return errs;
 }
 
 /** Drop-in Express / Fastify / NestJS backend validator matching the visual rule graph with zero imports. */
@@ -2895,123 +3758,49 @@ export function validate${pascal}OnServer(
     if (nodeById.has(e.fromNodeId) && nodeById.has(e.toNodeId)) incoming.get(e.toNodeId)!.push(e.fromNodeId);
   }
 
-  let effectiveValues: Record<string, unknown> = { ...payload };
-  const hiddenSet = new Set<string>();
-  const disabledSet = new Set<string>();
-  const requiredSet = new Set<string>(doc.fields.filter(f => f.required).map(f => f.id));
-  const minByField = new Map<string, number>();
-  const maxByField = new Map<string, number>();
-  const patternByField = new Map<string, { regex: string; message?: string }>();
-  const customErrorsByField = new Map<string, string[]>();
-  const reqMessages = new Map<string, string>();
+  const rootState = evalServerMap(doc, payload, fieldById, nodeById, incoming);
+  const fieldErrors: Record<string, string[]> = {};
+  const warnings: Record<string, string[]> = {};
 
-  for (let pass = 0; pass < 3; pass++) {
-    hiddenSet.clear();
-    disabledSet.clear();
-    requiredSet.clear();
-    for (const f of doc.fields) if (f.required) requiredSet.add(f.id);
-    minByField.clear();
-    maxByField.clear();
-    patternByField.clear();
-    customErrorsByField.clear();
-    reqMessages.clear();
-
-    const nodeActive = new Map<string, boolean>();
-    const evalNode = (id: string, seen = new Set<string>()): boolean => {
-      if (nodeActive.has(id)) return nodeActive.get(id)!;
-      if (seen.has(id)) return false;
-      const n = nodeById.get(id);
-      if (!n) return false;
-      const nextSeen = new Set(seen);
-      nextSeen.add(id);
-      const parents = incoming.get(id) ?? [];
-      let res = false;
-      if (n.kind === 'condition' && n.condition) {
-        res = evalServerCondition(n.condition, effectiveValues, fieldById.get(n.condition.fieldId)?.type);
-      } else if (n.kind === 'group' && n.group && parents.length > 0) {
-        const base = n.group.combinator === 'AND' ? parents.every(p => evalNode(p, nextSeen)) : parents.some(p => evalNode(p, nextSeen));
-        res = n.group.negate ? !base : base;
-      } else if (n.kind === 'effect') {
-        res = n.effect?.enabled !== false && parents.some(p => evalNode(p, nextSeen));
-      } else if (n.kind === 'target') {
-        res = parents.some(p => evalNode(p, nextSeen));
-      }
-      nodeActive.set(id, res);
-      return res;
-    };
-    for (const n of doc.nodes) evalNode(n.id);
-
-    const activeEffects = doc.nodes
-      .filter(n => n.kind === 'effect' && n.effect && nodeActive.get(n.id))
-      .sort((a, b) => (a.effect?.priority ?? 100) - (b.effect?.priority ?? 100));
-
-    const nextValues: Record<string, unknown> = { ...payload };
-    for (const eff of activeEffects) {
-      const e = eff.effect!;
-      const targets = doc.edges
-        .filter(ed => ed.fromNodeId === eff.id)
-        .map(ed => nodeById.get(ed.toNodeId))
-        .filter(t => t?.kind === 'target' && t.target);
-      for (const t of targets) {
-        const fid = t!.target!.fieldId;
-        if (e.effectType === 'required') {
-          requiredSet.add(fid);
-          if (e.message?.trim()) reqMessages.set(fid, e.message.trim());
-        } else if (e.effectType === 'hidden') {
-          hiddenSet.add(fid);
-        } else if (e.effectType === 'disabled') {
-          disabledSet.add(fid);
-        } else if (e.effectType === 'min' && Number.isFinite(Number(e.setValue))) {
-          minByField.set(fid, Number(e.setValue));
-        } else if (e.effectType === 'max' && Number.isFinite(Number(e.setValue))) {
-          maxByField.set(fid, Number(e.setValue));
-        } else if (e.effectType === 'pattern' && e.setValue) {
-          patternByField.set(fid, { regex: e.setValue, message: e.message?.trim() });
-        } else if (e.effectType === 'customError') {
-          const list = customErrorsByField.get(fid) ?? [];
-          list.push(e.message?.trim() || e.setValue?.trim() || 'Validation failed.');
-          customErrorsByField.set(fid, list);
-        } else if (e.effectType === 'setValue') {
-          const curVal = readServerPath(payload, fid);
-          const curBlank = curVal === undefined || curVal === null || String(curVal).trim() === '';
-          if (!e.onlyIfEmpty || curBlank) {
-            const ft = fieldById.get(fid)?.type;
-            const s = e.setValue ?? '';
-            nextValues[fid] = ft === 'boolean' ? s.toLowerCase() === 'true' : (ft === 'number' || ft === 'integer') && Number.isFinite(Number(s)) ? Number(s) : s;
-          }
-        } else if (e.effectType === 'clearValue') {
-          nextValues[fid] = fieldById.get(fid)?.type === 'boolean' ? false : '';
-        }
-      }
-    }
-
-    if (JSON.stringify(nextValues) === JSON.stringify(effectiveValues)) break;
-    effectiveValues = nextValues;
+  for (const f of doc.fields) {
+    if (parseServerArrayPath(f.id)) continue;
+    const errs = collectServerFieldErrors(f, readServerPath(rootState.effectiveValues, f.id), rootState);
+    if (errs.length > 0) fieldErrors[f.id] = errs;
+    const w = rootState.warningsByField.get(f.id);
+    if (w?.length) warnings[f.id] = w;
   }
 
-  const fieldErrors: Record<string, string[]> = {};
-  for (const f of doc.fields) {
-    if (hiddenSet.has(f.id) || disabledSet.has(f.id)) continue;
-    const errs: string[] = [];
-    const val = readServerPath(effectiveValues, f.id);
-    const blank = val === undefined || val === null || String(val).trim() === '' || (Array.isArray(val) && val.length === 0);
-    if (requiredSet.has(f.id) && blank) errs.push(reqMessages.get(f.id) || \`\${f.label} is required.\`);
-    if (!blank && minByField.has(f.id) && Number(val) < minByField.get(f.id)!) errs.push(\`Must be >= \${minByField.get(f.id)}.\`);
-    if (!blank && maxByField.has(f.id) && Number(val) > maxByField.get(f.id)!) errs.push(\`Must be <= \${maxByField.get(f.id)}.\`);
-    if (!blank && patternByField.has(f.id)) {
-      const p = patternByField.get(f.id)!;
-      try { if (!new RegExp(p.regex).test(String(val))) errs.push(p.message || \`Does not match /\${p.regex}/.\`); } catch { errs.push('Invalid regex pattern.'); }
-    }
-    for (const ce of customErrorsByField.get(f.id) ?? []) errs.push(ce);
-    if (errs.length > 0) fieldErrors[f.id] = errs;
+  const wildcards = doc.fields
+    .map(f => ({ field: f, parsed: parseServerArrayPath(f.id) }))
+    .filter((x): x is { field: ServerRuleFieldDef; parsed: { arrayKey: string; itemPath: string } } => Boolean(x.parsed));
+
+  for (const arrayKey of Array.from(new Set(wildcards.map(w => w.parsed.arrayKey)))) {
+    const rawArr = readServerPath(payload, arrayKey);
+    if (!Array.isArray(rawArr)) continue;
+    const cols = wildcards.filter(w => w.parsed.arrayKey === arrayKey);
+    rawArr.forEach((item, idx) => {
+      const rowObj = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+      const scoped: Record<string, unknown> = { ...payload };
+      for (const c of cols) scoped[c.field.id] = readServerPath(rowObj, c.parsed.itemPath);
+      const rowState = evalServerMap(doc, scoped, fieldById, nodeById, incoming);
+      for (const c of cols) {
+        const rowPath = \`\${arrayKey}[\${idx}].\${c.parsed.itemPath}\`;
+        const errs = collectServerFieldErrors(c.field, readServerPath(rowState.effectiveValues, c.field.id), rowState);
+        if (errs.length > 0) fieldErrors[rowPath] = errs;
+        const w = rowState.warningsByField.get(c.field.id);
+        if (w?.length) warnings[rowPath] = w;
+      }
+    });
   }
 
   return {
     valid: Object.keys(fieldErrors).length === 0,
     fieldErrors,
-    hiddenFields: Array.from(hiddenSet),
-    disabledFields: Array.from(disabledSet),
-    effectivePayload: effectiveValues,
+    warnings,
+    hiddenFields: Array.from(rootState.hiddenSet),
+    disabledFields: Array.from(rootState.disabledSet),
+    readonlyFields: Array.from(rootState.readonlySet),
+    effectivePayload: rootState.effectiveValues,
   };
 }
 `;
@@ -3061,6 +3850,12 @@ export function generateRuleSpecCode(
           if (!isArr) {
             assertions.push(`    expect(form.get(${JSON.stringify(st.fieldId)})!.disabled).toBe(true);`);
           }
+        }
+        if (st.readonly) {
+          assertions.push(`    expect(res.readonlyFields[${JSON.stringify(st.fieldId)}]).toBe(true);`);
+        }
+        if (st.warnings?.length) {
+          assertions.push(`    expect(res.warnings[${JSON.stringify(st.fieldId)}]?.length).toBeGreaterThan(0);`);
         }
         if (st.hasValueOverride) {
           assertions.push(`    expect(res.assignedValues[${JSON.stringify(st.fieldId)}]).toEqual(${JSON.stringify(st.assignedValue)});`);
@@ -3189,6 +3984,9 @@ export function importRulesFromDbOrJson(raw: string): { ok: boolean; doc?: Valid
           };
         } else if (kind === 'effect') {
           const effVal = b['setValue'] ?? b['effect_value'];
+          const elseType = b['elseEffectType'] ?? b['else_effect_type'];
+          const elseVal = b['elseSetValue'] ?? b['else_effect_value'];
+          const elseMsg = b['elseMessage'] ?? b['else_effect_message'];
           baseNode.effect = {
             effectType: String(b['effectType'] ?? b['effect_type'] ?? 'required') as RuleEffectKind,
             ...(effVal !== undefined && effVal !== null ? { setValue: String(effVal) } : {}),
@@ -3197,6 +3995,9 @@ export function importRulesFromDbOrJson(raw: string): { ok: boolean; doc?: Valid
             priority: Number(b['priority'] ?? 100),
             ...(b['onlyIfEmpty'] ?? b['only_if_empty'] ? { onlyIfEmpty: Boolean(b['onlyIfEmpty'] ?? b['only_if_empty']) } : {}),
             ...(b['resetOnFalse'] ?? b['reset_on_false'] ? { resetOnFalse: Boolean(b['resetOnFalse'] ?? b['reset_on_false']) } : {}),
+            ...(elseType ? { elseEffectType: String(elseType) as RuleEffectKind } : {}),
+            ...(elseVal !== undefined && elseVal !== null ? { elseSetValue: String(elseVal) } : {}),
+            ...(elseMsg ? { elseMessage: String(elseMsg) } : {}),
           };
         } else {
           baseNode.target = { fieldId: String(b['fieldId'] ?? b['field_id'] ?? fields[0]?.id ?? '') };
@@ -3312,6 +4113,9 @@ function reconstructDocFromDbRows(
         priority: Number(row['priority'] ?? 100),
         ...(row['only_if_empty'] !== undefined ? { onlyIfEmpty: Boolean(row['only_if_empty']) } : {}),
         ...(row['reset_on_false'] !== undefined ? { resetOnFalse: Boolean(row['reset_on_false']) } : {}),
+        ...(row['else_effect_type'] ? { elseEffectType: String(row['else_effect_type']) as RuleEffectKind } : {}),
+        ...(row['else_effect_value'] !== undefined && row['else_effect_value'] !== null ? { elseSetValue: String(row['else_effect_value']) } : {}),
+        ...(row['else_effect_message'] ? { elseMessage: String(row['else_effect_message']) } : {}),
       },
     });
     nodes.push({

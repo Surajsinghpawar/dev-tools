@@ -754,5 +754,91 @@ describe('Validation Rules Matrix & Extended Semantics', () => {
       expect(resClass.byField['vatId']?.[0].kind).toBe('required');
       expect(engine.evaluate(templateDoc, classModel).disabledFields['lockedRef']).toBe(true);
     });
+
+    it('supports new operators, effects (readonly, optional, minLength, maxLength, warning, elseEffectType), multi-bound composition & diagnostics', () => {
+      const engine = TestBed.inject(ValidationRuleEngineService);
+      const extDoc: ValidationRuleDocument = {
+        version: 1,
+        name: 'ExtendedRules',
+        fields: [
+          { id: 'code', name: 'code', label: 'Code', type: 'string', required: true },
+          { id: 'notes', name: 'notes', label: 'Notes', type: 'string' },
+          { id: 'score', name: 'score', label: 'Score', type: 'integer' },
+          { id: 'tags', name: 'tags', label: 'Tags', type: 'array' },
+          { id: 'limit', name: 'limit', label: 'Limit', type: 'integer' },
+        ],
+        nodes: [
+          { id: 'c1', kind: 'condition', x: 0, y: 0, condition: { fieldId: 'code', operator: 'startsWith', value: 'PRO-' } },
+          { id: 'e1', kind: 'effect', x: 100, y: 0, effect: { effectType: 'optional', elseEffectType: 'readonly' } },
+          { id: 't1', kind: 'target', x: 200, y: 0, target: { fieldId: 'code' } },
+
+          { id: 'c2', kind: 'condition', x: 0, y: 60, condition: { fieldId: 'score', operator: 'between', value: '10..20' } },
+          { id: 'e2', kind: 'effect', x: 100, y: 60, effect: { effectType: 'minLength', setValue: '4' } },
+          { id: 'e3', kind: 'effect', x: 100, y: 120, effect: { effectType: 'warning', message: 'Check {label}' } },
+          { id: 'e4', kind: 'effect', x: 100, y: 180, effect: { effectType: 'maxLength', setValue: '6' } },
+          { id: 't2', kind: 'target', x: 200, y: 120, target: { fieldId: 'notes' } },
+
+          { id: 'c3', kind: 'condition', x: 0, y: 240, condition: { fieldId: 'tags', operator: 'lengthGt', value: '1' } },
+          { id: 'e5', kind: 'effect', x: 100, y: 240, effect: { effectType: 'min', setValue: '5' } },
+          { id: 'e6', kind: 'effect', x: 100, y: 300, effect: { effectType: 'min', setValue: '12' } },
+          { id: 't3', kind: 'target', x: 200, y: 270, target: { fieldId: 'limit' } },
+        ],
+        edges: [
+          { id: 'x1', fromNodeId: 'c1', toNodeId: 'e1' }, { id: 'x2', fromNodeId: 'e1', toNodeId: 't1' },
+          { id: 'x3', fromNodeId: 'c2', toNodeId: 'e2' }, { id: 'x4', fromNodeId: 'e2', toNodeId: 't2' },
+          { id: 'x5', fromNodeId: 'c2', toNodeId: 'e3' }, { id: 'x6', fromNodeId: 'e3', toNodeId: 't2' },
+          { id: 'x7', fromNodeId: 'c2', toNodeId: 'e4' }, { id: 'x8', fromNodeId: 'e4', toNodeId: 't2' },
+          { id: 'x9', fromNodeId: 'c3', toNodeId: 'e5' }, { id: 'x10', fromNodeId: 'e5', toNodeId: 't3' },
+          { id: 'x11', fromNodeId: 'c3', toNodeId: 'e6' }, { id: 'x12', fromNodeId: 'e6', toNodeId: 't3' },
+        ],
+        testValues: {},
+      };
+
+      const res1 = validateModel(extDoc, { code: 'PRO-1', notes: 'ab', score: 15, tags: ['a', 'b'], limit: 8 });
+      expect(res1.fieldStates['code'].required).toBe(false);
+      expect(res1.fieldStates['code'].readonly).toBe(false);
+      expect(res1.byField['notes']?.[0].kind).toBe('minLength');
+      expect(res1.fieldStates['notes'].warnings).toEqual(['Check Notes']);
+      // Strictest min wins (12 > 5), so limit 8 fails min 12
+      expect(res1.fieldStates['limit'].minValue).toBe(12);
+      expect(res1.byField['limit']?.[0].kind).toBe('min');
+
+      // When condition is false, elseEffectType sets readonly on code
+      const res2 = engine.evaluate(extDoc, { code: '', notes: 'abcdefg', score: 15, tags: ['a'], limit: 15 });
+      expect(res2.readonlyFields['code']).toBe(true);
+      expect(res2.warnings['notes']).toEqual(['Check Notes']);
+
+      // Additional operators: endsWith, notContains, lengthLt
+      expect(evaluateConditionBlock({ fieldId: 'f', operator: 'endsWith', value: '.pdf' }, { f: 'doc.PDF' }, { id: 'f', name: 'f', label: 'File', type: 'string' }).active).toBe(true);
+      expect(evaluateConditionBlock({ fieldId: 'f', operator: 'notContains', value: 'spam' }, { f: 'hello' }, { id: 'f', name: 'f', label: 'Msg', type: 'string' }).active).toBe(true);
+      expect(evaluateConditionBlock({ fieldId: 'f', operator: 'lengthLt', value: '3' }, { f: ['a', 'b'] }, { id: 'f', name: 'f', label: 'Tags', type: 'array' }).active).toBe(true);
+
+      // Diagnostics: pass-limit, min > max, compareFieldId field-cycle, unmapped-field
+      const diagDoc: ValidationRuleDocument = {
+        version: 1,
+        name: 'DiagChecks',
+        fields: [
+          { id: 'a', name: 'a', label: 'A', type: 'integer' },
+          { id: 'b', name: 'b', label: 'B', type: 'integer' },
+        ],
+        nodes: [
+          { id: 'ca', kind: 'condition', x: 0, y: 0, condition: { fieldId: 'a', operator: 'gt', value: '', compareMode: 'field', compareFieldId: 'b' } },
+          { id: 'ea1', kind: 'effect', x: 100, y: 0, effect: { effectType: 'min', setValue: '50' } },
+          { id: 'ea2', kind: 'effect', x: 100, y: 40, effect: { effectType: 'max', setValue: '10' } },
+          { id: 'tb', kind: 'target', x: 200, y: 20, target: { fieldId: 'b' } },
+          { id: 'cmiss', kind: 'condition', x: 0, y: 100, condition: { fieldId: 'ghostField', operator: 'isEmpty', value: '' } },
+        ],
+        edges: [
+          { id: 'e1', fromNodeId: 'ca', toNodeId: 'ea1' }, { id: 'e2', fromNodeId: 'ea1', toNodeId: 'tb' },
+          { id: 'e3', fromNodeId: 'ca', toNodeId: 'ea2' }, { id: 'e4', fromNodeId: 'ea2', toNodeId: 'tb' },
+        ],
+        testValues: { a: 20, b: 10 },
+      };
+      const diags = detectRuleDiagnostics(diagDoc, { ...evaluateValidationRules(diagDoc), passLimitReached: true });
+      expect(diags.some(d => d.kind === 'pass-limit')).toBe(true);
+      expect(diags.some(d => d.kind === 'contradiction' && d.title.includes('min/max'))).toBe(true);
+      expect(diags.some(d => d.kind === 'unmapped-field')).toBe(true);
+      expect(diags.some(d => d.kind === 'self-dependency')).toBe(true);
+    });
   });
 });
