@@ -123,8 +123,23 @@
       [shareState]="shareStateObj()"
       [targets]="sendTargets"
       (exampleClick)="loadExample()">
+      @if (output()) {
+        <span panelMeta class="cleanup-summary" [class.has-removals]="removedEntries().length > 0">
+          {{ removedEntries().length ? removedEntries().length + ' removal(s)' : 'No values removed' }}
+        </span>
+      }
       @if (sortKeys() && output()) {
         <span panelMeta class="sort-note" title="Sorting object keys alphabetically changes line numbers compared to raw input">Keys sorted · line numbers differ from raw input</span>
+      }
+      @if (output() && removedEntries().length) {
+        <details class="cleanup-preview">
+          <summary>Review removed values ({{ removedEntries().length }})</summary>
+          <ul>
+            @for (entry of removedEntries(); track $index) {
+              <li><code>{{ entry.path }}</code><span>{{ entry.reason }}</span></li>
+            }
+          </ul>
+        </details>
       }
       @if (output()) {
         <button panelActions type="button" class="dt-btn-ghost" (click)="viewMode.set(viewMode() === 'code' ? 'tree' : 'code')">

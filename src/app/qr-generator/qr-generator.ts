@@ -22,8 +22,8 @@ import { generateQrSvg } from './qr-generator.util';
       </div>
 
       <ng-container toolOptions>
-        <label class="field-label"><span>Dark</span><input type="color" [value]="darkColor()" (input)="darkColor.set($any($event.target).value)" /></label>
-        <label class="field-label"><span>Light</span><input type="color" [value]="lightColor()" (input)="lightColor.set($any($event.target).value)" /></label>
+        <label class="field-label"><span>QR color</span><input type="color" aria-label="QR code foreground color" [value]="darkColor()" (input)="darkColor.set($any($event.target).value)" /></label>
+        <label class="field-label"><span>Background</span><input type="color" aria-label="QR code background color" [value]="lightColor()" (input)="lightColor.set($any($event.target).value)" /></label>
       </ng-container>
 
       <div class="io-row">

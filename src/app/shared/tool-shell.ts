@@ -11,21 +11,6 @@ import type { ToolGuideInfo } from '../tool-guide/tool-guides.data';
 
 const GUIDE_STORAGE_KEY = 'dev-tools-guide-open';
 const SEEN_GUIDES_STORAGE_KEY = 'dev-tools-seen-guides-v1';
-const COMPLEX_FIRST_VISIT_TOOLS = new Set([
-  'node-pipeline',
-  'xray',
-  'validation-rules',
-  'contract-diff',
-  'data-shield',
-  'sql-advisor',
-  'sql-playground',
-  'schema-designer',
-  'json-schema-designer',
-  'regex',
-  'jsonpath',
-  'cron',
-  'mock-api',
-]);
 
 const memorySeenGuides = new Set<string>();
 
@@ -113,6 +98,10 @@ function readStoredGuideOpen(): boolean {
                   <li>{{ step }}</li>
                 }
               </ol>
+              <div class="dt-guide-recovery" role="note">
+                <mat-icon aria-hidden="true">manage_search</mat-icon>
+                <span><strong>When a result fails:</strong> use the reported line, field, or rule to correct the input or options, then retry. Your input stays available for editing.</span>
+              </div>
             </div>
             <div class="dt-guide-col">
               <div class="dt-guide-sub">Supported Formats &amp; Features</div>
@@ -207,6 +196,17 @@ function readStoredGuideOpen(): boolean {
       li { font-size: var(--dt-font-sm); line-height: 1.45; color: var(--dt-text); }
     }
     .dt-guide-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .dt-guide-recovery {
+      display: flex;
+      align-items: flex-start;
+      gap: 7px;
+      margin-top: 10px;
+      color: var(--dt-text-muted);
+      font-size: var(--dt-font-xs);
+      line-height: 1.45;
+      mat-icon { width: 16px; height: 16px; font-size: 16px; flex: 0 0 auto; }
+      strong { color: var(--dt-text); }
+    }
     .dt-guide-chip {
       padding: 2px 9px;
       border-radius: var(--dt-radius-pill);
@@ -300,7 +300,7 @@ export class ToolShellComponent {
         this.loadStarted = true;
         if (
           canonical &&
-          COMPLEX_FIRST_VISIT_TOOLS.has(canonical) &&
+          TOOL_CATALOG.some(tool => tool.path === canonical) &&
           this.prefs?.firstVisitGuide() !== false &&
           !hasSeenToolGuide(canonical)
         ) {

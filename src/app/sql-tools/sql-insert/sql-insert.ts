@@ -1,4 +1,4 @@
-import { AfterViewInit, Component, ElementRef, inject, signal, ViewChild } from '@angular/core';
+import { AfterViewInit, Component, computed, ElementRef, inject, signal, ViewChild } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { SyntaxHighlightInputDirective } from '../../syntax-highlight/syntax-highlight-input.directive';
@@ -9,7 +9,7 @@ import { downloadTextFile } from '../../shared/download';
 import { EditorPanelComponent } from '../../shared/editor-panel';
 import { HandoffTarget, readShareState, ToolHandoffService } from '../../shared/tool-handoff';
 import { ToolShellComponent } from '../../shared/tool-shell';
-import { buildSqlOutputCopyVariants, SqlDialect } from '../sql-dialect.registry';
+import { buildSqlOutputCopyVariants, SQL_DIALECTS, SqlDialect } from '../sql-dialect.registry';
 import { SqlDialectSelectorComponent } from '../sql-dialect-selector';
 import { SqlDialectService } from '../sql-dialect.service';
 import { generateSqlFromStructuredInput, JsonToSqlMode } from '../sql-tools.util';
@@ -60,9 +60,28 @@ export class SqlInsertTool implements AfterViewInit {
   readonly csvDelimiter = signal<CsvDelimiter | 'auto'>('auto');
   readonly detectedFormat = signal<'json' | 'csv' | 'sql'>('json');
   readonly rowCount = signal(0);
+  readonly columnCount = signal(0);
   readonly parseError = signal('');
   readonly output = signal('');
   readonly copied = signal(false);
+  readonly dialectLabel = computed(() => SQL_DIALECTS.find(d => d.id === this.dialect())?.label ?? this.dialect());
+  readonly modeLabel = computed(() => this.modes.find(m => m.value === this.mode())?.label ?? this.mode());
+  readonly reviewNotes = computed(() => {
+    const mode = this.mode();
+    if (mode === 'to-json' || mode === 'to-csv') {
+      return ['The SQL INSERT parser handles INSERT ... VALUES input; review imported values and column mapping before using the converted data.'];
+    }
+    const notes: string[] = ['Generated SQL is not executed and has no transaction wrapper. Review target rows and constraints before running it.'];
+    if (mode === 'ddl' || mode === 'both') {
+      notes.push('Column types and nullability are inferred from sample values; primary keys, foreign keys, and other constraints are not inferred.');
+    }
+    if (mode === 'update' || mode === 'upsert' || mode === 'delete') {
+      notes.push(`Statements use "${this.whereKey().trim() || 'first column'}" as the match key. Confirm it exists and uniquely identifies the intended rows.`);
+    }
+    if (mode === 'upsert') notes.push('The match key should have a unique constraint in the target table.');
+    if (this.detectedFormat() === 'csv') notes.push('Empty CSV cells are interpreted as NULL; numeric and boolean cells are inferred as typed values.');
+    return notes;
+  });
 
   readonly delimiters: { value: CsvDelimiter | 'auto'; label: string }[] = [
     { value: 'auto', label: 'Auto' },
@@ -230,6 +249,7 @@ export class SqlInsertTool implements AfterViewInit {
     this.output.set('');
     this.parseError.set('');
     this.rowCount.set(0);
+    this.columnCount.set(0);
   }
 
   async copy(): Promise<void> {
@@ -251,6 +271,7 @@ export class SqlInsertTool implements AfterViewInit {
       this.output.set('');
       this.parseError.set('');
       this.rowCount.set(0);
+      this.columnCount.set(0);
       return;
     }
     try {
@@ -268,11 +289,13 @@ export class SqlInsertTool implements AfterViewInit {
       this.output.set(res.sql);
       this.detectedFormat.set(res.detectedFormat);
       this.rowCount.set(res.rowCount);
+      this.columnCount.set(res.colCount);
       this.parseError.set('');
     } catch (e: unknown) {
       this.parseError.set(e instanceof Error ? e.message : 'Invalid JSON or CSV input');
       this.output.set('');
       this.rowCount.set(0);
+      this.columnCount.set(0);
     }
   }
 }

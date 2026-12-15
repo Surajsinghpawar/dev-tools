@@ -11,6 +11,7 @@ import {
   generateValidationSqlScript,
   importRulesFromDbOrJson,
 } from './validation-rules-export.util';
+import { importFieldsFromDdlOrJson, importFieldsFromJsonOrSchema } from './validation-rules-import.util';
 import {
   autoLayoutValidationGraph,
   buildPlainEnglishRuleList,
@@ -22,8 +23,6 @@ import {
   diffValidationRuleDocs,
   duplicateRuleChain,
   evaluateValidationRules,
-  importFieldsFromDdlOrJson,
-  importFieldsFromJsonOrSchema,
   parseQuickRuleSentence,
   parseValidationDoc,
   serializeValidationDoc,
@@ -721,7 +720,8 @@ public class RootOrder {
     const comp = fixture.componentInstance;
     comp.openIoDrawer('import-fields');
     comp.importText.set(`export interface Root {\n  orderId: string;\n  totalAmount: number;\n  isPaid: boolean;\n}`);
-    comp.applyFieldsJsonImport();
+    await comp.previewImport();
+    await comp.applyFieldsJsonImport();
     fixture.detectChanges();
     expect(comp.importError()).toBe('');
     expect(comp.copyNote()).toContain('TypeScript field(s)');
@@ -736,7 +736,8 @@ public class RootOrder {
     const ruleCountBefore = comp.doc().nodes.length;
     comp.openIoDrawer('import-fields');
     comp.importText.set(`export interface PartialAccount {\n  accountType: 'current' | 'saving';\n  orderTotal: number;\n  taxExempt: boolean;\n}`);
-    comp.applyFieldsJsonImport();
+    await comp.previewImport();
+    await comp.applyFieldsJsonImport();
     fixture.detectChanges();
     expect(comp.doc().nodes.length).toBe(ruleCountBefore);
     expect(comp.diagnostics().some(d => d.kind === 'unmapped-field' && d.fieldIds.includes('billingCountry'))).toBe(true);
@@ -825,7 +826,8 @@ public class RootOrder {
 
     comp.openIoDrawer('import-fields');
     comp.importText.set(`export interface PartialDemo {\n  employmentType: string;\n  requiresSecurityReview: boolean;\n}`);
-    comp.applyFieldsJsonImport();
+    await comp.previewImport();
+    await comp.applyFieldsJsonImport();
     fixture.detectChanges();
     expect(comp.diagnostics().some(d => d.kind === 'unmapped-field' && d.fieldIds.includes('agencyName'))).toBe(true);
     comp.remapMissingField('agencyName', 'employmentType');

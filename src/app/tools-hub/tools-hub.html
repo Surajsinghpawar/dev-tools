@@ -33,6 +33,7 @@
             <kbd class="hub-kbd-hint" title="Press / to focus search">/</kbd>
           }
         </div>
+        <p class="hub-search-help">Search by tool name or task. You can also paste JSON, a JWT, SQL, or a cURL command.</p>
 
         @if (latestTool(); as latest) {
           <a class="hub-resume-btn" [routerLink]="'/' + latest.path" [title]="'Resume ' + latest.label">

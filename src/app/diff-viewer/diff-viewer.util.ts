@@ -631,6 +631,51 @@ export interface JsonPatchOperation {
   value?: unknown;
 }
 
+function jsonValuesEqual(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true;
+  if (!left || !right || typeof left !== 'object' || typeof right !== 'object') return false;
+  if (Array.isArray(left) || Array.isArray(right)) {
+    return Array.isArray(left) && Array.isArray(right) && left.length === right.length && left.every((v, i) => jsonValuesEqual(v, right[i]));
+  }
+  const leftRecord = left as Record<string, unknown>;
+  const rightRecord = right as Record<string, unknown>;
+  const leftKeys = Object.keys(leftRecord);
+  const rightKeys = Object.keys(rightRecord);
+  return leftKeys.length === rightKeys.length && leftKeys.every(key => Object.hasOwn(rightRecord, key) && jsonValuesEqual(leftRecord[key], rightRecord[key]));
+}
+
+/** Builds RFC 6902 operations that transform one JSON document into another. Arrays are replaced atomically. */
+export function buildJsonPatchOperations(leftJson: string, rightJson: string): JsonPatchOperation[] {
+  const left: unknown = JSON.parse(leftJson);
+  const right: unknown = JSON.parse(rightJson);
+  const operations: JsonPatchOperation[] = [];
+  const escapeToken = (token: string) => token.replace(/~/g, '~0').replace(/\//g, '~1');
+
+  const visit = (a: unknown, b: unknown, path: string): void => {
+    if (jsonValuesEqual(a, b)) return;
+    if (Array.isArray(a) || Array.isArray(b) || !a || !b || typeof a !== 'object' || typeof b !== 'object') {
+      operations.push({ op: 'replace', path, value: b });
+      return;
+    }
+
+    const aRecord = a as Record<string, unknown>;
+    const bRecord = b as Record<string, unknown>;
+    const aKeys = Object.keys(aRecord);
+    const bKeys = Object.keys(bRecord);
+    for (const key of aKeys) {
+      if (!Object.hasOwn(bRecord, key)) operations.push({ op: 'remove', path: `${path}/${escapeToken(key)}` });
+    }
+    for (const key of bKeys) {
+      const childPath = `${path}/${escapeToken(key)}`;
+      if (!Object.hasOwn(aRecord, key)) operations.push({ op: 'add', path: childPath, value: bRecord[key] });
+      else visit(aRecord[key], bRecord[key], childPath);
+    }
+  };
+
+  visit(left, right, '');
+  return operations;
+}
+
 /** Converts a structural TableDiffRow into an RFC 6902 JSON Patch operation. */
 export function diffRowToJsonPatchOp(row: TableDiffRow): JsonPatchOperation | null {
   if (row.type === 'same') return null;

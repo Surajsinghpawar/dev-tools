@@ -168,6 +168,9 @@
           <div class="dt-empty-state compact">
             <mat-icon>schedule</mat-icon>
             <span>Enter a Unix epoch timestamp in s, ms, µs, or ns.</span>
+            <button type="button" class="dt-btn-secondary" (click)="loadTimestampExample()">
+              <mat-icon>auto_fix_high</mat-icon> Try timestamp sample
+            </button>
           </div>
         }
       </div>
@@ -256,6 +259,9 @@
           <div class="dt-empty-state compact">
             <mat-icon>event</mat-icon>
             <span>Enter an ISO 8601 or natural date string above.</span>
+            <button type="button" class="dt-btn-secondary" (click)="loadDateExample()">
+              <mat-icon>auto_fix_high</mat-icon> Try date sample
+            </button>
           </div>
         }
       </div>

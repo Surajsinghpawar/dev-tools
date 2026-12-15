@@ -25,6 +25,13 @@
 
 .json-container { @include s.two-col-grid(); }
 
+.generation-caveat {
+  max-width: 42ch;
+  color: s.$text-muted;
+  font-size: var(--dt-font-xs, 12px);
+  text-align: right;
+}
+
 pre {
   @include s.code-pre();
   height: 100%;

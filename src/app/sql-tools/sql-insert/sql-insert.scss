@@ -13,6 +13,34 @@
 
 .io-row { @include s.two-col-grid(); }
 
+.sql-generation-review {
+  padding: 10px 14px;
+  border-bottom: 1px solid s.$border;
+  background: s.$surface-2;
+  color: s.$text-muted;
+  font-size: var(--dt-font-xs, 12px);
+  line-height: 1.5;
+
+  ul { margin: 8px 0 0; padding-left: 18px; }
+  li + li { margin-top: 3px; }
+  strong, code { color: s.$text; }
+  code { font-family: var(--dt-code-font); }
+}
+
+.sql-review-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+
+  > span {
+    padding: 3px 8px;
+    border: 1px solid s.$border;
+    border-radius: var(--dt-radius-pill);
+    background: s.$surface;
+  }
+}
+
 pre {
   @include s.code-pre();
   height: 100%;

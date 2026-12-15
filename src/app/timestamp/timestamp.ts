@@ -260,12 +260,20 @@ export class TimestampTool implements OnInit {
   }
 
   loadExample(): void {
-    this.unit.set('auto');
-    this.tsInput.set('1736937000');
-    this.dateInput.set('2026-01-15T10:30:00.000Z');
+    this.loadTimestampExample();
+    this.loadDateExample();
     this.diffA.set('2026-01-15T10:00:00.000Z');
     this.diffB.set('2026-01-16T14:45:30.000Z');
+  }
+
+  loadTimestampExample(): void {
+    this.unit.set('auto');
+    this.tsInput.set('1736937000');
     this.convertTimestamp();
+  }
+
+  loadDateExample(): void {
+    this.dateInput.set('2026-01-15T10:30:00.000Z');
     this.convertDate();
   }
 

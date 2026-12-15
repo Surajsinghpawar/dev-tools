@@ -28,6 +28,7 @@ import {
 } from '../json-converter/json-converter.util';
 import {
   applyDiffValueToJson,
+  buildJsonPatchOperations,
   buildUnifiedPatch,
   collapseUnchangedRuns,
   computeTextDiffWithOptions,
@@ -151,11 +152,14 @@ export class DiffViewerTool implements OnInit, AfterViewInit, OnDestroy {
   readonly shared = signal(false);
   readonly copyLabel = signal('Copy Diff');
 
-  readonly diffCopyVariants: OutputCopyVariant[] = [
+  readonly diffCopyVariants = computed<OutputCopyVariant[]>(() => [
     { id: 'changes', label: 'Copy changes only', icon: 'filter_list', action: () => void this.copyChangesOnly() },
-    { id: 'patch', label: 'Copy as patch', icon: 'difference', action: () => void this.copyPatch() },
+    { id: 'patch', label: 'Copy unified diff patch', icon: 'difference', action: () => void this.copyPatch() },
+    ...(this.parsedPair()
+      ? [{ id: 'json-patch', label: 'Copy RFC 6902 JSON Patch', icon: 'data_object', action: () => void this.copyJsonPatch() }]
+      : []),
     { id: 'download', label: 'Download .diff', icon: 'download', action: () => this.downloadDiff() },
-  ];
+  ]);
 
   readonly leftErrorText = computed(() => {
     const err = this.leftParseError();
@@ -924,6 +928,16 @@ export class DiffViewerTool implements OnInit, AfterViewInit, OnDestroy {
     const labelB = this.mode() === 'json' ? 'b/input.json' : 'b/input.txt';
     const patch = buildUnifiedPatch(this.lineDiff(), labelA, labelB);
     await this.flashCopied(patch, 'Patch Copied');
+  }
+
+  async copyJsonPatch(): Promise<void> {
+    if (this.mode() !== 'json' || !this.parsedPair()) return;
+    try {
+      const operations = buildJsonPatchOperations(this.leftRaw(), this.rightRaw());
+      await this.flashCopied(JSON.stringify(operations, null, 2), 'JSON Patch Copied');
+    } catch {
+      // Invalid JSON is already explained in the corresponding input editor.
+    }
   }
 
   downloadDiff(): void {

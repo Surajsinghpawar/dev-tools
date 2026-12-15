@@ -344,6 +344,10 @@
           <div class="dt-empty-state">
             <mat-icon>draw</mat-icon>
             <span>Paste raw SVG markup or choose a sample on the left to optimize, inspect side-by-side, remap colors, or generate React/Angular/CSS code.</span>
+            <div class="svg-empty-actions">
+              <button type="button" class="dt-btn-secondary" (click)="loadSample('shield')"><mat-icon>auto_fix_high</mat-icon> Try simple SVG</button>
+              <button type="button" class="dt-btn-secondary" (click)="loadSample('figma')"><mat-icon>auto_fix_high</mat-icon> Try complex SVG</button>
+            </div>
           </div>
         }
       </app-editor-panel>
@@ -809,6 +813,9 @@
         <div class="dt-empty-state">
           <mat-icon>collections</mat-icon>
           <span>Select multiple .svg files above or load the 3 demo icons to batch-optimize and bundle an inline &lt;symbol&gt; sprite sheet.</span>
+          <button type="button" class="dt-btn-secondary" (click)="loadBatchDemo()">
+            <mat-icon>auto_fix_high</mat-icon> Load 3 demo icons
+          </button>
         </div>
       }
     </div>
@@ -962,6 +969,9 @@
         <div class="dt-empty-state">
           <mat-icon>palette</mat-icon>
           <span>Paste an SVG in Optimizer, upload SVGs in Batch, or click Load 3 Demo Icons above to build your Dark/Light Token Icon Library.</span>
+          <button type="button" class="dt-btn-secondary" (click)="loadBatchDemo()">
+            <mat-icon>auto_fix_high</mat-icon> Load demo icons
+          </button>
         </div>
       }
     </div>

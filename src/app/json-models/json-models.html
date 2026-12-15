@@ -125,6 +125,11 @@
       [targets]="sendTargets"
       (exampleClick)="loadExample()">
       @if (output()) {
+        <span panelMeta class="generation-caveat" [title]="'Generated file: ' + modelFilename() + '. Field presence and value types are inferred from this sample only.'">
+          {{ modelFilename() }} · inferred from sample
+        </span>
+      }
+      @if (output()) {
         <pre>@for (part of output() | syntaxHighlight:syntaxLang(); track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
       } @else {
         <div class="dt-empty-state">

@@ -32,6 +32,45 @@ pre {
   mat-icon { font-size: 20px; height: 20px; width: 20px; }
 }
 
+.schema-draft-badge {
+  max-width: 24ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: s.$text-muted;
+  font-size: var(--dt-font-xs, 12px);
+
+  &.unsupported { color: var(--dt-warning); }
+}
+
+.schema-draft-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--dt-warning-border);
+  background: var(--dt-warning-bg);
+  color: var(--dt-warning);
+  font-size: var(--dt-font-xs, 12px);
+  line-height: 1.5;
+
+  mat-icon { flex: 0 0 auto; width: 17px; height: 17px; font-size: 17px; }
+}
+
+.schema-ref-help {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid s.$border;
+  color: s.$text-muted;
+  font-size: var(--dt-font-xs, 12px);
+  line-height: 1.5;
+
+  mat-icon { flex: 0 0 auto; width: 17px; height: 17px; font-size: 17px; color: var(--dt-accent-text); }
+  code { font-family: s.$code-font; color: s.$text; }
+}
+
 .error-list {
   margin: 0;
   padding: 10px 16px 14px;

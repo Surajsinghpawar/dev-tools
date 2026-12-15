@@ -66,6 +66,11 @@
       [shareState]="{ sql: input(), from: fromDialect(), to: toDialect(), format: formatOutput() }"
       [targets]="sendTargets"
       (exampleClick)="loadExample()">
+      @if (output() && fromDialect() !== toDialect()) {
+        <span panelMeta class="conversion-caveat" title="This rule-based converter does not execute SQL. Verify vendor-specific syntax and behavior in the target database.">
+          Rule-based translation · review before execution
+        </span>
+      }
       @if (warnings().length) {
         <div class="warnings-bar" role="status" aria-label="Cannot convert cleanly warnings">
           <strong class="warn-title">Cannot convert cleanly:</strong>

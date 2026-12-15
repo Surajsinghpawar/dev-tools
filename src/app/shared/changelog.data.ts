@@ -7,6 +7,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    version: '1.9.0',
+    date: '2026-12-16',
+    title: 'Validation Rule Designer, JSON Review & SQL Output Clarity',
+    highlights: [
+      'Improved Validation Rule Designer authoring, import/export, defaults, naming, and validation feedback.',
+      'Added JSON Clean removal-path summaries, RFC 6902 patch output in Diff Viewer, and local JSON Schema $ref resolution with clearer draft diagnostics.',
+      'Added SQL generation review summaries, dialect translation review cues, and generated-model inference caveats.',
+      'Expanded first-visit tool guides and added sample actions for Timestamp and SVG Optimizer; refreshed Tools Hub and responsive visual details.',
+      'Bumped the PWA service worker cache to dev-tools-pwa-v12.',
+    ],
+  },
+  {
     version: '1.8.0',
     date: '2026-12-14',
     title: 'Design-to-Code SVG Token Studio, CSS Studio Kit & Validation Rule Engine v2',

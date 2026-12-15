@@ -168,7 +168,7 @@
           <button type="button" class="prefs-toggle-row" [attr.aria-pressed]="prefs.firstVisitGuide()" (click)="toggleFirstVisitGuide()">
             <div class="prefs-toggle-copy">
               <strong>First-visit guides</strong>
-              <span>Show quick 3-step guide on first visit to complex tools</span>
+              <span>Open each tool's quick guide the first time you visit it</span>
             </div>
             <span class="prefs-pill-state" [class.on]="prefs.firstVisitGuide()">{{ prefs.firstVisitGuide() ? 'ON' : 'OFF' }}</span>
           </button>

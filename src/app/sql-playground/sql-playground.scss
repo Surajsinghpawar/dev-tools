@@ -356,6 +356,11 @@
   }
 }
 
+@media (max-width: 760px) {
+  .sp-intel-tbl, .sp-intel-col { min-height: var(--dt-touch-min); padding: 6px 8px; }
+  .sp-intel-group { gap: 4px; }
+}
+
 .sp-intel-col {
   color: var(--dt-text-muted);
 

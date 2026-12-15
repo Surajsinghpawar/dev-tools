@@ -33,6 +33,11 @@ const SAMPLE_JSON5 = `{
   deprecatedAt: null,
 }`;
 
+interface CleanupEntry {
+  path: string;
+  reason: string;
+}
+
 @Component({
   selector: 'app-json-clean',
   imports: [MatCardModule, MatIconModule, SyntaxHighlightPipe, SyntaxHighlightInputDirective, JsonTreeComponent, ToolShellComponent, EditorPanelComponent],
@@ -56,6 +61,7 @@ export class JsonClean implements AfterViewInit {
   readonly canFixJson = signal(false);
   readonly rawInput = signal('');
   readonly output = signal('');
+  readonly removedEntries = signal<CleanupEntry[]>([]);
   readonly copied = signal(false);
   readonly shared = signal(false);
   readonly removeNulls = signal(true);
@@ -235,6 +241,7 @@ export class JsonClean implements AfterViewInit {
       this.parseError.set('');
       this.canFixJson.set(false);
       this.output.set('');
+      this.removedEntries.set([]);
       this.jsonContent = null;
       this.hasParsed = false;
       return;
@@ -263,30 +270,54 @@ export class JsonClean implements AfterViewInit {
       this.parseError.set(formatJsonError(parsed));
       this.canFixJson.set(fixedJson5 !== null);
       this.output.set('');
+      this.removedEntries.set([]);
       this.jsonContent = null;
       this.hasParsed = false;
     }
   }
 
   private generate(): void {
-    let cleaned = this.clean(this.jsonContent);
+    const removed: CleanupEntry[] = [];
+    let cleaned = this.clean(this.jsonContent, '$', removed);
     if (this.sortKeys()) cleaned = sortKeysDeep(cleaned);
     this.output.set(this.minify() ? JSON.stringify(cleaned) : JSON.stringify(cleaned, null, this.indent()));
+    this.removedEntries.set(removed);
   }
 
-  private clean(value: any): any {
+  private clean(value: any, path = '$', removed?: CleanupEntry[]): any {
     if (Array.isArray(value)) {
-      return value.map(v => this.clean(v)).filter(v => !this.shouldRemove(v));
+      const result: any[] = [];
+      value.forEach((entry, index) => {
+        const cleaned = this.clean(entry, `${path}[${index}]`, removed);
+        if (this.shouldRemove(cleaned)) {
+          removed?.push({ path: `${path}[${index}]`, reason: this.removalReason(cleaned) });
+        } else {
+          result.push(cleaned);
+        }
+      });
+      return result;
     }
     if (value && typeof value === 'object') {
       const result: any = {};
       for (const [k, v] of Object.entries(value)) {
-        const cleaned = this.clean(v);
-        if (!this.shouldRemove(cleaned)) result[k] = cleaned;
+        const cleaned = this.clean(v, `${path}[${JSON.stringify(k)}]`, removed);
+        if (this.shouldRemove(cleaned)) {
+          removed?.push({ path: `${path}[${JSON.stringify(k)}]`, reason: this.removalReason(cleaned) });
+        } else {
+          result[k] = cleaned;
+        }
       }
       return result;
     }
     return value;
+  }
+
+  private removalReason(value: any): string {
+    if (value === null) return 'null';
+    if (value === '') return 'empty string';
+    if (Array.isArray(value)) return 'empty array';
+    if (value && typeof value === 'object') return 'empty object';
+    return 'empty value';
   }
 
   private shouldRemove(v: any): boolean {

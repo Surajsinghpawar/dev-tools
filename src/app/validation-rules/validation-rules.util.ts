@@ -5,29 +5,15 @@ import {
   topologicalSortDag,
   wouldDagEdgeCreateCycle,
 } from '../shared/dag-canvas.util';
-import {
-  buildDefaultTestValues,
-  defaultValueForField,
-  flattenJsonSchemaToRuleFields,
-  formatFieldLabel,
-  importFieldsFromDdlOrJson,
-  importFieldsFromJsonOrSchema,
-  RuleFieldDef,
-  RuleFieldSourceKind,
-  RuleFieldType,
-} from './validation-rules-import.util';
+import { buildDefaultTestValues, defaultValueForField, formatFieldLabel } from './validation-rules-defaults.util';
+import { RuleFieldDef, RuleFieldSourceKind, RuleFieldType } from './validation-rules-types';
 
 export {
   buildDefaultTestValues,
   defaultValueForField,
-  flattenJsonSchemaToRuleFields,
   formatFieldLabel,
-  importFieldsFromDdlOrJson,
-  importFieldsFromJsonOrSchema,
-  type RuleFieldDef,
-  type RuleFieldSourceKind,
-  type RuleFieldType,
 };
+export { type RuleFieldDef, type RuleFieldSourceKind, type RuleFieldType } from './validation-rules-types';
 
 export type RuleOperator =
   | 'equals'
@@ -156,6 +142,13 @@ export interface SavedTestScenario {
   values: Record<string, unknown>;
 }
 
+export interface SavedValidationRuleVersion {
+  id: string;
+  name: string;
+  createdAt: string;
+  snapshot: Omit<ValidationRuleDocument, 'savedVersions'>;
+}
+
 export interface ValidationRuleDocument {
   version: 1;
   name: string;
@@ -164,6 +157,7 @@ export interface ValidationRuleDocument {
   edges: ValidationEdge[];
   testValues: Record<string, unknown>;
   scenarios?: SavedTestScenario[];
+  savedVersions?: SavedValidationRuleVersion[];
 }
 
 export interface NodeEvaluationState {
@@ -250,9 +244,11 @@ export interface RuleDiagnostic {
     | 'invalid-operator'
     | 'invalid-regex'
     | 'pass-limit'
-    | 'unmapped-field';
+    | 'unmapped-field'
+    | 'uncovered-rule';
   title: string;
   detail: string;
+  suggestedFix?: string;
   nodeIds: string[];
   fieldIds: string[];
 }
@@ -1572,18 +1568,39 @@ function evaluateSingleValueMap(
 }
 
 /** Evaluates all rule blocks, nested groups, FormArray wildcard rows (`items[*].field`), and effective field states. */
-export function evaluateValidationRules(doc: ValidationRuleDocument): ValidationEvalResult {
+export interface RuleGraphIndex {
+  fieldById: Map<string, RuleFieldDef>;
+  nodeById: Map<string, ValidationBlockNode>;
+  incomingByTarget: Map<string, string[]>;
+  outgoingBySource: Map<string, string[]>;
+  topology: ReturnType<typeof topologicalSortDag>;
+}
+
+export function indexValidationRuleGraph(doc: ValidationRuleDocument): RuleGraphIndex {
   const fieldById = new Map(doc.fields.map(f => [f.id, f]));
   const nodeById = new Map(doc.nodes.map(n => [n.id, n]));
   const incomingByTarget = new Map<string, string[]>();
-  for (const n of doc.nodes) incomingByTarget.set(n.id, []);
+  const outgoingBySource = new Map<string, string[]>();
+  for (const n of doc.nodes) {
+    incomingByTarget.set(n.id, []);
+    outgoingBySource.set(n.id, []);
+  }
   for (const e of doc.edges) {
     if (nodeById.has(e.fromNodeId) && nodeById.has(e.toNodeId)) {
       incomingByTarget.get(e.toNodeId)!.push(e.fromNodeId);
+      outgoingBySource.get(e.fromNodeId)!.push(e.toNodeId);
     }
   }
+  return { fieldById, nodeById, incomingByTarget, outgoingBySource, topology: topologicalSortDag(doc.nodes, doc.edges) };
+}
 
-  const topo = topologicalSortDag(doc.nodes, doc.edges);
+export function evaluateValidationRules(
+  doc: ValidationRuleDocument,
+  graph: RuleGraphIndex = indexValidationRuleGraph(doc)
+): ValidationEvalResult {
+  const { fieldById, nodeById, incomingByTarget } = graph;
+
+  const topo = graph.topology;
   const cycleSet = new Set(topo.cycleNodes);
 
   const rootRes = evaluateSingleValueMap(doc, doc.testValues, nodeById, fieldById, incomingByTarget, cycleSet);
@@ -1922,27 +1939,15 @@ export function buildPlainEnglishRuleList(
 /** Detects graph cycles, field-to-field causal cycles, self-dependencies, contradictory effects, and orphan nodes. */
 export function detectRuleDiagnostics(
   doc: ValidationRuleDocument,
-  evalResult?: ValidationEvalResult
+  evalResult?: ValidationEvalResult,
+  graph: RuleGraphIndex = indexValidationRuleGraph(doc)
 ): RuleDiagnostic[] {
-  const res = evalResult ?? evaluateValidationRules(doc);
+  const res = evalResult ?? evaluateValidationRules(doc, graph);
   const diagnostics: RuleDiagnostic[] = [];
-  const fieldById = new Map(doc.fields.map(f => [f.id, f]));
-  const nodeById = new Map(doc.nodes.map(n => [n.id, n]));
-  const incomingByTarget = new Map<string, string[]>();
-  const outgoingBySource = new Map<string, string[]>();
-  for (const n of doc.nodes) {
-    incomingByTarget.set(n.id, []);
-    outgoingBySource.set(n.id, []);
-  }
-  for (const e of doc.edges) {
-    if (nodeById.has(e.fromNodeId) && nodeById.has(e.toNodeId)) {
-      incomingByTarget.get(e.toNodeId)!.push(e.fromNodeId);
-      outgoingBySource.get(e.fromNodeId)!.push(e.toNodeId);
-    }
-  }
+  const { fieldById, nodeById, incomingByTarget, outgoingBySource } = graph;
 
   // 1. Direct graph cycles
-  const topo = topologicalSortDag(doc.nodes, doc.edges);
+  const topo = graph.topology;
   if (topo.hasCycle) {
     diagnostics.push({
       id: 'diag-graph-cycle',
@@ -2488,6 +2493,20 @@ export function parseValidationDoc(rawJson: string): ValidationRuleDocument {
         }))
     : undefined;
 
+  const savedVersions: SavedValidationRuleVersion[] | undefined = Array.isArray(parsed.savedVersions)
+    ? parsed.savedVersions.filter(v => v && typeof v === 'object' && v.snapshot && typeof v.snapshot === 'object')
+        .map((v, idx) => {
+          const snapshotInput = { ...(v.snapshot as Record<string, unknown>) };
+          delete snapshotInput['savedVersions'];
+          return {
+            id: String(v.id || `version_${idx + 1}`),
+            name: String(v.name || `Version ${idx + 1}`),
+            createdAt: String(v.createdAt || ''),
+            snapshot: parseValidationDoc(JSON.stringify(snapshotInput)),
+          };
+        })
+    : undefined;
+
   return {
     version: 1,
     name: String(parsed.name || 'Imported Validation Rules'),
@@ -2496,6 +2515,7 @@ export function parseValidationDoc(rawJson: string): ValidationRuleDocument {
     edges,
     testValues,
     ...(scenarios?.length ? { scenarios } : {}),
+    ...(savedVersions?.length ? { savedVersions } : {}),
   };
 }
 
@@ -2689,6 +2709,60 @@ export const BUILTIN_VALIDATION_PRESETS: ValidationPreset[] = [
           values: { startTotal: 100, endTotal: 150, promoCode: 'SAVE10', 'items[*].qty': 4, 'items[*].discountCode': '' },
         },
       ],
+    },
+  },
+  {
+    id: 'subscription-billing',
+    name: 'Subscription & Billing',
+    description: 'Require a company tax ID for business plans and collect a billing email for annual subscriptions.',
+    doc: {
+      version: 1, name: 'Subscription Billing Rules',
+      fields: [
+        { id: 'plan', name: 'plan', label: 'Plan', type: 'enum', enumValues: ['personal', 'business'], defaultValue: 'business' },
+        { id: 'billingCycle', name: 'billingCycle', label: 'Billing Cycle', type: 'enum', enumValues: ['monthly', 'annual'], defaultValue: 'annual' },
+        { id: 'taxId', name: 'taxId', label: 'Company Tax ID', type: 'string', defaultValue: '' },
+        { id: 'billingEmail', name: 'billingEmail', label: 'Billing Email', type: 'string', defaultValue: '' },
+      ],
+      nodes: [
+        { id: 'sb_c1', kind: 'condition', x: 20, y: 20, condition: { fieldId: 'plan', operator: 'equals', value: 'business' } },
+        { id: 'sb_e1', kind: 'effect', x: 516, y: 20, effect: { effectType: 'required', message: 'Company plans need a tax ID' } },
+        { id: 'sb_t1', kind: 'target', x: 764, y: 20, target: { fieldId: 'taxId' } },
+        { id: 'sb_c2', kind: 'condition', x: 20, y: 180, condition: { fieldId: 'billingCycle', operator: 'equals', value: 'annual' } },
+        { id: 'sb_e2', kind: 'effect', x: 516, y: 180, effect: { effectType: 'required', message: 'Annual subscriptions require a billing contact' } },
+        { id: 'sb_t2', kind: 'target', x: 764, y: 180, target: { fieldId: 'billingEmail' } },
+      ],
+      edges: [
+        { id: 'sbe1', fromNodeId: 'sb_c1', toNodeId: 'sb_e1' }, { id: 'sbe2', fromNodeId: 'sb_e1', toNodeId: 'sb_t1' },
+        { id: 'sbe3', fromNodeId: 'sb_c2', toNodeId: 'sb_e2' }, { id: 'sbe4', fromNodeId: 'sb_e2', toNodeId: 'sb_t2' },
+      ],
+      testValues: { plan: 'business', billingCycle: 'annual', taxId: '', billingEmail: '' },
+    },
+  },
+  {
+    id: 'employee-onboarding',
+    name: 'Employee Onboarding',
+    description: 'Ask for work-permit details for international hires and an agency contact for contractors.',
+    doc: {
+      version: 1, name: 'Employee Onboarding Rules',
+      fields: [
+        { id: 'workLocation', name: 'workLocation', label: 'Work Location', type: 'enum', enumValues: ['domestic', 'international'], defaultValue: 'international' },
+        { id: 'employmentType', name: 'employmentType', label: 'Employment Type', type: 'enum', enumValues: ['employee', 'contractor'], defaultValue: 'contractor' },
+        { id: 'workPermitId', name: 'workPermitId', label: 'Work Permit ID', type: 'string', defaultValue: '' },
+        { id: 'agencyContact', name: 'agencyContact', label: 'Agency Contact', type: 'string', defaultValue: '' },
+      ],
+      nodes: [
+        { id: 'eo_c1', kind: 'condition', x: 20, y: 20, condition: { fieldId: 'workLocation', operator: 'equals', value: 'international' } },
+        { id: 'eo_e1', kind: 'effect', x: 516, y: 20, effect: { effectType: 'required', message: 'International hires need permit details' } },
+        { id: 'eo_t1', kind: 'target', x: 764, y: 20, target: { fieldId: 'workPermitId' } },
+        { id: 'eo_c2', kind: 'condition', x: 20, y: 180, condition: { fieldId: 'employmentType', operator: 'equals', value: 'contractor' } },
+        { id: 'eo_e2', kind: 'effect', x: 516, y: 180, effect: { effectType: 'required', message: 'Contractors need an agency contact' } },
+        { id: 'eo_t2', kind: 'target', x: 764, y: 180, target: { fieldId: 'agencyContact' } },
+      ],
+      edges: [
+        { id: 'eoe1', fromNodeId: 'eo_c1', toNodeId: 'eo_e1' }, { id: 'eoe2', fromNodeId: 'eo_e1', toNodeId: 'eo_t1' },
+        { id: 'eoe3', fromNodeId: 'eo_c2', toNodeId: 'eo_e2' }, { id: 'eoe4', fromNodeId: 'eo_e2', toNodeId: 'eo_t2' },
+      ],
+      testValues: { workLocation: 'international', employmentType: 'contractor', workPermitId: '', agencyContact: '' },
     },
   },
 ];

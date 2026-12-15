@@ -6,49 +6,11 @@ import {
 } from '../schema-designer/json-schema-designer.util';
 import { detectCsvDelimiter, inferSqlScalarFromCsvCell, parseCsvRows } from '../shared/csv.util';
 import { yamlToJson } from '../yaml-converter/yaml.util';
+import { buildDefaultTestValues, defaultValueForField, formatFieldLabel } from './validation-rules-defaults.util';
+import { RuleFieldDef, RuleFieldSourceKind, RuleFieldType } from './validation-rules-types';
 
-export type RuleFieldType =
-  | 'string'
-  | 'number'
-  | 'integer'
-  | 'decimal'
-  | 'boolean'
-  | 'enum'
-  | 'date'
-  | 'datetime'
-  | 'time'
-  | 'guid'
-  | 'array'
-  | 'object';
-
-export type RuleFieldSourceKind =
-  | 'sql-ddl'
-  | 'json-schema'
-  | 'json'
-  | 'typescript'
-  | 'csharp'
-  | 'java'
-  | 'go'
-  | 'python'
-  | 'graphql'
-  | 'prisma'
-  | 'zod'
-  | 'openapi'
-  | 'yaml'
-  | 'csv'
-  | 'field-list';
-
-export interface RuleFieldDef {
-  id: string;
-  name: string;
-  label: string;
-  type: RuleFieldType;
-  format?: string;
-  required?: boolean;
-  enumValues?: string[];
-  defaultValue?: unknown;
-  description?: string;
-}
+export { buildDefaultTestValues, defaultValueForField, formatFieldLabel } from './validation-rules-defaults.util';
+export { type RuleFieldDef, type RuleFieldSourceKind, type RuleFieldType } from './validation-rules-types';
 
 interface ParsedModelProp {
   name: string;
@@ -69,14 +31,6 @@ interface ParsedModelDef {
   enumValues?: string[];
 }
 
-export function formatFieldLabel(name: string): string {
-  const leaf = name.includes('.') ? name.split('.').pop() || name : name;
-  return leaf
-    .replace(/([a-z])([A-Z])/g, '$1 $2')
-    .replace(/[_-]+/g, ' ')
-    .replace(/^\w/, c => c.toUpperCase());
-}
-
 function parseSchemaDefault(raw: string | undefined, type: RuleFieldType): unknown {
   if (raw === undefined || raw === '') return undefined;
   if (type === 'boolean') return raw === 'true';
@@ -85,29 +39,6 @@ function parseSchemaDefault(raw: string | undefined, type: RuleFieldType): unkno
     return Number.isFinite(n) ? n : undefined;
   }
   return raw;
-}
-
-export function defaultValueForField(field?: RuleFieldDef): unknown {
-  if (!field) return '';
-  if (field.defaultValue !== undefined) return field.defaultValue;
-  if (field.type === 'boolean') return false;
-  if (field.type === 'number' || field.type === 'integer' || field.type === 'decimal') return 0;
-  if (field.type === 'enum') return field.enumValues?.[0] ?? '';
-  if (field.type === 'date') return '2026-01-15';
-  if (field.type === 'datetime') return '2026-01-15T10:30:00Z';
-  if (field.type === 'time') return '10:30';
-  if (field.type === 'guid') return '';
-  if (field.type === 'array') return [];
-  if (field.type === 'object') return {};
-  return '';
-}
-
-export function buildDefaultTestValues(fields: readonly RuleFieldDef[]): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const f of fields) {
-    out[f.id] = defaultValueForField(f);
-  }
-  return out;
 }
 
 function readNestedRecordValue(obj: Record<string, unknown>, path: string): unknown {

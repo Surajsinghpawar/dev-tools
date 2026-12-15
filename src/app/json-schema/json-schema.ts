@@ -15,6 +15,12 @@ import { inferJsonSchema, SchemaValidationResult, validateAgainstSchema } from '
 export { inferJsonSchema, validateAgainstSchema };
 export type { SchemaValidationResult };
 
+interface SchemaDraftInfo {
+  label: string;
+  message: string;
+  unsupported: boolean;
+}
+
 const SAMPLE_DATA = JSON.stringify({
   id: '550e8400-e29b-41d4-a716-446655440000',
   name: 'Ada Lovelace',
@@ -60,11 +66,43 @@ export class JsonSchema implements AfterViewInit {
 
   readonly jsonRaw = signal('');
   readonly schemaRaw = signal('');
+  readonly schemaDraftInfo = computed<SchemaDraftInfo>(() => {
+    const raw = this.schemaRaw().trim();
+    if (!raw) return { label: 'Draft not set', message: 'Paste a JSON Schema to inspect its declared draft.', unsupported: false };
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return { label: 'Draft unavailable', message: 'The schema must be a JSON object.', unsupported: false };
+      }
+      const uri = (parsed as Record<string, unknown>)['$schema'];
+      if (typeof uri !== 'string' || !uri.trim()) {
+        return {
+          label: 'Draft not declared',
+          message: 'No $schema URI is declared. Validation uses the common Draft-07 / 2020-12 keyword subset.',
+          unsupported: false,
+        };
+      }
+      if (/\/draft\/2020-12\/schema(?:#)?$/i.test(uri)) {
+        return { label: 'Draft 2020-12 · subset', message: 'Draft 2020-12 declared. This validator implements a practical subset of the specification.', unsupported: false };
+      }
+      if (/\/draft-07\/schema(?:#)?$/i.test(uri)) {
+        return { label: 'Draft-07 · subset', message: 'Draft-07 declared. This validator implements a practical subset of the specification.', unsupported: false };
+      }
+      return {
+        label: 'Unrecognized draft',
+        message: `Declared schema URI "${uri}" is not one of the supported drafts. Results use the Draft-07 / 2020-12 keyword subset and may differ from that dialect.`,
+        unsupported: true,
+      };
+    } catch {
+      return { label: 'Draft unavailable', message: 'Fix the schema JSON to inspect its declared draft.', unsupported: false };
+    }
+  });
   readonly jsonError = signal('');
   readonly schemaError = signal('');
   readonly jsonFixable = signal(false);
   readonly schemaFixable = signal(false);
   readonly result = signal<SchemaValidationResult | null>(null);
+  readonly hasReferenceErrors = computed(() => this.result()?.errors.some(error => error.includes('$ref')) ?? false);
   readonly copiedErrors = signal(false);
   readonly copiedData = signal(false);
   readonly copiedSchema = signal(false);

@@ -4,6 +4,7 @@ import {
   Component,
   computed,
   DestroyRef,
+  effect,
   ElementRef,
   HostListener,
   inject,
@@ -33,16 +34,8 @@ import { downloadTextFile } from '../shared/download';
 import { ToolActionsService } from '../shared/tool-actions.service';
 import { readToolDraft, saveToolDraft, ToolHandoffService } from '../shared/tool-handoff';
 import { ToolShellComponent } from '../shared/tool-shell';
-import {
-  generateAngularRuleServiceCode,
-  generateRuleSpecCode,
-  generateServerValidatorCode,
-  generateValidationSqlScript,
-  importRulesFromDbOrJson,
-  slugifyRuleSetKey,
-  SqlRuleDialect,
-  SqlScriptMode,
-} from './validation-rules-export.util';
+import type { SqlRuleDialect, SqlScriptMode } from './validation-rules-export.util';
+import { slugifyRuleSetKey } from './validation-rules-names.util';
 import {
   autoLayoutValidationGraph,
   buildDefaultTestValues,
@@ -57,8 +50,8 @@ import {
   diffValidationRuleDocs,
   duplicateRuleChain,
   evaluateValidationRules,
+  indexValidationRuleGraph,
   getOperatorsForField,
-  importFieldsFromDdlOrJson,
   operatorNeedsValue,
   parseArrayFieldPath,
   parseQuickRuleSentence,
@@ -76,6 +69,7 @@ import {
   RuleOperator,
   RulePatternId,
   SavedTestScenario,
+  SavedValidationRuleVersion,
   serializeValidationDoc,
   ValidationBlockKind,
   ValidationBlockNode,
@@ -95,6 +89,13 @@ interface RenderedRuleWire {
   dimmed?: boolean;
 }
 
+interface ValidationRuleHistoryEntry {
+  id: string;
+  label: string;
+  snapshot: ValidationRuleDocument;
+  time: number;
+}
+
 @Component({
   selector: 'app-validation-rules',
   standalone: true,
@@ -111,6 +112,8 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
   private readonly destroyRef = inject(DestroyRef);
 
   @ViewChild('fieldPanel') fieldPanel?: SchemaFieldPanelComponent;
+  @ViewChild('quickRuleBuilder') private quickRuleBuilder?: ElementRef<HTMLElement>;
+  @ViewChild('liveTestPanel') private liveTestPanel?: ElementRef<HTMLElement>;
 
   private _canvasViewport?: ElementRef<HTMLElement>;
   @ViewChild('canvasViewport')
@@ -127,6 +130,15 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
   }
 
   readonly presets = BUILTIN_VALIDATION_PRESETS;
+  readonly filteredPresets = computed(() => {
+    const query = this.exampleSearch().trim().toLowerCase();
+    return this.presets.filter(preset => !query || `${preset.name} ${preset.description}`.toLowerCase().includes(query));
+  });
+  readonly workflowProgress = computed(() => ({
+    fields: this.doc().fields.length > 0,
+    rules: this.ruleSummaries().length > 0,
+    tested: this.hasRunTest(),
+  }));
   readonly patternTemplates = RULE_PATTERN_TEMPLATES;
   readonly nodeWidth = RULE_NODE_WIDTH;
 
@@ -134,6 +146,14 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
   readonly selectedPresetId = signal<string>(BUILTIN_VALIDATION_PRESETS[0].id);
   readonly selectedNodeId = signal<string>('g_and');
   readonly selectedNodeIds = signal<Set<string>>(new Set(['g_and']));
+  readonly selectedRuleIds = signal<Set<string>>(new Set());
+  readonly newVersionName = signal('');
+  readonly selectedVersionId = signal('');
+  readonly exampleSearch = signal('');
+  readonly examplesOpen = signal(false);
+  readonly hasRunTest = signal(false);
+  readonly saveStatus = signal('Draft autosaves locally');
+  readonly pendingDelete = signal<{ nodeIds: string[]; targetLabels: string[]; title: string } | null>(null);
   readonly selectedFieldId = signal<string | null>('accountType');
   readonly wiringFromNodeId = signal<string | null>(null);
   readonly pointerPos = signal<{ x: number; y: number } | null>(null);
@@ -146,6 +166,8 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
   readonly serverTarget = signal<'typescript' | 'csharp' | 'spec'>('typescript');
   readonly csharpStyle = signal<'validatable' | 'fluent'>('validatable');
   readonly rightTab = signal<'inspector' | 'test' | 'diagnostics'>('inspector');
+  readonly historyOpen = signal(false);
+  readonly recentChanges = signal<ValidationRuleHistoryEntry[]>([]);
   readonly fieldsCollapsed = signal(false);
   readonly inspectorCollapsed = signal(false);
   readonly isFullscreen = signal(false);
@@ -186,9 +208,15 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
   readonly ioDrawer = signal<'none' | 'import-rules' | 'import-fields' | 'import-baseline' | 'export-rules'>('none');
   readonly importText = signal('');
   readonly importError = signal('');
+  readonly importPreview = signal<{
+    kind: 'fields' | 'rules' | 'baseline'; sourceText: string; title: string; details: string[];
+    fields?: RuleFieldDef[]; missingFieldIds?: string[];
+  } | null>(null);
+  readonly importFieldMappings = signal<Record<string, string>>({});
   readonly wireFeedback = signal('');
 
   private readonly history = new DesignerHistory<ValidationRuleDocument>(50);
+  private saveStatusTimer?: ReturnType<typeof setTimeout>;
   readonly canUndo = signal(false);
   readonly canRedo = signal(false);
 
@@ -239,8 +267,46 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
     return hits;
   });
 
-  readonly evalResult = computed(() => evaluateValidationRules(this.doc()));
-  readonly diagnostics = computed(() => detectRuleDiagnostics(this.doc(), this.evalResult()));
+  readonly graphIndex = computed(() => indexValidationRuleGraph(this.doc()));
+  readonly evalResult = computed(() => evaluateValidationRules(this.doc(), this.graphIndex()));
+  readonly scenarioCoverage = computed(() => {
+    const doc = this.doc();
+    const graph = this.graphIndex();
+    const rules = buildPlainEnglishRuleList(doc, evaluateValidationRules(doc, graph));
+    const scenarios = (doc.scenarios ?? []).map(scenario => {
+      const result = evaluateValidationRules({ ...doc, testValues: scenario.values }, graph);
+      const active = buildPlainEnglishRuleList({ ...doc, testValues: scenario.values }, result)
+        .filter(rule => rule.active)
+        .map(rule => rule.id);
+      return { ...scenario, coveredRuleIds: active, coveredCount: new Set(active).size, totalCount: rules.length };
+    });
+    const coveredIds = new Set(scenarios.flatMap(scenario => scenario.coveredRuleIds));
+    return {
+      scenarios,
+      rules,
+      coveredCount: coveredIds.size,
+      totalCount: rules.length,
+      uncoveredRules: (doc.scenarios?.length ?? 0) > 0 ? rules.filter(rule => !coveredIds.has(rule.id)) : [],
+    };
+  });
+  readonly diagnostics = computed(() => {
+    const base = detectRuleDiagnostics(this.doc(), this.evalResult(), this.graphIndex());
+    const coverage = this.scenarioCoverage();
+    if ((this.doc().scenarios?.length ?? 0) === 0) return base;
+    return [
+      ...base,
+      ...coverage.uncoveredRules.map(rule => ({
+        id: `diag-uncovered-${rule.id}`,
+        severity: 'warning' as const,
+        kind: 'uncovered-rule' as const,
+        title: 'No saved scenario reaches this rule',
+        detail: `None of the ${coverage.scenarios.length} saved test cases make this rule active. Conditions: ${rule.conditionText || 'always active'}.`,
+        suggestedFix: `Add a test case where ${rule.conditionText || 'this rule applies'}, or review the conditions for an unreachable branch.`,
+        nodeIds: [rule.effectNodeId, rule.targetNodeId],
+        fieldIds: [rule.targetFieldId],
+      })),
+    ];
+  });
   readonly versionDiff = computed(() => diffValidationRuleDocs(this.baselineDoc(), this.doc()));
   readonly ruleSummaries = computed(() => buildPlainEnglishRuleList(this.doc(), this.evalResult()));
   readonly tableRows = computed(() => buildRuleTableRows(this.doc(), this.evalResult(), this.diagnostics()));
@@ -294,6 +360,41 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
     return { valid: totalErrors === 0, totalErrors, failingFields };
   });
 
+  fieldRuleExplanations(fieldId: string): Array<{ effectId: string; effect: string; active: boolean; reason: string }> {
+    const doc = this.doc();
+    const graph = this.graphIndex();
+    const states = this.evalResult().nodeStates;
+    const targets = new Set(doc.nodes.filter(n => n.kind === 'target' && n.target?.fieldId === fieldId).map(n => n.id));
+    const explanations: Array<{ effectId: string; effect: string; active: boolean; reason: string }> = [];
+    for (const node of doc.nodes) {
+      if (node.kind !== 'effect' || !node.effect) continue;
+      if (!(graph.outgoingBySource.get(node.id) ?? []).some(targetId => targets.has(targetId))) continue;
+      const visited = new Set<string>();
+      const causes: string[] = [];
+      const queue = [...(graph.incomingByTarget.get(node.id) ?? [])];
+      while (queue.length) {
+        const id = queue.pop()!;
+        if (visited.has(id)) continue;
+        visited.add(id);
+        const parent = graph.nodeById.get(id);
+        const state = states[id];
+        if (parent?.kind === 'condition' && state?.reason) causes.push(state.reason);
+        else if (parent?.kind === 'group' && state?.reason) causes.push(state.reason);
+        queue.push(...(graph.incomingByTarget.get(id) ?? []));
+      }
+      const active = Boolean(states[node.id]?.active);
+      explanations.push({
+        effectId: node.id,
+        effect: node.effect.effectType,
+        active,
+        reason: active
+          ? causes.length ? causes.reverse().join(' · ') : 'This rule has no connected conditions.'
+          : causes.length ? causes.reverse().join(' · ') : states[node.id]?.reason ?? 'Condition not met',
+      });
+    }
+    return explanations;
+  }
+
   readonly arrayFieldGroups = computed(() => {
     const groups = new Map<string, Array<{ field: RuleFieldDef; itemPath: string }>>();
     for (const f of this.doc().fields) {
@@ -315,32 +416,38 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
       return { nodes, edges };
     }
     nodes.add(startId);
+    const incoming = new Map<string, Array<{ id: string; fromNodeId: string }>>();
+    const outgoing = new Map<string, Array<{ id: string; toNodeId: string }>>();
+    for (const edge of d.edges) {
+      const ins = incoming.get(edge.toNodeId) ?? [];
+      ins.push({ id: edge.id, fromNodeId: edge.fromNodeId });
+      incoming.set(edge.toNodeId, ins);
+      const outs = outgoing.get(edge.fromNodeId) ?? [];
+      outs.push({ id: edge.id, toNodeId: edge.toNodeId });
+      outgoing.set(edge.fromNodeId, outs);
+    }
     // Traverse upstream ancestors
     const upQ = [startId];
     while (upQ.length > 0) {
       const cur = upQ.shift()!;
-      for (const e of d.edges) {
-        if (e.toNodeId === cur) {
+      for (const e of incoming.get(cur) ?? []) {
           edges.add(e.id);
           if (!nodes.has(e.fromNodeId)) {
             nodes.add(e.fromNodeId);
             upQ.push(e.fromNodeId);
           }
-        }
       }
     }
     // Traverse downstream descendants
     const dnQ = [startId];
     while (dnQ.length > 0) {
       const cur = dnQ.shift()!;
-      for (const e of d.edges) {
-        if (e.fromNodeId === cur) {
+      for (const e of outgoing.get(cur) ?? []) {
           edges.add(e.id);
           if (!nodes.has(e.toNodeId)) {
             nodes.add(e.toNodeId);
             dnQ.push(e.toNodeId);
           }
-        }
       }
     }
     return { nodes, edges };
@@ -418,27 +525,44 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
 
   readonly exportedJson = computed(() => serializeValidationDoc(this.doc()));
 
-  readonly generatedSqlScript = computed(() =>
-    generateValidationSqlScript(this.doc(), {
-      dialect: this.sqlDialect(),
-      mode: this.sqlMode(),
-      ruleSetKey: slugifyRuleSetKey(this.doc().name),
-    })
-  );
-
-  readonly generatedAngularService = computed(() =>
-    generateAngularRuleServiceCode(this.doc(), {
-      serviceName: this.serviceClassName(),
-      includePresetRules: this.includePresetInService(),
-    })
-  );
-
-  readonly generatedServerOrSpecCode = computed(() => {
-    const tgt = this.serverTarget();
-    if (tgt === 'spec') {
-      return generateRuleSpecCode(this.doc(), this.savedScenarios());
+  readonly generatedSqlScript = signal('');
+  readonly generatedAngularService = signal('');
+  readonly generatedServerOrSpecCode = signal('');
+  readonly codegenPending = signal(false);
+  readonly codegenError = signal('');
+  private codegenVersion = 0;
+  private readonly codegenEffect = effect(() => {
+    const view = this.centerView();
+    const doc = this.doc();
+    const dialect = this.sqlDialect();
+    const mode = this.sqlMode();
+    const serviceName = this.serviceClassName();
+    const includePresetRules = this.includePresetInService();
+    const target = this.serverTarget();
+    const csharpStyle = this.csharpStyle();
+    const scenarios = this.savedScenarios();
+    const version = ++this.codegenVersion;
+    if (!['sql', 'angular', 'server'].includes(view)) {
+      this.codegenPending.set(false);
+      return;
     }
-    return generateServerValidatorCode(this.doc(), { target: tgt, csharpStyle: this.csharpStyle() });
+    this.codegenPending.set(true);
+    this.codegenError.set('');
+    void import('./validation-rules-export.util')
+      .then(generator => {
+        if (version !== this.codegenVersion) return;
+        if (view === 'sql') this.generatedSqlScript.set(generator.generateValidationSqlScript(doc, {
+          dialect, mode, ruleSetKey: slugifyRuleSetKey(doc.name),
+        }));
+        else if (view === 'angular') this.generatedAngularService.set(generator.generateAngularRuleServiceCode(doc, {
+          serviceName, includePresetRules,
+        }));
+        else this.generatedServerOrSpecCode.set(target === 'spec'
+          ? generator.generateRuleSpecCode(doc, scenarios)
+          : generator.generateServerValidatorCode(doc, { target, csharpStyle }));
+      })
+      .catch(() => { if (version === this.codegenVersion) this.codegenError.set('Code generation could not be loaded. Please try again.'); })
+      .finally(() => { if (version === this.codegenVersion) this.codegenPending.set(false); });
   });
 
   readonly stageBounds = computed(() =>
@@ -537,16 +661,13 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
         this.selectedNodeId.set(parsed.nodes[0]?.id ?? '');
         applied = true;
       } catch {
-        try {
+        void import('./validation-rules-import.util').then(({ importFieldsFromDdlOrJson }) => {
           const imported = importFieldsFromDdlOrJson(handed);
           if (imported.fields.length > 0) {
             this.doc.update(cur => ({ ...cur, fields: imported.fields }));
             this.selectedFieldId.set(imported.fields[0].id);
-            applied = true;
           }
-        } catch {
-          // Ignore non-DDL/JSON handoff payloads
-        }
+        }).catch(() => undefined);
       }
       if (!applied) {
         const draft = readToolDraft('validation-rules');
@@ -618,16 +739,33 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
       this.toggleFullscreen();
     } else if (ev.key === 'Escape') {
       this.ctxMenu.close();
+      if (this.pendingDelete()) {
+        this.pendingDelete.set(null);
+        return;
+      }
+      this.selectedNodeIds.set(new Set(this.selectedNodeId() ? [this.selectedNodeId()] : []));
       if (this.wiringFromNodeId()) {
         this.wiringFromNodeId.set(null);
       } else if (this.isFullscreen()) {
         this.isFullscreen.set(false);
       }
     } else if ((ev.key === 'Delete' || ev.key === 'Backspace') && this.centerView() === 'canvas') {
-      const sel = this.selectedNode();
-      if (sel) {
+      const selected = this.selectedNodeIds();
+      if (selected.size) {
         ev.preventDefault();
-        this.removeNode(sel.id);
+        this.removeNodes([...selected]);
+      }
+    } else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'a' && target?.closest('.vr-canvas-viewport') && this.centerView() === 'canvas') {
+      ev.preventDefault();
+      this.selectedNodeIds.set(new Set(this.doc().nodes.map(node => node.id)));
+    } else if (target?.closest('.vr-canvas-viewport') && this.centerView() === 'canvas' && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(ev.key)) {
+      if (this.selectedNodeIds().size) {
+        ev.preventDefault();
+        const distance = ev.shiftKey ? 40 : 10;
+        const delta = { x: ev.key === 'ArrowLeft' ? -distance : ev.key === 'ArrowRight' ? distance : 0, y: ev.key === 'ArrowUp' ? -distance : ev.key === 'ArrowDown' ? distance : 0 };
+        const ids = this.selectedNodeIds();
+        const cur = this.doc();
+        this.commitDoc({ ...cur, nodes: cur.nodes.map(node => ids.has(node.id) ? { ...node, x: Math.max(0, node.x + delta.x), y: Math.max(0, node.y + delta.y) } : node) });
       }
     } else if (ev.shiftKey && ev.key === 'F10') {
       const sel = this.selectedNode();
@@ -642,6 +780,8 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
   loadPreset(presetId: string): void {
     const preset = this.presets.find(p => p.id === presetId) ?? this.presets[0];
     this.selectedPresetId.set(preset.id);
+    this.selectedRuleIds.set(new Set());
+    this.hasRunTest.set(false);
     const snap = this.cloneDoc(preset.doc);
     this.syncSeqFromDoc(snap);
     this.baselineDoc.set(this.cloneDoc(preset.doc));
@@ -651,6 +791,7 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
     this.syncQuickFieldIds(snap.fields);
     this.wiringFromNodeId.set(null);
     this.centerView.set('canvas');
+    this.examplesOpen.set(false);
     setTimeout(() => this.fitToView(), 0);
   }
 
@@ -699,23 +840,27 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
   undo(): void {
     const prev = this.history.undo(this.doc());
     if (!prev) return;
+    const change = this.describeChange(this.doc(), prev);
     this.doc.set(prev);
     if (!prev.nodes.some(n => n.id === this.selectedNodeId())) {
       this.selectedNodeId.set(prev.nodes[0]?.id ?? '');
     }
     this.syncHistoryFlags();
     this.persistDoc(prev);
+    this.flashCopyNote(`Undid: ${change}`);
   }
 
   redo(): void {
     const next = this.history.redo(this.doc());
     if (!next) return;
+    const change = this.describeChange(this.doc(), next);
     this.doc.set(next);
     if (!next.nodes.some(n => n.id === this.selectedNodeId())) {
       this.selectedNodeId.set(next.nodes[0]?.id ?? '');
     }
     this.syncHistoryFlags();
     this.persistDoc(next);
+    this.flashCopyNote(`Redid: ${change}`);
   }
 
   autoLayout(): void {
@@ -893,6 +1038,98 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
     if (this.wiringFromNodeId() === nodeId) {
       this.wiringFromNodeId.set(null);
     }
+  }
+
+  removeNodes(nodeIds: string[]): void {
+    const ids = new Set(nodeIds);
+    if (!ids.size) return;
+    const cur = this.doc();
+    const next = { ...cur, nodes: cur.nodes.filter(node => !ids.has(node.id)), edges: cur.edges.filter(edge => !ids.has(edge.fromNodeId) && !ids.has(edge.toNodeId)) };
+    this.commitDoc(next);
+    const nextId = next.nodes[0]?.id ?? '';
+    if (ids.has(this.selectedNodeId())) this.selectedNodeId.set(nextId);
+    this.selectedNodeIds.set(nextId ? new Set([nextId]) : new Set());
+    if (this.wiringFromNodeId() && ids.has(this.wiringFromNodeId()!)) this.wiringFromNodeId.set(null);
+  }
+
+  requestDeleteRule(effectNodeId: string): void {
+    const doc = this.doc();
+    const effect = doc.nodes.find(node => node.id === effectNodeId && node.kind === 'effect');
+    if (!effect) return;
+    const targets = doc.edges
+      .filter(edge => edge.fromNodeId === effectNodeId)
+      .map(edge => doc.nodes.find(node => node.id === edge.toNodeId && node.kind === 'target'))
+      .filter((node): node is ValidationBlockNode => Boolean(node))
+      .filter(target => doc.edges.filter(edge => edge.toNodeId === target.id).every(edge => edge.fromNodeId === effectNodeId));
+    this.pendingDelete.set({
+      nodeIds: [effectNodeId, ...targets.map(target => target.id)],
+      targetLabels: targets.map(target => this.getFieldById(target.target?.fieldId)?.label ?? target.target?.fieldId ?? 'field'),
+      title: effect.effect?.effectType ? `${effect.effect.effectType} rule` : 'rule',
+    });
+  }
+
+  requestDeleteSelectedRules(): void {
+    const effects = new Set(this.selectedRuleIds());
+    if (!effects.size) return;
+    const doc = this.doc();
+    const targets = doc.edges
+      .filter(edge => effects.has(edge.fromNodeId))
+      .map(edge => doc.nodes.find(node => node.id === edge.toNodeId && node.kind === 'target'))
+      .filter((node): node is ValidationBlockNode => Boolean(node))
+      .filter(target => doc.edges.filter(edge => edge.toNodeId === target.id).every(edge => effects.has(edge.fromNodeId)));
+    this.pendingDelete.set({
+      nodeIds: [...effects, ...targets.map(target => target.id)],
+      targetLabels: targets.map(target => this.getFieldById(target.target?.fieldId)?.label ?? target.target?.fieldId ?? 'field'),
+      title: `${effects.size} selected rule${effects.size === 1 ? '' : 's'}`,
+    });
+  }
+
+  confirmPendingDelete(): void {
+    const pending = this.pendingDelete();
+    if (!pending) return;
+    this.removeNodes(pending.nodeIds);
+    this.selectedRuleIds.set(new Set());
+    this.pendingDelete.set(null);
+    this.flashCopyNote(`Deleted ${pending.title}.`);
+  }
+
+  isWorkflowStepComplete(step: 'fields' | 'rules' | 'tested'): boolean {
+    return this.workflowProgress()[step];
+  }
+
+  loadExample(presetId: string): void {
+    this.loadPreset(presetId);
+    this.flashCopyNote('Example loaded. Use History to restore your previous work.');
+  }
+
+  toggleRuleSelection(ruleId: string, checked: boolean): void {
+    this.selectedRuleIds.update(current => {
+      const next = new Set(current);
+      checked ? next.add(ruleId) : next.delete(ruleId);
+      return next;
+    });
+  }
+
+  selectVisibleRules(checked: boolean): void {
+    const visible = this.filteredTableRows().map(row => row.effectNodeId);
+    this.selectedRuleIds.update(current => {
+      const next = new Set(current);
+      visible.forEach(id => checked ? next.add(id) : next.delete(id));
+      return next;
+    });
+  }
+
+  setSelectedEffectsEnabled(enabled: boolean): void {
+    const selected = this.selectedRuleIds();
+    if (!selected.size) return;
+    const cur = this.doc();
+    const next = { ...cur, nodes: cur.nodes.map(node => selected.has(node.id) && node.kind === 'effect' && node.effect ? { ...node, effect: { ...node.effect, enabled } } : node) };
+    this.commitDoc(next);
+    this.flashCopyNote(`${selected.size} selected rule${selected.size === 1 ? '' : 's'} ${enabled ? 'enabled' : 'muted'}.`);
+  }
+
+  deleteSelectedRules(): void {
+    this.requestDeleteSelectedRules();
   }
 
   removeEdge(edgeId: string, event?: Event): void {
@@ -1233,7 +1470,27 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
       if (!this.quickTargetFieldId() && tgt) {
         this.quickTargetFieldId.set(tgt.id);
       }
+      this.scrollToAfterRender(() => this.quickRuleBuilder?.nativeElement);
     }
+  }
+
+  openQuickRuleBuilder(): void {
+    this.centerView.set('canvas');
+    if (!this.quickRuleOpen()) this.toggleQuickRuleBar();
+    else this.scrollToAfterRender(() => this.quickRuleBuilder?.nativeElement);
+  }
+
+  openLiveTestPanel(): void {
+    this.inspectorCollapsed.set(false);
+    this.rightTab.set('test');
+    this.scrollToAfterRender(() => this.liveTestPanel?.nativeElement);
+  }
+
+  private scrollToAfterRender(target: () => HTMLElement | undefined): void {
+    if (typeof requestAnimationFrame === 'undefined') return;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      target()?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }));
   }
 
   onQuickSourceFieldChange(fieldId: string): void {
@@ -1589,6 +1846,20 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
     this.newScenarioName.set('');
   }
 
+  getScenarioCoverage(scenarioId: string): { coveredCount: number; totalCount: number } | undefined {
+    return this.scenarioCoverage().scenarios.find(scenario => scenario.id === scenarioId);
+  }
+
+  toggleHistory(): void {
+    this.historyOpen.update(open => !open);
+  }
+
+  openRuleScenario(effectNodeId: string): void {
+    this.selectedNodeId.set(effectNodeId);
+    this.centerView.set('canvas');
+    this.rightTab.set('test');
+  }
+
   applyScenario(values: Record<string, unknown>): void {
     const cur = this.doc();
     const next: ValidationRuleDocument = {
@@ -1597,6 +1868,7 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
     };
     this.doc.set(next);
     this.persistDoc(next);
+    this.hasRunTest.set(true);
   }
 
   removeScenario(id: string): void {
@@ -1691,7 +1963,77 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
 
   captureBaseline(): void {
     this.baselineDoc.set(this.cloneDoc(this.doc()));
+    this.selectedVersionId.set('');
     this.flashCopyNote('Baseline snapshot updated.');
+  }
+
+  saveNamedVersion(): void {
+    const cur = this.doc();
+    const versions = cur.savedVersions ?? [];
+    const name = this.newVersionName().trim() || `Version ${versions.length + 1}`;
+    const { savedVersions: _previous, ...snapshot } = this.cloneDoc(cur);
+    const version: SavedValidationRuleVersion = {
+      id: this.nextUniqueId('rv'), name, createdAt: new Date().toISOString(), snapshot,
+    };
+    const next = { ...cur, savedVersions: [...versions, version] };
+    this.commitDoc(next);
+    this.selectedVersionId.set(version.id);
+    this.baselineDoc.set(this.cloneDoc(snapshot as ValidationRuleDocument));
+    this.newVersionName.set('');
+    this.flashCopyNote(`Saved version “${name}”.`);
+  }
+
+  compareSavedVersion(versionId: string): void {
+    this.selectedVersionId.set(versionId);
+    const version = this.doc().savedVersions?.find(item => item.id === versionId);
+    if (version) this.baselineDoc.set(this.cloneDoc(version.snapshot as ValidationRuleDocument));
+  }
+
+  deleteSavedVersion(versionId: string): void {
+    const cur = this.doc();
+    const versions = (cur.savedVersions ?? []).filter(item => item.id !== versionId);
+    this.commitDoc({ ...cur, savedVersions: versions });
+    if (this.selectedVersionId() === versionId) {
+      this.selectedVersionId.set('');
+      this.baselineDoc.set(this.cloneDoc(cur));
+    }
+  }
+
+  buildValidationReport(): string {
+    const doc = this.doc();
+    const diagnostics = this.diagnostics();
+    const scenarios = doc.scenarios ?? [];
+    const coverage = this.scenarioCoverage();
+    const lines = [
+      `# Validation report: ${doc.name}`, '',
+      `- Fields: ${doc.fields.length}`,
+      `- Rules: ${this.tableRows().length}`,
+      `- Blocks: ${doc.nodes.length}`,
+      `- Saved scenarios: ${scenarios.length}`,
+      `- Audit findings: ${diagnostics.length}`,
+      `- Version changes vs ${this.versionDiff().baseName}: ${this.versionDiff().items.length} (${this.versionDiff().breakingCount} breaking)`, '',
+      '## Rules',
+      ...(this.ruleSummaries().length ? this.ruleSummaries().map(item => `- ${item.sentence}`) : ['- No complete rules are configured.']), '',
+      '## Scenario coverage',
+      ...(scenarios.length ? scenarios.map(scenario => {
+        const result = coverage.scenarios.find(item => item.id === scenario.id);
+        return `- ${scenario.name}: ${result ? `${result.coveredCount}/${result.totalCount} rules covered` : 'not evaluated'}`;
+      }) : ['- No scenarios saved.']), '',
+      '## Audit findings',
+      ...(diagnostics.length ? diagnostics.map(item => `- **${item.severity.toUpperCase()} — ${item.title}:** ${item.detail}${item.suggestedFix ? ` Suggested fix: ${item.suggestedFix}` : ''}`) : ['- No findings.']), '',
+      '## Version changes',
+      ...(this.versionDiff().items.length ? this.versionDiff().items.map(item => `- **${item.severity.toUpperCase()} — ${item.title}:** ${item.detail}`) : ['- No changes detected.']), '',
+    ];
+    return lines.join('\n');
+  }
+
+  downloadValidationReport(): void {
+    downloadTextFile(`${slugifyRuleSetKey(this.doc().name)}.validation-report.md`, this.buildValidationReport(), 'text/markdown;charset=utf-8');
+  }
+
+  areVisibleRulesSelected(): boolean {
+    const visible = this.filteredTableRows();
+    return visible.length > 0 && visible.every(row => this.selectedRuleIds().has(row.effectNodeId));
   }
 
   openVersionDiffInContractDiff(): void {
@@ -1831,6 +2173,7 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
     };
     this.doc.set(next);
     this.persistDoc(next);
+    this.hasRunTest.set(true);
   }
 
   resetTestValues(): void {
@@ -1841,6 +2184,7 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
     };
     this.doc.set(next);
     this.persistDoc(next);
+    this.hasRunTest.set(true);
   }
 
   adjustZoom(delta: number): void {
@@ -1862,6 +2206,7 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
 
   openIoDrawer(kind: 'import-rules' | 'import-fields' | 'import-baseline' | 'export-rules'): void {
     this.importError.set('');
+    this.importPreview.set(null);
     if (this.ioDrawer() === kind) {
       this.ioDrawer.set('none');
       return;
@@ -1888,7 +2233,126 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
     this.ioDrawer.set(kind);
   }
 
-  applyRulesJsonImport(): void {
+  async previewImport(): Promise<void> {
+    const kind = this.ioDrawer();
+    const sourceText = this.importText();
+    this.importError.set('');
+    this.importPreview.set(null);
+    try {
+      if (kind === 'import-fields') {
+        const { importFieldsFromDdlOrJson } = await import('./validation-rules-import.util');
+        const result = importFieldsFromDdlOrJson(sourceText);
+        const current = this.doc();
+        const detectedIds = new Set(result.fields.map(field => field.id));
+        const referencedIds = new Set<string>();
+        for (const node of current.nodes) {
+          if (node.kind === 'condition' && node.condition?.fieldId) referencedIds.add(node.condition.fieldId);
+          if (node.kind === 'condition' && node.condition?.compareMode === 'field' && node.condition.compareFieldId) referencedIds.add(node.condition.compareFieldId);
+          if (node.kind === 'target' && node.target?.fieldId) referencedIds.add(node.target.fieldId);
+        }
+        const matching = [...referencedIds].filter(id => detectedIds.has(id)).length;
+        const missingFieldIds = [...referencedIds].filter(id => !detectedIds.has(id));
+        this.importFieldMappings.set({});
+        this.importPreview.set({
+          kind: 'fields', sourceText, title: `${result.fields.length} fields detected (${result.sourceKind})`,
+          details: [
+            `${matching} of ${referencedIds.size} rule field references match by name.`,
+            missingFieldIds.length ? 'Map unmatched references below to preserve and update those rules.' : 'All referenced fields match; existing rules will be preserved.',
+            `Sample fields: ${result.fields.slice(0, 6).map(field => field.label).join(', ')}${result.fields.length > 6 ? ', …' : ''}`,
+          ], fields: result.fields, missingFieldIds,
+        });
+      } else {
+        const { importRulesFromDbOrJson } = await import('./validation-rules-export.util');
+        const result = importRulesFromDbOrJson(sourceText);
+        if (!result.ok || !result.doc) throw new Error(result.error ?? 'Invalid Validation Rules JSON');
+        const doc = result.doc;
+        this.importPreview.set({
+          kind: kind === 'import-baseline' ? 'baseline' : 'rules', sourceText,
+          title: `“${doc.name}” is ready to load`,
+          details: [
+            `${doc.fields.length} fields, ${doc.nodes.length} blocks, and ${doc.edges.length} connections.`,
+            kind === 'import-baseline' ? 'This becomes the comparison baseline; your current rules stay in place.' : 'This replaces the current rule set.',
+          ],
+        });
+      }
+    } catch (err) {
+      this.importError.set(err instanceof Error ? err.message : 'Could not preview this import. Check the input and try again.');
+    }
+  }
+
+  mappedImportFieldCount(): number {
+    const available = new Set(this.importPreview()?.fields?.map(field => field.id) ?? []);
+    return Object.values(this.importFieldMappings()).filter(id => available.has(id)).length;
+  }
+
+  setImportFieldMapping(sourceFieldId: string, targetFieldId: string): void {
+    this.importFieldMappings.update(current => ({ ...current, [sourceFieldId]: targetFieldId }));
+  }
+
+  importFieldPlanSummary(): { exact: number; mapped: number; total: number; remaining: number; keepsRules: boolean } {
+    const preview = this.importPreview();
+    const available = new Set(preview?.fields?.map(field => field.id) ?? []);
+    const references = new Set<string>();
+    for (const node of this.doc().nodes) {
+      if (node.kind === 'condition' && node.condition?.fieldId) references.add(node.condition.fieldId);
+      if (node.kind === 'condition' && node.condition?.compareMode === 'field' && node.condition.compareFieldId) references.add(node.condition.compareFieldId);
+      if (node.kind === 'target' && node.target?.fieldId) references.add(node.target.fieldId);
+    }
+    let exact = 0;
+    let mapped = 0;
+    for (const id of references) {
+      if (available.has(id)) exact++;
+      else if (available.has(this.importFieldMappings()[id])) mapped++;
+    }
+    return { exact, mapped, total: references.size, remaining: references.size - exact - mapped, keepsRules: exact + mapped > 0 };
+  }
+
+  priorityPosition(effectId: string): { index: number; total: number } {
+    const effects = this.doc().nodes.filter(node => node.kind === 'effect').sort((a, b) =>
+      (a.effect?.priority ?? 100) - (b.effect?.priority ?? 100)
+    );
+    return { index: effects.findIndex(node => node.id === effectId) + 1, total: effects.length };
+  }
+
+  moveEffectPriority(effectId: string, direction: 'earlier' | 'later'): void {
+    const cur = this.doc();
+    const ordered = cur.nodes.filter(node => node.kind === 'effect').sort((a, b) =>
+      (a.effect?.priority ?? 100) - (b.effect?.priority ?? 100)
+    );
+    const index = ordered.findIndex(node => node.id === effectId);
+    const nextIndex = index + (direction === 'earlier' ? -1 : 1);
+    if (index < 0 || nextIndex < 0 || nextIndex >= ordered.length) return;
+    const [moved] = ordered.splice(index, 1);
+    ordered.splice(nextIndex, 0, moved);
+    const priorityById = new Map(ordered.map((node, idx) => [node.id, (idx + 1) * 10]));
+    this.commitDoc({ ...cur, nodes: cur.nodes.map(node => node.kind === 'effect' && node.effect
+      ? { ...node, effect: { ...node.effect, priority: priorityById.get(node.id) ?? node.effect.priority ?? 100 } }
+      : node) });
+    this.flashCopyNote(`Moved rule ${direction}. Priorities reordered in steps of 10.`);
+  }
+
+  restoreHistory(index: number): void {
+    const entries = this.recentChanges();
+    const selected = entries[index];
+    if (!selected) return;
+    const current = this.cloneDoc(this.doc());
+    this.history.push(current);
+    this.recentChanges.set([
+      { id: `restore-${Date.now()}`, label: `Before restoring ${selected.label}`, snapshot: current, time: Date.now() },
+      ...entries.slice(index + 1),
+    ].slice(0, 20));
+    const restored = this.cloneDoc(selected.snapshot);
+    this.doc.set(restored);
+    if (!restored.nodes.some(node => node.id === this.selectedNodeId())) this.selectedNodeId.set(restored.nodes[0]?.id ?? '');
+    this.syncHistoryFlags();
+    this.persistDoc(restored);
+    this.historyOpen.set(false);
+    this.flashCopyNote(`Restored: ${selected.label}`);
+  }
+
+  async applyRulesJsonImport(): Promise<void> {
+    if (this.importPreview()?.kind !== 'rules' || this.importPreview()?.sourceText !== this.importText()) return;
+    const { importRulesFromDbOrJson } = await import('./validation-rules-export.util');
     const res = importRulesFromDbOrJson(this.importText());
     if (!res.ok || !res.doc) {
       this.importError.set(res.error ?? 'Invalid Validation Rules JSON');
@@ -1903,7 +2367,9 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
     setTimeout(() => this.fitToView(), 0);
   }
 
-  applyBaselineImport(): void {
+  async applyBaselineImport(): Promise<void> {
+    if (this.importPreview()?.kind !== 'baseline' || this.importPreview()?.sourceText !== this.importText()) return;
+    const { importRulesFromDbOrJson } = await import('./validation-rules-export.util');
     const res = importRulesFromDbOrJson(this.importText());
     if (!res.ok || !res.doc) {
       this.importError.set(res.error ?? 'Invalid baseline Validation Rules JSON');
@@ -1917,14 +2383,32 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
     this.flashCopyNote('Baseline v1 loaded for comparison');
   }
 
-  applyFieldsJsonImport(): void {
+  async applyFieldsJsonImport(): Promise<void> {
+    if (this.importPreview()?.kind !== 'fields' || this.importPreview()?.sourceText !== this.importText()) return;
     try {
+      const { importFieldsFromDdlOrJson } = await import('./validation-rules-import.util');
       const { fields, testValues, sourceKind } = importFieldsFromDdlOrJson(this.importText());
       const cur = this.doc();
       const newFieldIds = new Set(fields.map(f => f.id));
+      const mappings = Object.fromEntries(
+        Object.entries(this.importFieldMappings()).filter(([, targetId]) => newFieldIds.has(targetId))
+      );
+      const remappedNodes = cur.nodes.map(node => {
+        if (node.kind === 'condition' && node.condition) {
+          return { ...node, condition: {
+            ...node.condition,
+            fieldId: mappings[node.condition.fieldId] ?? node.condition.fieldId,
+            ...(node.condition.compareFieldId ? { compareFieldId: mappings[node.condition.compareFieldId] ?? node.condition.compareFieldId } : {}),
+          } };
+        }
+        if (node.kind === 'target' && node.target) {
+          return { ...node, target: { fieldId: mappings[node.target.fieldId] ?? node.target.fieldId } };
+        }
+        return node;
+      });
 
       const referencedFieldIds = new Set<string>();
-      for (const n of cur.nodes) {
+      for (const n of remappedNodes) {
         if (n.kind === 'condition' && n.condition?.fieldId) referencedFieldIds.add(n.condition.fieldId);
         if (n.kind === 'condition' && n.condition?.compareMode === 'field' && n.condition.compareFieldId) {
           referencedFieldIds.add(n.condition.compareFieldId);
@@ -1937,7 +2421,7 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
         referencedFieldIds.size > 0 && Array.from(referencedFieldIds).some(fid => newFieldIds.has(fid));
       const keepExistingRules = someRulesMatch;
 
-      const nextNodes = keepExistingRules ? cur.nodes : [];
+      const nextNodes = keepExistingRules ? remappedNodes : [];
       const nextEdges = keepExistingRules ? cur.edges : [];
       const nextScenarios = keepExistingRules ? cur.scenarios : [];
       const nextTestValues: Record<string, unknown> = { ...testValues };
@@ -2540,6 +3024,7 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
     if (this.dragNodeState) {
       if (this.dragNodeState.moved) {
         this.history.push(this.dragNodeState.origDoc);
+        this.recordRecentChange(this.dragNodeState.origDoc, this.doc());
         this.syncHistoryFlags();
       }
       this.dragNodeState = null;
@@ -2564,10 +3049,32 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
   }
 
   private commitDoc(next: ValidationRuleDocument): void {
-    this.history.push(this.cloneDoc(this.doc()));
+    const current = this.cloneDoc(this.doc());
+    this.history.push(current);
+    this.recordRecentChange(current, next);
     this.doc.set(next);
     this.syncHistoryFlags();
     this.persistDoc(next);
+  }
+
+  private recordRecentChange(before: ValidationRuleDocument, after: ValidationRuleDocument): void {
+    const entries = this.recentChanges();
+    this.recentChanges.set([
+      { id: `change-${Date.now()}-${entries.length}`, label: this.describeChange(before, after), snapshot: this.cloneDoc(before), time: Date.now() },
+      ...entries,
+    ].slice(0, 20));
+  }
+
+  private describeChange(before: ValidationRuleDocument, after: ValidationRuleDocument): string {
+    if (before.name !== after.name) return `Renamed rule set to “${after.name}”`;
+    if (before.fields.length !== after.fields.length) return `Changed schema fields (${before.fields.length} → ${after.fields.length})`;
+    if (before.nodes.length !== after.nodes.length) return `Changed rule blocks (${before.nodes.length} → ${after.nodes.length})`;
+    if (before.edges.length !== after.edges.length) return `Changed rule connections (${before.edges.length} → ${after.edges.length})`;
+    if ((before.scenarios?.length ?? 0) !== (after.scenarios?.length ?? 0)) return `Changed saved test cases (${before.scenarios?.length ?? 0} → ${after.scenarios?.length ?? 0})`;
+    const oldById = new Map(before.nodes.map(node => [node.id, node]));
+    const changed = after.nodes.find(node => JSON.stringify(oldById.get(node.id)) !== JSON.stringify(node));
+    if (changed) return `Edited ${changed.kind}${changed.effect?.effectType ? ` · ${changed.effect.effectType}` : changed.condition?.fieldId ? ` · ${changed.condition.fieldId}` : ''}`;
+    return 'Updated test values or rule settings';
   }
 
   private syncHistoryFlags(): void {
@@ -2577,6 +3084,9 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
 
   private persistDoc(d: ValidationRuleDocument): void {
     saveToolDraft('validation-rules', serializeValidationDoc(d));
+    this.saveStatus.set('Saved locally just now');
+    if (this.saveStatusTimer) clearTimeout(this.saveStatusTimer);
+    this.saveStatusTimer = setTimeout(() => this.saveStatus.set('Draft autosaves locally'), 2600);
   }
 
   private syncSeqFromDoc(d: ValidationRuleDocument): void {
@@ -2591,12 +3101,13 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
     this.seq = maxNum;
   }
 
-  private nextUniqueId(prefix: 'vr' | 've' | 'sc' = 'vr'): string {
+  private nextUniqueId(prefix: 'vr' | 've' | 'sc' | 'rv' = 'vr'): string {
     const cur = this.doc();
     const used = new Set<string>([
       ...cur.nodes.map(n => n.id),
       ...cur.edges.map(e => e.id),
       ...(cur.scenarios ?? []).map(s => s.id),
+      ...(cur.savedVersions ?? []).map(version => version.id),
     ]);
     let candidate = `${prefix}_${++this.seq}`;
     while (used.has(candidate)) {

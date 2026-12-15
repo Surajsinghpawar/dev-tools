@@ -4,6 +4,21 @@ All notable changes to **Dev Tools** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.9.0] - 2026-12-16
+
+### Added
+- **Validation Rule Designer**: Expanded rule authoring and import/export workflows, improved defaults and names, and added clearer editing panels and validation feedback.
+- **JSON workflow improvements**: Added removal-path summaries to JSON Clean, RFC 6902 patch output to Diff Viewer, and local JSON Schema `$ref` resolution with clearer draft and validation diagnostics.
+- **SQL output review**: Added input, dialect, inferred type/nullability, row/column, key, and transaction summaries to SQL generation; added translation review cues and generated-model caveats.
+- **Guided tool workflows**: Open first-visit guides across the tool catalog, add recovery hints, and provide sample actions for Timestamp and SVG Optimizer.
+- **Tool discovery and usability**: Refined Tools Hub presentation and responsive styling, and improved selected visual/accessibility details across converters, SQL utilities, and editor surfaces.
+
+### Changed
+- **Service Worker**: Bumped the PWA cache version to `dev-tools-pwa-v12`.
+
+### Fixed
+- **Validation Rule Designer**: Improved rule import/export handling, naming/default utilities, and authoring experience.
+
 ## [1.8.0] - 2026-12-14
 
 ### Added

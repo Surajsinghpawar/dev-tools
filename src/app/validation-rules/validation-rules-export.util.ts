@@ -10,6 +10,8 @@ import {
   serializeValidationDoc,
   ValidationRuleDocument,
 } from './validation-rules.util';
+import { slugifyRuleSetKey } from './validation-rules-names.util';
+export { slugifyRuleSetKey } from './validation-rules-names.util';
 
 export type SqlRuleDialect = 'sqlserver' | 'postgresql' | 'mysql';
 export type SqlScriptMode = 'full' | 'ddl' | 'upsert' | 'sp';
@@ -28,14 +30,6 @@ export interface AngularServiceExportOptions {
 function sqlStr(value: string | undefined | null): string {
   const s = value ?? '';
   return `'${s.replace(/'/g, "''")}'`;
-}
-
-export function slugifyRuleSetKey(name: string): string {
-  const slug = name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-  return slug || 'validation-rule-set';
 }
 
 interface CompiledAstNode {

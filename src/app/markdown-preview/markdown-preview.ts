@@ -83,7 +83,7 @@ import { parseMarkdownAst, renderMarkdownToSafeHtml, SAMPLE_MARKDOWN } from './m
                           @case ('bold') { <strong>{{ s.text }}</strong> }
                           @case ('italic') { <em>{{ s.text }}</em> }
                           @case ('code') { <code style="padding:1px 5px; border-radius:4px; background:var(--dt-surface-2); font-family:var(--dt-code-font);">{{ s.text }}</code> }
-                          @case ('link') { <a [href]="s.href" target="_blank" rel="noopener noreferrer" style="color:var(--dt-accent-text);">{{ s.text }}</a> }
+                          @case ('link') { <a class="md-preview-link" [href]="s.href" target="_blank" rel="noopener noreferrer" style="color:var(--dt-accent-text);">{{ s.text }}</a> }
                           @default { {{ s.text }} }
                         }
                       }
@@ -99,13 +99,13 @@ import { parseMarkdownAst, renderMarkdownToSafeHtml, SAMPLE_MARKDOWN } from './m
                     @if (b.ordered) {
                       <ol style="margin:0; padding-left:20px;">
                         @for (it of b.items; track $index) {
-                          <li>@for (s of it; track $index) { @if (s.kind === 'bold') { <strong>{{ s.text }}</strong> } @else if (s.kind === 'link') { <a [href]="s.href" target="_blank" rel="noopener noreferrer" style="color:var(--dt-accent-text);">{{ s.text }}</a> } @else { {{ s.text }} } }</li>
+                          <li>@for (s of it; track $index) { @if (s.kind === 'bold') { <strong>{{ s.text }}</strong> } @else if (s.kind === 'link') { <a class="md-preview-link" [href]="s.href" target="_blank" rel="noopener noreferrer" style="color:var(--dt-accent-text);">{{ s.text }}</a> } @else { {{ s.text }} } }</li>
                         }
                       </ol>
                     } @else {
                       <ul style="margin:0; padding-left:20px;">
                         @for (it of b.items; track $index) {
-                          <li>@for (s of it; track $index) { @if (s.kind === 'bold') { <strong>{{ s.text }}</strong> } @else if (s.kind === 'link') { <a [href]="s.href" target="_blank" rel="noopener noreferrer" style="color:var(--dt-accent-text);">{{ s.text }}</a> } @else { {{ s.text }} } }</li>
+                          <li>@for (s of it; track $index) { @if (s.kind === 'bold') { <strong>{{ s.text }}</strong> } @else if (s.kind === 'link') { <a class="md-preview-link" [href]="s.href" target="_blank" rel="noopener noreferrer" style="color:var(--dt-accent-text);">{{ s.text }}</a> } @else { {{ s.text }} } }</li>
                         }
                       </ul>
                     }
@@ -135,6 +135,11 @@ import { parseMarkdownAst, renderMarkdownToSafeHtml, SAMPLE_MARKDOWN } from './m
       </div>
     </app-tool-shell>
   `,
+  styles: [`
+    @media (max-width: 760px) {
+      .md-preview-link { display: inline-flex; align-items: center; min-height: var(--dt-touch-min); }
+    }
+  `],
 })
 export class MarkdownPreviewTool implements OnInit {
   private readonly handoff = inject(ToolHandoffService);

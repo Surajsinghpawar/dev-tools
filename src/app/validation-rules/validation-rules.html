@@ -80,6 +80,7 @@
           @if (copyNote()) {
             <span class="vr-copy-badge" role="status">{{ copyNote() }}</span>
           }
+          <span class="vr-save-status" role="status" title="Your rule set is stored in this browser">{{ saveStatus() }}</span>
           <button type="button" class="pill-btn" (click)="openIoDrawer('import-fields')" title="Import fields from TypeScript, C#, Java, SQL DDL, JSON, JSON Schema, OpenAPI, YAML, GraphQL, Prisma, Zod, or CSV">
             <mat-icon>schema</mat-icon>
             <span>Import Fields</span>
@@ -92,6 +93,10 @@
             <mat-icon>download</mat-icon>
             <span>Export JSON</span>
           </button>
+          <button type="button" class="pill-btn" (click)="toggleHistory()" [attr.aria-expanded]="historyOpen()" title="View recent edits and restore a previous rule set">
+            <mat-icon>history</mat-icon>
+            <span>History@if (recentChanges().length) { ({{ recentChanges().length }}) }</span>
+          </button>
           <button
             type="button"
             class="pill-btn"
@@ -102,6 +107,57 @@
           </button>
         </div>
       </div>
+
+      <div class="vr-start-steps" role="group" aria-label="Suggested validation rule workflow">
+        <span class="vr-start-label">Get started</span>
+        <button type="button" class="vr-start-step" [class.done]="isWorkflowStepComplete('fields')" (click)="openIoDrawer('import-fields')" title="Import a schema or add fields manually">
+          <span class="vr-step-number">@if (isWorkflowStepComplete('fields')) {✓} @else {1}</span><span>{{ isWorkflowStepComplete('fields') ? 'Fields ready' : 'Set up fields' }}</span>
+        </button>
+        <span class="vr-step-arrow" aria-hidden="true">›</span>
+        <button type="button" class="vr-start-step" [class.done]="isWorkflowStepComplete('rules')" (click)="openQuickRuleBuilder()" title="Build a rule with plain language or the visual editor">
+          <span class="vr-step-number">@if (isWorkflowStepComplete('rules')) {✓} @else {2}</span><span>{{ isWorkflowStepComplete('rules') ? 'Rule added' : 'Create a rule' }}</span>
+        </button>
+        <span class="vr-step-arrow" aria-hidden="true">›</span>
+        <button type="button" class="vr-start-step" [class.done]="isWorkflowStepComplete('tested')" (click)="openLiveTestPanel()" title="Change sample answers and inspect which rules apply">
+          <span class="vr-step-number">@if (isWorkflowStepComplete('tested')) {✓} @else {3}</span><span>{{ isWorkflowStepComplete('tested') ? 'Tested' : 'Run a test' }}</span>
+        </button>
+        <button type="button" class="vr-example-toggle" [attr.aria-expanded]="examplesOpen()" (click)="examplesOpen.update(open => !open)">Browse examples</button>
+      </div>
+
+      @if (examplesOpen()) {
+        <section class="vr-example-library" aria-label="Searchable rule examples">
+          <p class="vr-muted-note">Loading an example replaces the current workspace. Use History to restore the previous version.</p>
+          <label class="vr-field-ctrl"><span>Find an example by name or use case</span>
+            <input class="vr-ctrl" type="search" [value]="exampleSearch()" (input)="exampleSearch.set($any($event.target).value)" (keydown.enter)="filteredPresets()[0] && loadExample(filteredPresets()[0].id)" placeholder="Try ‘tax’, ‘subscription’, or ‘line items’" />
+          </label>
+          <div class="vr-example-list">
+            @for (example of filteredPresets(); track example.id) {
+              <button type="button" class="vr-example-card" (click)="loadExample(example.id)">
+                <strong>{{ example.name }}</strong><span>{{ example.description }}</span><small>Load example →</small>
+              </button>
+            } @empty { <p class="vr-muted-note">No examples match. Try a broader search.</p> }
+          </div>
+        </section>
+      }
+
+      <details class="vr-term-help">
+        <summary>What do “condition”, “effect”, and “scenario” mean?</summary>
+        <dl><dt>Condition</dt><dd>The “when” part: a check against one or more fields.</dd><dt>Effect</dt><dd>The “then” part: require, hide, disable, set, or validate a field.</dd><dt>Target</dt><dd>The field an effect changes or validates.</dd><dt>Test scenario</dt><dd>Saved sample answers you can replay to check rule coverage.</dd></dl>
+      </details>
+
+      @if (historyOpen()) {
+        <section class="vr-history-panel" aria-label="Recent rule set changes">
+          <div class="vr-row between"><strong>Recent changes</strong><button type="button" class="vr-mini-btn" (click)="historyOpen.set(false)" aria-label="Close change history">Close</button></div>
+          @for (entry of recentChanges(); track entry.id; let idx = $index) {
+            <div class="vr-history-entry">
+              <span>{{ entry.label }}</span>
+              <button type="button" class="pill-btn" (click)="restoreHistory(idx)">Restore</button>
+            </div>
+          } @empty {
+            <p class="vr-muted-note">Edits made in this session will appear here.</p>
+          }
+        </section>
+      }
 
       @if (ioDrawer() !== 'none') {
         <div class="vr-io-drawer">
@@ -114,11 +170,17 @@
             </span>
             <div class="vr-row">
               @if (ioDrawer() === 'import-rules') {
-                <button type="button" class="dt-btn-primary" (click)="applyRulesJsonImport()">Apply Rules JSON</button>
+                @if (importPreview()?.kind === 'rules' && importPreview()?.sourceText === importText()) {
+                  <button type="button" class="dt-btn-primary" (click)="applyRulesJsonImport()">Confirm &amp; Load Rules</button>
+                } @else { <button type="button" class="dt-btn-secondary" (click)="previewImport()">Preview Import</button> }
               } @else if (ioDrawer() === 'import-fields') {
-                <button type="button" class="dt-btn-primary" (click)="applyFieldsJsonImport()">Load Fields</button>
+                @if (importPreview()?.kind === 'fields' && importPreview()?.sourceText === importText()) {
+                  <button type="button" class="dt-btn-primary" (click)="applyFieldsJsonImport()">Confirm &amp; Load Fields</button>
+                } @else { <button type="button" class="dt-btn-secondary" (click)="previewImport()">Preview Import</button> }
               } @else if (ioDrawer() === 'import-baseline') {
-                <button type="button" class="dt-btn-primary" (click)="applyBaselineImport()">Load Baseline v1</button>
+                @if (importPreview()?.kind === 'baseline' && importPreview()?.sourceText === importText()) {
+                  <button type="button" class="dt-btn-primary" (click)="applyBaselineImport()">Confirm &amp; Load Baseline</button>
+                } @else { <button type="button" class="dt-btn-secondary" (click)="previewImport()">Preview Import</button> }
               } @else {
                 <button type="button" class="dt-btn-secondary" (click)="copyRulesJson()">Copy JSON</button>
                 <button type="button" class="dt-btn-primary" (click)="downloadRulesJson()">Download .json</button>
@@ -140,6 +202,40 @@
                 [language]="ioDrawer() === 'import-fields' ? 'plaintext' : 'json'"
                 height="190px"
                 ariaLabel="Import schema or rules editor" />
+              @if (importPreview(); as preview) {
+                @if (preview.sourceText === importText()) {
+                  <section class="vr-import-preview" aria-live="polite">
+                    <strong>{{ preview.title }}</strong>
+                    <ul>@for (detail of preview.details; track detail) { <li>{{ detail }}</li> }</ul>
+                    @if (preview.kind === 'fields') {
+                      @let fieldPlan = importFieldPlanSummary();
+                      <div class="vr-import-plan" [class.warning]="fieldPlan.remaining > 0">
+                        {{ fieldPlan.exact }} exact match(es) · {{ fieldPlan.mapped }} mapped · {{ fieldPlan.remaining }} unmatched.
+                        @if (fieldPlan.keepsRules) { Existing rule blocks will be preserved. }
+                        @else if (doc().nodes.length) { No rule references are mapped; loading will clear the current rule blocks. }
+                      </div>
+                      @if (preview.missingFieldIds?.length) {
+                        <div class="vr-import-mappings">
+                          <strong>Map unmatched rule fields</strong>
+                          @for (sourceId of preview.missingFieldIds; track sourceId) {
+                            <label class="vr-import-map-row">
+                              <span>{{ getFieldById(sourceId)?.label ?? sourceId }} <small>({{ sourceId }})</small></span>
+                              <select class="vr-ctrl" [value]="importFieldMappings()[sourceId] ?? ''" (change)="setImportFieldMapping(sourceId, $any($event.target).value)" [attr.aria-label]="'Map ' + sourceId + ' to imported field'">
+                                <option value="">Leave unmatched</option>
+                                @for (field of preview.fields ?? []; track field.id) {
+                                  <option [value]="field.id">{{ field.label }} ({{ field.id }})</option>
+                                }
+                              </select>
+                            </label>
+                          }
+                        </div>
+                      }
+                    }
+                  </section>
+                } @else {
+                  <div class="vr-muted-note">Input changed. Preview it again before confirming.</div>
+                }
+              }
               @if (importError()) {
                 <div class="vr-error-bar" role="alert">{{ importError() }}</div>
               }
@@ -148,6 +244,17 @@
         </div>
       }
     </mat-card>
+
+    @if (pendingDelete(); as deletion) {
+      <div class="vr-confirm-backdrop" role="presentation" (click)="pendingDelete.set(null)">
+        <section class="vr-confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="vr-delete-title" aria-describedby="vr-delete-impact" (click)="$event.stopPropagation()">
+          <h2 id="vr-delete-title">Delete {{ deletion.title }}?</h2>
+          <p id="vr-delete-impact">This removes the rule effect and its connected target block{{ deletion.targetLabels.length === 1 ? '' : 's' }}. Your recent history can restore the previous rule set.</p>
+          @if (deletion.targetLabels.length) { <p><strong>Affected fields:</strong> {{ deletion.targetLabels.join(', ') }}</p> }
+          <div class="vr-row push-right"><button type="button" class="pill-btn" (click)="pendingDelete.set(null)">Keep rule</button><button type="button" class="vr-table-btn danger" (click)="confirmPendingDelete()">Delete rule</button></div>
+        </section>
+      </div>
+    }
 
     <!-- Main Three-Pane Responsive Workspace -->
     <div
@@ -205,6 +312,7 @@
                 class="seg-btn"
                 [class.active]="centerView() === 'canvas'"
                 [attr.aria-selected]="centerView() === 'canvas'"
+                title="Build rules by adding and connecting visual blocks"
                 (click)="centerView.set('canvas')">
                 Canvas
               </button>
@@ -214,6 +322,7 @@
                 class="seg-btn"
                 [class.active]="centerView() === 'table'"
                 [attr.aria-selected]="centerView() === 'table'"
+                title="Review the rules as a searchable table"
                 (click)="centerView.set('table')">
                 Table ({{ tableRows().length }})
               </button>
@@ -223,6 +332,7 @@
                 class="seg-btn"
                 [class.active]="centerView() === 'sql'"
                 [attr.aria-selected]="centerView() === 'sql'"
+                title="Generate the database schema and rule queries"
                 (click)="centerView.set('sql')">
                 SQL DB
               </button>
@@ -232,6 +342,7 @@
                 class="seg-btn"
                 [class.active]="centerView() === 'angular'"
                 [attr.aria-selected]="centerView() === 'angular'"
+                title="Generate an Angular validation service"
                 (click)="centerView.set('angular')">
                 Angular
               </button>
@@ -241,6 +352,7 @@
                 class="seg-btn"
                 [class.active]="centerView() === 'server'"
                 [attr.aria-selected]="centerView() === 'server'"
+                title="Generate server validators and tests"
                 (click)="centerView.set('server')">
                 Server &amp; Tests
               </button>
@@ -291,7 +403,8 @@
 
         @if (centerView() === 'canvas' || centerView() === 'table') {
           @if (quickRuleOpen()) {
-            <div class="vr-quick-drawer" aria-label="One-click quick rule builder">
+            <div #quickRuleBuilder class="vr-quick-drawer" aria-label="One-click quick rule builder">
+              <p class="vr-quick-intro">Describe a rule in plain English, or set the condition and effect below. The rule is added to the canvas for you.</p>
               <div class="vr-row">
                 <input
                   type="text"
@@ -308,6 +421,7 @@
               </div>
 
               <div class="vr-row">
+                <span class="vr-quick-section-label">Condition</span>
                 <span class="vr-q-word">When</span>
                 <app-field-select
                   [fields]="doc().fields"
@@ -359,6 +473,7 @@
                       aria-label="Quick rule comparison value" />
                   }
                 }
+                <span class="vr-quick-section-label effect">Effect</span>
                 <span class="vr-q-word">make</span>
                 <app-field-select
                   [fields]="doc().fields"
@@ -590,6 +705,9 @@
           <div
             #canvasViewport
             class="vr-canvas-viewport graph-viewport"
+            tabindex="0"
+            role="application"
+            aria-label="Validation rule canvas. Use arrow keys to move selected blocks, Shift plus arrow keys for larger moves, Control or Command plus A to select all, and Delete to remove selected blocks."
             [style.background-position]="panX() + 'px ' + panY() + 'px'"
             [style.background-size]="(20 * zoom()) + 'px ' + (20 * zoom()) + 'px'"
             (pointerdown)="startCanvasPan($event)"
@@ -864,12 +982,20 @@
               </button>
               <button type="button" class="vr-table-btn" (click)="setAllEffectsEnabled(true)">Enable All</button>
               <button type="button" class="vr-table-btn" (click)="setAllEffectsEnabled(false)">Mute All</button>
+              @if (selectedRuleIds().size) {
+                <span class="vr-muted-note">{{ selectedRuleIds().size }} selected</span>
+                <button type="button" class="vr-table-btn" (click)="setSelectedEffectsEnabled(true)">Enable selected</button>
+                <button type="button" class="vr-table-btn" (click)="setSelectedEffectsEnabled(false)">Mute selected</button>
+                <button type="button" class="vr-table-btn danger" (click)="deleteSelectedRules()">Delete selected</button>
+              }
+              <button type="button" class="vr-table-btn" (click)="downloadValidationReport()" title="Download rules, audit findings, scenario coverage, and version changes">Download report</button>
             </div>
           </div>
           <div class="vr-table-wrap">
             <table class="vr-table">
               <thead>
                 <tr>
+                  <th><input type="checkbox" [checked]="areVisibleRulesSelected()" (change)="selectVisibleRules($any($event.target).checked)" aria-label="Select all visible rules" /></th>
                   <th>On</th>
                   <th>Condition (When)</th>
                   <th>Effect &amp; Value</th>
@@ -882,6 +1008,7 @@
               <tbody>
                 @for (row of filteredTableRows(); track row.id) {
                   <tr [class.row-active]="row.active" [class.row-warn]="row.warningCount > 0">
+                    <td><input type="checkbox" [checked]="selectedRuleIds().has(row.effectNodeId)" (change)="toggleRuleSelection(row.effectNodeId, $any($event.target).checked)" [attr.aria-label]="'Select rule for ' + row.targetFieldLabel" /></td>
                     <td>
                       <input
                         type="checkbox"
@@ -1143,8 +1270,8 @@
                         <button
                           type="button"
                           class="vr-table-btn"
-                          (click)="removeNode(row.effectNodeId)"
-                          title="Remove this rule effect">
+                          (click)="requestDeleteRule(row.effectNodeId)"
+                          title="Review what will be removed before deleting this rule">
                           Delete
                         </button>
                       </div>
@@ -1178,17 +1305,19 @@
               </div>
 
               <div class="vr-row push-right">
-                <button type="button" class="dt-btn-secondary" (click)="copySqlScript()">
+                <button type="button" class="dt-btn-secondary" [disabled]="codegenPending() || !generatedSqlScript()" (click)="copySqlScript()">
                   <mat-icon>content_copy</mat-icon>
                   <span>Copy SQL</span>
                 </button>
-                <button type="button" class="dt-btn-primary" (click)="downloadSqlScript()">
+                <button type="button" class="dt-btn-primary" [disabled]="codegenPending() || !generatedSqlScript()" (click)="downloadSqlScript()">
                   <mat-icon>download</mat-icon>
                   <span>Download .sql</span>
                 </button>
               </div>
             </div>
 
+            @if (codegenPending()) { <p class="vr-codegen-status" role="status">Preparing SQL generator…</p> }
+            @if (codegenError()) { <p class="vr-codegen-status" role="alert">{{ codegenError() }}</p> }
             <div class="vr-codegen-editor">
               <app-code-editor
                 [value]="generatedSqlScript()"
@@ -1222,17 +1351,19 @@
               </label>
 
               <div class="vr-row push-right">
-                <button type="button" class="dt-btn-secondary" (click)="copyAngularService()">
+                <button type="button" class="dt-btn-secondary" [disabled]="codegenPending() || !generatedAngularService()" (click)="copyAngularService()">
                   <mat-icon>content_copy</mat-icon>
                   <span>Copy Service (.ts)</span>
                 </button>
-                <button type="button" class="dt-btn-primary" (click)="downloadAngularService()">
+                <button type="button" class="dt-btn-primary" [disabled]="codegenPending() || !generatedAngularService()" (click)="downloadAngularService()">
                   <mat-icon>download</mat-icon>
                   <span>Download .ts</span>
                 </button>
               </div>
             </div>
 
+            @if (codegenPending()) { <p class="vr-codegen-status" role="status">Preparing code generator…</p> }
+            @if (codegenError()) { <p class="vr-codegen-status" role="alert">{{ codegenError() }}</p> }
             <div class="vr-codegen-editor">
               <app-code-editor
                 [value]="generatedAngularService()"
@@ -1260,17 +1391,19 @@
               }
 
               <div class="vr-row push-right">
-                <button type="button" class="dt-btn-secondary" (click)="copyServerOrSpecCode()">
+                <button type="button" class="dt-btn-secondary" [disabled]="codegenPending() || !generatedServerOrSpecCode()" (click)="copyServerOrSpecCode()">
                   <mat-icon>content_copy</mat-icon>
                   <span>Copy Code</span>
                 </button>
-                <button type="button" class="dt-btn-primary" (click)="downloadServerOrSpecCode()">
+                <button type="button" class="dt-btn-primary" [disabled]="codegenPending() || !generatedServerOrSpecCode()" (click)="downloadServerOrSpecCode()">
                   <mat-icon>download</mat-icon>
                   <span>Download</span>
                 </button>
               </div>
             </div>
 
+            @if (codegenPending()) { <p class="vr-codegen-status" role="status">Preparing code generator…</p> }
+            @if (codegenError()) { <p class="vr-codegen-status" role="alert">{{ codegenError() }}</p> }
             <div class="vr-codegen-editor">
               <app-code-editor
                 [value]="generatedServerOrSpecCode()"
@@ -1285,7 +1418,7 @@
 
       @if (!inspectorCollapsed()) {
         <mat-card class="vr-right-card">
-          <div class="dt-panel-header vr-right-head">
+          <div #liveTestPanel class="dt-panel-header vr-right-head">
             <div class="seg-group" role="tablist" aria-label="Rule inspector tabs">
               <button
                 type="button"
@@ -1532,6 +1665,17 @@
                           (input)="updateEffectPriority(sel.id, $any($event.target).value)" />
                       </label>
                     </div>
+                    <div class="vr-priority-controls">
+                      @let priority = priorityPosition(sel.id);
+                      <div class="vr-row between">
+                        <span>Order {{ priority.index }} of {{ priority.total }} · lower numbers run first</span>
+                        <div class="vr-row">
+                          <button type="button" class="pill-btn" [disabled]="priority.index <= 1" (click)="moveEffectPriority(sel.id, 'earlier')" aria-label="Run this rule earlier">↑ Earlier</button>
+                          <button type="button" class="pill-btn" [disabled]="priority.index >= priority.total" (click)="moveEffectPriority(sel.id, 'later')" aria-label="Run this rule later">↓ Later</button>
+                        </div>
+                      </div>
+                      <p>Rules run from lower to higher priority. Later Required/Optional rules and value assignments can override earlier ones; Min/Max constraints combine.</p>
+                    </div>
 
                     @if (sel.effect.effectType === 'setValue' || sel.effect.effectType === 'clearValue') {
                       <div class="vr-row between">
@@ -1692,9 +1836,12 @@
                     class="vr-english-item"
                     [class.active]="summary.active"
                     [class.conflict]="summary.hasConflict"
+                    [attr.aria-label]="'Edit rule. When ' + summary.conditionText + ', then ' + summary.effectType + ' ' + summary.targetFieldLabel"
                     (click)="focusNodeFromOutside(summary.effectNodeId)">
-                    <span class="vr-live-pill" [class.on]="summary.active">{{ summary.active ? 'TRUE' : 'FALSE' }}</span>
-                    <span>{{ summary.sentence }}</span>
+                    <span class="vr-rule-card-status"><span class="vr-live-pill" [class.on]="summary.active">{{ summary.active ? 'APPLIES NOW' : 'DOES NOT APPLY' }}</span><span>Edit rule →</span></span>
+                    <span class="vr-rule-card-when"><strong>When</strong> {{ summary.conditionText }}</span>
+                    <span class="vr-rule-card-then"><strong>Then</strong> {{ summary.effectType }} <b>{{ summary.targetFieldLabel }}</b></span>
+                    <span class="vr-rule-card-message">{{ summary.sentence }}</span>
                   </button>
                 } @empty {
                   <div class="vr-muted-note">Connect Condition/Group → Effect → Target blocks to generate plain-English rules.</div>
@@ -1719,7 +1866,14 @@
               @if (!liveValidationSummary().valid) {
                 <div class="vr-test-summary-errs" role="status">
                   @for (fail of liveValidationSummary().failingFields; track fail.fieldId) {
-                    <div><strong>{{ fail.label }}:</strong> {{ fail.errors.join(' · ') }}</div>
+                    <div class="vr-test-failure">
+                      <strong>{{ fail.label }}</strong><span>{{ fail.errors.join(' · ') }}</span>
+                      @for (explanation of fieldRuleExplanations(fail.fieldId); track explanation.effectId) {
+                        <button type="button" class="vr-test-failure-rule" (click)="focusNodeFromOutside(explanation.effectId)">
+                          <span>{{ explanation.active ? 'Rule applied' : 'Rule did not apply' }}</span><span>{{ explanation.effect }} · {{ explanation.reason }}</span><small>Open rule</small>
+                        </button>
+                      }
+                    </div>
                   }
                 </div>
               }
@@ -1735,11 +1889,31 @@
                 <button type="button" class="pill-btn" (click)="saveCurrentScenario()">+ Save Case</button>
                 @for (sc of savedScenarios(); track sc.id) {
                   <span class="vr-scenario-chip">
-                    <button type="button" class="vr-scenario-apply" (click)="applyScenario(sc.values)">{{ sc.name }}</button>
+                    @let scCoverage = getScenarioCoverage(sc.id);
+                    <button type="button" class="vr-scenario-apply" (click)="applyScenario(sc.values)" [title]="scCoverage ? scCoverage.coveredCount + ' of ' + scCoverage.totalCount + ' rules reached by this case' : 'Apply test case'">
+                      {{ sc.name }}@if (scCoverage) { <small>{{ scCoverage.coveredCount }}/{{ scCoverage.totalCount }}</small> }
+                    </button>
                     <button type="button" class="vr-scenario-del" (click)="removeScenario(sc.id)" [attr.aria-label]="'Delete ' + sc.name">×</button>
                   </span>
                 }
               </div>
+
+              @if (scenarioCoverage().totalCount > 0) {
+                <section class="vr-coverage-summary" aria-label="Saved scenario rule coverage">
+                  <div class="vr-row between">
+                    <strong>Scenario coverage</strong>
+                    <span>{{ scenarioCoverage().coveredCount }} of {{ scenarioCoverage().totalCount }} rules reached</span>
+                  </div>
+                  <progress [value]="scenarioCoverage().coveredCount" [max]="scenarioCoverage().totalCount" [attr.aria-label]="scenarioCoverage().coveredCount + ' of ' + scenarioCoverage().totalCount + ' rules reached by saved scenarios'"></progress>
+                  @if (savedScenarios().length === 0) {
+                    <p>Save a few test cases to see which rules they exercise.</p>
+                  } @else if (scenarioCoverage().uncoveredRules.length > 0) {
+                    <p>{{ scenarioCoverage().uncoveredRules.length }} rule(s) are not reached by saved cases. Review them in Audit.</p>
+                  } @else {
+                    <p>Every rule is reached by at least one saved case.</p>
+                  }
+                </section>
+              }
 
               <div class="vr-test-fields">
                 @for (f of doc().fields; track f.id) {
@@ -1816,6 +1990,18 @@
                     }
                     @if (eff?.conflictDetail) {
                       <div class="vr-test-conflict">{{ eff!.conflictDetail }}</div>
+                    }
+                    @let explanations = fieldRuleExplanations(f.id);
+                    @if (explanations.length) {
+                      <details class="vr-why-rule">
+                        <summary>Why did this field change?</summary>
+                        @for (explanation of explanations; track explanation.effectId) {
+                          <button type="button" class="vr-why-rule-item" (click)="focusNodeFromOutside(explanation.effectId)">
+                            <span class="vr-live-pill" [class.on]="explanation.active">{{ explanation.active ? 'ACTIVE' : 'INACTIVE' }}</span>
+                            <span><strong>{{ explanation.effect }}</strong> · {{ explanation.reason }}</span>
+                          </button>
+                        }
+                      </details>
                     }
                   </div>
                   }
@@ -1897,6 +2083,17 @@
                   </span>
                 </div>
                 <div class="vr-row">
+                  <input class="vr-inline-input" [value]="newVersionName()" (input)="newVersionName.set($any($event.target).value)" placeholder="Name this version (optional)" aria-label="Saved version name" />
+                  <button type="button" class="pill-btn" (click)="saveNamedVersion()">Save version</button>
+                  <select class="vr-ctrl vr-inline-select" [value]="selectedVersionId()" (change)="compareSavedVersion($any($event.target).value)" aria-label="Compare with saved version">
+                  <option value="">Current baseline</option>
+                    @for (version of doc().savedVersions ?? []; track version.id) {
+                      <option [value]="version.id">{{ version.name }} · {{ version.createdAt }}</option>
+                    }
+                  </select>
+                  @if (selectedVersionId()) { <button type="button" class="pill-btn" (click)="deleteSavedVersion(selectedVersionId())" aria-label="Delete selected saved version">Delete version</button> }
+                </div>
+                <div class="vr-row">
                   <button type="button" class="pill-btn" (click)="captureBaseline()" title="Save current rules as the comparison baseline">
                     Set Baseline
                   </button>
@@ -1928,6 +2125,11 @@
                       <strong>{{ diag.title }}</strong>
                     </div>
                     <p>{{ diag.detail }}</p>
+                    @if (diag.suggestedFix) {
+                      <p class="vr-diag-suggestion"><strong>Suggested fix:</strong> {{ diag.suggestedFix }}</p>
+                    } @else if (diag.kind === 'contradiction') {
+                      <p class="vr-diag-suggestion"><strong>Suggested fix:</strong> Make the conditions mutually exclusive, adjust rule priority, or mute one effect if it should not apply.</p>
+                    }
                     <div class="vr-row">
                       @if (diag.nodeIds.length > 0) {
                         <button type="button" class="pill-btn" (click)="focusNodeFromOutside(diag.nodeIds[0])">
@@ -1943,6 +2145,10 @@
                         <button type="button" class="pill-btn" (click)="muteConflictingEffect(diag)">
                           Mute Conflicting
                         </button>
+                      }
+                      @if (diag.kind === 'uncovered-rule' && diag.nodeIds.length > 0) {
+                        <button type="button" class="pill-btn" (click)="focusNodeFromOutside(diag.nodeIds[0])">Review Conditions</button>
+                        <button type="button" class="pill-btn" (click)="openRuleScenario(diag.nodeIds[0])">Open Live Test</button>
                       }
                       @if (diag.kind === 'unmapped-field' && diag.fieldIds.length > 0 && doc().fields.length > 0) {
                         <app-field-select

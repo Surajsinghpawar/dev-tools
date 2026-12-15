@@ -24,8 +24,8 @@
 }
 
 .swatch-picker {
-  width: 40px;
-  height: 34px;
+  width: var(--dt-touch-min);
+  height: var(--dt-touch-min);
   padding: 2px;
   border-radius: var(--dt-radius-sm);
   border: 1px solid s.$border;

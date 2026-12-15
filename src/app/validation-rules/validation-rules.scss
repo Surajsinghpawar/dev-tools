@@ -45,7 +45,24 @@ app-validation-rules {
 .vr-codegen-bar .vr-name-input { width: clamp(200px, 26ch, 290px); min-width: 0; max-width: 100%; }
 .vr-preset-select { min-width: 190px; }
 .vr-copy-badge { padding: 3px 10px; border-radius: var(--dt-radius-pill); border: 1px solid var(--dt-success-border); background: var(--dt-success-bg); color: var(--dt-success); font-weight: 700; }
+.vr-save-status { color: var(--dt-text-muted); font-size: 11px; white-space: nowrap; }
 .vr-io-drawer { margin-top: 8px; border-top: 1px solid var(--dt-border); padding-top: 8px; }
+
+.vr-example-toggle { min-height: 34px; padding: 4px 12px; border: 1px solid var(--dt-accent-border); border-radius: var(--dt-radius-pill); background: var(--dt-accent-soft); color: var(--dt-accent-text); font-weight: 700; cursor: pointer; }
+.vr-example-library { display: grid; gap: 10px; margin-top: 8px; padding: 12px; border: 1px solid var(--dt-border); border-radius: var(--dt-radius-md); background: var(--dt-surface-2); }
+.vr-example-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; }
+.vr-example-card { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; min-height: 100px; padding: 10px; border: 1px solid var(--dt-border); border-radius: var(--dt-radius-md); background: var(--dt-surface); color: var(--dt-text); text-align: left; cursor: pointer; &:hover, &:focus-visible { border-color: var(--dt-accent); background: var(--dt-accent-soft); } span { color: var(--dt-text-muted); line-height: 1.4; } small { margin-top: auto; color: var(--dt-accent-text); font-weight: 700; } }
+.vr-term-help { margin-top: 8px; color: var(--dt-text-muted); summary { width: fit-content; cursor: pointer; font-weight: 700; } dl { display: grid; grid-template-columns: max-content 1fr; gap: 5px 10px; margin: 8px 0 0; } dt { color: var(--dt-text); font-weight: 700; } dd { margin: 0; } }
+.vr-confirm-backdrop { position: fixed; inset: 0; z-index: 1200; display: grid; place-items: center; padding: 18px; background: rgb(0 0 0 / 54%); }
+.vr-confirm-dialog { width: min(460px, 100%); padding: 18px; border: 1px solid var(--dt-border); border-radius: var(--dt-radius-lg); background: var(--dt-surface); color: var(--dt-text); box-shadow: 0 18px 50px rgb(0 0 0 / 28%); h2 { margin: 0; font-size: 18px; } p { line-height: 1.5; } }
+.vr-rule-card-status { display: flex; align-items: center; justify-content: space-between; width: 100%; color: var(--dt-accent-text); font-size: 11px; font-weight: 700; text-transform: uppercase; }
+.vr-rule-card-when, .vr-rule-card-then { line-height: 1.45; }
+.vr-rule-card-when strong { color: var(--dt-text-muted); }
+.vr-rule-card-then strong { color: var(--dt-text-muted); }
+.vr-rule-card-message { color: var(--dt-text-muted); font-size: 11px; }
+.vr-test-failure { display: grid; gap: 4px; padding: 6px 0; }
+.vr-test-failure-rule { display: grid; grid-template-columns: minmax(90px, auto) 1fr auto; gap: 8px; align-items: center; padding: 6px 8px; border: 1px solid var(--dt-error-border); border-radius: var(--dt-radius-sm); background: var(--dt-surface); color: var(--dt-text); text-align: left; cursor: pointer; &:hover { border-color: var(--dt-accent); } small { color: var(--dt-accent-text); font-weight: 700; } }
+@media (max-width: 600px) { .vr-test-failure-rule { grid-template-columns: 1fr; } .vr-save-status { flex-basis: 100%; } }
 
 /* Shared vertical flex stacks */
 .vr-io-body, .vr-rules-english-list, .vr-test-fields, .vr-diag-list, .vr-field-ctrl, .vr-diff-copy, .vr-array-test-box { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
@@ -145,6 +162,9 @@ app-validation-rules {
   &.eff:hover { border-color: var(--dt-warning-border); background: var(--dt-warning-bg); color: var(--dt-warning); }
   &.tgt:hover { border-color: var(--dt-success-border); background: var(--dt-success-bg); color: var(--dt-success); }
 }
+
+.vr-table-btn.danger { border-color: var(--dt-danger-border, var(--dt-border)); color: var(--dt-danger, #b42318); }
+.vr-table-btn.danger:hover { background: var(--dt-danger-bg, #fff1f0); }
 
 .vr-jump-select { max-width: 175px; min-height: 26px; border-radius: var(--dt-radius-pill); background: var(--dt-surface-2); }
 .vr-canvas-tip { margin-left: auto; color: var(--dt-text-muted); }

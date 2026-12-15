@@ -120,7 +120,7 @@
         appSyntaxHighlightInput="json"
         [class.has-error]="parseError()"
         (input)="onEditInput($event)"
-        [attr.data-placeholder]="'Paste JSON, drop a .json file here, or click Load Sample...'">{{ originalJson() }}</pre>
+        [attr.data-placeholder]="'Paste JSON or drop a .json file here'">{{ originalJson() }}</pre>
     </app-editor-panel>
 
     <app-editor-panel

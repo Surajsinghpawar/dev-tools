@@ -102,6 +102,10 @@
   &:hover { border-color: var(--dt-accent-border); color: var(--dt-accent-text); }
 }
 
+@media (max-width: 760px) {
+  .eye-btn { min-width: var(--dt-touch-min); min-height: var(--dt-touch-min); }
+}
+
 .pool-pair {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

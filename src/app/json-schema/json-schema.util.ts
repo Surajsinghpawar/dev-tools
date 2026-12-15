@@ -30,12 +30,26 @@ function deepEqual(a: unknown, b: unknown): boolean {
 }
 
 function resolveRef(ref: string, root: Record<string, unknown>): Record<string, unknown> | null {
+  if (ref === '#') return root;
   if (!ref.startsWith('#/')) return null;
-  const parts = ref.slice(2).split('/').map(s => s.replace(/~1/g, '/').replace(/~0/g, '~'));
+  let parts: string[];
+  try {
+    parts = ref.slice(2).split('/').map(segment =>
+      decodeURIComponent(segment).replace(/~1/g, '/').replace(/~0/g, '~')
+    );
+  } catch {
+    return null;
+  }
   let cur: unknown = root;
   for (const part of parts) {
-    if (!cur || typeof cur !== 'object' || Array.isArray(cur)) return null;
-    cur = (cur as Record<string, unknown>)[part];
+    if (!cur || typeof cur !== 'object') return null;
+    if (Array.isArray(cur)) {
+      if (!/^(0|[1-9]\d*)$/.test(part)) return null;
+      cur = cur[Number(part)];
+    } else {
+      if (!Object.prototype.hasOwnProperty.call(cur, part)) return null;
+      cur = (cur as Record<string, unknown>)[part];
+    }
   }
   return cur && typeof cur === 'object' && !Array.isArray(cur) ? (cur as Record<string, unknown>) : null;
 }
@@ -67,9 +81,12 @@ export function validateAgainstSchema(
 
   let schema = schemaInput;
   if (typeof schema['$ref'] === 'string') {
-    const resolved = resolveRef(schema['$ref'], rootSchema);
+    const ref = schema['$ref'];
+    const resolved = resolveRef(ref, rootSchema);
     if (!resolved) {
-      errors.push(`${path}: unresolved $ref "${schema['$ref']}"`);
+      errors.push(ref.startsWith('#')
+        ? `${path}: local $ref "${ref}" did not resolve to a schema object. Check that the JSON Pointer path and escaped tokens exist.`
+        : `${path}: $ref "${ref}" is not supported here. Use a local JSON Pointer reference such as "#/$defs/Name"; remote URLs and named anchors are not resolved.`);
       return errors;
     }
     schema = { ...resolved, ...schema };

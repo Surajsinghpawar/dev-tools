@@ -231,7 +231,7 @@
           <app-output-actions
             [payload]="diffPayloadText()"
             copyLabel="Copy Diff"
-            [copyVariants]="diffCopyVariants"
+            [copyVariants]="diffCopyVariants()"
             [showDownload]="false"
             [targets]="sendTargets" />
         } @else if (!diffBusy() && (leftRaw().trim() || rightRaw().trim()) && (hasDifferences() || showSame()) && (lineDiff().length || (mode() === 'json' && viewMode() === 'table' && tableDiff().length))) {
@@ -257,7 +257,7 @@
           <app-output-actions
             [payload]="diffPayloadText()"
             copyLabel="Copy Diff"
-            [copyVariants]="diffCopyVariants"
+            [copyVariants]="diffCopyVariants()"
             [showDownload]="false"
             [targets]="sendTargets" />
         }

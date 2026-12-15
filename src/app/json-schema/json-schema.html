@@ -101,6 +101,11 @@
       (clearClick)="clear('schema')"
       (formatClick)="formatSide('schema')"
       (fixClick)="fixJson('schema')">
+      @if (schemaRaw()) {
+        <span panelMeta class="schema-draft-badge" [class.unsupported]="schemaDraftInfo().unsupported" [title]="schemaDraftInfo().message">
+          {{ schemaDraftInfo().label }}
+        </span>
+      }
       @if (schemaRaw() && !schemaError()) {
         <ng-container ngProjectAs="[panelActions]">
           <button type="button" class="dt-btn-ghost" (click)="copySide('schema')">
@@ -145,6 +150,18 @@
           </button>
         }
       </div>
+      @if (result() && schemaDraftInfo().unsupported) {
+        <div class="schema-draft-warning" role="note">
+          <mat-icon>warning_amber</mat-icon>
+          <span>{{ schemaDraftInfo().message }}</span>
+        </div>
+      }
+      @if (hasReferenceErrors()) {
+        <div class="schema-ref-help" role="note">
+          <mat-icon>info</mat-icon>
+          <span>This validator resolves local JSON Pointer references such as <code>#/$defs/Address</code> and <code>#</code>. Remote schema URLs and named anchors are not resolved.</span>
+        </div>
+      }
       @if (!result()!.valid) {
         <ul class="error-list">
           @for (err of result()!.errors; track err) {

@@ -10,6 +10,12 @@
 
 .io-row { @include s.two-col-grid(); }
 
+.conversion-caveat {
+  color: s.$text-muted;
+  font-size: var(--dt-font-xs, 12px);
+  text-align: right;
+}
+
 .notes-bar {
   display: flex;
   flex-wrap: wrap;

@@ -4,6 +4,37 @@
 
 .json-container { @include s.two-col-grid(); }
 
+.cleanup-summary {
+  color: s.$text-muted;
+  font-size: var(--dt-font-xs, 12px);
+  white-space: nowrap;
+
+  &.has-removals { color: var(--dt-warning); }
+}
+
+.cleanup-preview {
+  padding: 8px 12px;
+  border-bottom: 1px solid s.$border;
+  background: s.$surface-2;
+  color: s.$text;
+  font-size: var(--dt-font-xs, 12px);
+
+  summary { cursor: pointer; font-weight: 700; }
+
+  ul {
+    display: grid;
+    gap: 4px;
+    max-height: 150px;
+    overflow: auto;
+    margin: 8px 0 0;
+    padding: 0 0 0 18px;
+  }
+
+  li { overflow-wrap: anywhere; }
+  code { font-family: var(--dt-code-font); }
+  li span { margin-left: 8px; color: s.$text-muted; }
+}
+
 pre {
   @include s.code-pre();
   height: 100%;

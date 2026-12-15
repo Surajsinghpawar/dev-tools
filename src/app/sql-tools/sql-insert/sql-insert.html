@@ -139,6 +139,22 @@
       [targets]="sendTargets"
       (exampleClick)="loadExample(jsonPre, mode() === 'to-json' || mode() === 'to-csv' ? 'sql' : (inputFormat() === 'csv' ? 'csv' : 'json'))">
       @if (output()) {
+        <section class="sql-generation-review" aria-label="Generated SQL review">
+          <div class="sql-review-facts">
+            <span><strong>{{ modeLabel() }}</strong></span>
+            <span>{{ dialectLabel() }}</span>
+            <span>{{ rowCount() }} {{ rowCount() === 1 ? 'row' : 'rows' }} · {{ columnCount() }} {{ columnCount() === 1 ? 'column' : 'columns' }}</span>
+            <span>Detected {{ detectedFormat().toUpperCase() }}</span>
+            @if (mode() !== 'to-json' && mode() !== 'to-csv') {
+              <span>Table: <code>{{ tableName().trim() || 'my_table' }}</code></span>
+            }
+          </div>
+          <ul>
+            @for (note of reviewNotes(); track note) {
+              <li>{{ note }}</li>
+            }
+          </ul>
+        </section>
         @if (mode() === 'to-json') {
           <pre>@for (part of output() | syntaxHighlight:'json'; track $index) {<span [class]="'json-' + part.type">{{ part.text }}</span>}</pre>
         } @else if (mode() === 'to-csv') {

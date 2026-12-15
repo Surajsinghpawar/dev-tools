@@ -47,3 +47,56 @@
 .hub-card-arrow { opacity: 0.9; color: var(--dt-text-muted); }
 .hub-empty { align-items: center; gap: 10px; padding: 36px 16px !important; mat-icon { font-size: 32px; width: 32px; height: 32px; } }
 .hub-footer-note { text-align: center; font-size: 12px; padding: 4px 0 8px; }
+
+/* Make the catalog easier to scan and use on touch screens. */
+.hub-page { gap: 20px; }
+.hub-header-card { padding: 22px 24px !important; gap: 16px; }
+.hub-title-block {
+  h1 { font-size: clamp(24px, 3vw, 30px); letter-spacing: -0.035em; }
+  p { font-size: 14px; line-height: 1.55; }
+}
+.hub-search-col { max-width: 480px; gap: 7px; }
+.hub-search-box {
+  min-height: 46px;
+  box-sizing: border-box;
+  padding: 8px 14px;
+  border-radius: 12px;
+  box-shadow: var(--dt-shadow-sm);
+  input { font-size: 14px; }
+  &:focus-within { outline: 3px solid var(--dt-accent); outline-offset: 2px; }
+}
+.hub-search-help { margin: 0 2px; font-size: 12px; line-height: 1.45; color: var(--dt-text-muted); }
+.hub-resume-btn { min-height: 40px; padding-inline: 15px; font-size: 13px; }
+.hub-workflows { gap: 8px; padding-top: 14px; }
+.hub-workflow-pill { min-height: 36px; padding-inline: 12px; font-size: 13px; }
+.hub-chips { gap: 8px; }
+.hub-chips .pill-btn { min-height: 36px; padding-inline: 13px; font-size: 13px; }
+.hub-section-title { margin-bottom: 12px; font-size: 13px; }
+.hub-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: 14px; }
+.hub-card {
+  min-height: 126px;
+  box-sizing: border-box;
+  padding: 16px;
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+  &:hover { box-shadow: var(--dt-shadow-md, var(--dt-shadow-card)); }
+  &:focus-visible { outline: 3px solid var(--dt-focus-color, var(--dt-accent)); outline-offset: 3px; }
+}
+.hub-card-title { font-size: 14px; }
+.hub-card-desc { font-size: 13px; line-height: 1.55; }
+.hub-card-foot { font-size: 12px; }
+.hub-quick-card { min-height: 52px; }
+.hub-footer-note { font-size: 13px; }
+
+@media (max-width: 760px) {
+  .hub-page { gap: 14px; padding: 12px 14px 20px; }
+  .hub-header-card { padding: 18px 16px !important; }
+  .hub-search-col { flex-basis: 100%; max-width: none; }
+  .hub-search-box { min-height: 48px; }
+  .hub-card { min-height: 116px; }
+  .hub-chips { gap: 6px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hub-card, .hub-quick-card { transition: none; }
+  .hub-card:hover, .hub-quick-card:hover { transform: none; }
+}
