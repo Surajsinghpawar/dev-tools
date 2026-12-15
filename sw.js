@@ -1,4 +1,4 @@
-const CACHE_NAME = 'dev-tools-pwa-v11';
+const CACHE_NAME = 'dev-tools-pwa-v12';
 const APP_SHELL = ['./', './index.html', './manifest.webmanifest', './icons/icon.svg', './favicon.ico'];
 
 self.addEventListener('install', (event) => {
