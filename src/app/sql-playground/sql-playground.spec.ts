@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { describe, expect, it } from 'vitest';
+import { computeSqlSuggestions } from '../shared/sql-intellisense.util';
 import {
   executeSqlBatch,
   mountDataAsTable,
@@ -115,5 +116,49 @@ describe('In-Browser SQL Playground Engine & UI', () => {
     tabs[3].click();
     fixture.detectChanges();
     expect(el.querySelector('.sp-plan-steps')?.textContent).toContain('Seq Scan');
+
+    // IntelliSense bar shows mounted tables/columns & inserts snippets
+    expect(el.querySelectorAll('.sp-intel-tbl').length).toBeGreaterThanOrEqual(2);
+    const colBtn = el.querySelector('.sp-intel-col') as HTMLButtonElement;
+    expect(colBtn).toBeTruthy();
+    const beforeSql = comp.sqlInput();
+    colBtn.click();
+    fixture.detectChanges();
+    expect(comp.sqlInput().length).toBeGreaterThan(beforeSql.length);
+  });
+
+  it('computes context-aware SQL IntelliSense completions for aliases, FROM clauses, and inline CREATE TABLE', () => {
+    const tables = [
+      {
+        name: 'users',
+        columns: [
+          { name: 'id', type: 'INT', primaryKey: true },
+          { name: 'name', type: 'TEXT' },
+          { name: 'tier', type: 'TEXT' },
+        ],
+      },
+      {
+        name: 'orders',
+        columns: [
+          { name: 'id', type: 'INT', primaryKey: true },
+          { name: 'user_id', type: 'INT' },
+          { name: 'total', type: 'DECIMAL' },
+        ],
+      },
+    ];
+
+    const dotSql = 'SELECT u. FROM users u JOIN orders o ON u.id = o.user_id';
+    const dotCtx = computeSqlSuggestions(dotSql, dotSql.indexOf('u.') + 2, tables);
+    expect(dotCtx.clause).toBe('dot');
+    expect(dotCtx.suggestions.map(s => s.label)).toEqual(['id', 'name', 'tier']);
+
+    const fromSql = 'SELECT * FROM us';
+    const fromCtx = computeSqlSuggestions(fromSql, fromSql.length, tables);
+    expect(fromCtx.clause).toBe('table');
+    expect(fromCtx.suggestions.map(s => s.label)).toEqual(['users']);
+
+    const inlineSql = 'CREATE TABLE invoices (inv_id INT PRIMARY KEY, amount DECIMAL);\nSELECT i. FROM invoices i';
+    const inlineCtx = computeSqlSuggestions(inlineSql, inlineSql.indexOf('i.') + 2, tables);
+    expect(inlineCtx.suggestions.map(s => s.label)).toEqual(['inv_id', 'amount']);
   });
 });

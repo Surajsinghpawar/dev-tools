@@ -832,4 +832,97 @@ public class RootOrder {
     fixture.detectChanges();
     expect(comp.diagnostics().some(d => d.kind === 'unmapped-field' && d.fieldIds.includes('agencyName'))).toBe(false);
   });
+
+  it('toggles field required on 1 click, sorts Schema Fields, keeps condition operator gt selected, supports canvas compare-to-field, and provides search+sort field pickers', async () => {
+    await TestBed.configureTestingModule({
+      imports: [ValidationRulesTool],
+      providers: [provideRouter([])],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(ValidationRulesTool);
+    const comp = fixture.componentInstance;
+    comp.loadPreset('enterprise-checkout');
+    fixture.detectChanges();
+
+    const hostEl = fixture.nativeElement as HTMLElement;
+
+    // 1. Schema Fields: single clickable Required pill (highlighted when required, unhighlighted on click) & sort options
+    const orderTotalToggle = hostEl.querySelector('button[aria-label="Toggle required for orderTotal"]') as HTMLButtonElement;
+    expect(orderTotalToggle).toBeTruthy();
+    expect(orderTotalToggle.textContent?.trim()).toBe('Required');
+    expect(orderTotalToggle.classList.contains('req')).toBe(false);
+    expect(comp.doc().fields.find(f => f.id === 'orderTotal')?.required).toBeFalsy();
+    orderTotalToggle.click();
+    fixture.detectChanges();
+    expect(comp.doc().fields.find(f => f.id === 'orderTotal')?.required).toBe(true);
+    expect(orderTotalToggle.classList.contains('req')).toBe(true);
+    orderTotalToggle.click();
+    fixture.detectChanges();
+    expect(comp.doc().fields.find(f => f.id === 'orderTotal')?.required).toBe(false);
+    expect(orderTotalToggle.classList.contains('req')).toBe(false);
+
+    const sortSel = hostEl.querySelector('.sfp-sort-select') as HTMLSelectElement;
+    sortSel.value = 'asc';
+    sortSel.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    const sortedNames = Array.from(hostEl.querySelectorAll('.sfp-name')).map(el => el.textContent?.replace('*', '').trim() ?? '');
+    expect(sortedNames[0]).toBe('accountType');
+
+    // 2. Conditional block preserves previously selected "greater than" (gt) across deselect/reselect
+    const numCond = comp.doc().nodes.find(n => n.kind === 'condition' && n.condition?.fieldId === 'orderTotal')!;
+    expect(numCond).toBeTruthy();
+    comp.selectNode(numCond.id);
+    comp.updateConditionNodeById(numCond.id, { operator: 'gt', value: '500' });
+    fixture.detectChanges();
+
+    // Deselect by selecting another node, then re-select the condition node to remount inline editor
+    const otherNode = comp.doc().nodes.find(n => n.id !== numCond.id)!;
+    comp.selectNode(otherNode.id);
+    fixture.detectChanges();
+    comp.selectNode(numCond.id);
+    fixture.detectChanges();
+
+    const inlineOpSelect = hostEl.querySelector('select[aria-label="Quick edit condition operator"]') as HTMLSelectElement;
+    expect(inlineOpSelect).toBeTruthy();
+    expect(inlineOpSelect.value).toBe('gt');
+
+    const inspectorOpSelect = hostEl.querySelector('.vr-inspector-box select') as HTMLSelectElement;
+    expect(inspectorOpSelect).toBeTruthy();
+    expect(inspectorOpSelect.value).toBe('gt');
+
+    // 3. Conditional block on Canvas has Compare to Other Field toggle & picker
+    const inlineFieldBtn = Array.from(hostEl.querySelectorAll('.vr-node-cmp-toggle button')).find(
+      b => b.textContent?.trim() === 'Field'
+    ) as HTMLButtonElement;
+    expect(inlineFieldBtn).toBeTruthy();
+    inlineFieldBtn.click();
+    fixture.detectChanges();
+    const updatedCond = comp.doc().nodes.find(n => n.id === numCond.id)!.condition!;
+    expect(updatedCond.compareMode).toBe('field');
+    expect(updatedCond.compareFieldId).toBeTruthy();
+    expect(updatedCond.compareFieldId).not.toBe('orderTotal');
+    expect(hostEl.querySelector('app-field-select[ariaLabel="Condition compare target field"]')).toBeTruthy();
+
+    // 4. Searchable & sortable FieldSelectComponent opens overlay, filters, sorts, and selects field
+    const compareTrigger = hostEl.querySelector('app-field-select[ariaLabel="Condition compare target field"] .vr-fs-trigger') as HTMLButtonElement;
+    compareTrigger.click();
+    fixture.detectChanges();
+
+    const searchInput = document.body.querySelector('.vr-fs-menu .vr-fs-search') as HTMLInputElement;
+    expect(searchInput).toBeTruthy();
+    searchInput.value = 'vat';
+    searchInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    const options = Array.from(document.body.querySelectorAll('.vr-fs-menu .vr-fs-opt')) as HTMLButtonElement[];
+    expect(options.length).toBe(1);
+    options[0].click();
+    fixture.detectChanges();
+    expect(comp.doc().nodes.find(n => n.id === numCond.id)!.condition!.compareFieldId).toBe('vatNumber');
+
+    // 5. Priority allows 0 cleanly without resetting to 100
+    const effNode = comp.doc().nodes.find(n => n.kind === 'effect')!;
+    comp.updateEffectPriority(effNode.id, '0');
+    expect(comp.doc().nodes.find(n => n.id === effNode.id)!.effect!.priority).toBe(0);
+  });
 });

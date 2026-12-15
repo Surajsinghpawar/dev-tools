@@ -1,6 +1,14 @@
 import { Injectable } from '@angular/core';
 import type * as Monaco from 'monaco-editor';
 import { formatSql, lintSql } from '../sql-tools/sql-formatter.util';
+import {
+  computeSqlSuggestions,
+  extractSqlAliases,
+  mergeCompletionTables,
+  type SqlCompletionTableInfo,
+} from './sql-intellisense.util';
+
+export { type SqlCompletionTableInfo } from './sql-intellisense.util';
 
 export interface CodeEditorMarker {
   line: number;
@@ -9,12 +17,6 @@ export interface CodeEditorMarker {
   endColumn?: number;
   message: string;
   severity: 'error' | 'warning' | 'info';
-}
-
-export interface SqlCompletionTableInfo {
-  schema?: string;
-  name: string;
-  columns: Array<{ name: string; type: string; primaryKey?: boolean }>;
 }
 
 type SqlContextProvider = () => SqlCompletionTableInfo[];
@@ -253,34 +255,42 @@ export class MonacoLoaderService {
             endColumn: word.endColumn,
           };
 
-          const suggestions: Monaco.languages.CompletionItem[] = snippets.map(s => ({
-            label: s.label,
-            kind: monacoApi.languages.CompletionItemKind.Snippet,
-            insertText: s.insertText,
-            insertTextRules: monacoApi.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-            detail: s.detail,
+          const allTables: SqlCompletionTableInfo[] = [];
+          for (const ctxFn of this.sqlContextProviders) {
+            allTables.push(...ctxFn());
+          }
+          const ctx = computeSqlSuggestions(model.getValue(), model.getOffsetAt(position), allTables);
+          const kindMap: Record<string, Monaco.languages.CompletionItemKind> = {
+            table: monacoApi.languages.CompletionItemKind.Class,
+            column: monacoApi.languages.CompletionItemKind.Field,
+            function: monacoApi.languages.CompletionItemKind.Function,
+            keyword: monacoApi.languages.CompletionItemKind.Keyword,
+            snippet: monacoApi.languages.CompletionItemKind.Snippet,
+          };
+
+          const suggestions: Monaco.languages.CompletionItem[] = ctx.suggestions.map(item => ({
+            label: item.label,
+            kind: kindMap[item.kind] ?? monacoApi.languages.CompletionItemKind.Text,
+            insertText: item.insertText,
+            ...(item.isSnippet
+              ? { insertTextRules: monacoApi.languages.CompletionItemInsertTextRule.InsertAsSnippet }
+              : {}),
+            ...(item.detail ? { detail: item.detail } : {}),
+            ...(item.sortOrder ? { sortText: item.sortOrder } : {}),
             range,
           }));
 
-          for (const ctxFn of this.sqlContextProviders) {
-            for (const tbl of ctxFn()) {
-              const qual = tbl.schema ? `${tbl.schema}.${tbl.name}` : tbl.name;
+          if (ctx.clause === 'expression' && !ctx.qualifier) {
+            for (const s of snippets) {
               suggestions.push({
-                label: qual,
-                kind: monacoApi.languages.CompletionItemKind.Class,
-                insertText: tbl.schema ? `[${tbl.schema}].[${tbl.name}]` : tbl.name,
-                detail: `Table (${tbl.columns.length} columns)`,
+                label: s.label,
+                kind: monacoApi.languages.CompletionItemKind.Snippet,
+                insertText: s.insertText,
+                insertTextRules: monacoApi.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+                detail: s.detail,
+                sortText: `5_${s.label}`,
                 range,
               });
-              for (const col of tbl.columns) {
-                suggestions.push({
-                  label: `${tbl.name}.${col.name}`,
-                  kind: monacoApi.languages.CompletionItemKind.Field,
-                  insertText: col.name,
-                  detail: `${col.type}${col.primaryKey ? ' PK' : ''}`,
-                  range,
-                });
-              }
             }
           }
 
@@ -293,19 +303,25 @@ export class MonacoLoaderService {
           const word = model.getWordAtPosition(position);
           if (!word) return null;
           const lower = word.word.toLowerCase();
+          const sqlText = model.getValue();
+          const { aliases } = extractSqlAliases(sqlText);
+          const resolvedLower = (aliases[lower] ?? lower).toLowerCase();
+          const providerTables: SqlCompletionTableInfo[] = [];
           for (const ctxFn of this.sqlContextProviders) {
-            const tbl = ctxFn().find(t => t.name.toLowerCase() === lower);
-            if (tbl) {
-              const colsList = tbl.columns
-                .map(c => `- \`${c.name}\` ${c.type}${c.primaryKey ? ' *(PK)*' : ''}`)
-                .join('\n');
-              return {
-                contents: [
-                  { value: `**Table \`${tbl.schema ? `${tbl.schema}.` : ''}${tbl.name}\`**` },
-                  { value: colsList },
-                ],
-              };
-            }
+            providerTables.push(...ctxFn());
+          }
+          const merged = mergeCompletionTables(sqlText, providerTables);
+          const tbl = merged.find(t => t.name.toLowerCase() === resolvedLower);
+          if (tbl) {
+            const colsList = tbl.columns
+              .map(c => `- \`${c.name}\` ${c.type}${c.primaryKey ? ' *(PK)*' : ''}`)
+              .join('\n');
+            return {
+              contents: [
+                { value: `**Table \`${tbl.schema ? `${tbl.schema}.` : ''}${tbl.name}\`**` },
+                { value: colsList || '_No columns_' },
+              ],
+            };
           }
           return null;
         },

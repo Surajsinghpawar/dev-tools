@@ -1,10 +1,13 @@
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, inject, OnInit, signal, ViewChild } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { shouldAutoLoadExample } from '../shared/app-preferences';
 import { copyToClipboard } from '../shared/clipboard';
+import { CodeEditorComponent } from '../shared/code-editor';
 import { downloadTextFile } from '../shared/download';
 import { EditorPanelComponent } from '../shared/editor-panel';
+import { MonacoLoaderService } from '../shared/monaco-loader.service';
+import { mergeCompletionTables, SqlCompletionTableInfo } from '../shared/sql-intellisense.util';
 import { ToolActionsService } from '../shared/tool-actions.service';
 import { readShareState, readToolDraft, saveToolDraft, ToolHandoffService } from '../shared/tool-handoff';
 import { ToolShellComponent } from '../shared/tool-shell';
@@ -23,7 +26,7 @@ type ResultTab = 'table' | 'json' | 'csv' | 'plan';
 @Component({
   selector: 'app-sql-playground',
   standalone: true,
-  imports: [MatCardModule, MatIconModule, ToolShellComponent, EditorPanelComponent],
+  imports: [MatCardModule, MatIconModule, ToolShellComponent, EditorPanelComponent, CodeEditorComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './sql-playground.html',
   styleUrl: './sql-playground.scss',
@@ -31,7 +34,10 @@ type ResultTab = 'table' | 'json' | 'csv' | 'plan';
 export class SqlPlaygroundTool implements OnInit {
   private readonly handoff = inject(ToolHandoffService);
   private readonly toolActions = inject(ToolActionsService);
+  private readonly monacoLoader = inject(MonacoLoaderService);
   private readonly destroyRef = inject(DestroyRef);
+
+  @ViewChild('sqlEditor') sqlEditor?: CodeEditorComponent;
 
   readonly samples = SQL_PLAYGROUND_SAMPLES;
   readonly sqlInput = signal('');
@@ -57,7 +63,24 @@ export class SqlPlaygroundTool implements OnInit {
     return serializeResultRowsToCsv(res.columns, res.rows);
   });
 
+  readonly schemaContextTables = computed<SqlCompletionTableInfo[]>(() => {
+    const runtimeTables = this.batchResult().tables.length ? this.batchResult().tables : this.mountedTables();
+    const mapped: SqlCompletionTableInfo[] = runtimeTables.map(t => ({
+      name: t.name,
+      columns: t.columns.map(col => ({
+        name: col,
+        type: inferSampleColType(t.rows, col),
+        primaryKey: col.toLowerCase() === 'id',
+      })),
+    }));
+    return mergeCompletionTables(this.sqlInput(), mapped);
+  });
+
+  readonly sqlLintMarkers = computed(() => this.monacoLoader.computeSqlLintMarkers(this.sqlInput()));
+
   ngOnInit(): void {
+    const unregisterSqlCtx = this.monacoLoader.registerSqlSchemaContext(() => this.schemaContextTables());
+    this.destroyRef.onDestroy(() => unregisterSqlCtx());
     this.toolActions.register(this.destroyRef, () => [
       {
         id: 'sp-run-sql',
@@ -112,6 +135,16 @@ export class SqlPlaygroundTool implements OnInit {
       this.runQuery();
     } else if (shouldAutoLoadExample('sql-playground')) {
       this.loadSample('orders-join');
+    }
+  }
+
+  insertSnippet(text: string): void {
+    if (this.sqlEditor) {
+      this.sqlEditor.insertText(text);
+    } else {
+      const cur = this.sqlInput();
+      const next = cur ? `${cur}${cur.endsWith(' ') || cur.endsWith('\n') || cur.endsWith('.') ? '' : ' '}${text}` : text;
+      this.onSqlChange(next);
     }
   }
 
@@ -203,4 +236,16 @@ export class SqlPlaygroundTool implements OnInit {
   sendJsonTo(path: string): void {
     this.handoff.send(path, this.jsonOutput());
   }
+}
+
+function inferSampleColType(rows: readonly Record<string, unknown>[], col: string): string {
+  for (const row of rows) {
+    const v = row[col];
+    if (v === null || v === undefined) continue;
+    if (typeof v === 'number') return Number.isInteger(v) ? 'INT' : 'DECIMAL';
+    if (typeof v === 'boolean') return 'BOOLEAN';
+    if (typeof v === 'object') return 'JSON';
+    return 'TEXT';
+  }
+  return 'TEXT';
 }

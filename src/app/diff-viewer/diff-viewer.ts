@@ -296,6 +296,20 @@ export class DiffViewerTool implements OnInit, AfterViewInit, OnDestroy {
     )
   );
 
+  readonly sbsColMinPx = computed(() => {
+    let maxLen = 0;
+    for (const row of this.visibleSideRows()) {
+      if (row.kind !== 'line') continue;
+      let leftLen = 0;
+      for (const s of row.leftSpans) leftLen += s.text.length;
+      let rightLen = 0;
+      for (const s of row.rightSpans) rightLen += s.text.length;
+      if (leftLen > maxLen) maxLen = leftLen;
+      if (rightLen > maxLen) maxLen = rightLen;
+    }
+    return maxLen > 48 ? Math.ceil(maxLen * 8.2 + 96) : 0;
+  });
+
   readonly collapsibleIds = computed(() => {
     const base = this.viewMode() === 'side'
       ? collapseUnchangedRuns(this.enriched().sideBySide, r => r.leftType === 'same' && r.rightType === 'same', new Set(), this.showSame())

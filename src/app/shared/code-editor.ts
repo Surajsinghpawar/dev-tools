@@ -8,6 +8,7 @@ import {
   inject,
   input,
   model,
+  output,
   signal,
   ViewChild,
 } from '@angular/core';
@@ -25,6 +26,7 @@ import { CodeEditorMarker, MonacoLoaderService } from './monaco-loader.service';
           <pre class="sd-code-out monaco-fallback-pre">{{ value() }}</pre>
         } @else {
           <textarea
+            #fallbackTa
             class="monaco-fallback-ta"
             spellcheck="false"
             autocomplete="off"
@@ -36,7 +38,8 @@ import { CodeEditorMarker, MonacoLoaderService } from './monaco-loader.service';
             [value]="value()"
             [placeholder]="placeholder()"
             [attr.aria-label]="ariaLabel()"
-            (input)="onFallbackInput($event)"></textarea>
+            (input)="onFallbackInput($event)"
+            (keydown)="onFallbackKeydown($event)"></textarea>
         }
       }
     </div>
@@ -96,6 +99,7 @@ export class CodeEditorComponent implements AfterViewInit {
   private readonly destroyRef = inject(DestroyRef);
 
   @ViewChild('monacoMount') monacoMount?: ElementRef<HTMLElement>;
+  @ViewChild('fallbackTa') fallbackTa?: ElementRef<HTMLTextAreaElement>;
 
   readonly value = model<string>('');
   readonly language = input<string>('sql');
@@ -107,6 +111,7 @@ export class CodeEditorComponent implements AfterViewInit {
   readonly lineNumbers = input<'on' | 'off'>('on');
   readonly markers = input<CodeEditorMarker[]>([]);
   readonly ariaLabel = input<string>('Code editor');
+  readonly submitShortcut = output<void>();
 
   readonly monacoReady = signal(false);
 
@@ -215,6 +220,10 @@ export class CodeEditorComponent implements AfterViewInit {
       this.value.set(this.editorModel.getValue());
     });
 
+    this.editorInstance.addCommand(api.KeyMod.CtrlCmd | api.KeyCode.Enter, () => {
+      this.submitShortcut.emit();
+    });
+
     if (typeof ResizeObserver !== 'undefined') {
       this.resizeObserver = new ResizeObserver(() => {
         this.editorInstance?.layout();
@@ -225,6 +234,39 @@ export class CodeEditorComponent implements AfterViewInit {
 
   onFallbackInput(event: Event): void {
     this.value.set((event.target as HTMLTextAreaElement).value);
+  }
+
+  onFallbackKeydown(event: KeyboardEvent): void {
+    if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+      event.preventDefault();
+      this.submitShortcut.emit();
+    }
+  }
+
+  insertText(snippet: string): void {
+    if (!snippet) return;
+    if (this.editorInstance && this.monacoApi) {
+      const sel = this.editorInstance.getSelection();
+      if (sel) {
+        this.editorInstance.executeEdits('insert-snippet', [{ range: sel, text: snippet, forceMoveMarkers: true }]);
+        this.editorInstance.focus();
+        return;
+      }
+    }
+    const ta = this.fallbackTa?.nativeElement;
+    if (ta) {
+      const start = ta.selectionStart ?? ta.value.length;
+      const end = ta.selectionEnd ?? start;
+      const next = ta.value.slice(0, start) + snippet + ta.value.slice(end);
+      this.value.set(next);
+      setTimeout(() => {
+        ta.focus();
+        const pos = start + snippet.length;
+        ta.setSelectionRange(pos, pos);
+      }, 0);
+      return;
+    }
+    this.value.set((this.value() ? this.value() + ' ' : '') + snippet);
   }
 }
 

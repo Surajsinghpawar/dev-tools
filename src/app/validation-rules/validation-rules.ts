@@ -66,6 +66,7 @@ import {
   QuickConditionSpec,
   RULE_NODE_PORT_Y,
   RULE_NODE_WIDTH,
+  RULE_OPERATORS,
   RULE_PATTERN_TEMPLATES,
   RuleDiagnostic,
   RuleEffectKind,
@@ -80,6 +81,7 @@ import {
   ValidationBlockNode,
   ValidationRuleDocument,
 } from './validation-rules.util';
+import { FieldSelectComponent } from './field-select';
 
 interface RenderedRuleWire {
   id: string;
@@ -96,7 +98,7 @@ interface RenderedRuleWire {
 @Component({
   selector: 'app-validation-rules',
   standalone: true,
-  imports: [MatCardModule, MatIconModule, ToolShellComponent, SchemaFieldPanelComponent, CodeEditorComponent],
+  imports: [MatCardModule, MatIconModule, ToolShellComponent, SchemaFieldPanelComponent, CodeEditorComponent, FieldSelectComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './validation-rules.html',
   styleUrl: './validation-rules.scss',
@@ -384,7 +386,11 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
     return this.doc().fields.find(f => f.id === n.condition!.fieldId);
   });
 
-  readonly selectedConditionOperators = computed(() => getOperatorsForField(this.selectedConditionField()));
+  readonly selectedConditionOperators = computed(() => {
+    const n = this.selectedNode();
+    if (!n || n.kind !== 'condition' || !n.condition) return RULE_OPERATORS;
+    return this.getOperatorsForFieldId(n.condition.fieldId, n.condition.operator);
+  });
 
   readonly selectedConditionNeedsValue = computed(() => {
     const n = this.selectedNode();
@@ -641,6 +647,8 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
     this.baselineDoc.set(this.cloneDoc(preset.doc));
     this.commitDoc(snap);
     this.selectedNodeId.set(preset.doc.nodes[0]?.id ?? '');
+    this.selectedFieldId.set(snap.fields[0]?.id ?? null);
+    this.syncQuickFieldIds(snap.fields);
     this.wiringFromNodeId.set(null);
     this.centerView.set('canvas');
     setTimeout(() => this.fitToView(), 0);
@@ -692,6 +700,9 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
     const prev = this.history.undo(this.doc());
     if (!prev) return;
     this.doc.set(prev);
+    if (!prev.nodes.some(n => n.id === this.selectedNodeId())) {
+      this.selectedNodeId.set(prev.nodes[0]?.id ?? '');
+    }
     this.syncHistoryFlags();
     this.persistDoc(prev);
   }
@@ -700,6 +711,9 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
     const next = this.history.redo(this.doc());
     if (!next) return;
     this.doc.set(next);
+    if (!next.nodes.some(n => n.id === this.selectedNodeId())) {
+      this.selectedNodeId.set(next.nodes[0]?.id ?? '');
+    }
     this.syncHistoryFlags();
     this.persistDoc(next);
   }
@@ -759,6 +773,10 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
       testValues: nextTest,
     };
     this.commitDoc(next);
+    if (this.selectedFieldId() === fieldId) {
+      this.selectedFieldId.set(remainingFields[0]?.id ?? null);
+    }
+    this.syncQuickFieldIds(remainingFields);
   }
 
   addBlock(
@@ -810,11 +828,11 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
       y,
       ...(kind === 'condition'
         ? {
-            condition: {
-              fieldId,
-              operator: field?.type === 'boolean' ? 'isTrue' : field?.type === 'number' || field?.type === 'integer' ? 'gte' : 'equals',
-              value: field?.enumValues?.[0] ?? (field?.type === 'number' || field?.type === 'integer' ? '100' : ''),
-            },
+          condition: {
+            fieldId,
+            operator: field?.type === 'boolean' ? 'isTrue' : field?.type === 'number' || field?.type === 'integer' || field?.type === 'decimal' ? 'gte' : 'equals',
+            value: field?.enumValues?.[0] ?? (field?.type === 'number' || field?.type === 'integer' || field?.type === 'decimal' ? '100' : ''),
+          },
           }
         : {}),
       ...(kind === 'group'
@@ -1140,6 +1158,37 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
     this.updateConditionNodeById(sel.id, patch);
   }
 
+  setConditionCompareMode(conditionNodeId: string, compareMode: 'constant' | 'field'): void {
+    const cur = this.doc().nodes.find(n => n.id === conditionNodeId && n.kind === 'condition');
+    const existingCompareField = cur?.condition?.compareFieldId;
+    const compareFieldId =
+      compareMode === 'field'
+        ? existingCompareField && this.doc().fields.some(f => f.id === existingCompareField)
+          ? existingCompareField
+          : this.pickOtherFieldId(cur?.condition?.fieldId)
+        : existingCompareField;
+    this.updateConditionNodeById(conditionNodeId, {
+      compareMode,
+      ...(compareFieldId ? { compareFieldId } : {}),
+    });
+  }
+
+  pickOtherFieldId(excludeFieldId?: string): string {
+    const fields = this.doc().fields;
+    return fields.find(f => f.id !== excludeFieldId)?.id ?? fields[0]?.id ?? '';
+  }
+
+  setQuickCompareMode(mode: 'constant' | 'field'): void {
+    this.quickCompareMode.set(mode);
+    if (mode === 'field') {
+      const curCmp = this.quickCompareFieldId();
+      const src = this.quickSourceFieldId();
+      if (!curCmp || curCmp === src || !this.doc().fields.some(f => f.id === curCmp)) {
+        this.quickCompareFieldId.set(this.pickOtherFieldId(src));
+      }
+    }
+  }
+
   updateConditionNodeById(
     conditionNodeId: string,
     patch: Partial<{ fieldId: string; operator: RuleOperator; value: string; compareMode: 'constant' | 'field'; compareFieldId: string }>
@@ -1232,6 +1281,9 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
           if (fld?.enumValues?.length && patch.value === undefined) {
             merged.value = fld.enumValues[0];
           }
+        }
+        if (patch.compareMode === 'field' && !merged.compareFieldId) {
+          merged.compareFieldId = this.pickOtherFieldId(merged.sourceFieldId);
         }
         return merged;
       })
@@ -1455,6 +1507,8 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
     this.quickSourceFieldId.set(res.spec.sourceFieldId);
     this.quickOperator.set(res.spec.operator);
     this.quickValue.set(res.spec.value);
+    this.quickCompareMode.set(res.spec.compareMode ?? 'constant');
+    this.quickCompareFieldId.set(res.spec.compareFieldId ?? this.pickOtherFieldId(res.spec.sourceFieldId));
     this.quickEffectType.set(res.spec.effectType);
     this.quickSetValue.set(res.spec.setValue ?? '');
     this.quickTargetFieldId.set(res.spec.targetFieldId);
@@ -1473,9 +1527,37 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
     this.flashCopyNote('Duplicated rule chain.');
   }
 
-  getOperatorsForFieldId(fieldId?: string): ReturnType<typeof getOperatorsForField> {
+  getOperatorsForFieldId(fieldId?: string, currentOp?: RuleOperator): ReturnType<typeof getOperatorsForField> {
     const fld = fieldId ? this.doc().fields.find(f => f.id === fieldId) : undefined;
-    return getOperatorsForField(fld);
+    const ops = getOperatorsForField(fld);
+    if (currentOp && !ops.some(o => o.value === currentOp)) {
+      const def = RULE_OPERATORS.find(o => o.value === currentOp);
+      if (def) {
+        return [...ops, { ...def, label: `${def.label} (custom)` }];
+      }
+    }
+    return ops;
+  }
+
+  getGroupNodeForEffect(effectNodeId: string): ValidationBlockNode | undefined {
+    const cur = this.doc();
+    const edge = cur.edges.find(e => e.toNodeId === effectNodeId);
+    if (!edge) return undefined;
+    return cur.nodes.find(n => n.id === edge.fromNodeId && n.kind === 'group');
+  }
+
+  toggleGroupCombinatorForEffect(effectNodeId: string): void {
+    const grp = this.getGroupNodeForEffect(effectNodeId);
+    if (!grp) return;
+    this.toggleGroupCombinatorInline(grp.id, new Event('click'));
+  }
+
+  updateEffectPriority(effectNodeId: string, rawVal: string): void {
+    const trimmed = String(rawVal ?? '').trim();
+    if (!trimmed) return;
+    const parsed = Number(trimmed);
+    if (!Number.isFinite(parsed)) return;
+    this.updateEffectNode(effectNodeId, { priority: Math.round(parsed) });
   }
 
   fieldInputType(type?: RuleFieldType): string {
@@ -1669,7 +1751,10 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
       if (n.id !== effectNodeId || !n.effect) return n;
       const merged = { ...n.effect, ...patch } as ValidationBlockNode['effect'] & { elseEffectType?: RuleEffectKind | '' };
       if (patch.effectType === 'setValue' && merged.setValue === undefined) {
-        merged.setValue = 'true';
+        const tgtEdge = cur.edges.find(e => e.fromNodeId === effectNodeId);
+        const tgtNode = tgtEdge ? cur.nodes.find(x => x.id === tgtEdge.toNodeId && x.kind === 'target') : undefined;
+        const tgtField = tgtNode?.target?.fieldId ? cur.fields.find(f => f.id === tgtNode.target!.fieldId) : undefined;
+        merged.setValue = tgtField?.enumValues?.[0] ?? (tgtField?.type === 'boolean' ? 'true' : tgtField?.defaultValue !== undefined ? String(tgtField.defaultValue) : 'true');
       }
       if (patch.elseEffectType === '') {
         delete merged.elseEffectType;
@@ -1881,7 +1966,7 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
         this.rightTab.set('diagnostics');
       }
       this.selectedFieldId.set(fields[0]?.id ?? null);
-      this.quickTargetFieldId.set(fields[0]?.id ?? '');
+      this.syncQuickFieldIds(fields);
       this.ioDrawer.set('none');
       this.importError.set('');
       const kindLabels: Record<string, string> = {
@@ -2241,6 +2326,11 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
       title: `${field.label} (${field.type})`,
       items: [
         {
+          label: field.required ? 'Mark Optional (Not Always Required)' : 'Mark Always Required (*)',
+          icon: field.required ? 'star_border' : 'star',
+          action: () => this.updateField({ ...field, required: !field.required }),
+        },
+        {
           label: `Edit Field Properties (${field.label})`,
           icon: 'edit',
           action: () => {
@@ -2317,12 +2407,35 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
 
   nodeSubtitle(node: ValidationBlockNode): string {
     if (node.kind === 'condition' && node.condition) {
-      if (!operatorNeedsValue(node.condition.operator)) return node.condition.operator;
+      const sym: Partial<Record<RuleOperator, string>> = {
+        equals: '=',
+        notEquals: '≠',
+        gt: '>',
+        gte: '≥',
+        lt: '<',
+        lte: '≤',
+        contains: 'contains',
+        notContains: '!contains',
+        startsWith: 'starts',
+        endsWith: 'ends',
+        in: 'in',
+        notIn: 'not in',
+        between: 'between',
+        lengthGt: 'len >',
+        lengthLt: 'len <',
+        matchesRegex: 'regex',
+        isEmpty: 'is empty',
+        isNotEmpty: 'is filled',
+        isTrue: 'is true',
+        isFalse: 'is false',
+      };
+      const opText = sym[node.condition.operator] ?? node.condition.operator;
+      if (!operatorNeedsValue(node.condition.operator)) return opText;
       const rhs =
         node.condition.compareMode === 'field' && node.condition.compareFieldId
-          ? this.fieldLabel(node.condition.compareFieldId)
+          ? `⇄ ${this.fieldLabel(node.condition.compareFieldId)}`
           : (node.condition.value || '""');
-      return `${node.condition.operator} ${rhs}`;
+      return `${opText} ${rhs}`;
     }
     if (node.kind === 'group') {
       return node.group?.label?.trim() || 'Combine incoming conditions';
@@ -2352,6 +2465,21 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
       return 'star';
     }
     return 'gps_fixed';
+  }
+
+  private syncQuickFieldIds(fields: readonly RuleFieldDef[]): void {
+    const ids = new Set(fields.map(f => f.id));
+    if (!ids.has(this.quickSourceFieldId())) {
+      const src = fields[0];
+      if (src) this.onQuickSourceFieldChange(src.id);
+      else this.quickSourceFieldId.set('');
+    }
+    if (!ids.has(this.quickTargetFieldId())) {
+      this.quickTargetFieldId.set((fields[1] ?? fields[0])?.id ?? '');
+    }
+    if (!ids.has(this.quickCompareFieldId())) {
+      this.quickCompareFieldId.set(this.pickOtherFieldId(this.quickSourceFieldId()));
+    }
   }
 
   private flashCopyNote(msg: string): void {

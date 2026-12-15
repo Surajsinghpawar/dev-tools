@@ -70,7 +70,7 @@
               (change)="loadPreset($any($event.target).value)"
               aria-label="Load validation preset">
               @for (preset of presets; track preset.id) {
-                <option [value]="preset.id">{{ preset.name }}</option>
+                <option [value]="preset.id" [selected]="preset.id === selectedPresetId()">{{ preset.name }}</option>
               }
             </select>
           </label>
@@ -309,51 +309,44 @@
 
               <div class="vr-row">
                 <span class="vr-q-word">When</span>
-                <select
-                  class="vr-ctrl"
+                <app-field-select
+                  [fields]="doc().fields"
                   [value]="quickSourceFieldId()"
-                  (change)="onQuickSourceFieldChange($any($event.target).value)"
-                  aria-label="Quick rule driving field">
-                  @for (f of doc().fields; track f.id) {
-                    <option [value]="f.id">{{ f.label }}</option>
-                  }
-                </select>
+                  ariaLabel="Quick rule driving field"
+                  (valueChange)="onQuickSourceFieldChange($event)" />
                 <select
                   class="vr-ctrl"
                   [value]="quickOperator()"
                   (change)="quickOperator.set($any($event.target).value)"
                   aria-label="Quick rule operator">
                   @for (op of quickSourceOperators(); track op.value) {
-                    <option [value]="op.value">{{ op.label }}</option>
+                    <option [value]="op.value" [selected]="op.value === quickOperator()">{{ op.label }}</option>
                   }
                 </select>
                 @if (quickNeedsValue()) {
                   <select
                     class="vr-ctrl"
                     [value]="quickCompareMode()"
-                    (change)="quickCompareMode.set($any($event.target).value)"
+                    (change)="setQuickCompareMode($any($event.target).value)"
                     aria-label="Quick rule comparison target mode">
-                    <option value="constant">Value</option>
-                    <option value="field">Field</option>
+                    <option value="constant" [selected]="quickCompareMode() === 'constant'">Value</option>
+                    <option value="field" [selected]="quickCompareMode() === 'field'">Field</option>
                   </select>
                   @if (quickCompareMode() === 'field') {
-                    <select
-                      class="vr-ctrl"
-                      [value]="quickCompareFieldId()"
-                      (change)="quickCompareFieldId.set($any($event.target).value)"
-                      aria-label="Quick rule right-hand comparison field">
-                      @for (f of doc().fields; track f.id) {
-                        <option [value]="f.id">{{ f.label }}</option>
-                      }
-                    </select>
-                  } @else if (quickSourceField()?.enumValues?.length) {
+                    <app-field-select
+                      [fields]="doc().fields"
+                      [value]="quickCompareFieldId() || pickOtherFieldId(quickSourceFieldId())"
+                      [excludeFieldId]="quickSourceFieldId()"
+                      ariaLabel="Quick rule right-hand comparison field"
+                      (valueChange)="quickCompareFieldId.set($event)" />
+                  } @else if (quickSourceField()?.enumValues?.length && quickOperator() !== 'in' && quickOperator() !== 'notIn') {
                     <select
                       class="vr-ctrl"
                       [value]="quickValue()"
                       (change)="quickValue.set($any($event.target).value)"
                       aria-label="Quick rule comparison value">
                       @for (c of quickSourceField()!.enumValues!; track c) {
-                        <option [value]="c">{{ c }}</option>
+                        <option [value]="c" [selected]="c === quickValue()">{{ c }}</option>
                       }
                     </select>
                   } @else {
@@ -367,39 +360,35 @@
                   }
                 }
                 <span class="vr-q-word">make</span>
-                <select
-                  class="vr-ctrl"
+                <app-field-select
+                  [fields]="doc().fields"
                   [value]="quickTargetFieldId()"
-                  (change)="quickTargetFieldId.set($any($event.target).value)"
-                  aria-label="Quick rule target field">
-                  @for (f of doc().fields; track f.id) {
-                    <option [value]="f.id">{{ f.label }}</option>
-                  }
-                </select>
+                  ariaLabel="Quick rule target field"
+                  (valueChange)="quickTargetFieldId.set($event)" />
                 <select
                   class="vr-ctrl"
                   [value]="quickEffectType()"
                   (change)="quickEffectType.set($any($event.target).value)"
                   aria-label="Quick rule effect">
-                  <option value="required">Required</option>
-                  <option value="optional">Optional</option>
-                  <option value="disabled">Disabled</option>
-                  <option value="readonly">Read-Only</option>
-                  <option value="hidden">Hidden</option>
-                  <option value="setValue">Set Value</option>
-                  <option value="clearValue">Clear Value</option>
-                  <option value="min">Min Value</option>
-                  <option value="max">Max Value</option>
-                  <option value="minLength">Min Length</option>
-                  <option value="maxLength">Max Length</option>
-                  <option value="pattern">Regex Pattern</option>
-                  <option value="warning">Warning</option>
-                  <option value="customError">Custom Error</option>
+                  <option value="required" [selected]="quickEffectType() === 'required'">Required</option>
+                  <option value="optional" [selected]="quickEffectType() === 'optional'">Optional</option>
+                  <option value="disabled" [selected]="quickEffectType() === 'disabled'">Disabled</option>
+                  <option value="readonly" [selected]="quickEffectType() === 'readonly'">Read-Only</option>
+                  <option value="hidden" [selected]="quickEffectType() === 'hidden'">Hidden</option>
+                  <option value="setValue" [selected]="quickEffectType() === 'setValue'">Set Value</option>
+                  <option value="clearValue" [selected]="quickEffectType() === 'clearValue'">Clear Value</option>
+                  <option value="min" [selected]="quickEffectType() === 'min'">Min Value</option>
+                  <option value="max" [selected]="quickEffectType() === 'max'">Max Value</option>
+                  <option value="minLength" [selected]="quickEffectType() === 'minLength'">Min Length</option>
+                  <option value="maxLength" [selected]="quickEffectType() === 'maxLength'">Max Length</option>
+                  <option value="pattern" [selected]="quickEffectType() === 'pattern'">Regex Pattern</option>
+                  <option value="warning" [selected]="quickEffectType() === 'warning'">Warning</option>
+                  <option value="customError" [selected]="quickEffectType() === 'customError'">Custom Error</option>
                 </select>
                 @if (quickEffectType() === 'setValue' || quickEffectType() === 'min' || quickEffectType() === 'max' || quickEffectType() === 'minLength' || quickEffectType() === 'maxLength' || quickEffectType() === 'pattern' || quickEffectType() === 'warning' || quickEffectType() === 'customError') {
                   <input
                     type="text"
-                    class="vr-inline-input"
+                    class="vr-ctrl vr-inline-input"
                     [value]="quickSetValue()"
                     (input)="quickSetValue.set($any($event.target).value)"
                     [placeholder]="quickEffectType() === 'customError' ? 'Error message' : quickEffectType() === 'warning' ? 'Warning message' : quickEffectType() === 'pattern' ? 'Regex pattern' : 'Value'"
@@ -426,32 +415,45 @@
                     @let eIdx = $index;
                     <div class="vr-row">
                       <span class="vr-q-word">{{ quickCombinator() }}</span>
-                      <select
-                        class="vr-ctrl"
+                      <app-field-select
+                        [fields]="doc().fields"
                         [value]="extra.sourceFieldId"
-                        (change)="updateQuickExtraCondition(eIdx, { sourceFieldId: $any($event.target).value })"
-                        aria-label="Extra condition field">
-                        @for (f of doc().fields; track f.id) {
-                          <option [value]="f.id">{{ f.label }}</option>
-                        }
-                      </select>
+                        ariaLabel="Extra condition field"
+                        (valueChange)="updateQuickExtraCondition(eIdx, { sourceFieldId: $event })" />
                       <select
                         class="vr-ctrl"
                         [value]="extra.operator"
                         (change)="updateQuickExtraCondition(eIdx, { operator: $any($event.target).value })"
                         aria-label="Extra condition operator">
-                        @for (op of getOperatorsForFieldId(extra.sourceFieldId); track op.value) {
-                          <option [value]="op.value">{{ op.label }}</option>
+                        @for (op of getOperatorsForFieldId(extra.sourceFieldId, extra.operator); track op.value) {
+                          <option [value]="op.value" [selected]="op.value === extra.operator">{{ op.label }}</option>
                         }
                       </select>
                       @if (operatorNeedsValueFor(extra.operator)) {
-                        <input
-                          type="text"
-                          class="vr-ctrl vr-inline-input"
-                          [value]="extra.value"
-                          (input)="updateQuickExtraCondition(eIdx, { value: $any($event.target).value })"
-                          placeholder="Value"
-                          aria-label="Extra condition value" />
+                        <select
+                          class="vr-ctrl"
+                          [value]="extra.compareMode ?? 'constant'"
+                          (change)="updateQuickExtraCondition(eIdx, { compareMode: $any($event.target).value })"
+                          aria-label="Extra condition comparison mode">
+                          <option value="constant" [selected]="(extra.compareMode ?? 'constant') === 'constant'">Value</option>
+                          <option value="field" [selected]="extra.compareMode === 'field'">Field</option>
+                        </select>
+                        @if (extra.compareMode === 'field') {
+                          <app-field-select
+                            [fields]="doc().fields"
+                            [value]="extra.compareFieldId || pickOtherFieldId(extra.sourceFieldId)"
+                            [excludeFieldId]="extra.sourceFieldId"
+                            ariaLabel="Extra condition compare field"
+                            (valueChange)="updateQuickExtraCondition(eIdx, { compareFieldId: $event })" />
+                        } @else {
+                          <input
+                            type="text"
+                            class="vr-ctrl vr-inline-input"
+                            [value]="extra.value"
+                            (input)="updateQuickExtraCondition(eIdx, { value: $any($event.target).value })"
+                            placeholder="Value"
+                            aria-label="Extra condition value" />
+                        }
                       }
                       <button type="button" class="vr-table-btn" (click)="removeQuickExtraCondition(eIdx)" aria-label="Remove extra condition">×</button>
                     </div>
@@ -465,15 +467,15 @@
                   [value]="quickElseEffectType()"
                   (change)="quickElseEffectType.set($any($event.target).value)"
                   aria-label="Quick rule else effect">
-                  <option value="">None (No inverse action)</option>
-                  <option value="required">Required</option>
-                  <option value="optional">Optional</option>
-                  <option value="disabled">Disabled</option>
-                  <option value="readonly">Read-Only</option>
-                  <option value="hidden">Hidden</option>
-                  <option value="setValue">Set Value</option>
-                  <option value="clearValue">Clear Value</option>
-                  <option value="warning">Warning</option>
+                  <option value="" [selected]="quickElseEffectType() === ''">None (No inverse action)</option>
+                  <option value="required" [selected]="quickElseEffectType() === 'required'">Required</option>
+                  <option value="optional" [selected]="quickElseEffectType() === 'optional'">Optional</option>
+                  <option value="disabled" [selected]="quickElseEffectType() === 'disabled'">Disabled</option>
+                  <option value="readonly" [selected]="quickElseEffectType() === 'readonly'">Read-Only</option>
+                  <option value="hidden" [selected]="quickElseEffectType() === 'hidden'">Hidden</option>
+                  <option value="setValue" [selected]="quickElseEffectType() === 'setValue'">Set Value</option>
+                  <option value="clearValue" [selected]="quickElseEffectType() === 'clearValue'">Clear Value</option>
+                  <option value="warning" [selected]="quickElseEffectType() === 'warning'">Warning</option>
                 </select>
                 @if (quickElseEffectType() === 'setValue' || quickElseEffectType() === 'warning') {
                   <input
@@ -565,7 +567,7 @@
                 aria-label="Jump to rule block on canvas"
                 title="Jump directly to any block on canvas">
                 @for (n of doc().nodes; track n.id) {
-                  <option [value]="n.id">{{ n.kind.toUpperCase() }}: {{ nodeSummaryTitle(n) }}</option>
+                  <option [value]="n.id" [selected]="n.id === selectedNodeId()">{{ n.kind.toUpperCase() }}: {{ nodeSummaryTitle(n) }}</option>
                 }
               </select>
             }
@@ -710,24 +712,82 @@
                   </div>
 
                   @if (selectedNodeId() === node.id && node.kind === 'condition' && node.condition) {
+                    @let nodeFld = getFieldById(node.condition.fieldId);
                     <div class="vr-node-inline-edit" (pointerdown)="$event.stopPropagation()" (click)="$event.stopPropagation()">
-                      <select
-                        class="vr-ctrl vr-node-inline-ctrl"
-                        [value]="node.condition.operator"
-                        (change)="updateConditionNodeById(node.id, { operator: $any($event.target).value })"
-                        aria-label="Quick edit condition operator">
-                        @for (op of getOperatorsForFieldId(node.condition.fieldId); track op.value) {
-                          <option [value]="op.value">{{ op.label }}</option>
-                        }
-                      </select>
-                      @if (operatorNeedsValueFor(node.condition.operator) && node.condition.compareMode !== 'field') {
-                        <input
-                          type="text"
+                      <div class="vr-node-inline-row">
+                        <app-field-select
+                          [fields]="doc().fields"
+                          [value]="node.condition.fieldId"
+                          [compact]="true"
+                          ariaLabel="Condition driving field"
+                          (valueChange)="updateConditionNodeById(node.id, { fieldId: $event })" />
+                        <select
                           class="vr-ctrl vr-node-inline-ctrl"
-                          [value]="node.condition.value"
-                          (input)="updateConditionNodeById(node.id, { value: $any($event.target).value })"
-                          placeholder="Value…"
-                          aria-label="Quick edit condition value" />
+                          [value]="node.condition.operator"
+                          (change)="updateConditionNodeById(node.id, { operator: $any($event.target).value })"
+                          aria-label="Quick edit condition operator">
+                          @for (op of getOperatorsForFieldId(node.condition.fieldId, node.condition.operator); track op.value) {
+                            <option [value]="op.value" [selected]="op.value === node.condition.operator">{{ op.label }}</option>
+                          }
+                        </select>
+                      </div>
+                      @if (operatorNeedsValueFor(node.condition.operator)) {
+                        <div class="vr-node-inline-row">
+                          <div class="vr-node-cmp-toggle" role="group" aria-label="Compare against value or other field">
+                            <button
+                              type="button"
+                              class="vr-node-inline-pill"
+                              [class.active]="(node.condition.compareMode ?? 'constant') === 'constant'"
+                              (click)="setConditionCompareMode(node.id, 'constant')"
+                              title="Compare against fixed constant value">
+                              Val
+                            </button>
+                            <button
+                              type="button"
+                              class="vr-node-inline-pill"
+                              [class.active]="node.condition.compareMode === 'field'"
+                              (click)="setConditionCompareMode(node.id, 'field')"
+                              title="Compare against another field">
+                              Field
+                            </button>
+                          </div>
+                          @if (node.condition.compareMode === 'field') {
+                            <app-field-select
+                              [fields]="doc().fields"
+                              [value]="node.condition.compareFieldId || pickOtherFieldId(node.condition.fieldId)"
+                              [excludeFieldId]="node.condition.fieldId"
+                              [compact]="true"
+                              ariaLabel="Condition compare target field"
+                              (valueChange)="updateConditionNodeById(node.id, { compareFieldId: $event })" />
+                          } @else if (nodeFld?.type === 'enum' && nodeFld?.enumValues?.length && node.condition.operator !== 'in' && node.condition.operator !== 'notIn') {
+                            <select
+                              class="vr-ctrl vr-node-inline-ctrl"
+                              [value]="node.condition.value"
+                              (change)="updateConditionNodeById(node.id, { value: $any($event.target).value })"
+                              aria-label="Quick edit condition enum value">
+                              @for (c of nodeFld!.enumValues!; track c) {
+                                <option [value]="c" [selected]="c === node.condition.value">{{ c }}</option>
+                              }
+                            </select>
+                          } @else if (nodeFld?.type === 'boolean') {
+                            <select
+                              class="vr-ctrl vr-node-inline-ctrl"
+                              [value]="node.condition.value || 'true'"
+                              (change)="updateConditionNodeById(node.id, { value: $any($event.target).value })"
+                              aria-label="Quick edit boolean value">
+                              <option value="true" [selected]="(node.condition.value || 'true') === 'true'">true</option>
+                              <option value="false" [selected]="node.condition.value === 'false'">false</option>
+                            </select>
+                          } @else {
+                            <input
+                              [type]="fieldInputType(nodeFld?.type)"
+                              class="vr-ctrl vr-node-inline-ctrl"
+                              [value]="node.condition.value"
+                              (input)="updateConditionNodeById(node.id, { value: $any($event.target).value })"
+                              placeholder="Value…"
+                              aria-label="Quick edit condition value" />
+                          }
+                        </div>
                       }
                     </div>
                   }
@@ -832,22 +892,19 @@
                     <td>
                       @if (row.isSingleCondition && row.primaryConditionNodeId) {
                         <div class="vr-row">
-                          <select
-                            class="vr-ctrl vr-inline-select"
-                            [value]="row.primaryFieldId"
-                            (change)="updateConditionNodeById(row.primaryConditionNodeId!, { fieldId: $any($event.target).value })"
-                            [attr.aria-label]="'Condition field for ' + row.targetFieldLabel">
-                            @for (f of doc().fields; track f.id) {
-                              <option [value]="f.id">{{ f.label }}</option>
-                            }
-                          </select>
+                          <app-field-select
+                            [fields]="doc().fields"
+                            [value]="row.primaryFieldId || ''"
+                            [compact]="true"
+                            [ariaLabel]="'Condition field for ' + row.targetFieldLabel"
+                            (valueChange)="updateConditionNodeById(row.primaryConditionNodeId!, { fieldId: $event })" />
                           <select
                             class="vr-ctrl vr-inline-select"
                             [value]="row.primaryOperator"
                             (change)="updateConditionNodeById(row.primaryConditionNodeId!, { operator: $any($event.target).value })"
                             [attr.aria-label]="'Condition operator for ' + row.targetFieldLabel">
-                            @for (op of getOperatorsForFieldId(row.primaryFieldId); track op.value) {
-                              <option [value]="op.value">{{ op.label }}</option>
+                            @for (op of getOperatorsForFieldId(row.primaryFieldId, row.primaryOperator); track op.value) {
+                              <option [value]="op.value" [selected]="op.value === row.primaryOperator">{{ op.label }}</option>
                             }
                           </select>
                           @if (operatorNeedsValueFor(row.primaryOperator)) {
@@ -855,21 +912,19 @@
                             <select
                               class="vr-ctrl vr-inline-select"
                               [value]="row.primaryCompareMode ?? 'constant'"
-                              (change)="updateConditionNodeById(row.primaryConditionNodeId!, { compareMode: $any($event.target).value, compareFieldId: row.primaryCompareFieldId || doc().fields[0]?.id })"
+                              (change)="setConditionCompareMode(row.primaryConditionNodeId!, $any($event.target).value)"
                               [attr.aria-label]="'Compare mode for ' + row.targetFieldLabel">
-                              <option value="constant">Val</option>
-                              <option value="field">Fld</option>
+                              <option value="constant" [selected]="(row.primaryCompareMode ?? 'constant') === 'constant'">Val</option>
+                              <option value="field" [selected]="row.primaryCompareMode === 'field'">Fld</option>
                             </select>
                             @if (row.primaryCompareMode === 'field') {
-                              <select
-                                class="vr-ctrl vr-inline-select"
-                                [value]="row.primaryCompareFieldId"
-                                (change)="updateConditionNodeById(row.primaryConditionNodeId!, { compareFieldId: $any($event.target).value })"
-                                [attr.aria-label]="'Compare field for ' + row.targetFieldLabel">
-                                @for (cf of doc().fields; track cf.id) {
-                                  <option [value]="cf.id">{{ cf.label }}</option>
-                                }
-                              </select>
+                              <app-field-select
+                                [fields]="doc().fields"
+                                [value]="row.primaryCompareFieldId || pickOtherFieldId(row.primaryFieldId)"
+                                [excludeFieldId]="row.primaryFieldId"
+                                [compact]="true"
+                                [ariaLabel]="'Compare field for ' + row.targetFieldLabel"
+                                (valueChange)="updateConditionNodeById(row.primaryConditionNodeId!, { compareFieldId: $event })" />
                             } @else if (tblCondFld?.enumValues?.length && row.primaryOperator !== 'in' && row.primaryOperator !== 'notIn') {
                               <select
                                 class="vr-ctrl vr-inline-select"
@@ -877,7 +932,7 @@
                                 (change)="updateConditionNodeById(row.primaryConditionNodeId!, { value: $any($event.target).value })"
                                 [attr.aria-label]="'Condition value for ' + row.targetFieldLabel">
                                 @for (c of tblCondFld!.enumValues!; track c) {
-                                  <option [value]="c">{{ c }}</option>
+                                  <option [value]="c" [selected]="c === row.primaryValue">{{ c }}</option>
                                 }
                               </select>
                             } @else {
@@ -901,35 +956,71 @@
                           </button>
                         </div>
                         @if (isTableRowExpanded(row.id)) {
+                          @let grpNode = getGroupNodeForEffect(row.effectNodeId);
                           <div class="vr-table-compound-list">
+                            @if (grpNode?.group) {
+                              <div class="vr-row">
+                                <span class="vr-q-word">Group logic:</span>
+                                <button
+                                  type="button"
+                                  class="vr-node-inline-pill"
+                                  (click)="toggleGroupCombinatorForEffect(row.effectNodeId)"
+                                  title="Toggle AND / OR combinator">
+                                  {{ grpNode!.group!.combinator }}
+                                </button>
+                                <button
+                                  type="button"
+                                  class="vr-node-inline-pill"
+                                  [class.active]="!!grpNode!.group!.negate"
+                                  (click)="toggleGroupNegateInline(grpNode!.id, $event)"
+                                  title="Toggle NOT negation">
+                                  {{ grpNode!.group!.negate ? 'NOT' : '+ NOT' }}
+                                </button>
+                              </div>
+                            }
                             @for (cn of getUpstreamConditionNodesForEffect(row.effectNodeId); track cn.id) {
                               @if (cn.condition) {
                                 <div class="vr-row">
-                                  <select
-                                    class="vr-ctrl vr-inline-select"
+                                  <app-field-select
+                                    [fields]="doc().fields"
                                     [value]="cn.condition.fieldId"
-                                    (change)="updateConditionNodeById(cn.id, { fieldId: $any($event.target).value })"
-                                    aria-label="Compound condition field">
-                                    @for (f of doc().fields; track f.id) {
-                                      <option [value]="f.id">{{ f.label }}</option>
-                                    }
-                                  </select>
+                                    [compact]="true"
+                                    ariaLabel="Compound condition field"
+                                    (valueChange)="updateConditionNodeById(cn.id, { fieldId: $event })" />
                                   <select
                                     class="vr-ctrl vr-inline-select"
                                     [value]="cn.condition.operator"
                                     (change)="updateConditionNodeById(cn.id, { operator: $any($event.target).value })"
                                     aria-label="Compound condition operator">
-                                    @for (op of getOperatorsForFieldId(cn.condition.fieldId); track op.value) {
-                                      <option [value]="op.value">{{ op.label }}</option>
+                                    @for (op of getOperatorsForFieldId(cn.condition.fieldId, cn.condition.operator); track op.value) {
+                                      <option [value]="op.value" [selected]="op.value === cn.condition.operator">{{ op.label }}</option>
                                     }
                                   </select>
                                   @if (operatorNeedsValueFor(cn.condition.operator)) {
-                                    <input
-                                      type="text"
-                                      class="vr-ctrl vr-inline-input"
-                                      [value]="cn.condition.value"
-                                      (input)="updateConditionNodeById(cn.id, { value: $any($event.target).value })"
-                                      aria-label="Compound condition value" />
+                                    <select
+                                      class="vr-ctrl vr-inline-select"
+                                      [value]="cn.condition.compareMode ?? 'constant'"
+                                      (change)="setConditionCompareMode(cn.id, $any($event.target).value)"
+                                      aria-label="Compound condition compare mode">
+                                      <option value="constant" [selected]="(cn.condition.compareMode ?? 'constant') === 'constant'">Val</option>
+                                      <option value="field" [selected]="cn.condition.compareMode === 'field'">Fld</option>
+                                    </select>
+                                    @if (cn.condition.compareMode === 'field') {
+                                      <app-field-select
+                                        [fields]="doc().fields"
+                                        [value]="cn.condition.compareFieldId || pickOtherFieldId(cn.condition.fieldId)"
+                                        [excludeFieldId]="cn.condition.fieldId"
+                                        [compact]="true"
+                                        ariaLabel="Compound condition compare field"
+                                        (valueChange)="updateConditionNodeById(cn.id, { compareFieldId: $event })" />
+                                    } @else {
+                                      <input
+                                        type="text"
+                                        class="vr-ctrl vr-inline-input"
+                                        [value]="cn.condition.value"
+                                        (input)="updateConditionNodeById(cn.id, { value: $any($event.target).value })"
+                                        aria-label="Compound condition value" />
+                                    }
                                   }
                                 </div>
                               }
@@ -948,20 +1039,20 @@
                           [value]="row.effectType"
                           (change)="updateEffectNode(row.effectNodeId, { effectType: $any($event.target).value })"
                           [attr.aria-label]="'Effect for ' + row.targetFieldLabel">
-                          <option value="required">required</option>
-                          <option value="optional">optional</option>
-                          <option value="disabled">disabled</option>
-                          <option value="readonly">readonly</option>
-                          <option value="hidden">hidden</option>
-                          <option value="setValue">setValue</option>
-                          <option value="clearValue">clearValue</option>
-                          <option value="min">min</option>
-                          <option value="max">max</option>
-                          <option value="minLength">minLength</option>
-                          <option value="maxLength">maxLength</option>
-                          <option value="pattern">pattern</option>
-                          <option value="warning">warning</option>
-                          <option value="customError">customError</option>
+                          <option value="required" [selected]="row.effectType === 'required'">required</option>
+                          <option value="optional" [selected]="row.effectType === 'optional'">optional</option>
+                          <option value="disabled" [selected]="row.effectType === 'disabled'">disabled</option>
+                          <option value="readonly" [selected]="row.effectType === 'readonly'">readonly</option>
+                          <option value="hidden" [selected]="row.effectType === 'hidden'">hidden</option>
+                          <option value="setValue" [selected]="row.effectType === 'setValue'">setValue</option>
+                          <option value="clearValue" [selected]="row.effectType === 'clearValue'">clearValue</option>
+                          <option value="min" [selected]="row.effectType === 'min'">min</option>
+                          <option value="max" [selected]="row.effectType === 'max'">max</option>
+                          <option value="minLength" [selected]="row.effectType === 'minLength'">minLength</option>
+                          <option value="maxLength" [selected]="row.effectType === 'maxLength'">maxLength</option>
+                          <option value="pattern" [selected]="row.effectType === 'pattern'">pattern</option>
+                          <option value="warning" [selected]="row.effectType === 'warning'">warning</option>
+                          <option value="customError" [selected]="row.effectType === 'customError'">customError</option>
                         </select>
                         @if (row.effectType === 'setValue' || row.effectType === 'min' || row.effectType === 'max' || row.effectType === 'minLength' || row.effectType === 'maxLength' || row.effectType === 'pattern' || row.effectType === 'warning' || row.effectType === 'customError') {
                           <input
@@ -985,34 +1076,41 @@
                           (change)="updateEffectNode(row.effectNodeId, { elseEffectType: $any($event.target).value })"
                           [attr.aria-label]="'Else effect for ' + row.targetFieldLabel"
                           title="Else effect when condition is false">
-                          <option value="">Else: none</option>
-                          <option value="required">Else: required</option>
-                          <option value="optional">Else: optional</option>
-                          <option value="disabled">Else: disabled</option>
-                          <option value="readonly">Else: readonly</option>
-                          <option value="hidden">Else: hidden</option>
-                          <option value="setValue">Else: setValue</option>
-                          <option value="clearValue">Else: clear</option>
+                          <option value="" [selected]="!row.elseEffectType">Else: none</option>
+                          <option value="required" [selected]="row.elseEffectType === 'required'">Else: required</option>
+                          <option value="optional" [selected]="row.elseEffectType === 'optional'">Else: optional</option>
+                          <option value="disabled" [selected]="row.elseEffectType === 'disabled'">Else: disabled</option>
+                          <option value="readonly" [selected]="row.elseEffectType === 'readonly'">Else: readonly</option>
+                          <option value="hidden" [selected]="row.elseEffectType === 'hidden'">Else: hidden</option>
+                          <option value="setValue" [selected]="row.elseEffectType === 'setValue'">Else: setValue</option>
+                          <option value="clearValue" [selected]="row.elseEffectType === 'clearValue'">Else: clear</option>
+                          <option value="warning" [selected]="row.elseEffectType === 'warning'">Else: warning</option>
                         </select>
+                        @if (row.elseEffectType === 'setValue' || row.elseEffectType === 'warning') {
+                          <input
+                            type="text"
+                            class="vr-inline-input vr-tbl-val"
+                            [value]="row.elseEffectValue || ''"
+                            (input)="updateEffectNode(row.effectNodeId, { elseSetValue: $any($event.target).value })"
+                            [placeholder]="row.elseEffectType === 'warning' ? 'else warning' : 'else value'"
+                            [attr.aria-label]="'Else effect argument for ' + row.targetFieldLabel" />
+                        }
                       </div>
                     </td>
                     <td>
-                      <select
-                        class="vr-ctrl vr-inline-select"
+                      <app-field-select
+                        [fields]="doc().fields"
                         [value]="row.targetFieldId"
-                        (change)="updateTargetNodeById(row.targetNodeId, $any($event.target).value)"
-                        [attr.aria-label]="'Target field for rule ' + row.id">
-                        @for (f of doc().fields; track f.id) {
-                          <option [value]="f.id">{{ f.label }}</option>
-                        }
-                      </select>
+                        [compact]="true"
+                        [ariaLabel]="'Target field for rule ' + row.id"
+                        (valueChange)="updateTargetNodeById(row.targetNodeId, $event)" />
                     </td>
                     <td>
                       <input
                         type="number"
                         class="vr-prio-input"
                         [value]="row.priority"
-                        (input)="updateEffectNode(row.effectNodeId, { priority: +$any($event.target).value || 100 })"
+                        (input)="updateEffectPriority(row.effectNodeId, $any($event.target).value)"
                         [attr.aria-label]="'Priority for rule ' + row.id" />
                     </td>
                     <td>
@@ -1229,17 +1327,14 @@
                   </div>
 
                   @if (sel.kind === 'condition' && sel.condition) {
-                    <label class="vr-field-ctrl">
+                    <div class="vr-field-ctrl">
                       <span>Driving Field</span>
-                      <select
-                        class="vr-ctrl"
+                      <app-field-select
+                        [fields]="doc().fields"
                         [value]="sel.condition.fieldId"
-                        (change)="updateSelectedCondition({ fieldId: $any($event.target).value })">
-                        @for (f of doc().fields; track f.id) {
-                          <option [value]="f.id">{{ f.label }} ({{ f.type }})</option>
-                        }
-                      </select>
-                    </label>
+                        ariaLabel="Driving field"
+                        (valueChange)="updateSelectedCondition({ fieldId: $event })" />
+                    </div>
 
                     <label class="vr-field-ctrl">
                       <span>Operator</span>
@@ -1248,7 +1343,7 @@
                         [value]="sel.condition.operator"
                         (change)="updateSelectedCondition({ operator: $any($event.target).value })">
                         @for (op of selectedConditionOperators(); track op.value) {
-                          <option [value]="op.value">{{ op.label }}</option>
+                          <option [value]="op.value" [selected]="op.value === sel.condition.operator">{{ op.label }}</option>
                         }
                       </select>
                     </label>
@@ -1261,31 +1356,29 @@
                             type="button"
                             class="seg-btn"
                             [class.active]="(sel.condition.compareMode ?? 'constant') === 'constant'"
-                            (click)="updateSelectedCondition({ compareMode: 'constant' })">
+                            (click)="setConditionCompareMode(sel.id, 'constant')">
                             Constant
                           </button>
                           <button
                             type="button"
                             class="seg-btn"
                             [class.active]="sel.condition.compareMode === 'field'"
-                            (click)="updateSelectedCondition({ compareMode: 'field', compareFieldId: sel.condition.compareFieldId || doc().fields[0]?.id })">
+                            (click)="setConditionCompareMode(sel.id, 'field')">
                             Other Field
                           </button>
                         </div>
                       </div>
 
                       @if (sel.condition.compareMode === 'field') {
-                        <label class="vr-field-ctrl">
+                        <div class="vr-field-ctrl">
                           <span>Compare Target Field</span>
-                          <select
-                            class="vr-ctrl"
-                            [value]="sel.condition.compareFieldId || doc().fields[0]?.id"
-                            (change)="updateSelectedCondition({ compareFieldId: $any($event.target).value })">
-                            @for (cf of doc().fields; track cf.id) {
-                              <option [value]="cf.id">{{ cf.label }} ({{ cf.type }})</option>
-                            }
-                          </select>
-                        </label>
+                          <app-field-select
+                            [fields]="doc().fields"
+                            [value]="sel.condition.compareFieldId || pickOtherFieldId(sel.condition.fieldId)"
+                            [excludeFieldId]="sel.condition.fieldId"
+                            ariaLabel="Compare target field"
+                            (valueChange)="updateSelectedCondition({ compareFieldId: $event })" />
+                        </div>
                       } @else {
                         @let cField = selectedConditionField();
                         @if (cField?.type === 'enum' && cField?.enumValues?.length && (sel.condition.operator === 'in' || sel.condition.operator === 'notIn')) {
@@ -1312,7 +1405,7 @@
                               [value]="sel.condition.value"
                               (change)="updateSelectedCondition({ value: $any($event.target).value })">
                               @for (choice of cField!.enumValues!; track choice) {
-                                <option [value]="choice">{{ choice }}</option>
+                                <option [value]="choice" [selected]="choice === sel.condition.value">{{ choice }}</option>
                               }
                             </select>
                           </label>
@@ -1323,8 +1416,8 @@
                               class="vr-ctrl"
                               [value]="sel.condition.value || 'true'"
                               (change)="updateSelectedCondition({ value: $any($event.target).value })">
-                              <option value="true">true</option>
-                              <option value="false">false</option>
+                              <option value="true" [selected]="(sel.condition.value || 'true') === 'true'">true</option>
+                              <option value="false" [selected]="sel.condition.value === 'false'">false</option>
                             </select>
                           </label>
                         } @else {
@@ -1436,7 +1529,7 @@
                           class="vr-ctrl vr-prio-input"
                           type="number"
                           [value]="sel.effect.priority ?? 100"
-                          (input)="updateEffectNode(sel.id, { priority: +$any($event.target).value || 100 })" />
+                          (input)="updateEffectPriority(sel.id, $any($event.target).value)" />
                       </label>
                     </div>
 
@@ -1485,8 +1578,8 @@
                               class="vr-ctrl"
                               [value]="sel.effect.setValue || 'true'"
                               (change)="updateEffectNode(sel.id, { setValue: $any($event.target).value })">
-                              <option value="true">true</option>
-                              <option value="false">false</option>
+                              <option value="true" [selected]="(sel.effect.setValue || 'true') === 'true'">true</option>
+                              <option value="false" [selected]="sel.effect.setValue === 'false'">false</option>
                             </select>
                           </label>
                         } @else if (tField?.type === 'enum' && tField?.enumValues?.length) {
@@ -1497,7 +1590,7 @@
                               [value]="sel.effect.setValue || tField!.enumValues![0]"
                               (change)="updateEffectNode(sel.id, { setValue: $any($event.target).value })">
                               @for (choice of tField!.enumValues!; track choice) {
-                                <option [value]="choice">{{ choice }}</option>
+                                <option [value]="choice" [selected]="choice === (sel.effect.setValue || tField!.enumValues![0])">{{ choice }}</option>
                               }
                             </select>
                           </label>
@@ -1530,15 +1623,15 @@
                         class="vr-ctrl"
                         [value]="sel.effect.elseEffectType || ''"
                         (change)="updateEffectNode(sel.id, { elseEffectType: $any($event.target).value })">
-                        <option value="">None (No inverse action)</option>
-                        <option value="required">Required</option>
-                        <option value="optional">Optional</option>
-                        <option value="disabled">Disabled</option>
-                        <option value="readonly">Read-Only</option>
-                        <option value="hidden">Hidden</option>
-                        <option value="setValue">Set Value</option>
-                        <option value="clearValue">Clear Value</option>
-                        <option value="warning">Warning</option>
+                        <option value="" [selected]="!sel.effect.elseEffectType">None (No inverse action)</option>
+                        <option value="required" [selected]="sel.effect.elseEffectType === 'required'">Required</option>
+                        <option value="optional" [selected]="sel.effect.elseEffectType === 'optional'">Optional</option>
+                        <option value="disabled" [selected]="sel.effect.elseEffectType === 'disabled'">Disabled</option>
+                        <option value="readonly" [selected]="sel.effect.elseEffectType === 'readonly'">Read-Only</option>
+                        <option value="hidden" [selected]="sel.effect.elseEffectType === 'hidden'">Hidden</option>
+                        <option value="setValue" [selected]="sel.effect.elseEffectType === 'setValue'">Set Value</option>
+                        <option value="clearValue" [selected]="sel.effect.elseEffectType === 'clearValue'">Clear Value</option>
+                        <option value="warning" [selected]="sel.effect.elseEffectType === 'warning'">Warning</option>
                       </select>
                     </label>
                     @if (sel.effect.elseEffectType === 'setValue' || sel.effect.elseEffectType === 'warning') {
@@ -1554,15 +1647,11 @@
                     }
 
                     <div class="vr-row vr-quick-target-row">
-                      <select
-                        class="vr-ctrl"
+                      <app-field-select
+                        [fields]="doc().fields"
                         [value]="quickTargetFieldId()"
-                        (change)="quickTargetFieldId.set($any($event.target).value)"
-                        aria-label="Target field to connect">
-                        @for (f of doc().fields; track f.id) {
-                          <option [value]="f.id">{{ f.label }}</option>
-                        }
-                      </select>
+                        ariaLabel="Target field to connect"
+                        (valueChange)="quickTargetFieldId.set($event)" />
                       <button
                         type="button"
                         class="pill-btn"
@@ -1578,17 +1667,14 @@
                       </button>
                     </div>
                   } @else if (sel.kind === 'target' && sel.target) {
-                    <label class="vr-field-ctrl">
+                    <div class="vr-field-ctrl">
                       <span>Target Field</span>
-                      <select
-                        class="vr-ctrl"
+                      <app-field-select
+                        [fields]="doc().fields"
                         [value]="sel.target.fieldId"
-                        (change)="updateSelectedTargetField($any($event.target).value)">
-                        @for (f of doc().fields; track f.id) {
-                          <option [value]="f.id">{{ f.label }}</option>
-                        }
-                      </select>
-                    </label>
+                        ariaLabel="Target field"
+                        (valueChange)="updateSelectedTargetField($event)" />
+                    </div>
                   }
 
                   <div class="vr-english-box">
@@ -1704,7 +1790,7 @@
                         (change)="setTestValue(f, $any($event.target).value)">
                         <option value="">-- Blank / Unset --</option>
                         @for (opt of f.enumValues!; track opt) {
-                          <option [value]="opt">{{ opt }}</option>
+                          <option [value]="opt" [selected]="opt === (eff?.hasValueOverride ? eff!.assignedValue : (doc().testValues[f.id] ?? ''))">{{ opt }}</option>
                         }
                       </select>
                     } @else {
@@ -1775,7 +1861,7 @@
                                 (change)="updateArrayTestCell(arrGrp.arrayKey, rowIdx, col, $any($event.target).value)">
                                 <option value="">-- Blank --</option>
                                 @for (opt of col.field.enumValues!; track opt) {
-                                  <option [value]="opt">{{ opt }}</option>
+                                  <option [value]="opt" [selected]="opt === (rowObj[col.itemPath] ?? '')">{{ opt }}</option>
                                 }
                               </select>
                             } @else {
@@ -1859,15 +1945,12 @@
                         </button>
                       }
                       @if (diag.kind === 'unmapped-field' && diag.fieldIds.length > 0 && doc().fields.length > 0) {
-                        <select
-                          class="vr-ctrl vr-inline-select"
+                        <app-field-select
+                          [fields]="doc().fields"
                           [value]="getRemapTargetForDiag(diag)"
-                          (change)="setRemapTargetForDiag(diag.id, $any($event.target).value)"
-                          aria-label="Select replacement field">
-                          @for (f of doc().fields; track f.id) {
-                            <option [value]="f.id">{{ f.label }}</option>
-                          }
-                        </select>
+                          [compact]="true"
+                          ariaLabel="Select replacement field"
+                          (valueChange)="setRemapTargetForDiag(diag.id, $event)" />
                         <button
                           type="button"
                           class="pill-btn"

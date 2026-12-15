@@ -33,6 +33,21 @@ import {
           <span>Field</span>
         </button>
       </div>
+      <div class="sfp-sort-row">
+        <span class="sfp-sort-count">{{ filteredFields().length }}/{{ fields().length }} fields</span>
+        <select
+          class="sfp-sort-select"
+          [value]="sortMode()"
+          (change)="sortMode.set($any($event.target).value)"
+          aria-label="Sort schema fields"
+          title="Sort schema fields">
+          <option value="schema" [selected]="sortMode() === 'schema'">Sort: Schema</option>
+          <option value="asc" [selected]="sortMode() === 'asc'">Sort: A → Z</option>
+          <option value="desc" [selected]="sortMode() === 'desc'">Sort: Z → A</option>
+          <option value="type" [selected]="sortMode() === 'type'">Sort: Type</option>
+          <option value="required" [selected]="sortMode() === 'required'">Sort: Required first</option>
+        </select>
+      </div>
 
       @if (addOpen()) {
         <div class="sfp-add-drawer">
@@ -107,18 +122,18 @@ import {
                   {{ field.name }}@if (eff?.required ?? field.required) {<em class="sfp-req-star">*</em>}
                 </span>
               </button>
+              <button
+                type="button"
+                class="sfp-action-btn sfp-icon-btn"
+                aria-label="Edit field"
+                title="Edit field label, type & enum choices"
+                (click)="startEditField(field)">
+                <mat-icon>edit</mat-icon>
+              </button>
+              @if (fields().length > 1) {
                 <button
                   type="button"
-                  class="sfp-action-btn"
-                  aria-label="Edit field"
-                  title="Edit field label, type & enum choices"
-                  (click)="startEditField(field)">
-                  <mat-icon>edit</mat-icon>
-                </button>
-                @if (fields().length > 1) {
-                <button
-                  type="button"
-                  class="sfp-action-btn danger"
+                  class="sfp-action-btn sfp-icon-btn danger"
                   aria-label="Remove field"
                   title="Remove field from schema"
                   (click)="removeField.emit(field.id)">
@@ -127,34 +142,39 @@ import {
               }
             </div>
 
-            @if (field.enumValues?.length || eff?.required || eff?.disabled || eff?.readonly || eff?.hidden || eff?.hasValueOverride || eff?.warnings?.length || eff?.conflict) {
-              <div class="sfp-badges">
-                @if (field.enumValues?.length) {
-                  <span class="sfp-chip">enum({{ field.enumValues!.length }})</span>
-                }
-                @if (eff?.required) {
-                  <span class="sfp-chip req">Required</span>
-                }
-                @if (eff?.disabled) {
-                  <span class="sfp-chip dis">Disabled</span>
-                }
-                @if (eff?.readonly) {
-                  <span class="sfp-chip dis">Read-Only</span>
-                }
-                @if (eff?.hidden) {
-                  <span class="sfp-chip hid">Hidden</span>
-                }
-                @if (eff?.hasValueOverride) {
-                  <span class="sfp-chip req">Auto-Set</span>
-                }
-                @if (eff?.warnings?.length) {
-                  <span class="sfp-chip dis">Warn</span>
-                }
-                @if (eff?.conflict) {
-                  <span class="sfp-chip conflict">Conflict</span>
-                }
-              </div>
-            }
+            <div class="sfp-badges">
+              <button
+                type="button"
+                class="sfp-chip sfp-req-btn"
+                [class.req]="!!field.required || !!eff?.required"
+                [attr.aria-pressed]="!!field.required"
+                [attr.aria-label]="'Toggle required for ' + field.name"
+                [title]="field.required ? 'Required — click to unhighlight and make optional' : eff?.required ? 'Required by active rule — click to pin always required' : 'Optional — click to mark Required'"
+                (click)="toggleRequired(field, $event)">
+                {{ eff?.required && !field.required ? 'Required (Rule)' : 'Required' }}
+              </button>
+              @if (field.enumValues?.length) {
+                <span class="sfp-chip">enum({{ field.enumValues!.length }})</span>
+              }
+              @if (eff?.disabled) {
+                <span class="sfp-chip dis">Disabled</span>
+              }
+              @if (eff?.readonly) {
+                <span class="sfp-chip dis">Read-Only</span>
+              }
+              @if (eff?.hidden) {
+                <span class="sfp-chip hid">Hidden</span>
+              }
+              @if (eff?.hasValueOverride) {
+                <span class="sfp-chip req">Auto-Set</span>
+              }
+              @if (eff?.warnings?.length) {
+                <span class="sfp-chip dis">Warn</span>
+              }
+              @if (eff?.conflict) {
+                <span class="sfp-chip conflict">Conflict</span>
+              }
+            </div>
 
             @if (editingFieldId() === field.id) {
               <div class="sfp-edit-box">
@@ -245,6 +265,7 @@ export class SchemaFieldPanelComponent {
   readonly fieldDragStart = output<RuleFieldDef>();
 
   readonly filterQuery = signal('');
+  readonly sortMode = signal<'schema' | 'asc' | 'desc' | 'type' | 'required'>('schema');
   readonly addOpen = signal(false);
   readonly newFieldName = signal('');
   readonly newFieldType = signal<RuleFieldType>('string');
@@ -260,14 +281,35 @@ export class SchemaFieldPanelComponent {
   readonly filteredFields = computed(() => {
     const q = this.filterQuery().trim().toLowerCase();
     const all = this.fields();
-    if (!q) return all;
-    return all.filter(
-      f =>
-        f.name.toLowerCase().includes(q) ||
-        f.label.toLowerCase().includes(q) ||
-        f.type.toLowerCase().includes(q)
-    );
+    const filtered = !q
+      ? all
+      : all.filter(
+          f =>
+            f.name.toLowerCase().includes(q) ||
+            f.label.toLowerCase().includes(q) ||
+            f.type.toLowerCase().includes(q)
+        );
+    const mode = this.sortMode();
+    if (mode === 'schema') return filtered;
+    const states = this.fieldStates();
+    return [...filtered].sort((a, b) => {
+      if (mode === 'asc') return a.name.localeCompare(b.name);
+      if (mode === 'desc') return b.name.localeCompare(a.name);
+      if (mode === 'type') return a.type.localeCompare(b.type) || a.name.localeCompare(b.name);
+      const reqA = Number(Boolean(states[a.id]?.required ?? a.required));
+      const reqB = Number(Boolean(states[b.id]?.required ?? b.required));
+      return reqB - reqA || a.name.localeCompare(b.name);
+    });
   });
+
+  toggleRequired(field: RuleFieldDef, event?: Event): void {
+    event?.stopPropagation();
+    this.fieldSelected.emit(field.id);
+    this.updateField.emit({
+      ...field,
+      required: !field.required,
+    });
+  }
 
   onFieldDragStart(event: DragEvent, field: RuleFieldDef): void {
     this.fieldDragStart.emit(field);
@@ -346,7 +388,7 @@ export class SchemaFieldPanelComponent {
       enumValues: enums && enums.length > 0 ? enums : type === 'enum' ? ['optionA', 'optionB'] : undefined,
       defaultValue:
         type === 'boolean'
-          ? Boolean(original.defaultValue)
+          ? original.defaultValue === true || original.defaultValue === 'true'
           : type === 'number' || type === 'integer' || type === 'decimal'
             ? typeof original.defaultValue === 'number'
               ? original.defaultValue

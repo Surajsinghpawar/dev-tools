@@ -19,9 +19,37 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 8px 10px;
+  padding: 8px 10px 6px;
+  background: var(--dt-surface-header);
+}
+
+.sfp-sort-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 0 10px 7px;
   border-bottom: 1px solid var(--dt-border);
   background: var(--dt-surface-header);
+}
+
+.sfp-sort-count {
+  font-size: var(--dt-font-xs);
+  color: var(--dt-text-muted);
+  font-weight: 600;
+}
+
+.sfp-sort-select {
+  min-height: 24px;
+  max-width: 132px;
+  padding: 2px 6px;
+  border-radius: var(--dt-radius-pill);
+  border: 1px solid var(--dt-border);
+  background: var(--dt-surface-2);
+  color: var(--dt-text);
+  font-family: var(--dt-font);
+  font-size: var(--dt-font-xs);
+  font-weight: 600;
 }
 
 .sfp-search-input {
@@ -142,6 +170,7 @@
 .sfp-select-btn {
   flex: 1 1 auto;
   min-width: 0;
+  overflow: hidden;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -161,7 +190,7 @@
 .sfp-type-badge {
   font-size: var(--dt-font-xs);
   font-weight: 700;
-  padding: 1px 6px;
+  padding: 1px 5px;
   border-radius: var(--dt-radius-xs);
   font-family: var(--dt-code-font);
   background: var(--dt-surface-2);
@@ -172,7 +201,7 @@
 
 .sfp-name {
   flex: 1 1 auto;
-  min-width: 0;
+  min-width: 40px;
   font-size: var(--dt-font-xs);
   font-weight: 600;
   font-family: var(--dt-code-font);
@@ -240,6 +269,7 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
+  flex-shrink: 0;
   min-height: 24px;
   padding: 2px 8px;
   border-radius: var(--dt-radius-pill);
@@ -250,6 +280,13 @@
   font-size: var(--dt-font-xs);
   font-weight: 600;
   cursor: pointer;
+
+  &.sfp-icon-btn {
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    justify-content: center;
+  }
 
   mat-icon {
     font-size: 14px;
@@ -267,6 +304,25 @@
     border-color: var(--dt-error-border);
     background: var(--dt-error-bg);
     color: var(--dt-error);
+  }
+
+  @media (max-width: 760px) {
+    min-height: var(--dt-touch-min);
+
+    &.sfp-icon-btn {
+      min-width: var(--dt-touch-min);
+    }
+  }
+}
+
+.sfp-req-btn {
+  font-family: var(--dt-font);
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+
+  &:hover:not(.req) {
+    border-color: var(--dt-border-strong);
+    color: var(--dt-text);
   }
 
   @media (max-width: 760px) {

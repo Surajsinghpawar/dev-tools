@@ -367,7 +367,7 @@
           }
         </div>
       } @else if (viewMode() === 'side') {
-        <div class="diff-view sbs-view">
+        <div class="diff-view sbs-view" [style.--sbs-col-min.px]="sbsColMinPx()">
           @for (row of visibleSideRows(); track $index) {
             @if (row.kind === 'collapsed') {
               <button type="button" class="diff-collapse-row" (click)="expandHunk(row.id)">

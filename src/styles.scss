@@ -2123,10 +2123,18 @@ pre, textarea {
   &.same { background: var(--dt-surface-2); color: var(--dt-text-muted); }
 }
 
-.diff-table { font-family: var(--dt-code-font); font-size: var(--dt-font-sm); }
+.diff-table {
+  font-family: var(--dt-code-font);
+  font-size: var(--dt-font-sm);
+  max-width: 100%;
+  overflow-x: auto;
+}
 .diff-header {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) minmax(0, 3fr);
+  grid-template-columns: minmax(150px, 2fr) minmax(220px, 3fr) minmax(220px, 3fr);
+  min-width: 100%;
+  width: max-content;
+  box-sizing: border-box;
   gap: 12px;
   padding: 8px 16px;
   background: var(--dt-surface-2);
@@ -2140,7 +2148,10 @@ pre, textarea {
 
 .diff-row {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) minmax(0, 3fr);
+  grid-template-columns: minmax(150px, 2fr) minmax(220px, 3fr) minmax(220px, 3fr);
+  min-width: 100%;
+  width: max-content;
+  box-sizing: border-box;
   gap: 12px;
   padding: 7px 16px;
   border-bottom: 1px solid var(--dt-border);
@@ -2175,7 +2186,7 @@ pre, textarea {
 
 @media (max-width: 720px) {
   .diff-header { display: none; }
-  .diff-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .diff-row { grid-template-columns: minmax(0, 1fr); width: 100%; gap: 4px; }
 }
 
 .diff-view {
@@ -2183,12 +2194,15 @@ pre, textarea {
   font-family: var(--dt-code-font);
   font-size: var(--dt-font-sm);
   line-height: 1.65;
+  max-width: 100%;
   overflow-x: auto;
 }
 
 .diff-line {
   display: grid;
   grid-template-columns: 44px 44px 22px 1fr;
+  min-width: 100%;
+  width: max-content;
   padding: 1px 0;
   &.added {
     background: var(--dt-diff-add-bg);
@@ -2254,7 +2268,9 @@ pre, textarea {
 
 .sbs-row {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(var(--sbs-col-min, 0px), 1fr));
+  min-width: 100%;
+  width: max-content;
   border-bottom: 1px solid var(--dt-gutter-border);
 }
 
@@ -2295,7 +2311,6 @@ pre, textarea {
     padding: 0 10px;
     color: var(--dt-code-fg);
     white-space: pre;
-    overflow-x: auto;
   }
 }
 

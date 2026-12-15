@@ -2,6 +2,8 @@
 
 :host {
   display: block;
+  min-width: 0;
+  max-width: 100%;
   font-family: s.$font;
 }
 
@@ -29,6 +31,8 @@
 
 .result-card {
   @include s.card();
+  min-width: 0;
+  max-width: 100%;
   overflow: visible !important;
 }
 

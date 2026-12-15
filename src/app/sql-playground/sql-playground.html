@@ -84,7 +84,7 @@
 
   <div class="dt-workspace-grid sp-grid">
     <app-editor-panel
-      title="SQL Query Editor (Ctrl+Enter to Run)"
+      title="SQL Query Editor (Ctrl+Enter Run · Ctrl+Space IntelliSense)"
       mode="input"
       [text]="sqlInput()"
       [hasContent]="!!sqlInput().trim()"
@@ -95,13 +95,44 @@
       (pasteText)="onSqlChange($event)"
       (exampleClick)="loadSample('orders-join')"
       (clearClick)="clearQuery()">
-      <textarea
-        class="sp-sql-area"
-        aria-label="In-browser SQL query editor"
+      <app-code-editor
+        #sqlEditor
+        language="sql"
+        height="320px"
         placeholder="SELECT * FROM users LIMIT 20;"
+        ariaLabel="In-browser SQL query editor"
         [value]="sqlInput()"
-        (input)="onSqlChange($any($event.target).value)"
-        (keydown)="onSqlKeydown($event)"></textarea>
+        [markers]="sqlLintMarkers()"
+        (valueChange)="onSqlChange($event)"
+        (submitShortcut)="runQuery()" />
+      @if (schemaContextTables().length > 0) {
+        <div class="sp-intellisense-bar" aria-label="Schema IntelliSense quick insert">
+          <span class="sp-intel-tag" title="Type u. or table name, or press Ctrl+Space inside editor for SQL IntelliSense">
+            <mat-icon>auto_awesome</mat-icon>
+            <span>IntelliSense</span>
+          </span>
+          @for (tbl of schemaContextTables(); track tbl.name) {
+            <div class="sp-intel-group">
+              <button
+                type="button"
+                class="sp-intel-tbl"
+                (click)="insertSnippet(tbl.name)"
+                [title]="'Insert table ' + tbl.name">
+                {{ tbl.name }}
+              </button>
+              @for (col of tbl.columns; track col.name) {
+                <button
+                  type="button"
+                  class="sp-intel-col"
+                  (click)="insertSnippet(col.name)"
+                  [title]="tbl.name + '.' + col.name + ' (' + col.type + ') — click to insert'">
+                  {{ col.name }}
+                </button>
+              }
+            </div>
+          }
+        </div>
+      }
     </app-editor-panel>
 
     <mat-card class="sp-result-card">
