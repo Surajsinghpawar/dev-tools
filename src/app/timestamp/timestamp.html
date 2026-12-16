@@ -171,8 +171,8 @@
     <!-- Card View (Default / List View) -->
     @if (worldClockViewMode() === 'cards') {
       <div class="world-clock-grid" aria-live="off">
-        @for (clock of worldClockCards(); track clock.zone) {
-          <section class="world-clock-tile" [class.is-local]="clock.isLocal" [class.is-daytime]="clock.isDaytime" [class.is-nighttime]="!clock.isDaytime" [attr.aria-label]="clock.city + ', ' + clock.time + ', ' + clock.dayLabel + (clock.isLocal ? ', your local time' : '')">
+        @for (clock of worldClockCards(); track clock.zone; let i = $index) {
+          <section class="world-clock-tile" [style.animation-delay.ms]="i < 8 ? i * 36 : 288" [class.is-local]="clock.isLocal" [class.is-daytime]="clock.isDaytime" [class.is-nighttime]="!clock.isDaytime" [attr.aria-label]="clock.city + ', ' + clock.time + ', ' + clock.dayLabel + (clock.isLocal ? ', your local time' : '')">
             <div class="world-clock-tile-top">
               <div class="world-clock-city-wrap">
                 <span class="world-clock-flag">{{ clock.flag }}</span>
@@ -235,8 +235,8 @@
     <!-- Compact View -->
     @if (worldClockViewMode() === 'compact') {
       <div class="world-clock-compact" aria-live="off">
-        @for (clock of worldClockCards(); track clock.zone) {
-          <div class="wc-compact-row" [class.is-local]="clock.isLocal" [class.is-daytime]="clock.isDaytime" [class.is-nighttime]="!clock.isDaytime">
+        @for (clock of worldClockCards(); track clock.zone; let i = $index) {
+          <div class="wc-compact-row" [style.animation-delay.ms]="i < 8 ? i * 36 : 288" [class.is-local]="clock.isLocal" [class.is-daytime]="clock.isDaytime" [class.is-nighttime]="!clock.isDaytime">
             <div class="wc-compact-main">
               <div class="wc-compact-city-wrap">
                 <span class="wc-compact-flag">{{ clock.flag }}</span>
@@ -296,8 +296,8 @@
     <!-- Widget View -->
     @if (worldClockViewMode() === 'widget') {
       <div class="wc-widget-view" aria-label="World clock widget preview" aria-live="off">
-        @for (clock of worldClockCards(); track clock.zone) {
-          <article class="wc-widget-clock" [class.is-local]="clock.isLocal" [class.is-daytime]="clock.isDaytime" [class.is-nighttime]="!clock.isDaytime" [attr.aria-label]="clock.city + ', ' + clock.time + ', ' + clock.tzAbbr">
+        @for (clock of worldClockCards(); track clock.zone; let i = $index) {
+          <article class="wc-widget-clock" [style.animation-delay.ms]="i < 8 ? i * 36 : 288" [class.is-local]="clock.isLocal" [class.is-daytime]="clock.isDaytime" [class.is-nighttime]="!clock.isDaytime" [attr.aria-label]="clock.city + ', ' + clock.time + ', ' + clock.tzAbbr">
             <div class="wc-widget-heading">
               <span class="wc-widget-city-line">
                 <span class="wc-widget-flag" aria-hidden="true">{{ clock.flag }}</span>
@@ -357,8 +357,8 @@
           <div class="wc-timeline-header-status"></div>
         </div>
         <div class="wc-timeline-rows">
-          @for (clock of worldClockCards(); track clock.zone) {
-            <div class="wc-timeline-row" [class.is-local]="clock.isLocal" [class.is-daytime]="clock.isDaytime" [class.is-nighttime]="!clock.isDaytime">
+          @for (clock of worldClockCards(); track clock.zone; let i = $index) {
+            <div class="wc-timeline-row" [style.animation-delay.ms]="i < 8 ? i * 36 : 288" [class.is-local]="clock.isLocal" [class.is-daytime]="clock.isDaytime" [class.is-nighttime]="!clock.isDaytime">
               <div class="wc-timeline-label">
                 <div class="wc-timeline-city-wrap">
                   <span class="wc-timeline-flag">{{ clock.flag }}</span>
