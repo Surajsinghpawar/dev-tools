@@ -115,7 +115,38 @@ export interface DurationDiffSummary {
 interface WorldClockOption {
   zone: string;
   city: string;
+  flag:string;
 }
+
+interface WorldClockCard {
+  zone: string;
+  city: string;
+  flag: string;                 // emoji country flag
+  time: string;
+  timelineTime: string;
+  selectedTime: string | null;
+  date: string;
+  offset: string;
+  dayLabel: string;
+  // Enhanced fields
+  tzAbbr: string;
+  relativeOffset: string;       // e.g., "+5.5h from local"
+  relativeOffsetHours: number;  // numeric for sorting/comparison
+  isDaytime: boolean;           // true = day, false = night
+  isWorkingHours: boolean;      // 9am-5pm local time in that zone
+  isLocal: boolean;             // highlight user's local timezone
+  businessOverlap: number;      // percentage overlap with user's working hours (9-17)
+  businessOverlapLabel: string; // descriptive label like "5h overlap" or "56% workday overlap"
+  workSegments: TimelineSegment[];
+  overlapSegments: TimelineSegment[];
+}
+
+interface TimelineSegment {
+  start: number;
+  end: number;
+}
+
+type WorldClockViewMode = 'cards' | 'compact' | 'timeline' | 'widget';
 
 export function parseFlexibleDateOrEpoch(raw: string): number {
   const trimmed = raw.trim();
@@ -163,7 +194,13 @@ export function computeDurationDiff(rawA: string, rawB: string): DurationDiffSum
   styleUrl: './timestamp.scss'
 })
 export class TimestampTool implements OnInit {
+  // Make Math available in template
+  protected readonly Math = Math;
+
   private readonly handoff = inject(ToolHandoffService, { optional: true });
+  private readonly zoneOffsetFormatters = new Map<string, Intl.DateTimeFormat>();
+  private readonly zoneDateTimeFormatters = new Map<string, Intl.DateTimeFormat>();
+  private readonly timelineSegmentsCache = new Map<string, { workSegments: TimelineSegment[]; overlapSegments: TimelineSegment[] }>();
 
   readonly nowMs = signal(Date.now());
   readonly paused = signal(false);
@@ -194,43 +231,399 @@ export class TimestampTool implements OnInit {
   readonly customTimeZone = signal('Europe/Berlin');
 
   readonly worldClockOptions: WorldClockOption[] = [
-    { zone: 'local', city: 'Local time' },
-    { zone: 'UTC', city: 'UTC' },
-    { zone: 'America/Los_Angeles', city: 'Los Angeles' },
-    { zone: 'America/Denver', city: 'Denver' },
-    { zone: 'America/Chicago', city: 'Chicago' },
-    { zone: 'America/New_York', city: 'New York' },
-    { zone: 'America/Sao_Paulo', city: 'São Paulo' },
-    { zone: 'Europe/London', city: 'London' },
-    { zone: 'Europe/Berlin', city: 'Berlin' },
-    { zone: 'Africa/Johannesburg', city: 'Johannesburg' },
-    { zone: 'Asia/Dubai', city: 'Dubai' },
-    { zone: 'Asia/Kolkata', city: 'Kolkata' },
-    { zone: 'Asia/Singapore', city: 'Singapore' },
-    { zone: 'Asia/Tokyo', city: 'Tokyo' },
-    { zone: 'Australia/Sydney', city: 'Sydney' },
+    { zone: 'local', city: 'Local time', flag: '🌍' },
+    { zone: 'UTC', city: 'UTC', flag: '🌐' },
+    { zone: 'Pacific/Honolulu', city: 'Honolulu', flag: '🇺🇸' },
+    { zone: 'America/Los_Angeles', city: 'Los Angeles', flag: '🇺🇸' },
+    { zone: 'America/Vancouver', city: 'Vancouver', flag: '🇨🇦' },
+    { zone: 'America/Denver', city: 'Denver', flag: '🇺🇸' },
+    { zone: 'America/Chicago', city: 'Chicago', flag: '🇺🇸' },
+    { zone: 'America/New_York', city: 'New York', flag: '🇺🇸' },
+    { zone: 'America/Toronto', city: 'Toronto', flag: '🇨🇦' },
+    { zone: 'America/Mexico_City', city: 'Mexico City', flag: '🇲🇽' },
+    { zone: 'America/Sao_Paulo', city: 'São Paulo', flag: '🇧🇷' },
+    { zone: 'America/Argentina/Buenos_Aires', city: 'Buenos Aires', flag: '🇦🇷' },
+    { zone: 'Atlantic/Reykjavik', city: 'Reykjavik', flag: '🇮🇸' },
+    { zone: 'Europe/London', city: 'London', flag: '🇬🇧' },
+    { zone: 'Europe/Paris', city: 'Paris', flag: '🇫🇷' },
+    { zone: 'Europe/Amsterdam', city: 'Amsterdam', flag: '🇳🇱' },
+    { zone: 'Europe/Berlin', city: 'Berlin', flag: '🇩🇪' },
+    { zone: 'Europe/Istanbul', city: 'Istanbul', flag: '🇹🇷' },
+    { zone: 'Africa/Johannesburg', city: 'Johannesburg', flag: '🇿🇦' },
+    { zone: 'Africa/Cairo', city: 'Cairo', flag: '🇪🇬' },
+    { zone: 'Africa/Nairobi', city: 'Nairobi', flag: '🇰🇪' },
+    { zone: 'Asia/Dubai', city: 'Dubai', flag: '🇦🇪' },
+    { zone: 'Asia/Riyadh', city: 'Riyadh', flag: '🇸🇦' },
+    { zone: 'Asia/Kolkata', city: 'Kolkata', flag: '🇮🇳' },
+    { zone: 'Asia/Kathmandu', city: 'Kathmandu', flag: '🇳🇵' },
+    { zone: 'Asia/Bangkok', city: 'Bangkok', flag: '🇹🇭' },
+    { zone: 'Asia/Singapore', city: 'Singapore', flag: '🇸🇬' },
+    { zone: 'Asia/Hong_Kong', city: 'Hong Kong', flag: '🇭🇰' },
+    { zone: 'Asia/Seoul', city: 'Seoul', flag: '🇰🇷' },
+    { zone: 'Asia/Tokyo', city: 'Tokyo', flag: '🇯🇵' },
+    { zone: 'Australia/Perth', city: 'Perth', flag: '🇦🇺' },
+    { zone: 'Australia/Sydney', city: 'Sydney', flag: '🇦🇺' },
+    { zone: 'Pacific/Auckland', city: 'Auckland', flag: '🇳🇿' },
   ];
   readonly worldClockZones = signal<string[]>(['local', 'America/New_York', 'Europe/London', 'Asia/Kolkata', 'Asia/Tokyo']);
   readonly worldClockSelection = signal('');
+  readonly worldClockViewMode = signal<WorldClockViewMode>('cards');
+  readonly worldClockWidgetPopupOpen = signal(false);
+  readonly worldClockCityPopupZone = signal<string | null>(null);
+  readonly worldClockCityPopup = computed(() => {
+    const zone = this.worldClockCityPopupZone();
+    return zone ? this.worldClockCards().find(clock => clock.zone === zone) ?? null : null;
+  });
+  readonly use24HourClock = signal(false);
+  readonly selectedTimelineMinutes = signal<number | null>(null);
+  readonly hoveredTimelineMinutes = signal<number | null>(null);
+  readonly timelineSelectionStep = 15;
+  readonly timelineSelectionMax = 1425;
+  readonly timelineSelectionValue = computed(() => {
+    const selected = this.selectedTimelineMinutes();
+    if (selected !== null) return selected;
+    return Math.min(this.timelineSelectionMax, Math.round(this.localTimeMinutes(this.nowMs()) / this.timelineSelectionStep) * this.timelineSelectionStep);
+  });
+  readonly timelineSelectionPercent = computed(() => this.selectedTimelineMinutes() === null
+    ? null
+    : (this.selectedTimelineMinutes()! / 1440) * 100);
+  readonly timelineSelectionLabelPercent = computed(() => {
+    const percent = this.timelineSelectionPercent();
+    return percent === null ? null : Math.max(6, Math.min(94, percent));
+  });
+  readonly timelineHoverPercent = computed(() => {
+    const hovered = this.hoveredTimelineMinutes();
+    if (hovered === null || hovered === this.selectedTimelineMinutes()) return null;
+    return (hovered / 1440) * 100;
+  });
+  readonly timelineHoverLabelPercent = computed(() => {
+    const percent = this.timelineHoverPercent();
+    return percent === null ? null : Math.max(6, Math.min(94, percent));
+  });
+  readonly timelineHoverLabel = computed(() => {
+    const minutes = this.hoveredTimelineMinutes();
+    if (minutes === null) return '';
+    return this.formatZoneTime(this.getTimelineEpochAtMinutes(minutes), 'local', false);
+  });
+  readonly selectedTimelineLabel = computed(() => {
+    const selectedEpoch = this.getSelectedTimelineEpoch();
+    return selectedEpoch === null ? '' : this.formatZoneTime(selectedEpoch, 'local');
+  });
+  readonly timelineReferenceLabel = computed(() => {
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return zone ? `Local time · ${zone}` : 'Local time';
+  });
   readonly availableWorldClockOptions = computed(() =>
     this.worldClockOptions.filter(option => !this.worldClockZones().includes(option.zone))
   );
-  readonly worldClockCards = computed(() => {
+  readonly availableWorldClockOptionGroups = computed(() => {
+    const groups = new Map<string, WorldClockOption[]>();
+    for (const option of this.availableWorldClockOptions()) {
+      const region = option.zone.startsWith('America/') ? 'Americas'
+        : option.zone.startsWith('Europe/') ? 'Europe'
+          : option.zone.startsWith('Africa/') ? 'Africa'
+            : option.zone.startsWith('Asia/') ? 'Asia & Middle East'
+              : option.zone.startsWith('Australia/') || option.zone.startsWith('Pacific/') ? 'Asia Pacific'
+                : 'Other';
+      groups.set(region, [...(groups.get(region) ?? []), option]);
+    }
+    return [...groups].map(([label, options]) => ({ label, options }));
+  });
+  readonly worldClockCards = computed((): WorldClockCard[] => {
     const now = this.nowMs();
     const localDay = this.dayNumberAt(now, 'local');
+    const localOffset = this.getZoneOffsetMinutesEast(now, 'local');
+    const selectedEpoch = this.getSelectedTimelineEpoch();
+
     return this.worldClockZones().map(zone => {
-      const option = this.worldClockOptions.find(item => item.zone === zone) ?? { zone, city: zone };
+      const option = this.worldClockOptions.find(item => item.zone === zone) ?? { zone, city: zone, flag:'' };
       const offset = this.formatZonePart(now, zone, 'shortOffset');
       const dayDelta = this.dayNumberAt(now, zone) - localDay;
+      const hour = this.getHourAt(now, zone);
+      const isDaytime = hour >= 6 && hour < 18;
+      const isWorkingHours = hour >= 9 && hour < 17;
+      const isLocal = zone === 'local';
+      const tzAbbr = this.getTimeZoneAbbr(now, zone);
+      const relativeOffsetHours = isLocal ? 0 : this.getRelativeOffsetHours(now, zone, localOffset);
+      const relativeOffset = isLocal ? 'Local time' : this.formatRelativeOffset(relativeOffsetHours);
+      const timelineSegments = this.getTimelineSegments(now, zone);
+      const overlapSegments = isLocal ? [{ start: 9, end: 17 }] : timelineSegments.overlapSegments;
+      const overlapHours = overlapSegments.reduce((total, segment) => total + segment.end - segment.start, 0);
+      const businessOverlap = Math.round((overlapHours / 8) * 100);
+      const businessOverlapLabel = this.formatBusinessOverlapLabel(isLocal, overlapHours, businessOverlap);
+      const workSegments = timelineSegments.workSegments;
+
       return {
         ...option,
         time: this.formatZoneTime(now, zone),
+        timelineTime: this.formatZoneTime(now, zone, false),
+        selectedTime: selectedEpoch === null ? null : this.formatZoneTime(selectedEpoch, zone, false),
         date: this.formatZoneDate(now, zone),
         offset: offset.replace(/^GMT$/, 'UTC+00:00').replace(/^GMT/, 'UTC'),
         dayLabel: dayDelta === 0 ? 'Today' : dayDelta === 1 ? 'Tomorrow' : dayDelta === -1 ? 'Yesterday' : this.formatZoneDate(now, zone),
+        // Enhanced fields
+        tzAbbr,
+        relativeOffset,
+        relativeOffsetHours,
+        isDaytime,
+        isWorkingHours,
+        isLocal,
+        businessOverlap,
+        businessOverlapLabel,
+        workSegments,
+        overlapSegments: isLocal ? [] : overlapSegments,
+        // Flag emoji
+        flag: option.flag,
       };
     });
   });
+
+  private getHourAt(epochMs: number, zone: string): number {
+    try {
+      const parts = new Intl.DateTimeFormat('en-US', {
+        ...(zone !== 'local' ? { timeZone: zone } : {}),
+        hour: '2-digit', hourCycle: 'h23',
+      }).formatToParts(new Date(epochMs));
+      const hourPart = parts.find(part => part.type === 'hour');
+      return hourPart ? parseInt(hourPart.value, 10) % 24 : new Date(epochMs).getHours();
+    } catch {
+      return new Date(epochMs).getHours();
+    }
+  }
+
+  private getTimeZoneAbbr(epochMs: number, zone: string): string {
+    const resolvedZone = zone === 'local'
+      ? Intl.DateTimeFormat().resolvedOptions().timeZone
+      : zone;
+    const stableAbbreviations: Record<string, string> = {
+      'Asia/Kolkata': 'IST',
+      'Asia/Calcutta': 'IST',
+      'Asia/Tokyo': 'JST',
+    };
+    if (stableAbbreviations[resolvedZone]) return stableAbbreviations[resolvedZone];
+
+    try {
+      // For local, use the system timezone
+      const options: Intl.DateTimeFormatOptions = {
+        timeZoneName: 'short',
+      };
+      if (zone !== 'local') {
+        options.timeZone = zone;
+      }
+      const abbr = new Intl.DateTimeFormat('en-US', options)
+        .formatToParts(new Date(epochMs))
+        .find(part => part.type === 'timeZoneName')?.value;
+
+      // Return just the abbreviation part (e.g., "EST" from "GMT-5 (EST)")
+      if (abbr) {
+        const match = abbr.match(/\(([A-Z]{3,4})\)/);
+        if (match) return match[1];
+        // Also handle formats like "EST" or "GMT+5:30"
+        const simple = abbr.match(/\b([A-Z]{3,4})\b/);
+        if (simple) return simple[1];
+        return abbr;
+      }
+      return 'UTC';
+    } catch {
+      return 'UTC';
+    }
+  }
+
+  private getZoneOffsetMinutesEast(epochMs: number, zone: string): number {
+    if (zone === 'local') return -new Date(epochMs).getTimezoneOffset();
+
+    let formatter = this.zoneOffsetFormatters.get(zone);
+    if (!formatter) {
+      formatter = new Intl.DateTimeFormat('en-US', { timeZone: zone, timeZoneName: 'shortOffset' });
+      this.zoneOffsetFormatters.set(zone, formatter);
+    }
+
+    const offsetText = formatter.formatToParts(new Date(epochMs))
+      .find(part => part.type === 'timeZoneName')?.value ?? 'GMT';
+    const match = offsetText.match(/^(?:GMT|UTC)(?:([+-])(\d{1,2})(?::?(\d{2}))?)?$/);
+    if (!match) return 0;
+    const minutes = Number(match[2] ?? 0) * 60 + Number(match[3] ?? 0);
+    return (match[1] === '-' ? -1 : 1) * minutes;
+  }
+
+  private getRelativeOffsetHours(epochMs: number, zone: string, localOffset: number): number {
+    return (this.getZoneOffsetMinutesEast(epochMs, zone) - localOffset) / 60;
+  }
+
+  private formatRelativeOffset(offsetHours: number): string {
+    if (offsetHours === 0) return 'Same as local';
+    const rounded = Number(offsetHours.toFixed(2));
+    return `${rounded > 0 ? '+' : ''}${rounded}h from local`;
+  }
+
+  private getTimelineSegments(epochMs: number, zone: string): { workSegments: TimelineSegment[]; overlapSegments: TimelineSegment[] } {
+    const localDate = this.getDatePartsAt(epochMs, 'local');
+    const targetDate = this.getDatePartsAt(epochMs, zone);
+    const localOffset = this.getZoneOffsetMinutesEast(epochMs, 'local');
+    const targetOffset = this.getZoneOffsetMinutesEast(epochMs, zone);
+    const cacheKey = [zone, localDate.year, localDate.month, localDate.day, targetDate.year, targetDate.month, targetDate.day, localOffset, targetOffset].join('|');
+    const cached = this.timelineSegmentsCache.get(cacheKey);
+    if (cached) return cached;
+
+    const workSegments: TimelineSegment[] = [];
+    for (let dayShift = -2; dayShift <= 2; dayShift++) {
+      const date = new Date(Date.UTC(targetDate.year, targetDate.month - 1, targetDate.day + dayShift));
+      const startInstant = this.getZonedWallTimeInstant(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate(), 9, zone);
+      const endInstant = this.getZonedWallTimeInstant(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate(), 17, zone);
+      const start = Math.max(0, this.getLocalAxisHour(startInstant, epochMs));
+      const end = Math.min(24, this.getLocalAxisHour(endInstant, epochMs));
+      if (end > start) workSegments.push({ start, end });
+    }
+    const overlapSegments: TimelineSegment[] = [];
+    for (const work of workSegments) {
+      const start = Math.max(9, work.start);
+      const end = Math.min(17, work.end);
+      if (end > start) overlapSegments.push({ start, end });
+    }
+    const result = { workSegments, overlapSegments };
+    if (this.timelineSegmentsCache.size > 128) this.timelineSegmentsCache.clear();
+    this.timelineSegmentsCache.set(cacheKey, result);
+    return result;
+  }
+
+  private getDateTimePartsAt(epochMs: number, zone: string): { year: number; month: number; day: number; hour: number; minute: number; second: number } {
+    const key = zone === 'local' ? 'local' : zone;
+    let formatter = this.zoneDateTimeFormatters.get(key);
+    if (!formatter) {
+      formatter = new Intl.DateTimeFormat('en-CA', {
+        ...(zone !== 'local' ? { timeZone: zone } : {}),
+        year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
+      });
+      this.zoneDateTimeFormatters.set(key, formatter);
+    }
+    const values = Object.fromEntries(formatter.formatToParts(new Date(epochMs)).map(part => [part.type, part.value]));
+    return {
+      year: Number(values['year']), month: Number(values['month']), day: Number(values['day']),
+      hour: Number(values['hour']) % 24, minute: Number(values['minute']), second: Number(values['second']),
+    };
+  }
+
+  private getDatePartsAt(epochMs: number, zone: string): { year: number; month: number; day: number } {
+    const { year, month, day } = this.getDateTimePartsAt(epochMs, zone);
+    return { year, month, day };
+  }
+
+  private getZonedWallTimeInstant(year: number, month: number, day: number, hour: number, zone: string): number {
+    const wallTimeAsUtc = Date.UTC(year, month - 1, day, hour);
+    let instant = wallTimeAsUtc;
+    // Re-evaluate after applying the offset in case the date is near a DST change.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      instant = wallTimeAsUtc - this.getZoneOffsetMinutesEast(instant, zone) * 60_000;
+    }
+    return instant;
+  }
+
+  private getLocalAxisHour(instant: number, referenceInstant: number): number {
+    const local = this.getDateTimePartsAt(instant, 'local');
+    const reference = this.getDatePartsAt(referenceInstant, 'local');
+    const dayDelta = (Date.UTC(local.year, local.month - 1, local.day) - Date.UTC(reference.year, reference.month - 1, reference.day)) / 86_400_000;
+    return dayDelta * 24 + local.hour + local.minute / 60 + local.second / 3600;
+  }
+
+  private formatBusinessOverlapLabel(isLocal: boolean, overlapHours: number, overlapPct: number): string {
+    if (isLocal) return 'Your local workday';
+    if (overlapHours === 0) return 'No shared work hours';
+    if (overlapHours === 8) return 'Full workday overlap · 8h';
+    const hours = Number(overlapHours.toFixed(2));
+    return `${hours}h shared workday overlap (${overlapPct}%)`;
+  }
+  readonly timelineHoursFull = computed(() => [0, 3, 6, 9, 12, 15, 18, 21, 24]);
+
+  localTimePercent(epochMs: number): number {
+    const now = new Date(epochMs);
+    return ((now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds() + now.getMilliseconds() / 1000) / 86400) * 100;
+  }
+
+  private localTimeMinutes(epochMs: number): number {
+    const date = new Date(epochMs);
+    return date.getHours() * 60 + date.getMinutes();
+  }
+
+  private getSelectedTimelineEpoch(): number | null {
+    const minutes = this.selectedTimelineMinutes();
+    if (minutes === null) return null;
+    return this.getTimelineEpochAtMinutes(minutes);
+  }
+
+  private getTimelineEpochAtMinutes(minutes: number): number {
+    const today = new Date(this.nowMs());
+    return new Date(today.getFullYear(), today.getMonth(), today.getDate(), Math.floor(minutes / 60), minutes % 60).getTime();
+  }
+
+  selectTimelineTime(event: MouseEvent): void {
+    const target = this.getTimelinePointerTarget(event);
+    if (!target) return;
+    const bounds = target.getBoundingClientRect();
+    if (!bounds.width) return;
+    this.selectedTimelineMinutes.set(this.getTimelineMinutesAt(event.clientX, bounds.left, bounds.width));
+    this.hoveredTimelineMinutes.set(null);
+  }
+
+  previewTimelineTime(event: PointerEvent): void {
+    const target = this.getTimelinePointerTarget(event);
+    if (!target) return;
+    const bounds = target.getBoundingClientRect();
+    if (!bounds.width) return;
+    this.hoveredTimelineMinutes.set(this.getTimelineMinutesAt(event.clientX, bounds.left, bounds.width));
+  }
+
+  private getTimelinePointerTarget(event: Event): HTMLElement | null {
+    const eventTarget = event.target;
+    return eventTarget instanceof HTMLElement
+      ? eventTarget.closest<HTMLElement>('.wc-timeline-axis, .wc-timeline-track')
+      : null;
+  }
+
+  clearTimelinePreview(): void {
+    this.hoveredTimelineMinutes.set(null);
+  }
+
+  private getTimelineMinutesAt(clientX: number, left: number, width: number): number {
+    const position = Math.max(0, Math.min(1, (clientX - left) / width));
+    const minute = Math.round((position * 1439) / this.timelineSelectionStep) * this.timelineSelectionStep;
+    return Math.min(this.timelineSelectionMax, minute);
+  }
+
+  onTimelineSelectionKeydown(event: KeyboardEvent): void {
+    const current = this.timelineSelectionValue();
+    let next: number | null = null;
+    switch (event.key) {
+      case 'ArrowLeft':
+      case 'ArrowDown':
+        next = current - this.timelineSelectionStep;
+        break;
+      case 'ArrowRight':
+      case 'ArrowUp':
+        next = current + this.timelineSelectionStep;
+        break;
+      case 'PageDown':
+        next = current - 60;
+        break;
+      case 'PageUp':
+        next = current + 60;
+        break;
+      case 'Home':
+        next = 0;
+        break;
+      case 'End':
+        next = this.timelineSelectionMax;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    this.selectedTimelineMinutes.set(Math.max(0, Math.min(this.timelineSelectionMax, next)));
+  }
+
+  clearTimelineSelection(): void {
+    this.selectedTimelineMinutes.set(null);
+  }
 
   readonly timeZones = [
     { value: 'local', label: 'Local' },
@@ -356,16 +749,35 @@ export class TimestampTool implements OnInit {
     this.worldClockSelection.set('');
   }
 
+  openWorldClockWidgetPopup(): void {
+    this.worldClockWidgetPopupOpen.set(true);
+  }
+
+  closeWorldClockWidgetPopup(): void {
+    this.worldClockWidgetPopupOpen.set(false);
+  }
+
+  openWorldClockCityPopup(zone: string): void {
+    this.worldClockCityPopupZone.set(zone);
+  }
+
+  closeWorldClockCityPopup(): void {
+    this.worldClockCityPopupZone.set(null);
+  }
+
   removeWorldClock(zone: string): void {
     if (zone === 'local') return;
+    if (this.worldClockCityPopupZone() === zone) this.closeWorldClockCityPopup();
     this.worldClockZones.update(zones => zones.filter(item => item !== zone));
   }
 
-  private formatZoneTime(epochMs: number, zone: string): string {
+  formatZoneTime(epochMs: number, zone: string, includeSeconds = true): string {
     try {
       return new Intl.DateTimeFormat(undefined, {
         ...(zone !== 'local' ? { timeZone: zone } : {}),
-        hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true,
+        hour: this.use24HourClock() ? '2-digit' : 'numeric',
+        minute: '2-digit', ...(includeSeconds ? { second: '2-digit' } : {}),
+        ...(this.use24HourClock() ? { hourCycle: 'h23' as const } : { hour12: true }),
       }).format(new Date(epochMs));
     } catch {
       return new Date(epochMs).toLocaleTimeString();

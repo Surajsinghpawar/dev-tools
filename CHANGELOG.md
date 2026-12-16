@@ -4,6 +4,15 @@ All notable changes to **Dev Tools** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- **Timestamp Converter World Clock**: Added more city choices, a compact widget view, per-city popup details, and subtle day/night clock accents that respect reduced-motion preferences.
+
+### Fixed
+- **World Clock timeline**: Stabilized hover time previews across timeline rows and kept the tooltip aligned while moving between tracks.
+- **Production builds**: Avoided fetching external font CSS during build-time optimization, keeping the production build reproducible without network access.
+
 ## [1.9.0] - 2026-12-16
 
 ### Added

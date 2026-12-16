@@ -83,38 +83,391 @@
         <span class="dt-panel-title world-clock-title"><mat-icon>public</mat-icon><span>World Clock</span></span>
         <p class="world-clock-help">Compare local times across cities. Clocks update with the live ticker above.</p>
       </div>
-      <div class="world-clock-add">
-        <label class="sr-only" for="world-clock-zone">Add a city to the world clock</label>
-        <select id="world-clock-zone" class="tz-select" [value]="worldClockSelection()" (change)="onWorldClockSelection($event)">
-          <option value="">Add a city…</option>
-          @for (option of availableWorldClockOptions(); track option.zone) {
-            <option [value]="option.zone">{{ option.city }}</option>
-          }
-        </select>
-        <button type="button" class="dt-btn-secondary" [disabled]="!worldClockSelection()" (click)="addWorldClock()">
-          <mat-icon>add</mat-icon><span>Add city</span>
+      <div class="world-clock-controls">
+        <div class="wc-view-toggle" role="radiogroup" aria-label="World clock view mode">
+          <button type="button" role="radio" class="wc-view-btn" [class.active]="worldClockViewMode() === 'cards'" (click)="worldClockViewMode.set('cards')" [attr.aria-checked]="worldClockViewMode() === 'cards'" title="Card view">
+            <mat-icon>view_module</mat-icon>
+          </button>
+          <button type="button" role="radio" class="wc-view-btn" [class.active]="worldClockViewMode() === 'compact'" (click)="worldClockViewMode.set('compact')" [attr.aria-checked]="worldClockViewMode() === 'compact'" title="Compact view">
+            <mat-icon>view_compact</mat-icon>
+          </button>
+          <button type="button" role="radio" class="wc-view-btn" [class.active]="worldClockViewMode() === 'timeline'" (click)="worldClockViewMode.set('timeline')" [attr.aria-checked]="worldClockViewMode() === 'timeline'" title="Timeline view">
+            <mat-icon>timeline</mat-icon>
+          </button>
+          <button type="button" role="radio" class="wc-view-btn" [class.active]="worldClockViewMode() === 'widget'" (click)="worldClockViewMode.set('widget')" [attr.aria-checked]="worldClockViewMode() === 'widget'" title="Widget view" aria-label="Widget view">
+            <mat-icon>widgets</mat-icon>
+          </button>
+        </div>
+        <div class="wc-time-format-toggle" role="radiogroup" aria-label="Clock time format">
+          <button type="button" role="radio" [class.active]="!use24HourClock()" [attr.aria-checked]="!use24HourClock()" (click)="use24HourClock.set(false)" title="Show times in 12-hour AM/PM format">12h</button>
+          <button type="button" role="radio" [class.active]="use24HourClock()" [attr.aria-checked]="use24HourClock()" (click)="use24HourClock.set(true)" title="Show times in 24-hour format">24h</button>
+        </div>
+        <button type="button" class="dt-btn-secondary wc-popup-open" (click)="openWorldClockWidgetPopup()" aria-haspopup="dialog" aria-label="Open world clock widget in a popup" title="Open widget popup">
+          <mat-icon>open_in_new</mat-icon><span>Pop out</span>
         </button>
+        <div class="world-clock-add">
+          <label class="sr-only" for="world-clock-zone">Add a city to the world clock</label>
+          <select id="world-clock-zone" class="tz-select" [value]="worldClockSelection()" (change)="onWorldClockSelection($event)">
+            <option value="">Add a city…</option>
+            @for (group of availableWorldClockOptionGroups(); track group.label) {
+              <optgroup [label]="group.label">
+                @for (option of group.options; track option.zone) {
+                  <option [value]="option.zone">{{ option.flag }} {{ option.city }}</option>
+                }
+              </optgroup>
+            }
+          </select>
+          <button type="button" class="dt-btn-secondary" [disabled]="!worldClockSelection()" (click)="addWorldClock()">
+            <mat-icon>add</mat-icon><span>Add city</span>
+          </button>
+        </div>
       </div>
     </div>
 
-    <div class="world-clock-grid" aria-live="off">
-      @for (clock of worldClockCards(); track clock.zone) {
-        <section class="world-clock-tile" [attr.aria-label]="clock.city + ', ' + clock.time + ', ' + clock.dayLabel">
-          <div class="world-clock-tile-top">
-            <span class="world-clock-city">{{ clock.city }}</span>
-            @if (clock.zone !== 'local') {
-              <button type="button" class="dt-btn-ghost mini-copy" (click)="removeWorldClock(clock.zone)" [attr.aria-label]="'Remove ' + clock.city + ' from world clock'" title="Remove city">
-                <mat-icon>close</mat-icon>
+    <!-- Card View (Default / List View) -->
+    @if (worldClockViewMode() === 'cards') {
+      <div class="world-clock-grid" aria-live="off">
+        @for (clock of worldClockCards(); track clock.zone) {
+          <section class="world-clock-tile" [class.is-local]="clock.isLocal" [class.is-daytime]="clock.isDaytime" [class.is-nighttime]="!clock.isDaytime" [attr.aria-label]="clock.city + ', ' + clock.time + ', ' + clock.dayLabel + (clock.isLocal ? ', your local time' : '')">
+            <div class="world-clock-tile-top">
+              <div class="world-clock-city-wrap">
+                <span class="world-clock-flag">{{ clock.flag }}</span>
+                <span class="world-clock-city">{{ clock.city }}</span>
+                <span class="world-clock-tz-abbr">{{ clock.tzAbbr }}</span>
+                @if (clock.isLocal) {
+                  <span class="wc-badge wc-badge-local wc-badge-sm">Your Time</span>
+                }
+              </div>
+              <div class="wc-city-actions">
+                <button type="button" class="wc-city-open" (click)="openWorldClockCityPopup(clock.zone)" [attr.aria-label]="'Open ' + clock.city + ' clock popup'" [title]="'Open ' + clock.city + ' clock popup'">
+                  <mat-icon>open_in_new</mat-icon>
+                </button>
+                @if (clock.zone !== 'local') {
+                <button type="button" class="wc-btn-remove" (click)="removeWorldClock(clock.zone)" [attr.aria-label]="'Remove ' + clock.city + ' from world clock'" title="Remove city">
+                  <mat-icon>close</mat-icon>
+                </button>
+                }
+              </div>
+            </div>
+
+            <div class="world-clock-time-row">
+              <strong class="world-clock-time">{{ clock.time }}</strong>
+              <span class="world-clock-daynight wc-tile-daynight" role="img" [class.is-day]="clock.isDaytime" [class.is-night]="!clock.isDaytime" [attr.aria-label]="clock.isDaytime ? 'Daytime' : 'Nighttime'">
+                <mat-icon>{{ clock.isDaytime ? 'wb_sunny' : 'nights_stay' }}</mat-icon>
+              </span>
+            </div>
+
+            <div class="world-clock-meta-row">
+              <span class="world-clock-date">{{ clock.date }}</span>
+              <span class="world-clock-offset">{{ clock.offset }}</span>
+              @if (!clock.isLocal) {
+                <span class="world-clock-relative">{{ clock.relativeOffset }}</span>
+              }
+            </div>
+
+            <div class="world-clock-badges">
+              <span class="world-clock-day wc-badge-sm">{{ clock.dayLabel }}</span>
+              @if (clock.isWorkingHours) {
+                <span class="wc-badge wc-badge-working wc-badge-sm">
+                  <mat-icon>work</mat-icon><span>Working</span>
+                </span>
+              } @else {
+                <span class="wc-badge wc-badge-off wc-badge-sm">
+                  <mat-icon>bedtime</mat-icon><span>Off hours</span>
+                </span>
+              }
+              @if (!clock.isLocal) {
+                <span class="wc-badge wc-badge-overlap wc-badge-sm" role="img" [class.is-empty]="clock.businessOverlap === 0" [title]="clock.businessOverlapLabel" [attr.aria-label]="clock.businessOverlapLabel">
+                  <span class="wc-overlap-bar wc-overlap-bar-sm" [style.width.%]="clock.businessOverlap"></span>
+                  @if (clock.businessOverlap === 0) { <span>0h</span> }
+                </span>
+              }
+            </div>
+          </section>
+        }
+      </div>
+    }
+
+    <!-- Compact View -->
+    @if (worldClockViewMode() === 'compact') {
+      <div class="world-clock-compact" aria-live="off">
+        @for (clock of worldClockCards(); track clock.zone) {
+          <div class="wc-compact-row" [class.is-local]="clock.isLocal" [class.is-daytime]="clock.isDaytime" [class.is-nighttime]="!clock.isDaytime">
+            <div class="wc-compact-main">
+              <div class="wc-compact-city-wrap">
+                <span class="wc-compact-flag">{{ clock.flag }}</span>
+                <span class="wc-compact-city">{{ clock.city }}</span>
+                <span class="wc-compact-tz-abbr">{{ clock.tzAbbr }}</span>
+                @if (clock.isLocal) {
+                  <span class="wc-badge wc-badge-local wc-badge-sm">Your Time</span>
+                }
+              </div>
+              <div class="wc-compact-meta">
+                <span class="wc-compact-date">{{ clock.date }}</span>
+                <span class="wc-compact-offset">{{ clock.offset }}</span>
+                @if (!clock.isLocal) {
+                  <span class="wc-compact-relative">{{ clock.relativeOffset }}</span>
+                }
+                <span class="wc-compact-day">{{ clock.dayLabel }}</span>
+              </div>
+            </div>
+            <div class="wc-compact-time-area">
+              <span class="wc-compact-time">{{ clock.time }}</span>
+              <span class="world-clock-daynight wc-compact-daynight" role="img" [class.is-day]="clock.isDaytime" [class.is-night]="!clock.isDaytime" [attr.aria-label]="clock.isDaytime ? 'Daytime' : 'Nighttime'">
+                <mat-icon>{{ clock.isDaytime ? 'wb_sunny' : 'nights_stay' }}</mat-icon>
+              </span>
+              <div class="wc-compact-badges">
+                @if (clock.isWorkingHours) {
+                  <span class="wc-badge wc-badge-working wc-badge-sm">
+                    <mat-icon>work</mat-icon><span>Working</span>
+                  </span>
+                } @else {
+                  <span class="wc-badge wc-badge-off wc-badge-sm">
+                    <mat-icon>bedtime</mat-icon><span>Off</span>
+                  </span>
+                }
+                @if (!clock.isLocal) {
+                  <span class="wc-badge wc-badge-overlap wc-badge-sm" role="img" [class.is-empty]="clock.businessOverlap === 0" [title]="clock.businessOverlapLabel" [attr.aria-label]="clock.businessOverlapLabel">
+                    <span class="wc-overlap-bar wc-overlap-bar-sm" [style.width.%]="clock.businessOverlap"></span>
+                    @if (clock.businessOverlap === 0) { <span>0h</span> }
+                  </span>
+                }
+              </div>
+            </div>
+            <div class="wc-city-actions wc-compact-actions">
+              <button type="button" class="wc-city-open" (click)="openWorldClockCityPopup(clock.zone)" [attr.aria-label]="'Open ' + clock.city + ' clock popup'" [title]="'Open ' + clock.city + ' clock popup'">
+                <mat-icon>open_in_new</mat-icon>
               </button>
+              @if (clock.zone !== 'local') {
+                <button type="button" class="wc-btn-remove wc-compact-remove" (click)="removeWorldClock(clock.zone)" [attr.aria-label]="'Remove ' + clock.city + ' from world clock'" title="Remove city">
+                  <mat-icon>close</mat-icon>
+                </button>
+              }
+            </div>
+          </div>
+        }
+      </div>
+    }
+
+    <!-- Widget View -->
+    @if (worldClockViewMode() === 'widget') {
+      <div class="wc-widget-view" aria-label="World clock widget preview" aria-live="off">
+        @for (clock of worldClockCards(); track clock.zone) {
+          <article class="wc-widget-clock" [class.is-local]="clock.isLocal" [class.is-daytime]="clock.isDaytime" [class.is-nighttime]="!clock.isDaytime" [attr.aria-label]="clock.city + ', ' + clock.time + ', ' + clock.tzAbbr">
+            <div class="wc-widget-heading">
+              <span class="wc-widget-city-line">
+                <span class="wc-widget-flag" aria-hidden="true">{{ clock.flag }}</span>
+                <span class="wc-widget-city">{{ clock.city }}</span>
+              </span>
+              @if (clock.isLocal) {
+                <span class="wc-badge wc-badge-local wc-badge-sm">Your time</span>
+              } @else {
+                <span class="wc-widget-abbr">{{ clock.tzAbbr }}</span>
+              }
+              <button type="button" class="wc-city-open" (click)="openWorldClockCityPopup(clock.zone)" [attr.aria-label]="'Open ' + clock.city + ' clock popup'" [title]="'Open ' + clock.city + ' clock popup'">
+                <mat-icon>open_in_new</mat-icon>
+              </button>
+            </div>
+            <strong class="wc-widget-time">{{ clock.time }}</strong>
+            <div class="wc-widget-footer">
+              <span>{{ clock.dayLabel }}</span>
+              <span class="wc-widget-offset">{{ clock.offset }}</span>
+            </div>
+          </article>
+        }
+      </div>
+    }
+
+    <!-- Timeline View -->
+    @if (worldClockViewMode() === 'timeline') {
+      <div class="world-clock-timeline" aria-live="off" (pointermove)="previewTimelineTime($event)" (pointerleave)="clearTimelinePreview()" (click)="selectTimelineTime($event)">
+        <div class="wc-timeline-header">
+          <div class="wc-timeline-reference">
+            <span>{{ timelineReferenceLabel() }}</span>
+            @if (selectedTimelineMinutes() !== null) {
+              <span class="wc-timeline-selection-summary">Selected {{ selectedTimelineLabel() }}</span>
+              <button type="button" class="wc-timeline-clear" (click)="clearTimelineSelection()" aria-label="Clear selected timeline time">Clear</button>
             }
           </div>
-          <strong class="world-clock-time">{{ clock.time }}</strong>
-          <div class="world-clock-meta"><span>{{ clock.date }}</span><span>{{ clock.offset }}</span></div>
-          <span class="world-clock-day">{{ clock.dayLabel }}</span>
-        </section>
-      }
-    </div>
+          <div class="wc-timeline-axis" role="slider" tabindex="0" aria-label="Select a local time to compare across cities" aria-valuemin="0" [attr.aria-valuemax]="timelineSelectionMax" [attr.aria-valuenow]="timelineSelectionValue()" [attr.aria-valuetext]="selectedTimelineLabel() || 'No time selected'" title="Hover to preview, click to select, or use arrow keys" (keydown)="onTimelineSelectionKeydown($event)">
+            @for (h of timelineHoursFull(); track h) {
+              <span class="wc-timeline-hour" [class.is-start]="h === 0" [class.is-end]="h === 24" [style.left.%]="(h / 24) * 100">{{ h === 0 ? '00' : h === 24 ? '24' : h < 10 ? '0' + h : h }}</span>
+            }
+            <div class="wc-timeline-now-marker" [style.left.%]="localTimePercent(nowMs())" [attr.aria-label]="'Current reference time: ' + formatZoneTime(nowMs(), 'local')">
+              <span class="wc-timeline-now-line"></span>
+              <span class="wc-timeline-now-label">Now</span>
+            </div>
+            @if (timelineSelectionPercent() !== null) {
+              <div class="wc-timeline-selected-marker" [style.left.%]="timelineSelectionPercent()" aria-hidden="true"></div>
+            }
+            @if (timelineHoverPercent() !== null) {
+              <div class="wc-timeline-hover-marker" [style.left.%]="timelineHoverPercent()" aria-hidden="true"></div>
+            }
+            @if (timelineHoverPercent() !== null || timelineSelectionPercent() !== null) {
+              <span class="wc-timeline-time-tooltip" [class.is-preview]="timelineHoverPercent() !== null" [style.left.%]="timelineHoverPercent() !== null ? timelineHoverLabelPercent() : timelineSelectionLabelPercent()">
+                <span>{{ timelineHoverPercent() !== null ? 'Preview' : 'Selected' }}</span>
+                <strong>{{ timelineHoverPercent() !== null ? timelineHoverLabel() : selectedTimelineLabel() }}</strong>
+              </span>
+            }
+          </div>
+          <div class="wc-timeline-header-status"></div>
+        </div>
+        <div class="wc-timeline-rows">
+          @for (clock of worldClockCards(); track clock.zone) {
+            <div class="wc-timeline-row" [class.is-local]="clock.isLocal" [class.is-daytime]="clock.isDaytime" [class.is-nighttime]="!clock.isDaytime">
+              <div class="wc-timeline-label">
+                <div class="wc-timeline-city-wrap">
+                  <span class="wc-timeline-flag">{{ clock.flag }}</span>
+                  <span class="wc-timeline-city">{{ clock.city }}</span>
+                  <span class="wc-timeline-tz-abbr">{{ clock.tzAbbr }}</span>
+                  @if (clock.isLocal) {
+                    <span class="wc-badge wc-badge-local wc-badge-sm">Your Time</span>
+                  }
+                  <button type="button" class="wc-city-open wc-timeline-city-open" (click)="openWorldClockCityPopup(clock.zone)" [attr.aria-label]="'Open ' + clock.city + ' clock popup'" [title]="'Open ' + clock.city + ' clock popup'">
+                    <mat-icon>open_in_new</mat-icon>
+                  </button>
+                </div>
+                <div class="wc-timeline-meta">
+                  <strong class="wc-timeline-time">{{ clock.timelineTime }}</strong>
+                  <span class="wc-timeline-day">{{ clock.dayLabel }}</span>
+                </div>
+                <div class="wc-timeline-details">
+                  <span class="wc-timeline-date">{{ clock.date }}</span>
+                  <span class="wc-timeline-offset">{{ clock.offset }}</span>
+                  @if (!clock.isLocal) {
+                    <span class="wc-timeline-relative">{{ clock.relativeOffset }}</span>
+                  }
+                </div>
+                @if (clock.selectedTime) {
+                  <div class="wc-timeline-selected-time" [title]="'Time in ' + clock.city + ' when it is ' + selectedTimelineLabel() + ' locally'">
+                    <span>At {{ selectedTimelineLabel() }} local</span>
+                    <strong>{{ clock.selectedTime }} {{ clock.tzAbbr }}</strong>
+                  </div>
+                }
+              </div>
+              <div class="wc-timeline-track" role="img" [attr.aria-label]="clock.city + ' workday on ' + timelineReferenceLabel() + '. ' + clock.businessOverlapLabel">
+                @for (segment of clock.workSegments; track $index) {
+                  <div class="wc-timeline-segment wc-work" [style.left.%]="(segment.start / 24) * 100" [style.width.%]="((segment.end - segment.start) / 24) * 100"></div>
+                }
+                @for (segment of clock.overlapSegments; track $index) {
+                  <span class="wc-timeline-overlay" [style.left.%]="(segment.start / 24) * 100" [style.width.%]="((segment.end - segment.start) / 24) * 100" [attr.aria-label]="clock.businessOverlapLabel"></span>
+                }
+                <div class="wc-timeline-row-now" [style.left.%]="localTimePercent(nowMs())" [attr.aria-label]="'Current reference time: ' + formatZoneTime(nowMs(), 'local')"></div>
+              </div>
+              <div class="wc-timeline-status">
+                @if (clock.isWorkingHours) {
+                  <span class="wc-badge wc-badge-working wc-badge-sm">
+                    <mat-icon>work</mat-icon><span>Working</span>
+                  </span>
+                } @else {
+                  <span class="wc-badge wc-badge-off wc-badge-sm">
+                    <mat-icon>bedtime</mat-icon><span>Off</span>
+                  </span>
+                }
+              </div>
+            </div>
+          }
+          @if (timelineHoverPercent() !== null) {
+            <div class="wc-timeline-row-hover" [style.--wc-timeline-column-position]="timelineHoverPercent() + '%'" [style.--wc-timeline-label-position]="timelineHoverLabelPercent() + '%'" aria-hidden="true">
+              <span class="wc-timeline-column-band"></span>
+            </div>
+          }
+          @if (timelineSelectionPercent() !== null) {
+            <div class="wc-timeline-row-selected" [style.--wc-timeline-column-position]="timelineSelectionPercent() + '%'" [style.--wc-timeline-label-position]="timelineSelectionLabelPercent() + '%'" aria-hidden="true">
+              <span class="wc-timeline-column-band"></span>
+            </div>
+          }
+        </div>
+        <div class="wc-timeline-legend">
+          <span class="wc-legend-item" data-label="Work"><span class="wc-legend-color wc-work"></span><span>Working hours</span></span>
+          <span class="wc-legend-item" data-label="Off"><span class="wc-legend-color wc-night"></span><span>Off hours</span></span>
+          <span class="wc-legend-item" data-label="Overlap"><span class="wc-legend-color wc-overlay"></span><span>Shared work hours</span></span>
+          <span class="wc-legend-item" data-label="Now"><span class="wc-legend-color wc-now"></span><span>Current time</span></span>
+        </div>
+      </div>
+    }
+
   </mat-card>
+
+  @if (worldClockWidgetPopupOpen()) {
+    <div class="wc-widget-backdrop" (click)="closeWorldClockWidgetPopup()" (keydown.escape)="closeWorldClockWidgetPopup()">
+      <section class="wc-widget-dialog" role="dialog" aria-modal="true" aria-labelledby="wc-widget-dialog-title" (click)="$event.stopPropagation()">
+        <header class="wc-widget-dialog-header">
+          <div>
+            <h2 id="wc-widget-dialog-title">World Clock Widget</h2>
+            <p>Live city times · {{ use24HourClock() ? '24-hour' : 'AM/PM' }} format</p>
+          </div>
+          <button type="button" class="wc-widget-dialog-close" (click)="closeWorldClockWidgetPopup()" aria-label="Close world clock widget popup" autofocus>
+            <mat-icon>close</mat-icon>
+          </button>
+        </header>
+        <div class="wc-widget-view wc-widget-dialog-grid" aria-live="off">
+          @for (clock of worldClockCards(); track clock.zone) {
+            <article class="wc-widget-clock" [class.is-local]="clock.isLocal" [class.is-daytime]="clock.isDaytime" [class.is-nighttime]="!clock.isDaytime" [attr.aria-label]="clock.city + ', ' + clock.time + ', ' + clock.tzAbbr">
+              <div class="wc-widget-heading">
+                <span class="wc-widget-city-line">
+                  <span class="wc-widget-flag" aria-hidden="true">{{ clock.flag }}</span>
+                  <span class="wc-widget-city">{{ clock.city }}</span>
+                </span>
+                @if (clock.isLocal) {
+                  <span class="wc-badge wc-badge-local wc-badge-sm">Your time</span>
+                } @else {
+                  <span class="wc-widget-abbr">{{ clock.tzAbbr }}</span>
+                }
+              </div>
+              <strong class="wc-widget-time">{{ clock.time }}</strong>
+              <div class="wc-widget-footer">
+                <span>{{ clock.dayLabel }}</span>
+                <span class="wc-widget-offset">{{ clock.offset }}</span>
+              </div>
+            </article>
+          }
+        </div>
+      </section>
+    </div>
+  }
+
+  @if (worldClockCityPopup(); as clock) {
+    <div class="wc-widget-backdrop wc-city-popup-backdrop" (click)="closeWorldClockCityPopup()" (keydown.escape)="closeWorldClockCityPopup()">
+      <section class="wc-city-dialog" role="dialog" aria-modal="true" [attr.aria-labelledby]="'wc-city-dialog-title-' + clock.zone" (click)="$event.stopPropagation()">
+        <header class="wc-widget-dialog-header">
+          <div>
+            <h2 [id]="'wc-city-dialog-title-' + clock.zone"><span aria-hidden="true">{{ clock.flag }}</span> {{ clock.city }}</h2>
+            <p>{{ clock.isLocal ? 'Your local timezone' : clock.zone }} · {{ clock.tzAbbr }}</p>
+          </div>
+          <button type="button" class="wc-widget-dialog-close" (click)="closeWorldClockCityPopup()" [attr.aria-label]="'Close ' + clock.city + ' clock popup'" autofocus>
+            <mat-icon>close</mat-icon>
+          </button>
+        </header>
+        <div class="wc-city-dialog-content" [class.is-daytime]="clock.isDaytime" [class.is-nighttime]="!clock.isDaytime">
+          <div class="wc-city-dialog-time-row">
+            <strong class="wc-city-dialog-time">{{ clock.time }}</strong>
+            <span class="world-clock-daynight" [class.is-day]="clock.isDaytime" [class.is-night]="!clock.isDaytime" role="img" [attr.aria-label]="clock.isDaytime ? 'Daytime' : 'Nighttime'">
+              <mat-icon>{{ clock.isDaytime ? 'wb_sunny' : 'nights_stay' }}</mat-icon>
+            </span>
+          </div>
+          <div class="wc-city-dialog-meta">
+            <span>{{ clock.dayLabel }} · {{ clock.date }}</span>
+            <span class="world-clock-offset">{{ clock.offset }}</span>
+            @if (!clock.isLocal) { <span>{{ clock.relativeOffset }}</span> }
+          </div>
+          <div class="wc-city-dialog-status">
+            @if (clock.isWorkingHours) {
+              <span class="wc-badge wc-badge-working wc-badge-sm"><mat-icon>work</mat-icon><span>Working hours</span></span>
+            } @else {
+              <span class="wc-badge wc-badge-off wc-badge-sm"><mat-icon>bedtime</mat-icon><span>Off hours</span></span>
+            }
+            @if (!clock.isLocal) {
+              <span class="wc-badge wc-badge-overlap wc-badge-sm" [class.is-empty]="clock.businessOverlap === 0" [title]="clock.businessOverlapLabel" [attr.aria-label]="clock.businessOverlapLabel">
+                <span class="wc-overlap-bar wc-overlap-bar-sm" [style.width.%]="clock.businessOverlap"></span>
+                @if (clock.businessOverlap === 0) { <span>0h overlap</span> }
+              </span>
+            }
+          </div>
+        </div>
+      </section>
+    </div>
+  }
 
   <div class="io-row">
     <mat-card class="tool-card">
