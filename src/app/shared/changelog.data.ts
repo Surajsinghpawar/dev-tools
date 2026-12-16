@@ -7,6 +7,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    version: '1.9.5',
+    date: '2026-12-17',
+    title: 'Timestamp Converter World Clock Polish',
+    highlights: [
+      'Added more city choices, a compact widget view, per-city popup details, and subtle day/night clock accents that respect reduced-motion preferences.',
+      'Improved world clock overlap details with compact duration labels and clearer explanations for shared work hours.',
+      'Stabilized timeline hover previews so time popups stay aligned while moving between tracks.',
+    ],
+  },
+  {
     version: '1.9.0',
     date: '2026-12-16',
     title: 'Validation Rule Designer, JSON Review & SQL Output Clarity',
