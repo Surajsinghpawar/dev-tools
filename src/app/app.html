@@ -21,7 +21,10 @@
       <button type="button" class="app-version" style="cursor:pointer;font-family:inherit" [attr.title]="versionSummary() + ' · Click for changelog & feedback'" (click)="openChangelog()">v{{ version }}</button>
       @if (activeToolLabel(); as activeTool) {
         <span class="top-crumb" aria-hidden="true">/</span>
-        <span class="top-active-tool" [attr.title]="activeTool">{{ activeTool }}</span>
+        <span class="top-active-tool" [attr.title]="activeTool">
+          <mat-icon aria-hidden="true">widgets</mat-icon>
+          {{ activeTool }}
+        </span>
       }
     </span>
     <a class="cmd-trigger top-hub-link" routerLink="/tools" routerLinkActive="active" title="Browse all tools by category">
@@ -425,7 +428,11 @@
       <aside id="tool-sidebar" class="sidebar" [class.mobile-open]="sidebarOpen()" [class.collapsed]="sidebarCollapsed()" [class.compact]="sidebarCompact()" aria-label="Tool navigation">
       <div class="sidebar-top-sticky">
         <div class="sidebar-header">
-          <span class="sidebar-heading">TOOLS ({{ totalToolsCount() }})</span>
+          <div class="sidebar-title-wrap">
+            <span class="sidebar-heading">TOOL LIBRARY</span>
+            <span class="sidebar-subheading">Browse your workspace</span>
+          </div>
+          <span class="sidebar-tool-count" [attr.aria-label]="totalToolsCount() + ' tools available'">{{ totalToolsCount() }}</span>
           <div class="sidebar-header-actions">
             <button mat-icon-button class="sidebar-density-btn"
               [attr.aria-label]="allGroupsExpanded() ? 'Collapse all tool groups' : 'Expand all tool groups'"
