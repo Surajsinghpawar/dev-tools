@@ -582,6 +582,20 @@ export function computeElementBBox(el: SvgEditorElement): SvgBBox {
       box = { x: num('x'), y: num('y') - fs * 0.85, width: txtLen * fs * 0.58, height: fs * 1.15 };
       break;
     }
+    case 'g': {
+      if (el.rawInner) {
+        const parsed = parseSvgForEditor(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">${el.rawInner}</svg>`);
+        const boxes = parsed.elements.map(computeElementBBox);
+        if (boxes.length > 0) {
+          const minX = Math.min(...boxes.map(item => item.x));
+          const minY = Math.min(...boxes.map(item => item.y));
+          const maxX = Math.max(...boxes.map(item => item.x + item.width));
+          const maxY = Math.max(...boxes.map(item => item.y + item.height));
+          box = { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+        } else box = { x: 0, y: 0, width: 20, height: 20 };
+      } else box = { x: 0, y: 0, width: 20, height: 20 };
+      break;
+    }
     case 'path':
       box = computePathBBox(el.attrs['d'] ?? '');
       break;
@@ -589,6 +603,24 @@ export function computeElementBBox(el: SvgEditorElement): SvgBBox {
       box = { x: 4, y: 4, width: 40, height: 40 };
   }
 
+  const rotate = /rotate\(\s*([-+]?(?:\d*\.\d+|\d+\.?))(?:[ ,]+([-+]?\d*\.?\d+)[ ,]+([-+]?\d*\.?\d+))?\s*\)/.exec(el.attrs['transform'] ?? '');
+  if (rotate) {
+    const angle = (Number(rotate[1]) * Math.PI) / 180;
+    const cx = rotate[2] === undefined ? box.x + box.width / 2 : Number(rotate[2]);
+    const cy = rotate[3] === undefined ? box.y + box.height / 2 : Number(rotate[3]);
+    const points = [
+      [box.x, box.y], [box.x + box.width, box.y],
+      [box.x, box.y + box.height], [box.x + box.width, box.y + box.height],
+    ].map(([x, y]) => ({
+      x: cx + (x - cx) * Math.cos(angle) - (y - cy) * Math.sin(angle),
+      y: cy + (x - cx) * Math.sin(angle) + (y - cy) * Math.cos(angle),
+    }));
+    const minX = Math.min(...points.map(p => p.x));
+    const minY = Math.min(...points.map(p => p.y));
+    const maxX = Math.max(...points.map(p => p.x));
+    const maxY = Math.max(...points.map(p => p.y));
+    box = { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+  }
   return { x: box.x + tx, y: box.y + ty, width: box.width, height: box.height };
 }
 
@@ -640,6 +672,19 @@ export function translateElement(el: SvgEditorElement, dx: number, dy: number): 
     }
   }
   return { ...el, attrs };
+}
+
+export function rotateElementTo(el: SvgEditorElement, degrees: number): SvgEditorElement {
+  const box = computeElementBBox(el);
+  const cx = roundCoord(box.x + box.width / 2);
+  const cy = roundCoord(box.y + box.height / 2);
+  const existing = el.attrs['transform'] ?? '';
+  const rest = existing.replace(/rotate\([^)]*\)/g, '').trim();
+  const rotation = degrees % 360 === 0 ? '' : `rotate(${roundCoord(degrees)} ${cx} ${cy})`;
+  return {
+    ...el,
+    attrs: { ...el.attrs, transform: [rest, rotation].filter(Boolean).join(' ') },
+  };
 }
 
 export function resizeElementToBBox(el: SvgEditorElement, newBox: SvgBBox): SvgEditorElement {

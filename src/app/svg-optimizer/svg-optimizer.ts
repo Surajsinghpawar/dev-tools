@@ -27,6 +27,7 @@ import {
   EDITOR_ARTBOARD_PRESETS,
   parseSvgForEditor,
   ResizeHandle,
+  rotateElementTo,
   resizeElementToBBox,
   serializeEditorDocument,
   SvgBBox,
@@ -79,6 +80,7 @@ interface DragSession {
   curX: number;
   curY: number;
   origEl?: SvgEditorElement;
+  origEls?: SvgEditorElement[];
   origBox?: SvgBBox;
   handle?: ResizeHandle;
   freePoints?: { x: number; y: number }[];
@@ -129,9 +131,14 @@ export class SvgOptimizerTool implements OnInit {
   // Visual SVG Editor state
   readonly drawTool = signal<SvgDrawTool>('select');
   readonly selectedElId = signal<string | null>(null);
+  readonly selectedElIds = signal<string[]>([]);
   readonly editorSnap = signal<number>(2);
   readonly showEditorGrid = signal<boolean>(true);
   readonly editorZoom = signal<number>(1);
+  readonly editorImportError = signal('');
+  readonly editorDraftAvailable = signal(false);
+  readonly editorLayerSearch = signal('');
+  readonly renamingLayerId = signal<string | null>(null);
   readonly defaultFill = signal<string>('#6366f1');
   readonly defaultStroke = signal<string>('#0f172a');
   readonly defaultStrokeWidth = signal<number>(2);
@@ -143,6 +150,7 @@ export class SvgOptimizerTool implements OnInit {
   readonly dragPreviewBox = signal<SvgBBox | null>(null);
   readonly freehandPreviewD = signal<string>('');
   private dragSession: DragSession | null = null;
+  private editorDraftTimer: ReturnType<typeof setTimeout> | null = null;
   private nextShapeSeq = 100;
 
   readonly pngSizes = [16, 32, 64, 128, 512];
@@ -224,14 +232,87 @@ export class SvgOptimizerTool implements OnInit {
     if (!id) return null;
     return this.editorDoc().elements.find(el => el.id === id) ?? null;
   });
+  readonly selectedElements = computed(() => {
+    const ids = new Set(this.selectedElIds());
+    return this.editorDoc().elements.filter(el => ids.has(el.id));
+  });
 
   readonly selectedBox = computed(() => {
-    const el = this.selectedElement();
-    return el ? computeElementBBox(el) : null;
+    const boxes = this.editorDoc().elements.filter(el => this.selectedElIds().includes(el.id)).map(computeElementBBox);
+    if (boxes.length === 0) {
+      const el = this.selectedElement();
+      return el ? computeElementBBox(el) : null;
+    }
+    const x = Math.min(...boxes.map(box => box.x));
+    const y = Math.min(...boxes.map(box => box.y));
+    const right = Math.max(...boxes.map(box => box.x + box.width));
+    const bottom = Math.max(...boxes.map(box => box.y + box.height));
+    return { x, y, width: right - x, height: bottom - y };
+  });
+  readonly selectedRotation = computed(() => {
+    const transform = this.selectedElement()?.attrs['transform'] ?? '';
+    const match = /rotate\(\s*([-+]?\d*\.?\d+)/.exec(transform);
+    return match ? Number(match[1]) : 0;
   });
 
   readonly canUndo = computed(() => this.undoStack().length > 0);
   readonly canRedo = computed(() => this.redoStack().length > 0);
+
+  isEditorSelected(id: string): boolean {
+    return this.selectedElIds().includes(id) || this.selectedElId() === id;
+  }
+
+  selectEditorElement(id: string | null, additive = false): void {
+    if (id === null) {
+      this.selectEditorElement(null);
+      this.selectedElIds.set([]);
+      return;
+    }
+    const current = this.selectedElIds();
+    const next = additive
+      ? current.includes(id) ? current.filter(item => item !== id) : [...current, id]
+      : [id];
+    this.selectedElIds.set(next);
+    this.selectedElId.set(next.at(-1) ?? null);
+  }
+
+  groupSelected(): void {
+    const chosen = this.selectedElements();
+    if (chosen.length < 2) return;
+    const doc = this.editorDoc();
+    const ordered = doc.elements.filter(el => chosen.some(item => item.id === el.id));
+    const wrapper = serializeEditorDocument({ ...doc, rawDefs: '', elements: ordered });
+    const rawInner = wrapper.replace(/^<svg\b[^>]*>\s*/, '').replace(/\s*<\/svg>\s*$/, '');
+    const id = `g-${this.nextShapeSeq++}`;
+    const group: SvgEditorElement = {
+      id, tag: 'g', label: `Group ${this.nextShapeSeq - 1}`,
+      attrs: { id, 'data-name': `Group ${this.nextShapeSeq - 1}`, transform: 'translate(0, 0)' },
+      rawInner, visible: ordered.some(el => el.visible),
+    };
+    const first = Math.min(...ordered.map(el => doc.elements.findIndex(item => item.id === el.id)));
+    const insertion = doc.elements.slice(0, first).filter(el => !chosen.some(item => item.id === el.id)).length;
+    const elements = doc.elements.filter(el => !chosen.some(item => item.id === el.id));
+    elements.splice(insertion, 0, group);
+    this.commitEditorDoc({ ...doc, elements }, true);
+    this.selectEditorElement(group.id);
+  }
+
+  ungroupSelected(): void {
+    const group = this.selectedElement();
+    if (!group || group.tag !== 'g' || !group.rawInner) return;
+    const doc = this.editorDoc();
+    const parsed = parseSvgForEditor(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${doc.viewBox.x} ${doc.viewBox.y} ${doc.viewBox.width} ${doc.viewBox.height}">${group.rawInner}</svg>`);
+    const match = /translate\(\s*([-+]?\d*\.?\d+)(?:[ ,]+([-+]?\d*\.?\d+))?\s*\)/.exec(group.attrs['transform'] ?? '');
+    const dx = match ? Number(match[1]) : 0;
+    const dy = match ? Number(match[2] ?? 0) : 0;
+    const children = parsed.elements.map(el => translateElement(el, dx, dy));
+    const index = doc.elements.findIndex(el => el.id === group.id);
+    const elements = doc.elements.filter(el => el.id !== group.id);
+    elements.splice(Math.max(0, index), 0, ...children);
+    this.commitEditorDoc({ ...doc, elements }, true);
+    this.selectedElIds.set(children.map(el => el.id));
+    this.selectedElId.set(children.at(-1)?.id ?? null);
+  }
 
   readonly codegenSnippet = computed(() => {
     const opt = this.res().data;
@@ -347,6 +428,9 @@ export class SvgOptimizerTool implements OnInit {
   );
 
   ngOnInit(): void {
+    if (typeof localStorage !== 'undefined') {
+      this.editorDraftAvailable.set(Boolean(localStorage.getItem('dev-tools.svg-editor.draft.v1')));
+    }
     const initMode = this.route?.snapshot.data?.['initialMode'] ?? this.route?.snapshot.queryParamMap?.get('mode');
     const handed = this.handoff.consume('svg-optimizer') ?? this.handoff.consume('svg-editor');
     if (initMode === 'editor') {
@@ -385,7 +469,7 @@ export class SvgOptimizerTool implements OnInit {
 
   loadSample(kind: 'shield' | 'figma' | 'xss' | 'blank' = 'shield'): void {
     this.colorMap.set({});
-    this.selectedElId.set(null);
+    this.selectEditorElement(null);
     if (kind === 'figma') this.svgInput.set(BLOATED_FIGMA_SVG);
     else if (kind === 'xss') this.svgInput.set(UNSAFE_XSS_SVG);
     else if (kind === 'blank') this.svgInput.set(BLANK_SVG_DOC_TEMPLATE);
@@ -469,6 +553,58 @@ export class SvgOptimizerTool implements OnInit {
   private commitEditorDoc(doc: SvgEditorDocument, pushHistory = true): void {
     if (pushHistory) this.pushUndoSnapshot();
     this.svgInput.set(serializeEditorDocument(doc));
+    this.scheduleEditorDraftSave();
+  }
+
+  private scheduleEditorDraftSave(): void {
+    if (typeof localStorage === 'undefined') return;
+    if (this.editorDraftTimer) clearTimeout(this.editorDraftTimer);
+    this.editorDraftTimer = setTimeout(() => {
+      try {
+        localStorage.setItem('dev-tools.svg-editor.draft.v1', this.svgInput());
+        this.editorDraftAvailable.set(true);
+      } catch {
+        // Keep editing available if browser storage is blocked or full.
+      }
+    }, 350);
+  }
+
+  restoreEditorDraft(): void {
+    if (typeof localStorage === 'undefined') return;
+    let draft: string | null = null;
+    try { draft = localStorage.getItem('dev-tools.svg-editor.draft.v1'); } catch { return; }
+    if (!draft) return;
+    try {
+      parseSvgForEditor(draft);
+      this.pushUndoSnapshot();
+      this.svgInput.set(draft);
+      this.selectEditorElement(null);
+      this.mode.set('editor');
+      this.editorImportError.set('');
+    } catch {
+      this.editorImportError.set('The saved SVG draft is invalid and could not be restored.');
+    }
+  }
+
+  discardEditorDraft(): void {
+    try { if (typeof localStorage !== 'undefined') localStorage.removeItem('dev-tools.svg-editor.draft.v1'); } catch { /* Storage may be unavailable. */ }
+    this.editorDraftAvailable.set(false);
+  }
+
+  filteredEditorLayers(): SvgEditorElement[] {
+    const query = this.editorLayerSearch().trim().toLowerCase();
+    return this.editorDoc().elements.filter(el => !query || el.label.toLowerCase().includes(query) || el.tag.toLowerCase().includes(query));
+  }
+
+  renameLayer(id: string, label: string): void {
+    const trimmed = label.trim();
+    this.renamingLayerId.set(null);
+    if (!trimmed) return;
+    const doc = this.editorDoc();
+    this.commitEditorDoc({
+      ...doc,
+      elements: doc.elements.map(el => el.id === id ? { ...el, label: trimmed, attrs: { ...el.attrs, 'data-name': trimmed } } : el),
+    }, true);
   }
 
   undoEditor(): void {
@@ -478,6 +614,7 @@ export class SvgOptimizerTool implements OnInit {
     this.redoStack.update(r => [...r, this.svgInput()]);
     this.undoStack.set(stack.slice(0, -1));
     this.svgInput.set(prev);
+    this.scheduleEditorDraftSave();
   }
 
   redoEditor(): void {
@@ -487,6 +624,7 @@ export class SvgOptimizerTool implements OnInit {
     this.undoStack.update(u => [...u, this.svgInput()]);
     this.redoStack.set(stack.slice(0, -1));
     this.svgInput.set(next);
+    this.scheduleEditorDraftSave();
   }
 
   private toSvgCoords(ev: PointerEvent): { x: number; y: number } {
@@ -511,7 +649,7 @@ export class SvgOptimizerTool implements OnInit {
     const pt = this.toSvgCoords(ev);
     const tool = this.drawTool();
     if (tool === 'select') {
-      this.selectedElId.set(null);
+      this.selectEditorElement(null);
       return;
     }
     if (tool === 'path') {
@@ -526,9 +664,12 @@ export class SvgOptimizerTool implements OnInit {
   onElementPointerDown(ev: PointerEvent, el: SvgEditorElement): void {
     if (this.drawTool() !== 'select' || ev.button !== 0) return;
     ev.stopPropagation();
-    this.selectedElId.set(el.id);
+    if (ev.shiftKey) this.selectEditorElement(el.id, true);
+    else if (!this.isEditorSelected(el.id)) this.selectEditorElement(el.id);
+    if (!this.isEditorSelected(el.id)) return;
     const pt = this.toSvgCoords(ev);
     this.pushUndoSnapshot();
+    const moving = this.selectedElements();
     this.dragSession = {
       kind: 'move',
       startX: pt.x,
@@ -536,6 +677,7 @@ export class SvgOptimizerTool implements OnInit {
       curX: pt.x,
       curY: pt.y,
       origEl: { ...el, attrs: { ...el.attrs } },
+      origEls: moving.map(item => ({ ...item, attrs: { ...item.attrs } })),
     };
   }
 
@@ -569,10 +711,11 @@ export class SvgOptimizerTool implements OnInit {
     if (sess.kind === 'move' && sess.origEl) {
       const dx = pt.x - sess.startX;
       const dy = pt.y - sess.startY;
-      const moved = translateElement(sess.origEl, dx, dy);
+      const originals = sess.origEls?.length ? sess.origEls : [sess.origEl];
+      const moved = originals.map(item => translateElement(item, dx, dy));
       const doc = this.editorDoc();
       this.commitEditorDoc(
-        { ...doc, elements: doc.elements.map(e => (e.id === moved.id ? moved : e)) },
+        { ...doc, elements: doc.elements.map(e => moved.find(item => item.id === e.id) ?? e) },
         false
       );
     } else if (sess.kind === 'resize' && sess.origEl && sess.origBox && sess.handle) {
@@ -636,7 +779,7 @@ export class SvgOptimizerTool implements OnInit {
       );
       const doc = this.editorDoc();
       this.commitEditorDoc({ ...doc, elements: [...doc.elements, created] }, true);
-      this.selectedElId.set(created.id);
+      this.selectEditorElement(created.id);
       this.drawTool.set('select');
     } else if (sess.kind === 'freehand') {
       const d = this.freehandPreviewD();
@@ -658,7 +801,7 @@ export class SvgOptimizerTool implements OnInit {
         };
         const doc = this.editorDoc();
         this.commitEditorDoc({ ...doc, elements: [...doc.elements, pathEl] }, true);
-        this.selectedElId.set(pathEl.id);
+        this.selectEditorElement(pathEl.id);
       }
       this.drawTool.set('select');
     }
@@ -684,6 +827,12 @@ export class SvgOptimizerTool implements OnInit {
     if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'd') {
       ev.preventDefault();
       this.duplicateSelected();
+      return;
+    }
+    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'g') {
+      ev.preventDefault();
+      if (ev.shiftKey) this.ungroupSelected();
+      else this.groupSelected();
       return;
     }
 
@@ -728,17 +877,18 @@ export class SvgOptimizerTool implements OnInit {
     );
     const doc = this.editorDoc();
     this.commitEditorDoc({ ...doc, elements: [...doc.elements, created] }, true);
-    this.selectedElId.set(created.id);
+    this.selectEditorElement(created.id);
     this.drawTool.set('select');
   }
 
   nudgeSelected(dx: number, dy: number): void {
-    const el = this.selectedElement();
-    if (!el) return;
-    const moved = translateElement(el, dx, dy);
+    const selected = this.selectedElements();
+    const originals = selected.length > 0 ? selected : [this.selectedElement()].filter(Boolean) as SvgEditorElement[];
+    if (originals.length === 0) return;
+    const moved = originals.map(el => translateElement(el, dx, dy));
     const doc = this.editorDoc();
     this.commitEditorDoc(
-      { ...doc, elements: doc.elements.map(e => (e.id === el.id ? moved : e)) },
+      { ...doc, elements: doc.elements.map(e => moved.find(item => item.id === e.id) ?? e) },
       true
     );
   }
@@ -769,11 +919,83 @@ export class SvgOptimizerTool implements OnInit {
     );
   }
 
+  setSelectedRotation(degrees: number): void {
+    const el = this.selectedElement();
+    if (!el || !Number.isFinite(degrees)) return;
+    const rotated = rotateElementTo(el, degrees);
+    const doc = this.editorDoc();
+    this.commitEditorDoc({ ...doc, elements: doc.elements.map(item => item.id === el.id ? rotated : item) }, true);
+  }
+
+  rotateSelectionBy(delta: number): void {
+    const selected = this.selectedElements();
+    if (selected.length === 0) {
+      const el = this.selectedElement();
+      if (el) this.setSelectedRotation(this.selectedRotation() + delta);
+      return;
+    }
+    const doc = this.editorDoc();
+    const updated = selected.map(el => {
+      const match = /rotate\(\s*([-+]?\d*\.?\d+)/.exec(el.attrs['transform'] ?? '');
+      return rotateElementTo(el, (match ? Number(match[1]) : 0) + delta);
+    });
+    this.commitEditorDoc({ ...doc, elements: doc.elements.map(el => updated.find(item => item.id === el.id) ?? el) }, true);
+  }
+
   updateArtboardViewBox(width: number, height: number): void {
     const doc = this.editorDoc();
     const w = Math.max(8, Math.round(width || doc.viewBox.width));
     const h = Math.max(8, Math.round(height || doc.viewBox.height));
     this.commitEditorDoc({ ...doc, viewBox: { ...doc.viewBox, width: w, height: h } }, true);
+  }
+
+  async importEditorFile(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    await this.openEditorFile(file);
+  }
+
+  async onEditorDrop(event: DragEvent): Promise<void> {
+    event.preventDefault();
+    const file = event.dataTransfer?.files?.[0];
+    if (!file) return;
+    await this.openEditorFile(file);
+  }
+
+  private async openEditorFile(file: File): Promise<void> {
+    try {
+      const svg = await file.text();
+      parseSvgForEditor(svg);
+      this.pushUndoSnapshot();
+      this.svgInput.set(svg);
+      this.scheduleEditorDraftSave();
+      this.selectedElId.set(null);
+      this.editorImportError.set('');
+    } catch (error) {
+      this.editorImportError.set(error instanceof Error ? error.message : 'Could not read this SVG file.');
+    }
+  }
+
+  fitArtboardToArtwork(): void {
+    const doc = this.editorDoc();
+    const boxes = doc.elements.filter(el => el.visible).map(computeElementBBox);
+    if (boxes.length === 0) return;
+    const minX = Math.min(...boxes.map(box => box.x));
+    const minY = Math.min(...boxes.map(box => box.y));
+    const maxX = Math.max(...boxes.map(box => box.x + box.width));
+    const maxY = Math.max(...boxes.map(box => box.y + box.height));
+    const margin = Math.max(2, Math.max(maxX - minX, maxY - minY) * 0.08);
+    const x = Number((minX - margin).toFixed(2));
+    const y = Number((minY - margin).toFixed(2));
+    const width = Math.max(8, Number((maxX - minX + margin * 2).toFixed(2)));
+    const height = Math.max(8, Number((maxY - minY + margin * 2).toFixed(2)));
+    this.commitEditorDoc({ ...doc, viewBox: { x, y, width, height } }, true);
+  }
+
+  adjustEditorZoom(delta: -0.25 | 0.25): void {
+    this.editorZoom.update(zoom => Math.min(2.5, Math.max(0.5, Number((zoom + delta).toFixed(2)))));
   }
 
   toggleLayerVisibility(id: string): void {
@@ -796,36 +1018,38 @@ export class SvgOptimizerTool implements OnInit {
   }
 
   duplicateSelected(): void {
-    const el = this.selectedElement();
-    if (!el) return;
-    const shifted = translateElement(el, 6, 6);
-    const newId = `${el.tag}-${this.nextShapeSeq++}`;
-    const clone: SvgEditorElement = {
-      ...shifted,
-      id: newId,
-      label: `${el.label} copy`,
-      attrs: { ...shifted.attrs, id: newId },
-    };
+    const selected = this.selectedElements();
+    const originals = selected.length > 0 ? selected : [this.selectedElement()].filter(Boolean) as SvgEditorElement[];
+    if (originals.length === 0) return;
+    const clones = originals.map(el => {
+      const shifted = translateElement(el, 6, 6);
+      const newId = `${el.tag}-${this.nextShapeSeq++}`;
+      return { ...shifted, id: newId, label: `${el.label} copy`, attrs: { ...shifted.attrs, id: newId } };
+    });
     const doc = this.editorDoc();
-    this.commitEditorDoc({ ...doc, elements: [...doc.elements, clone] }, true);
-    this.selectedElId.set(newId);
+    this.commitEditorDoc({ ...doc, elements: [...doc.elements, ...clones] }, true);
+    this.selectedElIds.set(clones.map(el => el.id));
+    this.selectedElId.set(clones.at(-1)?.id ?? null);
   }
 
   deleteSelected(idOverride?: string): void {
-    const targetId = idOverride ?? this.selectedElId();
-    if (!targetId) return;
-    const keepSelectedId = this.selectedElId() && this.selectedElId() !== targetId ? this.selectedElId() : null;
+    const targets = idOverride ? [idOverride] : this.selectedElIds().length > 0 ? this.selectedElIds() : [this.selectedElId()].filter(Boolean) as string[];
+    if (targets.length === 0) return;
+    const currentPrimary = this.selectedElId();
+    const keepSelectedId = currentPrimary && !targets.includes(currentPrimary) ? currentPrimary : null;
     const doc = this.editorDoc();
     this.commitEditorDoc(
       {
         ...doc,
         elements: doc.elements
-          .filter(e => e.id !== targetId)
+          .filter(e => !targets.includes(e.id))
           .map(e => (keepSelectedId && e.id === keepSelectedId ? { ...e, attrs: { ...e.attrs, id: e.id } } : e)),
       },
       true
     );
-    if (this.selectedElId() === targetId) this.selectedElId.set(null);
+    const remaining = this.selectedElIds().filter(id => !targets.includes(id));
+    this.selectedElIds.set(remaining);
+    if (!keepSelectedId) this.selectedElId.set(remaining.at(-1) ?? null);
   }
 
   optimizeAndOpenStudio(): void {
@@ -847,6 +1071,15 @@ export class SvgOptimizerTool implements OnInit {
   downloadEditorSvg(): void {
     const xml = this.res().data?.optimized ?? serializeEditorDocument(this.editorDoc());
     downloadTextFile('edited.svg', xml, 'image/svg+xml;charset=utf-8');
+  }
+
+  downloadSelectedSvg(): void {
+    const selected = this.selectedElements();
+    const elements = selected.length > 0 ? selected : [this.selectedElement()].filter(Boolean) as SvgEditorElement[];
+    if (elements.length === 0) return;
+    const doc = this.editorDoc();
+    const xml = serializeEditorDocument({ ...doc, elements });
+    downloadTextFile('svg-selection.svg', xml, 'image/svg+xml;charset=utf-8');
   }
 
   alignSelected(action: 'center-x' | 'center-y' | 'front' | 'back'): void {
@@ -893,12 +1126,12 @@ export class SvgOptimizerTool implements OnInit {
     );
     const doc = this.editorDoc();
     this.commitEditorDoc({ ...doc, elements: [...doc.elements, created] }, true);
-    this.selectedElId.set(created.id);
+    this.selectEditorElement(created.id);
     this.drawTool.set('select');
   }
 
   openElementContextMenu(ev: MouseEvent, el: SvgEditorElement): void {
-    this.selectedElId.set(el.id);
+    this.selectEditorElement(el.id);
     const doc = this.editorDoc();
     const idx = doc.elements.findIndex(e => e.id === el.id);
     const swatchItems: ContextMenuItem[] = [

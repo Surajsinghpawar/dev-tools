@@ -371,6 +371,15 @@
         </div>
 
         <div class="svg-editor-actions">
+          <input #editorFilePicker type="file" accept=".svg,image/svg+xml" hidden (change)="importEditorFile($event)" />
+          <button type="button" class="svg-chip" (click)="editorFilePicker.click()">
+            <mat-icon>upload_file</mat-icon> Open SVG
+          </button>
+          @if (editorDraftAvailable()) {
+            <button type="button" class="svg-chip" title="Recover the last autosaved SVG draft" (click)="restoreEditorDraft()">
+              <mat-icon>history</mat-icon> Restore draft
+            </button>
+          }
           <button type="button" class="svg-chip" [disabled]="!canUndo()" title="Undo (Ctrl+Z)" (click)="undoEditor()">
             <mat-icon>undo</mat-icon> Undo
           </button>
@@ -409,6 +418,15 @@
         <div class="svg-editor-canvas-col">
           <div class="svg-editor-subbar">
             <span>Drag shapes to move, drag corners to resize, or pick a shape tool and drag on canvas. Keys: Arrows nudge, Del delete, Ctrl+Z undo.</span>
+            <div class="svg-editor-view-actions" role="group" aria-label="Artboard view controls">
+              <button type="button" class="svg-chip" title="Fit artboard to visible artwork" (click)="fitArtboardToArtwork()">
+                <mat-icon>fit_screen</mat-icon> Fit artwork
+              </button>
+              <button type="button" class="svg-chip" aria-label="Zoom out" [disabled]="editorZoom() <= 0.5" (click)="adjustEditorZoom(-0.25)">−</button>
+              <span class="svg-zoom-value">{{ editorZoom() * 100 }}%</span>
+              <button type="button" class="svg-chip" aria-label="Zoom in" [disabled]="editorZoom() >= 2.5" (click)="adjustEditorZoom(0.25)">+</button>
+              <button type="button" class="svg-chip" title="Reset zoom" (click)="editorZoom.set(1)">Reset</button>
+            </div>
             <div class="svg-seg" role="group" aria-label="Editor background">
               <button type="button" [class.active]="canvasBg() === 'checker'" (click)="canvasBg.set('checker')">Checker</button>
               <button type="button" [class.active]="canvasBg() === 'dark'" (click)="canvasBg.set('dark')">Dark</button>
@@ -416,10 +434,12 @@
             </div>
           </div>
 
-          <div class="svg-editor-stage" [class]="'svg-editor-stage bg-' + canvasBg()">
+          <div class="svg-editor-stage" [class]="'svg-editor-stage bg-' + canvasBg()" (dragover)="$event.preventDefault()" (drop)="onEditorDrop($event)">
             <div
               class="svg-artboard"
-              [style.aspectRatio]="editorDoc().viewBox.width + ' / ' + editorDoc().viewBox.height">
+              [style.aspectRatio]="editorDoc().viewBox.width + ' / ' + editorDoc().viewBox.height"
+              [style.width.px]="340 * editorZoom()"
+              [style.maxHeight.px]="340 * editorZoom()">
               <img [src]="editorPreviewDataUri()" alt="Live SVG editor artboard" class="svg-artboard-img" />
               <svg
                 #editorOverlay
@@ -447,7 +467,7 @@
                   @if (item.el.visible) {
                     <rect
                       class="svg-hitbox"
-                      [class.selected]="selectedElId() === item.el.id"
+                      [class.selected]="isEditorSelected(item.el.id)"
                       [attr.x]="item.box.x"
                       [attr.y]="item.box.y"
                       [attr.width]="item.box.width"
@@ -467,11 +487,13 @@
                     [attr.height]="sb.height"
                     fill="none"
                     pointer-events="none" />
-                  @let hs = editorDoc().viewBox.width * 0.025;
-                  <rect class="svg-handle nw" [attr.x]="sb.x - hs" [attr.y]="sb.y - hs" [attr.width]="hs * 2" [attr.height]="hs * 2" (pointerdown)="onHandlePointerDown($event, 'nw')" />
-                  <rect class="svg-handle ne" [attr.x]="sb.x + sb.width - hs" [attr.y]="sb.y - hs" [attr.width]="hs * 2" [attr.height]="hs * 2" (pointerdown)="onHandlePointerDown($event, 'ne')" />
-                  <rect class="svg-handle sw" [attr.x]="sb.x - hs" [attr.y]="sb.y + sb.height - hs" [attr.width]="hs * 2" [attr.height]="hs * 2" (pointerdown)="onHandlePointerDown($event, 'sw')" />
-                  <rect class="svg-handle se" [attr.x]="sb.x + sb.width - hs" [attr.y]="sb.y + sb.height - hs" [attr.width]="hs * 2" [attr.height]="hs * 2" (pointerdown)="onHandlePointerDown($event, 'se')" />
+                  @if (selectedElIds().length <= 1) {
+                    @let hs = editorDoc().viewBox.width * 0.025;
+                    <rect class="svg-handle nw" [attr.x]="sb.x - hs" [attr.y]="sb.y - hs" [attr.width]="hs * 2" [attr.height]="hs * 2" (pointerdown)="onHandlePointerDown($event, 'nw')" />
+                    <rect class="svg-handle ne" [attr.x]="sb.x + sb.width - hs" [attr.y]="sb.y - hs" [attr.width]="hs * 2" [attr.height]="hs * 2" (pointerdown)="onHandlePointerDown($event, 'ne')" />
+                    <rect class="svg-handle sw" [attr.x]="sb.x - hs" [attr.y]="sb.y + sb.height - hs" [attr.width]="hs * 2" [attr.height]="hs * 2" (pointerdown)="onHandlePointerDown($event, 'sw')" />
+                    <rect class="svg-handle se" [attr.x]="sb.x + sb.width - hs" [attr.y]="sb.y + sb.height - hs" [attr.width]="hs * 2" [attr.height]="hs * 2" (pointerdown)="onHandlePointerDown($event, 'se')" />
+                  }
                 }
 
                 @if (dragPreviewBox(); as pb) {
@@ -491,6 +513,12 @@
               </svg>
             </div>
           </div>
+
+          @if (editorImportError()) {
+            <div class="svg-editor-import-error" role="alert">
+              <mat-icon>error_outline</mat-icon>{{ editorImportError() }}
+            </div>
+          }
 
           <div class="svg-quick-insert">
             <span class="svg-section-title">Quick Insert:</span>
@@ -534,6 +562,14 @@
 
             @if (selectedElement(); as sel) {
               <div class="svg-prop-grid">
+                <div class="svg-prop-row svg-transform-controls">
+                  <label class="svg-prop"><span>Rotate °</span><input type="number" step="1" class="text-input" [value]="selectedRotation()" (change)="setSelectedRotation(+$any($event.target).value)" /></label>
+                  <div class="svg-transform-buttons">
+                    <button type="button" class="svg-chip" aria-label="Rotate counterclockwise 15 degrees" (click)="rotateSelectionBy(-15)">↶ 15°</button>
+                    <button type="button" class="svg-chip" aria-label="Rotate clockwise 15 degrees" (click)="rotateSelectionBy(15)">↷ 15°</button>
+                  </div>
+                  <button type="button" class="svg-chip" (click)="downloadSelectedSvg()"><mat-icon>download</mat-icon> Export selection</button>
+                </div>
                 <div class="svg-prop">
                   <span>Fill</span>
                   <div class="svg-color-input-row">
@@ -642,6 +678,11 @@
                     <label class="svg-prop"><span>Text</span><input type="text" class="text-input" [value]="sel.textContent ?? ''" (input)="updateSelectedText($any($event.target).value)" /></label>
                     <label class="svg-prop"><span>Font Size</span><input type="number" min="6" class="text-input" [value]="sel.attrs['font-size'] ?? '16'" (input)="updateSelectedAttr('font-size', $any($event.target).value)" /></label>
                   </div>
+                  <div class="svg-prop-row">
+                    <label class="svg-prop"><span>Font Family</span><input type="text" class="text-input" [value]="sel.attrs['font-family'] ?? 'sans-serif'" (change)="updateSelectedAttr('font-family', $any($event.target).value)" /></label>
+                    <label class="svg-prop"><span>Weight</span><select class="text-input" [value]="sel.attrs['font-weight'] ?? '400'" (change)="updateSelectedAttr('font-weight', $any($event.target).value)"><option value="400">Regular</option><option value="500">Medium</option><option value="600">Semibold</option><option value="700">Bold</option></select></label>
+                    <label class="svg-prop"><span>Alignment</span><select class="text-input" [value]="sel.attrs['text-anchor'] ?? 'start'" (change)="updateSelectedAttr('text-anchor', $any($event.target).value)"><option value="start">Start</option><option value="middle">Center</option><option value="end">End</option></select></label>
+                  </div>
                 } @else if (sel.tag === 'path') {
                   <label class="svg-prop">
                     <span>Path Data (d)</span>
@@ -689,25 +730,37 @@
             <div class="svg-section-head">
               <span class="svg-section-title">Layers ({{ editorDoc().elements.length }})</span>
               @if (selectedElId()) {
-                <button type="button" class="svg-chip" (click)="selectedElId.set(null)">Artboard</button>
+                <button type="button" class="svg-chip" (click)="selectEditorElement(null)">Artboard</button>
+              }
+              @if (selectedElIds().length > 1) {
+                <span class="svg-section-title">{{ selectedElIds().length }} selected</span>
+                <button type="button" class="svg-chip" (click)="groupSelected()">Group</button>
+              } @else if (selectedElement()?.tag === 'g') {
+                <button type="button" class="svg-chip" (click)="ungroupSelected()">Ungroup</button>
               }
             </div>
             <div class="svg-layers-list">
-              @for (el of editorDoc().elements; track el.id; let idx = $index) {
+              <input type="search" class="text-input svg-layer-search" aria-label="Search layers" placeholder="Search layers…" [value]="editorLayerSearch()" (input)="editorLayerSearch.set($any($event.target).value)" />
+              @for (el of filteredEditorLayers(); track el.id) {
                 <div
                   class="svg-layer-row"
-                  [class.selected]="selectedElId() === el.id"
+                  [class.selected]="isEditorSelected(el.id)"
                   [class.hidden-layer]="!el.visible"
                   (contextmenu)="openElementContextMenu($event, el)">
-                  <button type="button" class="svg-layer-select" [title]="el.label" (click)="selectedElId.set(el.id)">
-                    <span class="svg-layer-tag">&lt;{{ el.tag }}&gt;</span>
-                    <span class="svg-layer-name" [title]="el.label">{{ el.label }}</span>
-                  </button>
+                  @if (renamingLayerId() === el.id) {
+                    <input #layerNameInput type="text" class="text-input svg-layer-name-input" [value]="el.label" [attr.aria-label]="'Rename ' + el.label" (keydown.enter)="renameLayer(el.id, layerNameInput.value)" (keydown.escape)="renamingLayerId.set(null)" />
+                  } @else {
+                    <button type="button" class="svg-layer-select" [title]="el.label" (click)="selectEditorElement(el.id, $event.shiftKey)">
+                      <span class="svg-layer-tag">&lt;{{ el.tag }}&gt;</span>
+                      <span class="svg-layer-name" [title]="el.label">{{ el.label }}</span>
+                    </button>
+                  }
                   <div class="svg-layer-actions">
-                    <button type="button" class="svg-chip" [attr.aria-label]="'Move ' + el.label + ' down'" [disabled]="idx === 0" (click)="moveLayer(idx, -1)">
+                    <button type="button" class="svg-chip" [attr.aria-label]="'Rename ' + el.label" (click)="renamingLayerId.set(el.id)"><mat-icon>edit</mat-icon></button>
+                    <button type="button" class="svg-chip" [attr.aria-label]="'Move ' + el.label + ' down'" [disabled]="editorDoc().elements.indexOf(el) === 0" (click)="moveLayer(editorDoc().elements.indexOf(el), -1)">
                       <mat-icon>arrow_upward</mat-icon>
                     </button>
-                    <button type="button" class="svg-chip" [attr.aria-label]="'Move ' + el.label + ' up'" [disabled]="idx === editorDoc().elements.length - 1" (click)="moveLayer(idx, 1)">
+                    <button type="button" class="svg-chip" [attr.aria-label]="'Move ' + el.label + ' up'" [disabled]="editorDoc().elements.indexOf(el) === editorDoc().elements.length - 1" (click)="moveLayer(editorDoc().elements.indexOf(el), 1)">
                       <mat-icon>arrow_downward</mat-icon>
                     </button>
                     <button type="button" class="svg-chip" [attr.aria-label]="(el.visible ? 'Hide ' : 'Show ') + el.label" (click)="toggleLayerVisibility(el.id)">

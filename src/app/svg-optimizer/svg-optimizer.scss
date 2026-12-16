@@ -276,9 +276,36 @@
   justify-content: space-between;
 }
 
+.svg-editor-view-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.svg-zoom-value {
+  min-width: 42px;
+  color: var(--dt-text-muted);
+  font-size: var(--dt-font-xs);
+  text-align: center;
+}
+
+.svg-editor-import-error {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--dt-danger-border, var(--dt-border));
+  border-radius: var(--dt-radius-sm);
+  background: var(--dt-danger-bg, #fff1f0);
+  color: var(--dt-danger, #b42318);
+  font-size: var(--dt-font-xs);
+}
+
 .svg-editor-stage {
   min-height: 360px;
   padding: 20px;
+  overflow: auto;
   user-select: none;
   touch-action: none;
 }
@@ -287,6 +314,7 @@
   position: relative;
   width: min(340px, 100%);
   max-height: 340px;
+  flex: 0 0 auto;
   border: 1px solid var(--dt-border-strong);
   box-shadow: var(--dt-shadow-md);
   background: transparent;
@@ -353,6 +381,8 @@
 }
 
 .svg-prop-grid { gap: 8px; }
+.svg-transform-controls { align-items: end; }
+.svg-transform-buttons { display: flex; gap: 4px; }
 
 .svg-prop-row {
   display: grid;
@@ -382,6 +412,9 @@
   max-height: 260px;
   overflow-y: auto;
 }
+
+.svg-layer-search { width: 100%; }
+.svg-layer-name-input { flex: 1; min-width: 0; }
 
 .svg-layer-row {
   display: flex;

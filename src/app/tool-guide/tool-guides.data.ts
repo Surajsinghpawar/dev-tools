@@ -350,12 +350,13 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
     category: 'Utilities',
     title: 'Unix Timestamp Converter',
     icon: 'schedule',
-    summary: 'Live Unix epoch clock and two-way converter between seconds/ms/µs/ns timestamps and ISO / local dates.',
+    summary: 'Live Unix epoch clock, multi-city world clock, and two-way converter between seconds/ms/µs/ns timestamps and ISO / local dates.',
     howToUse: [
       'Paste a Unix epoch number on the left (unit auto-detects or override s/ms/µs/ns).',
-      'Or enter an ISO date / pick a local date-time on the right to get exact Unix seconds and milliseconds.'
+      'Or enter an ISO date / pick a local date-time on the right to get exact Unix seconds and milliseconds.',
+      'Use World Clock to compare cities; add or remove cities as needed.'
     ],
-    formats: ['Auto s/ms/µs/ns', 'ISO 8601 UTC', 'Local Time', 'Relative Time'],
+    formats: ['Auto s/ms/µs/ns', 'ISO 8601 UTC', 'Local Time', 'World Clock', 'Relative Time'],
     tip: 'Click Fill Inputs with Now to snapshot the live epoch into both converters.'
   },
   uuid: {
