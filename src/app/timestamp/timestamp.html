@@ -105,6 +105,9 @@
         <button type="button" class="dt-btn-secondary wc-popup-open" (click)="openWorldClockWidgetPopup()" aria-haspopup="dialog" aria-label="Open world clock widget in a popup" title="Open widget popup">
           <mat-icon>open_in_new</mat-icon><span>Pop out</span>
         </button>
+        <button type="button" class="dt-btn-secondary wc-schedule-toggle" (click)="toggleWorkSchedule()" [attr.aria-expanded]="workScheduleOpen()" aria-controls="wc-work-schedule">
+          <mat-icon>schedule</mat-icon><span>Work hours</span>
+        </button>
         <div class="world-clock-add">
           <label class="sr-only" for="world-clock-zone">Add a city to the world clock</label>
           <select id="world-clock-zone" class="tz-select" [value]="worldClockSelection()" (change)="onWorldClockSelection($event)">
@@ -123,6 +126,47 @@
         </div>
       </div>
     </div>
+
+    @if (workScheduleOpen()) {
+      <section id="wc-work-schedule" class="wc-work-schedule" aria-label="World clock work schedule settings">
+        <div class="wc-work-schedule-heading">
+          <div>
+            <strong>Your work schedule</strong>
+            <span>Used for working badges and shared-hours overlap.</span>
+          </div>
+          <span class="wc-work-schedule-summary">{{ workScheduleSummary() }}</span>
+        </div>
+        <div class="wc-work-schedule-controls">
+          <div class="wc-schedule-presets" role="group" aria-label="Work schedule presets">
+            <button type="button" class="wc-schedule-preset" [class.is-selected]="workSchedulePreset() === 'standard'" [attr.aria-pressed]="workSchedulePreset() === 'standard'" (click)="applyWorkSchedulePreset('standard')">Standard</button>
+            <button type="button" class="wc-schedule-preset" [class.is-selected]="workSchedulePreset() === 'night'" [attr.aria-pressed]="workSchedulePreset() === 'night'" (click)="applyWorkSchedulePreset('night')">Night shift</button>
+            @if (workSchedulePreset() === 'custom') {
+              <span class="wc-schedule-custom-label">Custom</span>
+            }
+          </div>
+          <label class="wc-schedule-time">
+            <span>Start</span>
+            <input type="time" [value]="workdayStart()" (change)="updateWorkdayTime('start', $event)" aria-label="Workday start time">
+          </label>
+          <label class="wc-schedule-time">
+            <span>End</span>
+            <input type="time" [value]="workdayEnd()" (change)="updateWorkdayTime('end', $event)" aria-label="Workday end time">
+          </label>
+          <fieldset class="wc-workday-picker">
+            <legend>Workdays</legend>
+            @for (day of workdayOptions; track day.value) {
+              <button type="button" [class.is-selected]="workdays().includes(day.value)" [attr.aria-pressed]="workdays().includes(day.value)" [attr.aria-label]="'Toggle ' + (day.value === 0 ? 'Sunday' : day.value === 1 ? 'Monday' : day.value === 2 ? 'Tuesday' : day.value === 3 ? 'Wednesday' : day.value === 4 ? 'Thursday' : day.value === 5 ? 'Friday' : 'Saturday')" (click)="toggleWorkday(day.value)">{{ day.label }}</button>
+            }
+          </fieldset>
+          <button type="button" class="dt-btn-secondary wc-schedule-reset" (click)="resetWorkSchedule()" [disabled]="workSchedulePreset() === 'standard'" title="Reset to weekdays, 9:00 AM to 5:00 PM">
+            <mat-icon>restart_alt</mat-icon><span>Reset</span>
+          </button>
+        </div>
+        @if (!workScheduleValid()) {
+          <p class="wc-work-schedule-error" role="status">Choose at least one workday and different start and end times.</p>
+        }
+      </section>
+    }
 
     <!-- Card View (Default / List View) -->
     @if (worldClockViewMode() === 'cards') {

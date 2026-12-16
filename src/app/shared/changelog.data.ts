@@ -9,11 +9,13 @@ export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
     version: '1.9.5',
     date: '2026-12-17',
-    title: 'Timestamp Converter World Clock Polish',
+    title: 'World Clock, SQL Schema Picker & Startup Polish',
     highlights: [
-      'Added more city choices, a compact widget view, per-city popup details, and subtle day/night clock accents that respect reduced-motion preferences.',
-      'Improved world clock overlap details with compact duration labels and clearer explanations for shared work hours.',
-      'Stabilized timeline hover previews so time popups stay aligned while moving between tracks.',
+      'Added configurable World Clock work schedules with standard and night-shift presets, selectable weekdays, saved settings, and schedule-aware working-hours and shared-overlap calculations, including overnight shifts.',
+      'Expanded World Clock city choices and added compact/timeline views, per-city detail and widget popups, country flags, timezone badges, and reduced-motion-aware day/night accents.',
+      'Refined the 24-hour timeline with labeled intervals, grid lines, work-hour and overlap overlays, a current-time marker, and stable hover previews.',
+      'Replaced the SQL Playground’s always-visible schema chips with a collapsible, searchable table/column browser while preserving click-to-insert and Ctrl+Space IntelliSense.',
+      'Deferred the active route host and shared editor helpers to reduce initial JavaScript bundle size and clear the configured bundle budget warning.',
     ],
   },
   {

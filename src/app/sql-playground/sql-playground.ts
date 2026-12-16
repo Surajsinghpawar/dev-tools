@@ -49,6 +49,7 @@ export class SqlPlaygroundTool implements OnInit {
   readonly mountTableName = signal('dataset');
   readonly mountRawData = signal('');
   readonly mountError = signal('');
+  readonly schemaPickerQuery = signal('');
 
   readonly activeResult = computed(() => this.batchResult().lastResult);
 
@@ -75,6 +76,23 @@ export class SqlPlaygroundTool implements OnInit {
     }));
     return mergeCompletionTables(this.sqlInput(), mapped);
   });
+
+  readonly filteredSchemaTables = computed(() => {
+    const query = this.schemaPickerQuery().trim().toLowerCase();
+    return this.schemaContextTables()
+      .map(table => {
+        if (!query || table.name.toLowerCase().includes(query)) return table;
+        return {
+          ...table,
+          columns: table.columns.filter(column => column.name.toLowerCase().includes(query)),
+        };
+      })
+      .filter(table => !query || table.name.toLowerCase().includes(query) || table.columns.length > 0);
+  });
+
+  readonly schemaColumnCount = computed(() =>
+    this.schemaContextTables().reduce((total, table) => total + table.columns.length, 0)
+  );
 
   readonly sqlLintMarkers = computed(() => this.monacoLoader.computeSqlLintMarkers(this.sqlInput()));
 
@@ -146,6 +164,10 @@ export class SqlPlaygroundTool implements OnInit {
       const next = cur ? `${cur}${cur.endsWith(' ') || cur.endsWith('\n') || cur.endsWith('.') ? '' : ' '}${text}` : text;
       this.onSqlChange(next);
     }
+  }
+
+  onSchemaPickerQuery(event: Event): void {
+    this.schemaPickerQuery.set((event.target as HTMLInputElement).value);
   }
 
   onSqlChange(val: string): void {

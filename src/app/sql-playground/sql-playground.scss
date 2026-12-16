@@ -300,35 +300,93 @@
   line-height: 1.6;
 }
 
-.sp-intellisense-bar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 7px 10px;
+.sp-schema-picker {
   border-top: 1px solid var(--dt-border);
   background: var(--dt-surface-header);
   font-size: var(--dt-font-xs);
 }
 
-.sp-intel-tag {
-  display: inline-flex;
+.sp-schema-summary {
+  display: flex;
+  min-height: 34px;
   align-items: center;
-  gap: 4px;
+  gap: 7px;
+  padding: 5px 10px;
   color: var(--dt-accent-text);
-  font-weight: 700;
+  cursor: pointer;
+  font-weight: 650;
+  list-style: none;
 
-  mat-icon {
-    font-size: 14px;
-    width: 14px;
-    height: 14px;
+  &::-webkit-details-marker { display: none; }
+
+  &:focus-visible {
+    outline: 2px solid var(--dt-accent-border);
+    outline-offset: -2px;
   }
+
+  mat-icon { width: 15px; height: 15px; font-size: 15px; }
+}
+
+.sp-schema-count,
+.sp-schema-hint {
+  color: var(--dt-text-muted);
+  font-weight: 500;
+}
+
+.sp-schema-hint { margin-left: auto; }
+
+.sp-schema-browser {
+  padding: 8px 10px 10px;
+  border-top: 1px solid var(--dt-border);
+}
+
+.sp-schema-search {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 420px;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--dt-border);
+  border-radius: var(--dt-radius-sm);
+  background: var(--dt-surface);
+  color: var(--dt-text-muted);
+
+  mat-icon { width: 15px; height: 15px; font-size: 15px; }
+
+  input {
+    width: 100%;
+    min-width: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--dt-text);
+    font: inherit;
+  }
+}
+
+.sp-schema-results {
+  display: flex;
+  max-height: 176px;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 7px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.sp-schema-empty {
+  padding: 8px 4px;
+  color: var(--dt-text-muted);
 }
 
 .sp-intel-group {
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
+  flex: 0 0 auto;
+  width: fit-content;
+  max-width: 100%;
   gap: 3px;
   padding: 2px 6px;
   border-radius: var(--dt-radius-pill);
@@ -359,6 +417,7 @@
 @media (max-width: 760px) {
   .sp-intel-tbl, .sp-intel-col { min-height: var(--dt-touch-min); padding: 6px 8px; }
   .sp-intel-group { gap: 4px; }
+  .sp-schema-count { display: none; }
 }
 
 .sp-intel-col {

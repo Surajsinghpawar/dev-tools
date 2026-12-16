@@ -1,11 +1,11 @@
 import { Component, computed, DestroyRef, ElementRef, inject, Injector, OnInit, signal, ViewChild } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
-import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
+import { RouteContentComponent } from './route-content/route-content';
 import { filter } from 'rxjs';
 import { APP_BUILD_DATE, APP_VERSION } from './app-version';
-import { LineNumberManagerDirective } from './line-numbers/line-number-manager.directive';
 import { LineNumberSettings } from './line-numbers/line-number-settings';
 import {
   AppPreferencesService,
@@ -21,7 +21,6 @@ import { buildFeedbackIssueUrl, REPO_URL } from './shared/feedback.util';
 import { ContextMenuService } from './shared/context-menu.service';
 import { downloadTextFile } from './shared/download';
 import { FavoritesService, normalizeToolPath } from './shared/favorites';
-import { EditorAssistDirective } from './shared/editor-assist.directive';
 import { ToolActionsService } from './shared/tool-actions.service';
 import { openToolNavContextMenu } from './shared/tool-context-menu';
 import { SidecarBridgeService } from './shared/sidecar-bridge.service';
@@ -44,13 +43,11 @@ import { isValidSidecarMessage, SIDECAR_CHANNEL, SidecarHostId } from './shared/
   selector: 'app-root',
   imports: [
     NgTemplateOutlet,
-    RouterOutlet,
     RouterLink,
     RouterLinkActive,
+    RouteContentComponent,
     MatIconModule,
     MatButtonModule,
-    LineNumberManagerDirective,
-    EditorAssistDirective,
   ],
   templateUrl: './app.html',
   styleUrl: './app.scss'

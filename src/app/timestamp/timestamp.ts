@@ -133,9 +133,9 @@ interface WorldClockCard {
   relativeOffset: string;       // e.g., "+5.5h from local"
   relativeOffsetHours: number;  // numeric for sorting/comparison
   isDaytime: boolean;           // true = day, false = night
-  isWorkingHours: boolean;      // 9am-5pm local time in that zone
+  isWorkingHours: boolean;
   isLocal: boolean;             // highlight user's local timezone
-  businessOverlap: number;      // percentage overlap with user's working hours (9-17)
+  businessOverlap: number;
   businessOverlapShortLabel: string;
   businessOverlapLabel: string; // descriptive label like "5h overlap" or "56% workday overlap"
   workSegments: TimelineSegment[];
@@ -269,6 +269,31 @@ export class TimestampTool implements OnInit {
   readonly worldClockZones = signal<string[]>(['local', 'America/New_York', 'Europe/London', 'Asia/Kolkata', 'Asia/Tokyo']);
   readonly worldClockSelection = signal('');
   readonly worldClockViewMode = signal<WorldClockViewMode>('cards');
+  readonly workScheduleOpen = signal(false);
+  readonly workdayStart = signal('09:00');
+  readonly workdayEnd = signal('17:00');
+  readonly workdays = signal<number[]>([1, 2, 3, 4, 5]);
+  private readonly weekdayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  readonly workdayOptions = [
+    { value: 1, label: 'M' }, { value: 2, label: 'T' }, { value: 3, label: 'W' },
+    { value: 4, label: 'T' }, { value: 5, label: 'F' }, { value: 6, label: 'S' }, { value: 0, label: 'S' },
+  ];
+  readonly workScheduleSummary = computed(() => {
+    const days = this.workdays();
+    const weekdaySet = [1, 2, 3, 4, 5].every(day => days.includes(day)) && days.length === 5;
+    const dayLabel = weekdaySet ? 'Weekdays' : days.length === 7 ? 'Every day'
+      : days.length === 0 ? 'No workdays' : this.workdayOptions.filter(day => days.includes(day.value)).map(day => this.weekdayNames[day.value]).join(', ');
+    return `${dayLabel} · ${this.formatScheduleTime(this.workdayStart())}–${this.formatScheduleTime(this.workdayEnd())}`;
+  });
+  readonly workSchedulePreset = computed<'standard' | 'night' | 'custom'>(() => {
+    const days = this.workdays();
+    const weekdays = [1, 2, 3, 4, 5];
+    const matchesWeekdays = days.length === weekdays.length && weekdays.every(day => days.includes(day));
+    if (matchesWeekdays && this.workdayStart() === '09:00' && this.workdayEnd() === '17:00') return 'standard';
+    if (matchesWeekdays && this.workdayStart() === '22:00' && this.workdayEnd() === '06:00') return 'night';
+    return 'custom';
+  });
+  readonly workScheduleValid = computed(() => this.scheduleStartMinutes() !== this.scheduleEndMinutes() && this.workdays().length > 0);
   readonly worldClockWidgetPopupOpen = signal(false);
   readonly worldClockCityPopupZone = signal<string | null>(null);
   readonly worldClockCityPopup = computed(() => {
@@ -342,15 +367,16 @@ export class TimestampTool implements OnInit {
       const dayDelta = this.dayNumberAt(now, zone) - localDay;
       const hour = this.getHourAt(now, zone);
       const isDaytime = hour >= 6 && hour < 18;
-      const isWorkingHours = hour >= 9 && hour < 17;
+      const isWorkingHours = this.isWithinWorkSchedule(now, zone);
       const isLocal = zone === 'local';
       const tzAbbr = this.getTimeZoneAbbr(now, zone);
       const relativeOffsetHours = isLocal ? 0 : this.getRelativeOffsetHours(now, zone, localOffset);
       const relativeOffset = isLocal ? 'Local time' : this.formatRelativeOffset(relativeOffsetHours);
       const timelineSegments = this.getTimelineSegments(now, zone);
-      const overlapSegments = isLocal ? [{ start: 9, end: 17 }] : timelineSegments.overlapSegments;
+      const overlapSegments = isLocal ? timelineSegments.workSegments : timelineSegments.overlapSegments;
       const overlapHours = overlapSegments.reduce((total, segment) => total + segment.end - segment.start, 0);
-      const businessOverlap = Math.round((overlapHours / 8) * 100);
+      const scheduleDuration = this.scheduleDurationMinutes() / 60;
+      const businessOverlap = scheduleDuration === 0 ? 0 : Math.min(100, Math.round((overlapHours / scheduleDuration) * 100));
       const businessOverlapShortLabel = overlapHours === 0
         ? 'No overlap'
         : `${Number(overlapHours.toFixed(1))}h overlap`;
@@ -466,24 +492,21 @@ export class TimestampTool implements OnInit {
     const targetDate = this.getDatePartsAt(epochMs, zone);
     const localOffset = this.getZoneOffsetMinutesEast(epochMs, 'local');
     const targetOffset = this.getZoneOffsetMinutesEast(epochMs, zone);
-    const cacheKey = [zone, localDate.year, localDate.month, localDate.day, targetDate.year, targetDate.month, targetDate.day, localOffset, targetOffset].join('|');
+    const cacheKey = [zone, localDate.year, localDate.month, localDate.day, targetDate.year, targetDate.month, targetDate.day, localOffset, targetOffset, this.workdayStart(), this.workdayEnd(), this.workdays().join(',')].join('|');
     const cached = this.timelineSegmentsCache.get(cacheKey);
     if (cached) return cached;
 
-    const workSegments: TimelineSegment[] = [];
-    for (let dayShift = -2; dayShift <= 2; dayShift++) {
-      const date = new Date(Date.UTC(targetDate.year, targetDate.month - 1, targetDate.day + dayShift));
-      const startInstant = this.getZonedWallTimeInstant(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate(), 9, zone);
-      const endInstant = this.getZonedWallTimeInstant(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate(), 17, zone);
-      const start = Math.max(0, this.getLocalAxisHour(startInstant, epochMs));
-      const end = Math.min(24, this.getLocalAxisHour(endInstant, epochMs));
-      if (end > start) workSegments.push({ start, end });
-    }
+    const workSegments = this.getScheduleSegmentsForZone(epochMs, zone);
     const overlapSegments: TimelineSegment[] = [];
+    const localSegments = this.getScheduleSegmentsForZone(epochMs, 'local');
     for (const work of workSegments) {
-      const start = Math.max(9, work.start);
-      const end = Math.min(17, work.end);
-      if (end > start) overlapSegments.push({ start, end });
+      // Compare target-city work intervals with the user's local work intervals
+      // on the same reference-day axis, including shifts that cross midnight.
+      for (const local of localSegments) {
+        const start = Math.max(local.start, work.start);
+        const end = Math.min(local.end, work.end);
+        if (end > start) overlapSegments.push({ start, end });
+      }
     }
     const result = { workSegments, overlapSegments };
     if (this.timelineSegmentsCache.size > 128) this.timelineSegmentsCache.clear();
@@ -514,8 +537,8 @@ export class TimestampTool implements OnInit {
     return { year, month, day };
   }
 
-  private getZonedWallTimeInstant(year: number, month: number, day: number, hour: number, zone: string): number {
-    const wallTimeAsUtc = Date.UTC(year, month - 1, day, hour);
+  private getZonedWallTimeInstant(year: number, month: number, day: number, hour: number, zone: string, minute = 0): number {
+    const wallTimeAsUtc = Date.UTC(year, month - 1, day, hour, minute);
     let instant = wallTimeAsUtc;
     // Re-evaluate after applying the offset in case the date is near a DST change.
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -534,9 +557,99 @@ export class TimestampTool implements OnInit {
   private formatBusinessOverlapLabel(isLocal: boolean, overlapHours: number, overlapPct: number): string {
     if (isLocal) return 'Your local workday';
     if (overlapHours === 0) return 'No shared work hours';
-    if (overlapHours === 8) return 'Full workday overlap · 8h';
+    const workdayHours = this.scheduleDurationMinutes() / 60;
+    if (overlapPct >= 100) return `Full workday overlap · ${this.formatHours(workdayHours)}`;
     const hours = Number(overlapHours.toFixed(2));
     return `${hours}h shared workday overlap (${overlapPct}%)`;
+  }
+
+  private scheduleStartMinutes(): number { return this.parseScheduleTime(this.workdayStart()); }
+  private scheduleEndMinutes(): number { return this.parseScheduleTime(this.workdayEnd()); }
+  private scheduleDurationMinutes(): number {
+    const duration = (this.scheduleEndMinutes() - this.scheduleStartMinutes() + 1440) % 1440;
+    return duration;
+  }
+  private parseScheduleTime(value: string): number {
+    const match = value.match(/^(\d{2}):(\d{2})$/);
+    return match ? Number(match[1]) * 60 + Number(match[2]) : 0;
+  }
+  private formatScheduleTime(value: string): string {
+    const [hour = '00', minute = '00'] = value.split(':');
+    const hourNumber = Number(hour);
+    if (this.use24HourClock()) return `${hour}:${minute}`;
+    const suffix = hourNumber >= 12 ? 'PM' : 'AM';
+    return `${hourNumber % 12 || 12}:${minute} ${suffix}`;
+  }
+  private formatHours(hours: number): string { return `${Number(hours.toFixed(2))}h`; }
+  private getScheduleSegmentsForZone(epochMs: number, zone: string): TimelineSegment[] {
+    const targetDate = this.getDatePartsAt(epochMs, zone);
+    const segments: TimelineSegment[] = [];
+    if (!this.workScheduleValid()) return segments;
+    for (let dayShift = -2; dayShift <= 2; dayShift++) {
+      const date = new Date(Date.UTC(targetDate.year, targetDate.month - 1, targetDate.day + dayShift));
+      if (!this.workdays().includes(date.getUTCDay())) continue;
+      const startMinute = this.scheduleStartMinutes();
+      const endMinute = this.scheduleEndMinutes();
+      const endDate = new Date(date.getTime() + (endMinute <= startMinute ? 86_400_000 : 0));
+      const startInstant = this.getZonedWallTimeInstant(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate(), Math.floor(startMinute / 60), zone, startMinute % 60);
+      const endInstant = this.getZonedWallTimeInstant(endDate.getUTCFullYear(), endDate.getUTCMonth() + 1, endDate.getUTCDate(), Math.floor(endMinute / 60), zone, endMinute % 60);
+      const start = Math.max(0, this.getLocalAxisHour(startInstant, epochMs));
+      const end = Math.min(24, this.getLocalAxisHour(endInstant, epochMs));
+      if (end > start) segments.push({ start, end });
+    }
+    return segments;
+  }
+  private isWithinWorkSchedule(epochMs: number, zone: string): boolean {
+    if (!this.workScheduleValid()) return false;
+    const parts = this.getDateTimePartsAt(epochMs, zone);
+    const minuteOfDay = parts.hour * 60 + parts.minute;
+    const weekday = new Date(Date.UTC(parts.year, parts.month - 1, parts.day)).getUTCDay();
+    const start = this.scheduleStartMinutes();
+    const end = this.scheduleEndMinutes();
+    if (end > start) return this.workdays().includes(weekday) && minuteOfDay >= start && minuteOfDay < end;
+    if (minuteOfDay >= start) return this.workdays().includes(weekday);
+    const priorDay = new Date(Date.UTC(parts.year, parts.month - 1, parts.day - 1)).getUTCDay();
+    return minuteOfDay < end && this.workdays().includes(priorDay);
+  }
+  toggleWorkday(day: number): void {
+    this.workdays.update(days => days.includes(day) ? days.filter(value => value !== day) : [...days, day].sort((a, b) => a - b));
+    this.persistWorkSchedule();
+    this.timelineSegmentsCache.clear();
+  }
+  toggleWorkSchedule(): void { this.workScheduleOpen.update(open => !open); }
+  applyWorkSchedulePreset(preset: 'standard' | 'night'): void {
+    const schedule = preset === 'standard'
+      ? { start: '09:00', end: '17:00' }
+      : { start: '22:00', end: '06:00' };
+    this.workdayStart.set(schedule.start);
+    this.workdayEnd.set(schedule.end);
+    this.workdays.set([1, 2, 3, 4, 5]);
+    this.persistWorkSchedule();
+    this.timelineSegmentsCache.clear();
+  }
+  resetWorkSchedule(): void { this.applyWorkSchedulePreset('standard'); }
+  updateWorkdayTime(edge: 'start' | 'end', event: Event): void {
+    const value = (event.target as HTMLInputElement).value;
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(value)) return;
+    (edge === 'start' ? this.workdayStart : this.workdayEnd).set(value);
+    this.persistWorkSchedule();
+    this.timelineSegmentsCache.clear();
+  }
+  private persistWorkSchedule(): void {
+    if (typeof localStorage === 'undefined') return;
+    try {
+      localStorage.setItem('timestamp-world-clock-work-schedule-v1', JSON.stringify({ start: this.workdayStart(), end: this.workdayEnd(), days: this.workdays() }));
+    } catch { /* Storage may be disabled; keep the setting for this session. */ }
+  }
+  private loadWorkSchedule(): void {
+    if (typeof localStorage === 'undefined') return;
+    try {
+      const saved = JSON.parse(localStorage.getItem('timestamp-world-clock-work-schedule-v1') ?? 'null') as { start?: string; end?: string; days?: unknown } | null;
+      if (!saved) return;
+      if (saved.start && /^([01]\d|2[0-3]):[0-5]\d$/.test(saved.start)) this.workdayStart.set(saved.start);
+      if (saved.end && /^([01]\d|2[0-3]):[0-5]\d$/.test(saved.end)) this.workdayEnd.set(saved.end);
+      if (Array.isArray(saved.days)) this.workdays.set([...new Set(saved.days.filter((day): day is number => Number.isInteger(day) && day >= 0 && day <= 6))]);
+    } catch { /* Ignore invalid or unavailable saved settings. */ }
   }
   readonly timelineHoursFull = computed(() => [0, 3, 6, 9, 12, 15, 18, 21, 24]);
 
@@ -669,6 +782,7 @@ export class TimestampTool implements OnInit {
   }
 
   ngOnInit(): void {
+    this.loadWorkSchedule();
     const incoming = this.handoff?.consume('timestamp');
     const sharedState = readShareState<{ tsInput?: string; dateInput?: string; timeZone?: string }>();
     if (sharedState?.timeZone) this.timeZone.set(sharedState.timeZone);

@@ -557,8 +557,10 @@
     </aside>
     }
 
-    <main class="outlet" appLineNumberManager [appEditorAssist]="currentPath()" [class.editor-wrap-on]="wrapEnabled()">
-      <router-outlet />
-    </main>
+    @defer (on immediate) {
+      <app-route-content [toolPath]="currentPath()" [wrapEnabled]="wrapEnabled()" />
+    } @placeholder {
+      <main class="outlet" aria-busy="true"></main>
+    }
   </div>
 </div>

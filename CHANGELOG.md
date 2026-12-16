@@ -7,11 +7,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 ## [1.9.5] - 2026-12-17
 
 ### Added
-- **Timestamp Converter World Clock**: Added more city choices, a compact widget view, per-city popup details, and subtle day/night clock accents that respect reduced-motion preferences.
-- **World Clock overlap details**: Added a compact overlap duration label to city popups while retaining the full shared-work-hours explanation for assistive technology and hover details.
+- **Timestamp Converter World Clock**: Added configurable work schedules with standard and night-shift presets, selectable workdays, saved preferences, and schedule-aware working-hours and overlap calculations.
+- **World Clock views and popouts**: Added more city choices, compact and timeline views, per-city details and widget popups, and subtle day/night clock accents that respect reduced-motion preferences.
+- **SQL Playground schema picker**: Replaced the always-visible table/column chip strip with a collapsible, searchable schema browser, reducing editor clutter for large schemas while retaining click-to-insert and Ctrl+Space IntelliSense.
 
 ### Fixed
-- **World Clock timeline**: Stabilized hover time previews across timeline rows and kept the tooltip aligned while moving between tracks.
+- **World Clock timeline**: Improved timezone-aware work-hour and overlap calculations for custom schedules, including overnight shifts; stabilized hover time previews across timeline rows.
+- **Initial app bundle**: Deferred the active route host and app-wide editor helpers to reduce startup bundle size and remove the configured initial-bundle budget warning.
 
 ## [1.9.0] - 2026-12-16
 

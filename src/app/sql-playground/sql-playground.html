@@ -106,32 +106,35 @@
         (valueChange)="onSqlChange($event)"
         (submitShortcut)="runQuery()" />
       @if (schemaContextTables().length > 0) {
-        <div class="sp-intellisense-bar" aria-label="Schema IntelliSense quick insert">
-          <span class="sp-intel-tag" title="Type u. or table name, or press Ctrl+Space inside editor for SQL IntelliSense">
-            <mat-icon>auto_awesome</mat-icon>
-            <span>IntelliSense</span>
-          </span>
-          @for (tbl of schemaContextTables(); track tbl.name) {
-            <div class="sp-intel-group">
-              <button
-                type="button"
-                class="sp-intel-tbl"
-                (click)="insertSnippet(tbl.name)"
-                [title]="'Insert table ' + tbl.name">
-                {{ tbl.name }}
-              </button>
-              @for (col of tbl.columns; track col.name) {
-                <button
-                  type="button"
-                  class="sp-intel-col"
-                  (click)="insertSnippet(col.name)"
-                  [title]="tbl.name + '.' + col.name + ' (' + col.type + ') — click to insert'">
-                  {{ col.name }}
-                </button>
+        <details class="sp-schema-picker">
+          <summary class="sp-schema-summary">
+            <mat-icon aria-hidden="true">data_object</mat-icon>
+            <span>Insert schema</span>
+            <span class="sp-schema-count">{{ schemaContextTables().length }} tables · {{ schemaColumnCount() }} columns</span>
+            <span class="sp-schema-hint">Click to browse</span>
+          </summary>
+          <div class="sp-schema-browser">
+            <label class="sp-schema-search">
+              <mat-icon aria-hidden="true">search</mat-icon>
+              <input type="search" placeholder="Filter tables and columns…" aria-label="Filter schema tables and columns"
+                [value]="schemaPickerQuery()" (input)="onSchemaPickerQuery($event)" />
+            </label>
+            <div class="sp-schema-results" aria-label="Schema names to insert">
+              @for (tbl of filteredSchemaTables(); track tbl.name) {
+                <div class="sp-intel-group">
+                  <button type="button" class="sp-intel-tbl" (click)="insertSnippet(tbl.name)"
+                    [title]="'Insert table ' + tbl.name">{{ tbl.name }}</button>
+                  @for (col of tbl.columns; track col.name) {
+                    <button type="button" class="sp-intel-col" (click)="insertSnippet(col.name)"
+                      [title]="tbl.name + '.' + col.name + ' (' + col.type + ') — click to insert'">{{ col.name }}</button>
+                  }
+                </div>
+              } @empty {
+                <span class="sp-schema-empty">No matching tables or columns.</span>
               }
             </div>
-          }
-        </div>
+          </div>
+        </details>
       }
     </app-editor-panel>
 
