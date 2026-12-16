@@ -459,8 +459,8 @@
             }
             @if (!clock.isLocal) {
               <span class="wc-badge wc-badge-overlap wc-badge-sm" [class.is-empty]="clock.businessOverlap === 0" [title]="clock.businessOverlapLabel" [attr.aria-label]="clock.businessOverlapLabel">
-                <span class="wc-overlap-bar wc-overlap-bar-sm" [style.width.%]="clock.businessOverlap"></span>
-                @if (clock.businessOverlap === 0) { <span>0h overlap</span> }
+                <span class="wc-overlap-bar wc-overlap-bar-sm" [style.width.%]="clock.businessOverlap" aria-hidden="true"></span>
+                <span>{{ clock.businessOverlapShortLabel }}</span>
               </span>
             }
           </div>

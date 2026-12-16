@@ -136,6 +136,7 @@ interface WorldClockCard {
   isWorkingHours: boolean;      // 9am-5pm local time in that zone
   isLocal: boolean;             // highlight user's local timezone
   businessOverlap: number;      // percentage overlap with user's working hours (9-17)
+  businessOverlapShortLabel: string;
   businessOverlapLabel: string; // descriptive label like "5h overlap" or "56% workday overlap"
   workSegments: TimelineSegment[];
   overlapSegments: TimelineSegment[];
@@ -350,6 +351,9 @@ export class TimestampTool implements OnInit {
       const overlapSegments = isLocal ? [{ start: 9, end: 17 }] : timelineSegments.overlapSegments;
       const overlapHours = overlapSegments.reduce((total, segment) => total + segment.end - segment.start, 0);
       const businessOverlap = Math.round((overlapHours / 8) * 100);
+      const businessOverlapShortLabel = overlapHours === 0
+        ? 'No overlap'
+        : `${Number(overlapHours.toFixed(1))}h overlap`;
       const businessOverlapLabel = this.formatBusinessOverlapLabel(isLocal, overlapHours, businessOverlap);
       const workSegments = timelineSegments.workSegments;
 
@@ -369,6 +373,7 @@ export class TimestampTool implements OnInit {
         isWorkingHours,
         isLocal,
         businessOverlap,
+        businessOverlapShortLabel,
         businessOverlapLabel,
         workSegments,
         overlapSegments: isLocal ? [] : overlapSegments,

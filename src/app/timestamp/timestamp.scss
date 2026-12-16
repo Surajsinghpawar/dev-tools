@@ -550,6 +550,15 @@
 
 .wc-city-dialog-status { margin-top: 18px; }
 
+.wc-city-dialog-status .wc-badge-overlap.wc-badge-sm {
+  width: fit-content;
+  min-width: 0;
+  max-width: 100%;
+  gap: 6px;
+  padding-inline: 8px !important;
+  white-space: nowrap;
+}
+
 @keyframes wc-view-enter {
   from { opacity: 0; transform: translateY(5px); }
   to { opacity: 1; transform: translateY(0); }
