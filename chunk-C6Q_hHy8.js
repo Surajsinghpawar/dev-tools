@@ -1,1 +1,0 @@
-import{a as Me,c as W,d as je,f as ze,i as Le,l as We,n as Ge,o as Ue,r as He,s as Ve,t as Fe,u as _e}from"./chunk-BaaULM56.js";export{Me as optimizeSvg};
