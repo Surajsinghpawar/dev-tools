@@ -112,6 +112,11 @@ export interface DurationDiffSummary {
   direction: string;
 }
 
+interface WorldClockOption {
+  zone: string;
+  city: string;
+}
+
 export function parseFlexibleDateOrEpoch(raw: string): number {
   const trimmed = raw.trim();
   if (!trimmed) throw new Error('Enter both T1 and T2 values');
@@ -187,6 +192,45 @@ export class TimestampTool implements OnInit {
   readonly copiedKey = signal('');
   readonly timeZone = signal('local');
   readonly customTimeZone = signal('Europe/Berlin');
+
+  readonly worldClockOptions: WorldClockOption[] = [
+    { zone: 'local', city: 'Local time' },
+    { zone: 'UTC', city: 'UTC' },
+    { zone: 'America/Los_Angeles', city: 'Los Angeles' },
+    { zone: 'America/Denver', city: 'Denver' },
+    { zone: 'America/Chicago', city: 'Chicago' },
+    { zone: 'America/New_York', city: 'New York' },
+    { zone: 'America/Sao_Paulo', city: 'São Paulo' },
+    { zone: 'Europe/London', city: 'London' },
+    { zone: 'Europe/Berlin', city: 'Berlin' },
+    { zone: 'Africa/Johannesburg', city: 'Johannesburg' },
+    { zone: 'Asia/Dubai', city: 'Dubai' },
+    { zone: 'Asia/Kolkata', city: 'Kolkata' },
+    { zone: 'Asia/Singapore', city: 'Singapore' },
+    { zone: 'Asia/Tokyo', city: 'Tokyo' },
+    { zone: 'Australia/Sydney', city: 'Sydney' },
+  ];
+  readonly worldClockZones = signal<string[]>(['local', 'America/New_York', 'Europe/London', 'Asia/Kolkata', 'Asia/Tokyo']);
+  readonly worldClockSelection = signal('');
+  readonly availableWorldClockOptions = computed(() =>
+    this.worldClockOptions.filter(option => !this.worldClockZones().includes(option.zone))
+  );
+  readonly worldClockCards = computed(() => {
+    const now = this.nowMs();
+    const localDay = this.dayNumberAt(now, 'local');
+    return this.worldClockZones().map(zone => {
+      const option = this.worldClockOptions.find(item => item.zone === zone) ?? { zone, city: zone };
+      const offset = this.formatZonePart(now, zone, 'shortOffset');
+      const dayDelta = this.dayNumberAt(now, zone) - localDay;
+      return {
+        ...option,
+        time: this.formatZoneTime(now, zone),
+        date: this.formatZoneDate(now, zone),
+        offset: offset.replace(/^GMT$/, 'UTC+00:00').replace(/^GMT/, 'UTC'),
+        dayLabel: dayDelta === 0 ? 'Today' : dayDelta === 1 ? 'Tomorrow' : dayDelta === -1 ? 'Yesterday' : this.formatZoneDate(now, zone),
+      };
+    });
+  });
 
   readonly timeZones = [
     { value: 'local', label: 'Local' },
@@ -299,6 +343,64 @@ export class TimestampTool implements OnInit {
 
   onCustomZoneInput(e: Event): void {
     this.customTimeZone.set((e.target as HTMLInputElement).value);
+  }
+
+  onWorldClockSelection(e: Event): void {
+    this.worldClockSelection.set((e.target as HTMLSelectElement).value);
+  }
+
+  addWorldClock(): void {
+    const zone = this.worldClockSelection();
+    if (!zone || this.worldClockZones().includes(zone)) return;
+    this.worldClockZones.update(zones => [...zones, zone]);
+    this.worldClockSelection.set('');
+  }
+
+  removeWorldClock(zone: string): void {
+    if (zone === 'local') return;
+    this.worldClockZones.update(zones => zones.filter(item => item !== zone));
+  }
+
+  private formatZoneTime(epochMs: number, zone: string): string {
+    try {
+      return new Intl.DateTimeFormat(undefined, {
+        ...(zone !== 'local' ? { timeZone: zone } : {}),
+        hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true,
+      }).format(new Date(epochMs));
+    } catch {
+      return new Date(epochMs).toLocaleTimeString();
+    }
+  }
+
+  private formatZoneDate(epochMs: number, zone: string): string {
+    try {
+      return new Intl.DateTimeFormat(undefined, {
+        ...(zone !== 'local' ? { timeZone: zone } : {}),
+        weekday: 'short', month: 'short', day: 'numeric', year: 'numeric',
+      }).format(new Date(epochMs));
+    } catch {
+      return new Date(epochMs).toLocaleDateString();
+    }
+  }
+
+  private formatZonePart(epochMs: number, zone: string, timeZoneName: 'shortOffset'): string {
+    try {
+      return new Intl.DateTimeFormat(undefined, {
+        ...(zone !== 'local' ? { timeZone: zone } : {}),
+        timeZoneName,
+      }).formatToParts(new Date(epochMs)).find(part => part.type === 'timeZoneName')?.value ?? 'UTC';
+    } catch {
+      return 'UTC';
+    }
+  }
+
+  private dayNumberAt(epochMs: number, zone: string): number {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      ...(zone !== 'local' ? { timeZone: zone } : {}),
+      year: 'numeric', month: 'numeric', day: 'numeric',
+    }).formatToParts(new Date(epochMs));
+    const value = (type: string) => Number(parts.find(part => part.type === type)?.value ?? 0);
+    return Date.UTC(value('year'), value('month') - 1, value('day')) / 86_400_000;
   }
 
   effectiveZone(): string {

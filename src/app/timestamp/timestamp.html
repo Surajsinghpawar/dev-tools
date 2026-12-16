@@ -77,6 +77,45 @@
     </div>
   </mat-card>
 
+  <mat-card class="world-clock-card">
+    <div class="dt-panel-header world-clock-header">
+      <div class="world-clock-heading">
+        <span class="dt-panel-title world-clock-title"><mat-icon>public</mat-icon><span>World Clock</span></span>
+        <p class="world-clock-help">Compare local times across cities. Clocks update with the live ticker above.</p>
+      </div>
+      <div class="world-clock-add">
+        <label class="sr-only" for="world-clock-zone">Add a city to the world clock</label>
+        <select id="world-clock-zone" class="tz-select" [value]="worldClockSelection()" (change)="onWorldClockSelection($event)">
+          <option value="">Add a city…</option>
+          @for (option of availableWorldClockOptions(); track option.zone) {
+            <option [value]="option.zone">{{ option.city }}</option>
+          }
+        </select>
+        <button type="button" class="dt-btn-secondary" [disabled]="!worldClockSelection()" (click)="addWorldClock()">
+          <mat-icon>add</mat-icon><span>Add city</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="world-clock-grid" aria-live="off">
+      @for (clock of worldClockCards(); track clock.zone) {
+        <section class="world-clock-tile" [attr.aria-label]="clock.city + ', ' + clock.time + ', ' + clock.dayLabel">
+          <div class="world-clock-tile-top">
+            <span class="world-clock-city">{{ clock.city }}</span>
+            @if (clock.zone !== 'local') {
+              <button type="button" class="dt-btn-ghost mini-copy" (click)="removeWorldClock(clock.zone)" [attr.aria-label]="'Remove ' + clock.city + ' from world clock'" title="Remove city">
+                <mat-icon>close</mat-icon>
+              </button>
+            }
+          </div>
+          <strong class="world-clock-time">{{ clock.time }}</strong>
+          <div class="world-clock-meta"><span>{{ clock.date }}</span><span>{{ clock.offset }}</span></div>
+          <span class="world-clock-day">{{ clock.dayLabel }}</span>
+        </section>
+      }
+    </div>
+  </mat-card>
+
   <div class="io-row">
     <mat-card class="tool-card">
       <div class="dt-panel-header">
