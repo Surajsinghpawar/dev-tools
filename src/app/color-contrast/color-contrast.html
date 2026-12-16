@@ -129,5 +129,44 @@
         <pre class="css-pre">{{ r.cssSnippet }}</pre>
       </mat-card>
     </div>
+
+    <mat-card class="io-card palette-audit-card">
+      <div class="dt-panel-header">
+        <div class="audit-heading">
+          <span class="dt-panel-title">Palette Contrast Audit</span>
+          <span class="audit-caption">Check multiple text colors against the current background.</span>
+        </div>
+        <div class="dt-panel-actions">
+          <span class="audit-summary" [class.pass]="paletteSummary().total > 0 && paletteSummary().aa === paletteSummary().total && paletteSummary().valid === paletteSummary().total">
+            {{ paletteSummary().aa }} / {{ paletteSummary().total }} pass AA
+          </span>
+          <button type="button" class="dt-btn-ghost" (click)="useCurrentForeground()" title="Add the current foreground color to this audit">Add current color</button>
+          <button type="button" class="dt-btn-ghost" (click)="resetPalette()">Reset</button>
+        </div>
+      </div>
+      <div class="audit-content">
+        <label class="audit-editor">
+          <span class="lbl">Colors to check <span class="hint">One per line or semicolon separated</span></span>
+          <textarea class="text-input audit-textarea" [value]="paletteInput()" (input)="onPaletteInput($event)" spellcheck="false" aria-label="Palette colors to audit" placeholder="#f8fafc&#10;#94a3b8"></textarea>
+        </label>
+        <div class="audit-results" aria-live="polite">
+          @for (entry of paletteAudit(); track entry.color) {
+            <div class="audit-row" [class.ok]="entry.result?.aaNormal" [class.invalid]="!!entry.error">
+              <span class="audit-swatch" [style.background]="entry.result?.fgFormats?.hex ?? 'transparent'"></span>
+              <code class="audit-color">{{ entry.color }}</code>
+              @if (entry.result; as result) {
+                <span class="audit-ratio">{{ result.ratioLabel }}</span>
+                <span class="audit-status" [class.pass]="result.aaNormal" [class.fail]="!result.aaNormal">{{ result.aaNormal ? 'AA pass' : 'AA fail' }}</span>
+                <span class="audit-level">{{ result.aaaNormal ? 'AAA' : result.aaLarge ? 'Large text' : 'Below AA' }}</span>
+              } @else {
+                <span class="audit-status fail">Invalid color</span>
+              }
+            </div>
+          } @empty {
+            <div class="audit-empty">Add HEX, RGB, or HSL colors to check them against the selected background.</div>
+          }
+        </div>
+      </div>
+    </mat-card>
   }
 </app-tool-shell>

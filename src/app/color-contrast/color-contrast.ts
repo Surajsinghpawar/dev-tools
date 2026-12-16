@@ -29,6 +29,25 @@ export class ColorContrastTool implements OnInit {
   readonly copiedKey = signal('');
   readonly shared = signal(false);
   readonly presets = PRESETS;
+  readonly paletteInput = signal('#f8fafc\n#cbd5e1\n#94a3b8\n#64748b');
+
+  readonly paletteAudit = computed(() => {
+    const colors = [...new Set(this.paletteInput().split(/[\n;]+/).map(color => color.trim()).filter(Boolean))];
+    return colors.map(color => {
+      try {
+        const result = evaluateContrast(color, this.bgInput());
+        return { color, result, error: '' };
+      } catch (e: unknown) {
+        return { color, result: null, error: e instanceof Error ? e.message : 'Invalid color' };
+      }
+    });
+  });
+
+  readonly paletteSummary = computed(() => {
+    const entries = this.paletteAudit();
+    const valid = entries.filter(entry => entry.result);
+    return { total: entries.length, valid: valid.length, aa: valid.filter(entry => entry.result!.aaNormal).length };
+  });
 
   ngOnInit(): void {
     const handed = this.handoff.consume('color-contrast');
@@ -53,6 +72,19 @@ export class ColorContrastTool implements OnInit {
     this.fgInput.set('#f8fafc');
     this.bgInput.set('#4f46e5');
   }
+
+  useCurrentForeground(): void {
+    const colors = this.paletteInput().split(/[\n;]+/).map(color => color.trim()).filter(Boolean);
+    if (!colors.some(color => color.toLowerCase() === this.fgInput().trim().toLowerCase())) {
+      this.paletteInput.set([this.fgInput().trim(), ...colors].filter(Boolean).join('\n'));
+    }
+  }
+
+  resetPalette(): void {
+    this.paletteInput.set('#f8fafc\n#cbd5e1\n#94a3b8\n#64748b');
+  }
+
+  onPaletteInput(e: Event): void { this.paletteInput.set((e.target as HTMLTextAreaElement).value); }
 
   fixContrast(targetRatio: number): void {
     const fixed = suggestContrastForeground(this.fgInput(), this.bgInput(), targetRatio);
