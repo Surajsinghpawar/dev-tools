@@ -1,4 +1,4 @@
-import { Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
+import { afterNextRender, Component, computed, DestroyRef, ElementRef, inject, NgZone, OnInit, signal } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { copyToClipboard } from '../shared/clipboard';
@@ -125,6 +125,7 @@ interface WorldClockCard {
   time: string;
   timelineTime: string;
   selectedTime: string | null;
+  selectedDate: string | null;
   date: string;
   offset: string;
   dayLabel: string;
@@ -199,9 +200,14 @@ export class TimestampTool implements OnInit {
   protected readonly Math = Math;
 
   private readonly handoff = inject(ToolHandoffService, { optional: true });
+  private readonly elementRef = inject(ElementRef<HTMLElement>);
+  private readonly ngZone = inject(NgZone);
   private readonly zoneOffsetFormatters = new Map<string, Intl.DateTimeFormat>();
   private readonly zoneDateTimeFormatters = new Map<string, Intl.DateTimeFormat>();
   private readonly timelineSegmentsCache = new Map<string, { workSegments: TimelineSegment[]; overlapSegments: TimelineSegment[] }>();
+  private timelinePreviewFrame: number | null = null;
+  private timelinePreviewX: number | null = null;
+  private timelinePreviewTarget: HTMLElement | null = null;
 
   readonly nowMs = signal(Date.now());
   readonly paused = signal(false);
@@ -388,6 +394,7 @@ export class TimestampTool implements OnInit {
         time: this.formatZoneTime(now, zone),
         timelineTime: this.formatZoneTime(now, zone, false),
         selectedTime: selectedEpoch === null ? null : this.formatZoneTime(selectedEpoch, zone, false),
+        selectedDate: selectedEpoch === null ? null : this.formatZoneDate(selectedEpoch, zone, false),
         date: this.formatZoneDate(now, zone),
         offset: offset.replace(/^GMT$/, 'UTC+00:00').replace(/^GMT/, 'UTC'),
         dayLabel: dayDelta === 0 ? 'Today' : dayDelta === 1 ? 'Tomorrow' : dayDelta === -1 ? 'Yesterday' : this.formatZoneDate(now, zone),
@@ -680,15 +687,28 @@ export class TimestampTool implements OnInit {
     const bounds = target.getBoundingClientRect();
     if (!bounds.width) return;
     this.selectedTimelineMinutes.set(this.getTimelineMinutesAt(event.clientX, bounds.left, bounds.width));
-    this.hoveredTimelineMinutes.set(null);
+    this.clearTimelinePreview();
   }
 
-  previewTimelineTime(event: PointerEvent): void {
+  private queueTimelinePreview(event: PointerEvent): void {
     const target = this.getTimelinePointerTarget(event);
     if (!target) return;
-    const bounds = target.getBoundingClientRect();
-    if (!bounds.width) return;
-    this.hoveredTimelineMinutes.set(this.getTimelineMinutesAt(event.clientX, bounds.left, bounds.width));
+    this.timelinePreviewX = event.clientX;
+    this.timelinePreviewTarget = target;
+    if (this.timelinePreviewFrame !== null || typeof requestAnimationFrame === 'undefined') return;
+
+    this.timelinePreviewFrame = requestAnimationFrame(() => {
+      this.timelinePreviewFrame = null;
+      const currentTarget = this.timelinePreviewTarget;
+      const clientX = this.timelinePreviewX;
+      if (!currentTarget || clientX === null || !currentTarget.isConnected) return;
+      const bounds = currentTarget.getBoundingClientRect();
+      if (!bounds.width) return;
+      const minutes = this.getTimelineMinutesAt(clientX, bounds.left, bounds.width);
+      if (minutes !== this.hoveredTimelineMinutes()) {
+        this.ngZone.run(() => this.hoveredTimelineMinutes.set(minutes));
+      }
+    });
   }
 
   private getTimelinePointerTarget(event: Event): HTMLElement | null {
@@ -699,7 +719,16 @@ export class TimestampTool implements OnInit {
   }
 
   clearTimelinePreview(): void {
+    this.cancelTimelinePreviewFrame();
+    this.timelinePreviewX = null;
+    this.timelinePreviewTarget = null;
     this.hoveredTimelineMinutes.set(null);
+  }
+
+  private cancelTimelinePreviewFrame(): void {
+    if (this.timelinePreviewFrame === null || typeof cancelAnimationFrame === 'undefined') return;
+    cancelAnimationFrame(this.timelinePreviewFrame);
+    this.timelinePreviewFrame = null;
   }
 
   private getTimelineMinutesAt(clientX: number, left: number, width: number): number {
@@ -773,6 +802,15 @@ export class TimestampTool implements OnInit {
 
   constructor() {
     const destroyRef = inject(DestroyRef);
+    afterNextRender(() => {
+      const host = this.elementRef.nativeElement;
+      const onPointerMove = (event: PointerEvent) => this.queueTimelinePreview(event);
+      this.ngZone.runOutsideAngular(() => host.addEventListener('pointermove', onPointerMove, { passive: true }));
+      destroyRef.onDestroy(() => {
+        host.removeEventListener('pointermove', onPointerMove);
+        this.cancelTimelinePreviewFrame();
+      });
+    });
     if (typeof window !== 'undefined') {
       const id = setInterval(() => {
         if (!this.paused()) this.nowMs.set(Date.now());
@@ -903,11 +941,11 @@ export class TimestampTool implements OnInit {
     }
   }
 
-  private formatZoneDate(epochMs: number, zone: string): string {
+  private formatZoneDate(epochMs: number, zone: string, includeYear = true): string {
     try {
       return new Intl.DateTimeFormat(undefined, {
         ...(zone !== 'local' ? { timeZone: zone } : {}),
-        weekday: 'short', month: 'short', day: 'numeric', year: 'numeric',
+        weekday: 'short', month: 'short', day: 'numeric', ...(includeYear ? { year: 'numeric' as const } : {}),
       }).format(new Date(epochMs));
     } catch {
       return new Date(epochMs).toLocaleDateString();

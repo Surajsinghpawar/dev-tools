@@ -324,7 +324,7 @@
 
     <!-- Timeline View -->
     @if (worldClockViewMode() === 'timeline') {
-      <div class="world-clock-timeline" aria-live="off" (pointermove)="previewTimelineTime($event)" (pointerleave)="clearTimelinePreview()" (click)="selectTimelineTime($event)">
+      <div class="world-clock-timeline" aria-live="off" (pointerleave)="clearTimelinePreview()" (click)="selectTimelineTime($event)">
         <div class="wc-timeline-header">
           <div class="wc-timeline-reference">
             <span>{{ timelineReferenceLabel() }}</span>
@@ -383,9 +383,12 @@
                   }
                 </div>
                 @if (clock.selectedTime) {
-                  <div class="wc-timeline-selected-time" [title]="'Time in ' + clock.city + ' when it is ' + selectedTimelineLabel() + ' locally'">
+                  <div class="wc-timeline-selected-time" [title]="clock.city + ': ' + clock.selectedDate + ' at ' + clock.selectedTime + ' ' + clock.tzAbbr + ' when it is ' + selectedTimelineLabel() + ' locally'">
                     <span>At {{ selectedTimelineLabel() }} local</span>
-                    <strong>{{ clock.selectedTime }} {{ clock.tzAbbr }}</strong>
+                    <span>
+                      <strong>{{ clock.selectedTime }} {{ clock.tzAbbr }}</strong><br>
+                      <span class="wc-timeline-date">{{ clock.selectedDate }}</span>
+                    </span>
                   </div>
                 }
               </div>
