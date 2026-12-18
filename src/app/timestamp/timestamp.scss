@@ -118,7 +118,6 @@
     border-radius: var(--dt-radius-sm);
     background: var(--dt-surface);
     color: var(--dt-text);
-    color-scheme: dark;
     font: inherit;
   }
 
@@ -816,7 +815,7 @@
   }
 }
 
-.world-clock-tile:hover .wc-btn-remove {
+.world-clock-tile:is(:hover, :focus-within) .wc-btn-remove {
   opacity: 1;
 }
 
@@ -1146,13 +1145,12 @@
   }
 }
 
-.wc-compact-row:hover .wc-btn-remove.wc-compact-remove {
+.wc-compact-row:is(:hover, :focus-within) .wc-btn-remove.wc-compact-remove {
   opacity: 1;
 }
 
 .wc-compact-actions .wc-city-open { opacity: .8; }
-.wc-compact-row:hover .wc-city-open,
-.wc-compact-row:focus-within .wc-city-open { opacity: 1; }
+.wc-compact-row:is(:hover, :focus-within) .wc-city-open { opacity: 1; }
 
 /* =========================================================
    Timeline View

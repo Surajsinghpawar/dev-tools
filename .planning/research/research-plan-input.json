@@ -1,0 +1,10 @@
+{
+  "ecosystem": "web-platform",
+  "config": { "exa_search": false, "brave_search": true, "firecrawl": false, "tavily_search": false },
+  "questions": [
+    { "text": "ECMAScript Date parse ISO date-time timezone DST local ambiguous nonexistent times specification MDN", "kind": "docs", "library": "MDN Web Docs" },
+    { "text": "TC39 Temporal ZonedDateTime disambiguation ambiguous nonexistent local time DST official documentation", "kind": "docs", "library": "TC39 Temporal" },
+    { "text": "IANA tz database timezone updates application use browser Intl DateTimeFormat timeZone official", "kind": "web" },
+    { "text": "MDN Number JavaScript safe integer precision Date valid range timestamp epoch nanoseconds", "kind": "docs", "library": "MDN Web Docs" }
+  ]
+}

@@ -1,3 +1,4 @@
+import { DOCUMENT } from '@angular/common';
 import { afterNextRender, Component, computed, DestroyRef, ElementRef, inject, NgZone, OnInit, signal } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
@@ -202,12 +203,14 @@ export class TimestampTool implements OnInit {
   private readonly handoff = inject(ToolHandoffService, { optional: true });
   private readonly elementRef = inject(ElementRef<HTMLElement>);
   private readonly ngZone = inject(NgZone);
+  private readonly document = inject(DOCUMENT);
   private readonly zoneOffsetFormatters = new Map<string, Intl.DateTimeFormat>();
   private readonly zoneDateTimeFormatters = new Map<string, Intl.DateTimeFormat>();
   private readonly timelineSegmentsCache = new Map<string, { workSegments: TimelineSegment[]; overlapSegments: TimelineSegment[] }>();
   private timelinePreviewFrame: number | null = null;
   private timelinePreviewX: number | null = null;
   private timelinePreviewTarget: HTMLElement | null = null;
+  private dialogKeydownHandler: ((event: KeyboardEvent) => void) | null = null;
 
   readonly nowMs = signal(Date.now());
   readonly paused = signal(false);
@@ -815,7 +818,10 @@ export class TimestampTool implements OnInit {
       const id = setInterval(() => {
         if (!this.paused()) this.nowMs.set(Date.now());
       }, 1000);
-      destroyRef.onDestroy(() => clearInterval(id));
+      destroyRef.onDestroy(() => {
+        clearInterval(id);
+        this.detachDialogFocusTrap();
+      });
     }
   }
 
@@ -908,18 +914,68 @@ export class TimestampTool implements OnInit {
 
   openWorldClockWidgetPopup(): void {
     this.worldClockWidgetPopupOpen.set(true);
+    this.attachDialogFocusTrap();
   }
 
   closeWorldClockWidgetPopup(): void {
     this.worldClockWidgetPopupOpen.set(false);
+    this.detachDialogFocusTrap();
   }
 
   openWorldClockCityPopup(zone: string): void {
     this.worldClockCityPopupZone.set(zone);
+    this.attachDialogFocusTrap();
   }
 
   closeWorldClockCityPopup(): void {
     this.worldClockCityPopupZone.set(null);
+    this.detachDialogFocusTrap();
+  }
+
+  /**
+   * Keeps Tab focus inside the currently open aria-modal dialog while it
+   * exists — `aria-modal="true"` promises assistive tech that background
+   * content is inert, so background controls must not be tabbable.
+   */
+  private attachDialogFocusTrap(): void {
+    const dialog = this.document.querySelector<HTMLElement>(
+      '.wc-widget-dialog, .wc-city-dialog'
+    );
+    if (!dialog) return;
+
+    const focusables = (): HTMLElement[] =>
+      Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+        )
+      ).filter(el => !el.hasAttribute('disabled') && el.offsetParent !== null);
+
+    this.dialogKeydownHandler = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab') return;
+      const items = focusables();
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = this.document.activeElement;
+      if (event.shiftKey) {
+        if (active === first || !dialog.contains(active)) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (active === last || !dialog.contains(active)) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    this.document.addEventListener('keydown', this.dialogKeydownHandler, true);
+  }
+
+  private detachDialogFocusTrap(): void {
+    if (this.dialogKeydownHandler) {
+      this.document.removeEventListener('keydown', this.dialogKeydownHandler, true);
+      this.dialogKeydownHandler = null;
+    }
   }
 
   removeWorldClock(zone: string): void {

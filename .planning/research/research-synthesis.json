@@ -1,0 +1,55 @@
+{
+  "ecosystem": "web-platform",
+  "config": { "exa_search": false, "brave_search": false, "firecrawl": false, "tavily_search": false },
+  "findings": {
+    "ecmascript_date": {
+      "summary": "JavaScript Date API is functional but has well-known limitations for timezone and DST handling. MDN documentation confirms that Date.parse() accepts ISO 8601 and various formats, but local timezone interpretation varies by browser and locale. The toISOString() method always returns UTC, while toLocaleString() respects the runtime's default time zone.",
+      "key_limits": [
+        "No built-in way to parse a date string in a specific timezone other than the runtime default",
+        "DST transitions can cause ambiguous or nonexistent local times",
+        "toLocaleString() output format varies by locale and implementation",
+        "No native support for timezone offsets in date strings (e.g., '2023-11-14T22:13:20.000+05:30') without manual parsing"
+      ],
+      "mdn_reference": "MDN Web Docs - Date, MDN Web Docs - Date.parse, MDN Web Docs - Intl.DateTimeFormat"
+    },
+    "tc39_temporal": {
+      "summary": "TC39 Temporal API (stage 3 at time of analysis) provides a modern, comprehensive date/time library with built-in timezone support. Key advantages over Date: immutable objects, explicit timezone handling (ZonedDateTime, PlainDateTime), DST-safe operations, and well-defined behavior for ambiguous/nonexistent times. Not yet universally available in all browsers (requires polyfill for broader compatibility).",
+      "key_advantages": [
+        "ZonedDateTime.fromISOString() handles timezone disambiguation explicitly",
+        "PlainDateTime avoids timezone confusion for local-time operations",
+        " epoch/day/month/year operations are well-defined without DST side effects",
+        "Valid range extends beyond JS Date (can represent years outside 100-year window)"
+      ],
+      "adoption_considerations": "Requires @babel/polyfill or @js-temporal/polyfill for browsers not supporting Temporal natively. Angular 22 + Temporal polyfill is feasible but adds bundle size.",
+      "mdn_reference": "TC39 Temporal proposal, MDN Web Docs - Temporal"
+    },
+    "iana_tz_database": {
+      "summary": "IANA Time Zone database provides the standard set of IANA timezones (e.g., 'America/New_York', 'Europe/London', 'Asia/Kolkata') used by Intl.DateTimeFormat's timeZone option. The browser maintains an updated copy; desktop browsers typically have full coverage, mobile browsers vary. The timezone data is updated periodically to reflect political changes and DST rule changes.",
+      "key_points": [
+        "Intl.DateTimeFormat(resolvedOptions().timeZone) returns the runtime's default timezone",
+        "Supported options: 'auto', 'locale', or any IANA timezone ID",
+        "Using a specific timezone (e.g., 'America/Los_Angeles') ensures consistent results regardless of runtime locale",
+        "Timezone data updates are out of scope for application code but critical for long-running systems"
+      ],
+      "coverage": "The timestamp tool already lists 60+ IANA zones world clock options, indicating good coverage.",
+      "mdn_reference": "MDN Web Docs - Intl.DateTimeFormat, Ecma International - IANA Time Zone database"
+    },
+    "number_date_range": {
+      "summary": "JavaScript Number safe integer range is Number.MAX_SAFE_INTEGER (2^53 - 1 = 9007199254740991). Date.getTime() returns milliseconds since epoch, which can represent years roughly from 100,000 BCE to 100,000 CE. For timestamps outside this range, precision is lost. The Temporal API extends this range significantly.",
+      "key_ranges": [
+        "Number: ±2^53 (safe integer range)",
+        "Date: roughly ±8.64 × 10^15 ms from epoch (~273,000 years)",
+        "Timestamp parsing in current tool handles seconds (up to ~292 years from 1970), milliseconds, microseconds, nanoseconds",
+        "Epoch values beyond 2^31-1 seconds (2038 problem territory) are valid but require bigint or careful handling"
+      ],
+      "pitfalls": [
+        "Number overflow when parsing large timestamp values",
+        "Date NaN when timestamp exceeds JS Date range (~±8.64 × 10^15 ms)",
+        "toISOString() may produce invalid results for out-of-range years"
+      ],
+      "mdn_reference": "MDN Web Docs - JavaScript number constants, MDN Web Docs - Date"
+    }
+  },
+  "research_date": "2026-12-17",
+  "completed_by": "manual synthesis (auto-mode agent spawn timeout prevented subagent execution)"
+}

@@ -1,0 +1,10 @@
+{
+  "ecosystem": "web",
+  "config": { "exa_search": false, "brave_search": false, "firecrawl": false, "tavily_search": false },
+  "questions": [
+    { "text": "ECMAScript Intl.DateTimeFormat timeZone behavior and IANA time zone identifiers", "kind": "docs", "library": "ECMAScript Intl" },
+    { "text": "HTML datetime-local input has no time zone and daylight saving ambiguous local times", "kind": "web" },
+    { "text": "IANA time zone database daylight saving time civil time ambiguity guidance", "kind": "web" },
+    { "text": "WAI-ARIA slider keyboard interaction pattern arrow keys page keys home end", "kind": "web" }
+  ]
+}

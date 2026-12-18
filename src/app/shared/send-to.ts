@@ -1,4 +1,4 @@
-import { Component, computed, ElementRef, HostListener, inject, input, signal } from '@angular/core';
+import { Component, computed, ElementRef, HostListener, inject, input, signal, effect, OnDestroy } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { Router } from '@angular/router';
 import { normalizeToolPath } from './favorites';
@@ -12,45 +12,21 @@ const ECOSYSTEM_TARGET_PATHS = ['xray', 'node-pipeline', 'diff', 'data-shield', 
   standalone: true,
   imports: [MatIconModule],
   template: `
-    <div class="send-wrap">
-      <button
-        type="button"
-        class="send-btn"
-        [disabled]="!payload()"
-        aria-haspopup="menu"
-        [attr.aria-expanded]="open()"
-        (click)="toggle($event)"
-        title="Send current output into another tool">
-        <mat-icon>shortcut</mat-icon>
-        Send to
-        <mat-icon class="caret">expand_more</mat-icon>
-      </button>
-      @if (open() && payload()) {
-        <div class="send-menu" role="menu">
-          @for (t of primaryTargets(); track t.path) {
-            <button type="button" class="send-item" role="menuitem" (click)="send(t.path)">
-              <mat-icon>{{ t.icon }}</mat-icon>
-              <span>{{ t.label }}</span>
-            </button>
-          }
-          @if (ecosystemTargets().length > 0) {
-            @if (primaryTargets().length > 0) {
-              <div class="send-divider" role="separator"><span>Ecosystem</span></div>
-            }
-            @for (t of ecosystemTargets(); track t.path) {
-              <button type="button" class="send-item" role="menuitem" (click)="send(t.path)">
-                <mat-icon>{{ t.icon }}</mat-icon>
-                <span>{{ t.label }}</span>
-              </button>
-            }
-          }
-        </div>
-      }
-    </div>
+    <button
+      type="button"
+      class="send-btn"
+      [disabled]="!payload()"
+      aria-haspopup="menu"
+      [attr.aria-expanded]="open()"
+      (click)="toggle($event)"
+      title="Send current output into another tool">
+      <mat-icon>shortcut</mat-icon>
+      Send to
+      <mat-icon class="caret">expand_more</mat-icon>
+    </button>
   `,
   styles: [`
-    :host { position: relative; display: inline-flex; }
-    .send-wrap { position: relative; display: inline-flex; }
+    :host { display: inline-flex; }
     .send-btn {
       display: inline-flex;
       align-items: center;
@@ -80,59 +56,9 @@ const ECOSYSTEM_TARGET_PATHS = ['xray', 'node-pipeline', 'diff', 'data-shield', 
     .send-btn:hover:not(:disabled) { border-color: var(--dt-accent); color: var(--dt-accent-text); background: var(--dt-accent-soft); }
     .send-btn:focus-visible { outline: none; box-shadow: var(--dt-focus-ring); border-color: var(--dt-accent); }
     .send-btn:disabled { opacity: 0.45; cursor: not-allowed; }
-    .send-menu {
-      position: absolute;
-      top: calc(100% + 6px);
-      right: 0;
-      min-width: 195px;
-      max-width: calc(100vw - 24px);
-      max-height: 260px;
-      overflow-y: auto;
-      padding: 5px;
-      border-radius: var(--dt-radius-md, 10px);
-      border: 1px solid var(--dt-border-strong, var(--dt-border));
-      background: var(--dt-popover-bg, var(--dt-surface));
-      box-shadow: var(--dt-shadow-lg, 0 12px 28px rgba(0, 0, 0, 0.28));
-      z-index: 40;
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-    }
-    .send-item {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      width: 100%;
-      padding: 7px 10px;
-      border: none;
-      border-radius: var(--dt-radius-sm, 7px);
-      background: transparent;
-      color: var(--dt-text);
-      font-family: inherit;
-      font-size: 12px;
-      font-weight: 500;
-      text-align: left;
-      cursor: pointer;
-    }
-    .send-item mat-icon { font-size: 15px; width: 15px; height: 15px; color: var(--dt-accent-text); }
-    .send-item:hover,
-    .send-item:focus-visible { outline: none; background: var(--dt-surface-2); }
-    .send-divider {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      margin: 4px 6px 2px;
-      padding-top: 4px;
-      border-top: 1px solid var(--dt-border);
-      font-size: 10px;
-      font-weight: 700;
-      letter-spacing: 0.4px;
-      text-transform: uppercase;
-      color: var(--dt-text-muted);
-    }
   `],
 })
-export class SendToMenuComponent {
+export class SendToMenuComponent implements OnDestroy {
   readonly payload = input<string>('');
   readonly targets = input<HandoffTarget[]>([]);
   readonly sourceTool = input<string>('');
@@ -142,6 +68,14 @@ export class SendToMenuComponent {
   private readonly el = inject(ElementRef<HTMLElement>);
   private readonly handoff = inject(ToolHandoffService);
   private readonly router = inject(Router, { optional: true });
+
+  private menuEl: HTMLElement | null = null;
+  private itemButtons: HTMLButtonElement[] = [];
+  private activeIndex = -1;
+  private listenersAttached = false;
+  private readonly onDocPointerDown = (ev: Event) => this.onOutsideClick(ev);
+  private readonly onDocKeyDown = (ev: KeyboardEvent) => this.onKeyDown(ev);
+  private readonly onWindowChange = () => this.repositionOrClose();
 
   readonly activeSourcePath = computed(() => {
     const explicit = this.sourceTool().trim();
@@ -184,9 +118,31 @@ export class SendToMenuComponent {
     return out;
   });
 
+  readonly allTargets = computed(() => {
+    const primary = this.primaryTargets();
+    const ecosystem = this.ecosystemTargets();
+    return [...primary, ...ecosystemTargetsSeparator(primary, ecosystem), ...ecosystem];
+  });
+
+  constructor() {
+    // Cleanup on destroy
+    effect(() => {
+      if (!this.open()) {
+        this.closeMenu();
+      }
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.closeMenu();
+  }
+
   toggle(event: Event): void {
     event.stopPropagation();
     this.open.update(v => !v);
+    if (this.open()) {
+      this.openMenu();
+    }
   }
 
   send(path: string): void {
@@ -194,16 +150,209 @@ export class SendToMenuComponent {
     this.handoff.send(path, this.payload());
   }
 
+  private openMenu(): void {
+    if (typeof window === 'undefined' || !window.document?.body) return;
+    this.closeMenu();
+
+    const doc = window.document;
+    const { el, buttons } = this.buildMenuElement(doc);
+    this.menuEl = el;
+    this.itemButtons = buttons;
+    this.activeIndex = -1;
+
+    // Position relative to button
+    const btnRect = this.el.nativeElement.getBoundingClientRect();
+    this.positionMenu(btnRect);
+
+    doc.body.appendChild(el);
+    this.attachGlobalListeners();
+
+    // Focus first item for keyboard nav
+    if (buttons.length > 0) {
+      this.activeIndex = 0;
+      buttons[0].focus();
+    }
+  }
+
+  private closeMenu(): void {
+    if (this.menuEl) {
+      this.menuEl.remove();
+      this.menuEl = null;
+    }
+    this.itemButtons = [];
+    this.activeIndex = -1;
+    this.detachGlobalListeners();
+  }
+
+  private positionMenu(btnRect: DOMRect): void {
+    if (!this.menuEl) return;
+    const menuW = this.menuEl.offsetWidth || 220;
+    const menuH = this.menuEl.offsetHeight || 260;
+    const gap = 6;
+
+    // Default: below button, right-aligned
+    let left = btnRect.right - menuW;
+    let top = btnRect.bottom + gap;
+
+    // Clamp to viewport
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const margin = 8;
+
+    if (left < margin) left = margin;
+    if (left + menuW > vw - margin) left = vw - menuW - margin;
+    if (top + menuH > vh - margin) {
+      // Flip above button
+      top = btnRect.top - menuH - gap;
+      if (top < margin) top = margin;
+    }
+    if (top < margin) top = margin;
+
+    this.menuEl.style.left = `${left}px`;
+    this.menuEl.style.top = `${top}px`;
+  }
+
+  private repositionOrClose(): void {
+    if (!this.open() || !this.menuEl) return;
+    const btnRect = this.el.nativeElement.getBoundingClientRect();
+    this.positionMenu(btnRect);
+  }
+
+  private buildMenuElement(doc: Document): { el: HTMLElement; buttons: HTMLButtonElement[] } {
+    const menu = doc.createElement('div');
+    menu.className = 'send-menu';
+    menu.setAttribute('role', 'menu');
+    menu.tabIndex = -1;
+    menu.addEventListener('contextmenu', e => e.preventDefault());
+    menu.addEventListener('click', e => e.stopPropagation());
+
+    const primary = this.primaryTargets();
+    const ecosystem = this.ecosystemTargets();
+    const enabledButtons: HTMLButtonElement[] = [];
+
+    // Primary targets
+    for (const t of primary) {
+      const btn = this.createItemButton(doc, t, () => this.send(t.path));
+      menu.appendChild(btn);
+      enabledButtons.push(btn);
+    }
+
+    // Ecosystem divider + targets
+    if (ecosystem.length > 0) {
+      if (primary.length > 0) {
+        const div = doc.createElement('div');
+        div.className = 'send-divider';
+        div.setAttribute('role', 'separator');
+        const span = doc.createElement('span');
+        span.textContent = 'Ecosystem';
+        div.appendChild(span);
+        menu.appendChild(div);
+      }
+      for (const t of ecosystem) {
+        const btn = this.createItemButton(doc, t, () => this.send(t.path));
+        menu.appendChild(btn);
+        enabledButtons.push(btn);
+      }
+    }
+
+    return { el: menu, buttons: enabledButtons };
+  }
+
+  private createItemButton(doc: Document, t: HandoffTarget, action: () => void): HTMLButtonElement {
+    const btn = doc.createElement('button');
+    btn.type = 'button';
+    btn.className = 'send-item';
+    btn.setAttribute('role', 'menuitem');
+    btn.tabIndex = -1;
+
+    const ico = doc.createElement('span');
+    ico.className = 'send-item-icon material-symbols-outlined';
+    ico.setAttribute('aria-hidden', 'true');
+    ico.textContent = t.icon;
+    btn.appendChild(ico);
+
+    const label = doc.createElement('span');
+    label.className = 'send-item-label';
+    label.textContent = t.label;
+    btn.appendChild(label);
+
+    btn.addEventListener('click', () => {
+      action();
+    });
+
+    return btn;
+  }
+
+  private attachGlobalListeners(): void {
+    if (this.listenersAttached || typeof window === 'undefined') return;
+    this.listenersAttached = true;
+    window.document.addEventListener('pointerdown', this.onDocPointerDown, true);
+    window.document.addEventListener('keydown', this.onDocKeyDown, true);
+    window.addEventListener('resize', this.onWindowChange);
+    window.addEventListener('scroll', this.onWindowChange, true);
+  }
+
+  private detachGlobalListeners(): void {
+    if (!this.listenersAttached || typeof window === 'undefined') return;
+    this.listenersAttached = false;
+    window.document.removeEventListener('pointerdown', this.onDocPointerDown, true);
+    window.document.removeEventListener('keydown', this.onDocKeyDown, true);
+    window.removeEventListener('resize', this.onWindowChange);
+    window.removeEventListener('scroll', this.onWindowChange, true);
+  }
+
+  private onOutsideClick(event: Event): void {
+    if (!this.open()) return;
+    const target = event.target as Node | null;
+    if (target && (this.el.nativeElement.contains(target) || this.menuEl?.contains(target))) {
+      return;
+    }
+    this.open.set(false);
+  }
+
+  private onKeyDown(event: KeyboardEvent): void {
+    if (!this.menuEl) return;
+
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      this.open.set(false);
+      return;
+    }
+
+    if (event.key === 'ArrowDown' && this.itemButtons.length > 0) {
+      event.preventDefault();
+      this.activeIndex = this.focusRelative(this.itemButtons, this.activeIndex, 1);
+    } else if (event.key === 'ArrowUp' && this.itemButtons.length > 0) {
+      event.preventDefault();
+      this.activeIndex = this.focusRelative(this.itemButtons, this.activeIndex, -1);
+    } else if (event.key === 'Enter' && this.activeIndex >= 0 && this.itemButtons[this.activeIndex]) {
+      event.preventDefault();
+      this.itemButtons[this.activeIndex].click();
+    }
+  }
+
+  private focusRelative(buttons: HTMLButtonElement[], current: number, delta: number): number {
+    const len = buttons.length;
+    if (!len) return -1;
+    const next = current < 0 ? (delta > 0 ? 0 : len - 1) : (current + delta + len) % len;
+    buttons[next].focus();
+    return next;
+  }
+
   @HostListener('document:click', ['$event'])
   onDocClick(event: Event): void {
-    if (!this.open()) return;
-    if (!this.el.nativeElement.contains(event.target as Node)) {
-      this.open.set(false);
-    }
+    this.onOutsideClick(event);
   }
 
   @HostListener('document:keydown.escape')
   onEscape(): void {
     this.open.set(false);
   }
+}
+
+function ecosystemTargetsSeparator(primary: HandoffTarget[], ecosystem: HandoffTarget[]): HandoffTarget[] {
+  // This is just a marker for the template - the actual divider is rendered in buildMenuElement
+  // We don't use this in the imperative version
+  return [];
 }

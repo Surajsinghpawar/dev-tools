@@ -2767,6 +2767,62 @@ pre, textarea {
 .app-ctx-chevron { font-size: 16px; width: 16px; height: 16px; color: var(--dt-text-muted); margin-left: 2px; flex-shrink: 0; }
 .app-ctx-sep { height: 1px; background: var(--dt-border); margin: 3px 6px; }
 
+/* =========================================================
+   Send To Menu (viewport-anchored, rendered on document.body)
+   ========================================================= */
+.send-menu {
+  position: fixed;
+  z-index: 1000;
+  min-width: 195px;
+  max-width: calc(100vw - 16px);
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 5px;
+  border-radius: var(--dt-radius-md, 10px);
+  border: 1px solid var(--dt-border-strong, var(--dt-border));
+  background: var(--dt-popover-bg, var(--dt-surface));
+  box-shadow: var(--dt-shadow-lg, 0 12px 28px rgba(0, 0, 0, 0.28));
+  color: var(--dt-text);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-family: var(--dt-font);
+}
+.send-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 7px 10px;
+  border: none;
+  border-radius: var(--dt-radius-sm, 7px);
+  background: transparent;
+  color: var(--dt-text);
+  font: inherit;
+  font-size: var(--dt-font-sm);
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  &:hover,
+  &:focus-visible { outline: none; background: var(--dt-surface-2); }
+}
+.send-item-icon { font-size: 15px; width: 15px; height: 15px; color: var(--dt-accent-text); flex-shrink: 0; }
+.send-item-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.send-divider {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 4px 6px 2px;
+  padding-top: 4px;
+  border-top: 1px solid var(--dt-border);
+  font-size: var(--dt-font-xs);
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: var(--dt-text-muted);
+}
+
 .split-settings-io { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
 .tbl-rename-input {
   flex: 1; min-width: 0; height: 24px; padding: 2px 6px; border-radius: 5px;

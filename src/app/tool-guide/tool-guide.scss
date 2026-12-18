@@ -179,6 +179,11 @@
   color: s.$text;
   font-size: 12px;
   font-weight: 500;
+  min-width: 0; /* allow flex shrink so chips don't overflow container */
+  flex-shrink: 0; /* prevent chips from shrinking below their content size */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .guide-tip {

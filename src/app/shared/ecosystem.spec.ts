@@ -85,7 +85,7 @@ describe('Cross-Tool Ecosystem Integration', () => {
     expect(sendBtn).toBeTruthy();
     sendBtn.click();
     fixture.detectChanges();
-    const menuText = el.querySelector('.send-menu')?.textContent ?? '';
+    const menuText = window.document.body.querySelector('.send-menu')?.textContent ?? '';
     expect(menuText).toContain('Clean & Format JSON');
     expect(menuText).toContain('X-Ray Omni-Paste');
     expect(menuText).toContain('Visual Node Pipeline');
