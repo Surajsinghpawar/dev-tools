@@ -13,12 +13,12 @@
 Research completed covering:
 - **Ecmascript Date API**: `Date.parse()`, `toISOString()`, `toLocaleString()` limitations for timezone/DST handling
 - **TC39 Temporal API**: Modern alternative with explicit timezone support, immutable objects, DST-safe operations; requires polyfill for broader browser compatibility
-- **IANA Timezone Database**: 60+ IANA zones used by `Intl.DateTimeFormat`; browser coverage varies; desktop typically full, mobile varies
+- **IANA Timezone Database**: 33 predefined world clock options (`local`, `UTC`, and 31 IANA city zones across 6 option groups: 5 geographic regions plus Other) used by `Intl.DateTimeFormat`; browser coverage varies; desktop typically full, mobile varies
 - **Number/Date Safe Ranges**: `Number.MAX_SAFE_INTEGER` (2^53-1), `Date` range ~±8.64×10^15 ms; 2038 problem territory for values beyond 2^31-1 seconds
 
 Key codebase observations:
 - `src/app/timestamp/timestamp.ts` implements `detectTimestampUnit()`, `parseTimestampInput()`, `parseDateStringInput()`, `parseFlexibleDateOrEpoch()`, `computeDurationDiff`, `toSqlTimestampUtc`, `toDotNetTicks`
-- World clock uses 60+ IANA zones across 5 regions
+- World clock uses 33 predefined options (`local`, `UTC`, and 31 IANA city zones across 6 option groups: 5 geographic regions plus Other)
 - `Intl.DateTimeFormat` with `timeZone` option for timezone formatting
 - Auto unit detection by magnitude: <1e11=s, <1e14=ms, <1e17=us, >=1e17=ns
 

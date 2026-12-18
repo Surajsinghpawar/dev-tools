@@ -186,3 +186,15 @@ The implementation would:
 - [x] Existing predefined timezone functionality is unaffected
 - [x] `parseScheduleTime` P3 issue fixed — throws error instead of returning 0
 - [x] `Intl.RelativeTimeFormat` implemented for i18n relative time (TS-13)
+
+## Implementation Status
+
+**COMPLETED** — All TS-11 changes implemented:
+1. Added `isValidIANAZone()` private method using `Intl.DateTimeFormat` validation
+2. Updated `effectiveZone()` to validate and return custom zone, fallback to 'UTC'
+3. Added `customZoneValid` computed signal for validation feedback
+4. Updated timestamp.html with validation error display
+5. Added timestamp.scss styling for `.custom-tz-input-group .error-message`
+6. Modified `availableWorldClockOptions` to include custom zone if valid
+7. Fixed `parseScheduleTime` P3 issue — now throws descriptive error
+8. Replaced `formatRelativeTime` with `Intl.RelativeTimeFormat` for i18n support

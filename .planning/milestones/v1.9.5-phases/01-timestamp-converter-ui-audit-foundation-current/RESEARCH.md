@@ -54,7 +54,7 @@
 - Timezone data updates are out of scope for application code but critical for long-running systems
 
 **Coverage:**
-- The timestamp tool already lists 60+ IANA zones world clock options, indicating good coverage
+- The timestamp tool already lists 33 world clock options (`local`, `UTC`, and 31 IANA city zones across 6 option groups: 5 geographic regions plus Other), indicating good coverage
 
 **MDN References:**
 - [MDN Web Docs - Intl.DateTimeFormat](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/DateTimeFormat)
@@ -87,7 +87,7 @@
 
 - The existing codebase (`src/app/timestamp/timestamp.ts`) implements timestamp parsing with unit detection (`detectTimestampUnit`), auto-detection of 's'/'ms'/'us'/'ns' by magnitude thresholds (1e11/1e14/1e17), and `parseTimestampInput`/`parseDateStringInput` functions.
 - `Date.parse()` is used for ISO date string parsing, which has the limitations noted above regarding timezone handling.
-- The world clock component uses `Intl.DateTimeFormat` with 60+ IANA timezone options across 5 regions.
+- The world clock component uses `Intl.DateTimeFormat` with 33 predefined options (`local`, `UTC`, and 31 IANA city zones across 6 option groups: 5 geographic regions plus Other).
 - TC39 Temporal API is not currently used in the codebase but represents the modern standard for timezone-aware date operations.
 - The 2038 problem and safe integer range considerations are relevant for any timestamp values outside ±2^31 seconds from epoch.
 
