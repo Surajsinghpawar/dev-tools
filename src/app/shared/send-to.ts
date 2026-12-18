@@ -160,11 +160,15 @@ export class SendToMenuComponent implements OnDestroy {
     this.itemButtons = buttons;
     this.activeIndex = -1;
 
+    // Append hidden before measuring so offsetWidth/offsetHeight reflect rendered dimensions
+    el.style.visibility = 'hidden';
+    doc.body.appendChild(el);
+
     // Position relative to button
     const btnRect = this.el.nativeElement.getBoundingClientRect();
     this.positionMenu(btnRect);
+    el.style.visibility = '';
 
-    doc.body.appendChild(el);
     this.attachGlobalListeners();
 
     // Focus first item for keyboard nav

@@ -26,14 +26,19 @@
       </select>
     </label>
     @if (timeZone() === 'custom') {
-      <input
-        type="text"
-        class="tz-select"
-        style="width:165px"
-        [value]="customTimeZone()"
-        placeholder="IANA e.g. Asia/Dubai"
-        aria-label="Custom IANA time zone"
-        (input)="onCustomZoneInput($event)" />
+      <div class="custom-tz-input-group">
+        <input
+          type="text"
+          class="tz-select"
+          style="width:165px"
+          [value]="customTimeZone()"
+          placeholder="IANA e.g. Asia/Dubai"
+          aria-label="Custom IANA time zone"
+          (input)="onCustomZoneInput($event)" />
+        @if (!customZoneValid()) {
+          <div class="error-message">Please enter a valid IANA timezone ID (e.g., Asia/Dubai)</div>
+        }
+      </div>
     }
     <button type="button" class="seg-btn" [class.active]="!paused()" (click)="togglePause()" [title]="paused() ? 'Resume live epoch ticker' : 'Pause live epoch ticker'">
       <mat-icon>{{ paused() ? 'play_arrow' : 'pause' }}</mat-icon>
@@ -80,7 +85,15 @@
   <mat-card class="world-clock-card">
     <div class="dt-panel-header world-clock-header">
       <div class="world-clock-heading">
-        <span class="dt-panel-title world-clock-title"><mat-icon>public</mat-icon><span>World Clock</span></span>
+        <span class="dt-panel-title world-clock-title">
+          <mat-icon>public</mat-icon>
+          <span>World Clock</span>
+          <span
+            class="wc-badge wc-badge-sm"
+            [attr.title]="temporalSupport.isNative ? 'Using native TC39 Temporal API' : 'Using Intl.DateTimeFormat / Date fallback (Temporal unavailable)'"
+            [attr.aria-label]="temporalSupport.isNative ? 'Time engine: native TC39 Temporal API' : 'Time engine: Intl.DateTimeFormat and Date fallback'"
+          >{{ temporalSupport.label }}</span>
+        </span>
         <p class="world-clock-help">Compare local times across cities. Clocks update with the live ticker above.</p>
       </div>
       <div class="world-clock-controls">
@@ -203,7 +216,7 @@
 
             <div class="world-clock-meta-row">
               <span class="world-clock-date">{{ clock.date }}</span>
-              <span class="world-clock-offset">{{ clock.offset }}</span>
+              <span class="world-clock-offset" [attr.title]="clock.dstInfo.isDstActive ? 'Daylight Saving Time active' : null">{{ clock.offset }}</span>
               @if (!clock.isLocal) {
                 <span class="world-clock-relative">{{ clock.relativeOffset }}</span>
               }
@@ -225,6 +238,9 @@
                   <span class="wc-overlap-bar wc-overlap-bar-sm" [style.width.%]="clock.businessOverlap"></span>
                   @if (clock.businessOverlap === 0) { <span>0h</span> }
                 </span>
+              }
+              @if (clock.dstBadge; as dst) {
+                <span class="wc-badge wc-badge-sm wc-badge-dst" [attr.data-dst]="dst.kind" [title]="dst.title" [attr.aria-label]="dst.title">{{ dst.label }}</span>
               }
             </div>
           </section>
@@ -275,6 +291,9 @@
                     <span class="wc-overlap-bar wc-overlap-bar-sm" [style.width.%]="clock.businessOverlap"></span>
                     @if (clock.businessOverlap === 0) { <span>0h</span> }
                   </span>
+                }
+                @if (clock.dstBadge; as dst) {
+                  <span class="wc-badge wc-badge-sm wc-badge-dst" [attr.data-dst]="dst.kind" [title]="dst.title" [attr.aria-label]="dst.title">{{ dst.label }}</span>
                 }
               </div>
             </div>
@@ -410,6 +429,9 @@
                   <span class="wc-badge wc-badge-off wc-badge-sm">
                     <mat-icon>bedtime</mat-icon><span>Off</span>
                   </span>
+                }
+                @if (clock.dstBadge; as dst) {
+                  <span class="wc-badge wc-badge-sm wc-badge-dst" [attr.data-dst]="dst.kind" [title]="dst.title" [attr.aria-label]="dst.title">{{ dst.label }}</span>
                 }
               </div>
             </div>

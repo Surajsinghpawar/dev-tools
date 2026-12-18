@@ -1,11 +1,22 @@
 import { DOCUMENT } from '@angular/common';
-import { afterNextRender, Component, computed, DestroyRef, ElementRef, inject, NgZone, OnInit, signal } from '@angular/core';
+import { afterNextRender, AfterRenderRef, Component, computed, DestroyRef, ElementRef, inject, Injector, NgZone, OnInit, signal } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { copyToClipboard } from '../shared/clipboard';
 import { ToolShellComponent } from '../shared/tool-shell';
 import { OutputActionsComponent } from '../shared/output-actions';
 import { readShareState, ToolHandoffService } from '../shared/tool-handoff';
+import { detectTemporalSupport, TemporalSupportInfo } from './temporal-compat';
+import {
+  computeBusinessOverlapSummary,
+  detectMinuteDstStatus,
+  detectZoneDstInfo,
+  mergeSegments,
+  MinuteDstStatus,
+  resolveZonedWallTimeInstant,
+  TimelineSegment,
+  ZoneDstInfo,
+} from './dst-timeline.util';
 
 export type TimestampUnit = 'auto' | 's' | 'ms' | 'us' | 'ns';
 
@@ -27,22 +38,32 @@ export function detectTimestampUnit(rawValue: number): 's' | 'ms' | 'us' | 'ns' 
   return 'ns';
 }
 
-export function formatRelativeTime(targetMs: number, nowMs = Date.now()): string {
+export function formatRelativeTime(targetMs: number, nowMs = Date.now(), locale?: string): string {
   const diffSec = Math.round((targetMs - nowMs) / 1000);
   const abs = Math.abs(diffSec);
   if (abs < 5) return 'just now';
-  const suffix = diffSec < 0 ? 'ago' : 'from now';
-  if (abs < 60) return `${abs} second${abs === 1 ? '' : 's'} ${suffix}`;
-  const mins = Math.floor(abs / 60);
-  if (mins < 60) return `${mins} minute${mins === 1 ? '' : 's'} ${suffix}`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs} hour${hrs === 1 ? '' : 's'} ${suffix}`;
-  const days = Math.floor(hrs / 24);
-  if (days < 30) return `${days} day${days === 1 ? '' : 's'} ${suffix}`;
-  const months = Math.floor(days / 30);
-  if (months < 12) return `${months} month${months === 1 ? '' : 's'} ${suffix}`;
-  const years = Math.floor(days / 365);
-  return `${years} year${years === 1 ? '' : 's'} ${suffix}`;
+  const resolvedLocale = locale?.trim() || (typeof navigator !== 'undefined' && navigator.language ? navigator.language : 'en');
+  let relativeFormat: Intl.RelativeTimeFormat;
+  try {
+    relativeFormat = new Intl.RelativeTimeFormat(resolvedLocale, { numeric: 'auto' });
+  } catch {
+    relativeFormat = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
+  }
+  const units: { value: number; name: Intl.RelativeTimeFormatUnit }[] = [
+    { value: 365 * 24 * 60 * 60, name: 'year' },
+    { value: 30 * 24 * 60 * 60, name: 'month' },
+    { value: 24 * 60 * 60, name: 'day' },
+    { value: 60 * 60, name: 'hour' },
+    { value: 60, name: 'minute' },
+    { value: 1, name: 'second' },
+  ];
+  for (const { value, name } of units) {
+    if (abs >= value) {
+      const count = Math.floor(abs / value);
+      return relativeFormat.format(diffSec < 0 ? -count : count, name);
+    }
+  }
+  return relativeFormat.format(diffSec, 'second');
 }
 
 export function parseTimestampInput(raw: string, unit: TimestampUnit = 'auto', nowMs = Date.now()): ParsedTimestamp {
@@ -139,14 +160,11 @@ interface WorldClockCard {
   isLocal: boolean;             // highlight user's local timezone
   businessOverlap: number;
   businessOverlapShortLabel: string;
-  businessOverlapLabel: string; // descriptive label like "5h overlap" or "56% workday overlap"
+  businessOverlapLabel: string; // e.g., "Your local workday", "4h shared workday overlap (50%)", or "Full workday overlap · 9h (DST day)"
   workSegments: TimelineSegment[];
   overlapSegments: TimelineSegment[];
-}
-
-interface TimelineSegment {
-  start: number;
-  end: number;
+  dstInfo: ZoneDstInfo;
+  dstBadge: ZoneDstInfo['badge'];
 }
 
 type WorldClockViewMode = 'cards' | 'compact' | 'timeline' | 'widget';
@@ -204,16 +222,19 @@ export class TimestampTool implements OnInit {
   private readonly elementRef = inject(ElementRef<HTMLElement>);
   private readonly ngZone = inject(NgZone);
   private readonly document = inject(DOCUMENT);
+  private readonly injector = inject(Injector);
   private readonly zoneOffsetFormatters = new Map<string, Intl.DateTimeFormat>();
   private readonly zoneDateTimeFormatters = new Map<string, Intl.DateTimeFormat>();
   private readonly timelineSegmentsCache = new Map<string, { workSegments: TimelineSegment[]; overlapSegments: TimelineSegment[] }>();
   private timelinePreviewFrame: number | null = null;
   private timelinePreviewX: number | null = null;
   private timelinePreviewTarget: HTMLElement | null = null;
+  private pendingDialogTrapRef: AfterRenderRef | null = null;
   private dialogKeydownHandler: ((event: KeyboardEvent) => void) | null = null;
 
   readonly nowMs = signal(Date.now());
   readonly paused = signal(false);
+  readonly temporalSupport: TemporalSupportInfo = detectTemporalSupport();
 
   readonly tsInput = signal(String(Math.floor(Date.now() / 1000)));
   readonly unit = signal<TimestampUnit>('auto');
@@ -302,7 +323,11 @@ export class TimestampTool implements OnInit {
     if (matchesWeekdays && this.workdayStart() === '22:00' && this.workdayEnd() === '06:00') return 'night';
     return 'custom';
   });
-  readonly workScheduleValid = computed(() => this.scheduleStartMinutes() !== this.scheduleEndMinutes() && this.workdays().length > 0);
+  readonly workScheduleValid = computed(() => {
+    const start = this.scheduleStartMinutes();
+    const end = this.scheduleEndMinutes();
+    return start >= 0 && end >= 0 && start !== end && this.workdays().length > 0;
+  });
   readonly worldClockWidgetPopupOpen = signal(false);
   readonly worldClockCityPopupZone = signal<string | null>(null);
   readonly worldClockCityPopup = computed(() => {
@@ -348,9 +373,19 @@ export class TimestampTool implements OnInit {
     const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     return zone ? `Local time · ${zone}` : 'Local time';
   });
-  readonly availableWorldClockOptions = computed(() =>
-    this.worldClockOptions.filter(option => !this.worldClockZones().includes(option.zone))
-  );
+  readonly availableWorldClockOptions = computed(() => {
+    const activeZones = this.worldClockZones();
+    const predefined = this.worldClockOptions.filter(option => !activeZones.includes(option.zone));
+    const canonical = this.canonicalizeIANAZone(this.customTimeZone());
+    if (!canonical) return predefined;
+    const canonicalLower = canonical.toLowerCase();
+    const alreadyActive = activeZones.some(zone => zone.toLowerCase() === canonicalLower);
+    const alreadyPredefined = this.worldClockOptions.some(option => option.zone.toLowerCase() === canonicalLower);
+    if (!alreadyActive && !alreadyPredefined) {
+      return [...predefined, { zone: canonical, city: canonical, flag: '' }];
+    }
+    return predefined;
+  });
   readonly availableWorldClockOptionGroups = computed(() => {
     const groups = new Map<string, WorldClockOption[]>();
     for (const option of this.availableWorldClockOptions()) {
@@ -363,6 +398,11 @@ export class TimestampTool implements OnInit {
       groups.set(region, [...(groups.get(region) ?? []), option]);
     }
     return [...groups].map(([label, options]) => ({ label, options }));
+  });
+  readonly customZoneValid = computed(() => {
+    const tz = this.timeZone();
+    if (tz !== 'custom') return true; // not custom mode, no validation needed
+    return this.isValidIANAZone(this.customTimeZone());
   });
   readonly worldClockCards = computed((): WorldClockCard[] => {
     const now = this.nowMs();
@@ -383,14 +423,18 @@ export class TimestampTool implements OnInit {
       const relativeOffset = isLocal ? 'Local time' : this.formatRelativeOffset(relativeOffsetHours);
       const timelineSegments = this.getTimelineSegments(now, zone);
       const overlapSegments = isLocal ? timelineSegments.workSegments : timelineSegments.overlapSegments;
-      const overlapHours = overlapSegments.reduce((total, segment) => total + segment.end - segment.start, 0);
       const scheduleDuration = this.scheduleDurationMinutes() / 60;
-      const businessOverlap = scheduleDuration === 0 ? 0 : Math.min(100, Math.round((overlapHours / scheduleDuration) * 100));
-      const businessOverlapShortLabel = overlapHours === 0
-        ? 'No overlap'
-        : `${Number(overlapHours.toFixed(1))}h overlap`;
-      const businessOverlapLabel = this.formatBusinessOverlapLabel(isLocal, overlapHours, businessOverlap);
+      const overlapSummary = computeBusinessOverlapSummary(
+        isLocal,
+        overlapSegments,
+        scheduleDuration,
+        hours => this.formatHours(hours),
+      );
+      const businessOverlap = overlapSummary.overlapPct;
+      const businessOverlapShortLabel = overlapSummary.shortLabel;
+      const businessOverlapLabel = overlapSummary.label;
       const workSegments = timelineSegments.workSegments;
+      const dstInfo = detectZoneDstInfo(now, zone);
 
       return {
         ...option,
@@ -413,6 +457,8 @@ export class TimestampTool implements OnInit {
         businessOverlapLabel,
         workSegments,
         overlapSegments: isLocal ? [] : overlapSegments,
+        dstInfo,
+        dstBadge: dstInfo.badge,
         // Flag emoji
         flag: option.flag,
       };
@@ -518,7 +564,10 @@ export class TimestampTool implements OnInit {
         if (end > start) overlapSegments.push({ start, end });
       }
     }
-    const result = { workSegments, overlapSegments };
+    const result = {
+      workSegments: mergeSegments(workSegments),
+      overlapSegments: mergeSegments(overlapSegments),
+    };
     if (this.timelineSegmentsCache.size > 128) this.timelineSegmentsCache.clear();
     this.timelineSegmentsCache.set(cacheKey, result);
     return result;
@@ -548,13 +597,15 @@ export class TimestampTool implements OnInit {
   }
 
   private getZonedWallTimeInstant(year: number, month: number, day: number, hour: number, zone: string, minute = 0): number {
-    const wallTimeAsUtc = Date.UTC(year, month - 1, day, hour, minute);
-    let instant = wallTimeAsUtc;
-    // Re-evaluate after applying the offset in case the date is near a DST change.
-    for (let attempt = 0; attempt < 3; attempt++) {
-      instant = wallTimeAsUtc - this.getZoneOffsetMinutesEast(instant, zone) * 60_000;
-    }
-    return instant;
+    return resolveZonedWallTimeInstant(
+      year,
+      month,
+      day,
+      hour,
+      zone,
+      minute,
+      (epochMs, targetZone) => this.getZoneOffsetMinutesEast(epochMs, targetZone),
+    );
   }
 
   private getLocalAxisHour(instant: number, referenceInstant: number): number {
@@ -564,24 +615,40 @@ export class TimestampTool implements OnInit {
     return dayDelta * 24 + local.hour + local.minute / 60 + local.second / 3600;
   }
 
-  private formatBusinessOverlapLabel(isLocal: boolean, overlapHours: number, overlapPct: number): string {
-    if (isLocal) return 'Your local workday';
-    if (overlapHours === 0) return 'No shared work hours';
-    const workdayHours = this.scheduleDurationMinutes() / 60;
-    if (overlapPct >= 100) return `Full workday overlap · ${this.formatHours(workdayHours)}`;
-    const hours = Number(overlapHours.toFixed(2));
-    return `${hours}h shared workday overlap (${overlapPct}%)`;
-  }
-
   private scheduleStartMinutes(): number { return this.parseScheduleTime(this.workdayStart()); }
   private scheduleEndMinutes(): number { return this.parseScheduleTime(this.workdayEnd()); }
   private scheduleDurationMinutes(): number {
-    const duration = (this.scheduleEndMinutes() - this.scheduleStartMinutes() + 1440) % 1440;
-    return duration;
+    const start = this.scheduleStartMinutes();
+    const end = this.scheduleEndMinutes();
+    if (start < 0 || end < 0) return 0;
+    return (end - start + 1440) % 1440;
   }
+  private canonicalizeIANAZone(zone: string): string | null {
+    const trimmed = zone?.trim();
+    if (!trimmed) return null;
+    try {
+      return new Intl.DateTimeFormat('en-US', { timeZone: trimmed }).resolvedOptions().timeZone;
+    } catch {
+      return null;
+    }
+  }
+  private isValidIANAZone(zone: string): boolean {
+    if (!zone?.trim()) return false;
+    try {
+      new Intl.DateTimeFormat('en-US', { timeZone: zone.trim() });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   private parseScheduleTime(value: string): number {
-    const match = value.match(/^(\d{2}):(\d{2})$/);
-    return match ? Number(match[1]) * 60 + Number(match[2]) : 0;
+    const match = /^(\d{1,2}):(\d{2})$/.exec(value.trim());
+    if (!match) return -1;
+    const hours = Number(match[1]);
+    const minutes = Number(match[2]);
+    if (hours < 0 || hours > 23 || minutes < 0 || minutes > 59) return -1;
+    return hours * 60 + minutes;
   }
   private formatScheduleTime(value: string): string {
     const [hour = '00', minute = '00'] = value.split(':');
@@ -680,8 +747,27 @@ export class TimestampTool implements OnInit {
   }
 
   private getTimelineEpochAtMinutes(minutes: number): number {
+    const safeMinutes = Number.isFinite(minutes) ? Math.max(0, Math.min(1439, Math.round(minutes))) : 0;
     const today = new Date(this.nowMs());
-    return new Date(today.getFullYear(), today.getMonth(), today.getDate(), Math.floor(minutes / 60), minutes % 60).getTime();
+    const hour = Math.floor(safeMinutes / 60);
+    const minute = safeMinutes % 60;
+    const candidate = new Date(today.getFullYear(), today.getMonth(), today.getDate(), hour, minute).getTime();
+    if (Number.isFinite(candidate)) return candidate;
+    return new Date(today.getFullYear(), today.getMonth(), today.getDate(), 0, 0).getTime();
+  }
+
+  getSelectedTimelineDstStatus(zone = 'local'): MinuteDstStatus {
+    const minutes = this.selectedTimelineMinutes();
+    if (minutes === null) return 'normal';
+    const safeMinutes = Number.isFinite(minutes) ? Math.max(0, Math.min(1439, Math.round(minutes))) : 0;
+    const requestedHour = Math.floor(safeMinutes / 60);
+    const requestedMinute = safeMinutes % 60;
+    if (zone === 'local') {
+      return detectMinuteDstStatus(this.getTimelineEpochAtMinutes(safeMinutes), 'local', requestedHour, requestedMinute);
+    }
+    const { year, month, day } = this.getDatePartsAt(this.nowMs(), zone);
+    const epoch = this.getZonedWallTimeInstant(year, month, day, requestedHour, zone, requestedMinute);
+    return detectMinuteDstStatus(epoch, zone, requestedHour, requestedMinute);
   }
 
   selectTimelineTime(event: MouseEvent): void {
@@ -914,7 +1000,7 @@ export class TimestampTool implements OnInit {
 
   openWorldClockWidgetPopup(): void {
     this.worldClockWidgetPopupOpen.set(true);
-    this.attachDialogFocusTrap();
+    this.scheduleDialogFocusTrap();
   }
 
   closeWorldClockWidgetPopup(): void {
@@ -924,12 +1010,21 @@ export class TimestampTool implements OnInit {
 
   openWorldClockCityPopup(zone: string): void {
     this.worldClockCityPopupZone.set(zone);
-    this.attachDialogFocusTrap();
+    this.scheduleDialogFocusTrap();
   }
 
   closeWorldClockCityPopup(): void {
     this.worldClockCityPopupZone.set(null);
     this.detachDialogFocusTrap();
+  }
+
+  private scheduleDialogFocusTrap(): void {
+    this.detachDialogFocusTrap();
+    this.pendingDialogTrapRef = afterNextRender(() => {
+      this.pendingDialogTrapRef = null;
+      if (!this.worldClockWidgetPopupOpen() && !this.worldClockCityPopup()) return;
+      this.attachDialogFocusTrap();
+    }, { injector: this.injector });
   }
 
   /**
@@ -938,17 +1033,28 @@ export class TimestampTool implements OnInit {
    * content is inert, so background controls must not be tabbable.
    */
   private attachDialogFocusTrap(): void {
+    this.detachDialogFocusTrap();
     const dialog = this.document.querySelector<HTMLElement>(
       '.wc-widget-dialog, .wc-city-dialog'
     );
     if (!dialog) return;
 
+    const getComputedStyle = this.document.defaultView?.getComputedStyle?.bind(this.document.defaultView);
     const focusables = (): HTMLElement[] =>
       Array.from(
         dialog.querySelectorAll<HTMLElement>(
           'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
         )
-      ).filter(el => !el.hasAttribute('disabled') && el.offsetParent !== null);
+      ).filter(el => {
+        if (el.hasAttribute('disabled') || el.hidden || el.getAttribute('aria-hidden') === 'true') {
+          return false;
+        }
+        if (getComputedStyle) {
+          const style = getComputedStyle(el);
+          if (style.display === 'none' || style.visibility === 'hidden') return false;
+        }
+        return true;
+      });
 
     this.dialogKeydownHandler = (event: KeyboardEvent) => {
       if (event.key !== 'Tab') return;
@@ -972,6 +1078,10 @@ export class TimestampTool implements OnInit {
   }
 
   private detachDialogFocusTrap(): void {
+    if (this.pendingDialogTrapRef) {
+      this.pendingDialogTrapRef.destroy();
+      this.pendingDialogTrapRef = null;
+    }
     if (this.dialogKeydownHandler) {
       this.document.removeEventListener('keydown', this.dialogKeydownHandler, true);
       this.dialogKeydownHandler = null;
@@ -1030,7 +1140,11 @@ export class TimestampTool implements OnInit {
 
   effectiveZone(): string {
     const tz = this.timeZone();
-    if (tz === 'custom') return this.customTimeZone().trim() || 'UTC';
+    if (tz === 'custom') {
+      const custom = this.customTimeZone().trim();
+      if (custom && this.isValidIANAZone(custom)) return custom;
+      return 'UTC'; // fallback for invalid timezone
+    }
     return tz;
   }
 

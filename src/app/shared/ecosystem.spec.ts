@@ -94,6 +94,75 @@ describe('Cross-Tool Ecosystem Integration', () => {
     sidecar.setEmbedState(false);
   });
 
+  it('appends .send-menu to document.body before measuring offsetWidth/offsetHeight for positioning', async () => {
+    await TestBed.configureTestingModule({
+      imports: [OutputActionsComponent, SendToMenuComponent],
+      providers: [provideRouter([{ path: '**', component: DummyRouteComponent }])],
+    }).compileComponents();
+
+    const origOffsetWidth = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth');
+    const origOffsetHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
+    const origInnerWidth = Object.getOwnPropertyDescriptor(window, 'innerWidth');
+    const origInnerHeight = Object.getOwnPropertyDescriptor(window, 'innerHeight');
+
+    const fixture = TestBed.createComponent(OutputActionsComponent);
+    fixture.componentRef.setInput('payload', '{"hello":"world"}');
+    fixture.componentRef.setInput('sourceTool', 'converter');
+    fixture.detectChanges();
+
+    try {
+      Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
+        configurable: true,
+        get(this: HTMLElement) {
+          return this.isConnected ? 300 : 0;
+        },
+      });
+      Object.defineProperty(HTMLElement.prototype, 'offsetHeight', {
+        configurable: true,
+        get(this: HTMLElement) {
+          return this.isConnected ? 320 : 0;
+        },
+      });
+      Object.defineProperty(window, 'innerWidth', { configurable: true, value: 800 });
+      Object.defineProperty(window, 'innerHeight', { configurable: true, value: 600 });
+
+      const el = fixture.nativeElement as HTMLElement;
+      const sendToHost = el.querySelector('app-send-to') as HTMLElement;
+      expect(sendToHost).toBeTruthy();
+      vi.spyOn(sendToHost, 'getBoundingClientRect').mockReturnValue({
+        left: 400,
+        right: 500,
+        top: 400,
+        bottom: 430,
+        width: 100,
+        height: 30,
+        x: 400,
+        y: 400,
+        toJSON: () => ({}),
+      } as DOMRect);
+
+      const sendBtn = el.querySelector('.send-btn') as HTMLButtonElement;
+      expect(sendBtn).toBeTruthy();
+      sendBtn.click();
+      fixture.detectChanges();
+
+      const menu = window.document.body.querySelector('.send-menu') as HTMLElement | null;
+      expect(menu).toBeTruthy();
+      expect(menu!.style.visibility).toBe('');
+      // With connected 300x320: left = 500 - 300 = 200; top flips above = 400 - 320 - 6 = 74
+      // (Detached 220x260 fallback would produce left = 280px, top = 134px.)
+      expect(menu!.style.left).toBe('200px');
+      expect(menu!.style.top).toBe('74px');
+    } finally {
+      if (origOffsetWidth) Object.defineProperty(HTMLElement.prototype, 'offsetWidth', origOffsetWidth);
+      if (origOffsetHeight) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', origOffsetHeight);
+      if (origInnerWidth) Object.defineProperty(window, 'innerWidth', origInnerWidth);
+      if (origInnerHeight) Object.defineProperty(window, 'innerHeight', origInnerHeight);
+      fixture.destroy();
+      vi.restoreAllMocks();
+    }
+  });
+
   it('records handoff snapshots in Time-Travel and restores toolFilter metadata', async () => {
     await TestBed.configureTestingModule({
       imports: [TimeTravelTool],
