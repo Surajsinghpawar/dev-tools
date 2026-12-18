@@ -2,7 +2,7 @@
 
 ## What This Is
 
-Dev Tools is an Angular-based collection of developer utilities for working with JSON, text, SQL, APIs, security, configuration, and code generation. The tools run locally in the browser so developers can inspect and transform their data without sending it to a server. The Timestamp Converter v1+v2 UI audit, accessibility fixes, and enhanced timezone/DST/Temporal features are now consolidated and ready for the next milestone.
+Dev Tools is an Angular-based collection of developer utilities for working with JSON, text, SQL, APIs, security, configuration, and code generation. The tools run locally in the browser so developers can inspect and transform their data without sending it to a server. Milestone `v1.9.5` (Timestamp Converter) is shipped and archived; the current milestone **`v1.10.0`** focuses on auditing, fixing, and enhancing the **Validation Rules Designer** (`src/app/validation-rules/`).
 
 ## Core Value
 
@@ -32,10 +32,14 @@ Developers can complete common data and code tasks quickly and reliably with too
 
 ### Active
 
-Timestamp Converter v1+v2 consolidation (Phases 1–3) is **complete**. No open Timestamp Converter milestone items remain; the project is ready for `/gsd-complete-milestone` and next-milestone planning.
+**Milestone `v1.10.0` — Validation Rules Designer** (Phases 4–6):
+- [ ] Audit `src/app/validation-rules/` end to end (UI/UX, accessibility, design tokens, keyboard navigation, responsive layout, editor workflow, and test baseline) and present prioritized findings for approval before implementing fixes.
+- [ ] Fix all 7 pre-existing `stylelint` errors in `src/app/validation-rules/validation-rules.scss` (minimum 12px font size, `--dt-*` tokens replacing hardcoded hex/rgb/hsl colors) plus approved P1/P2 audit findings.
+- [ ] Implement approved targeted enhancements to the Validation Rules Designer workflow (Phase 5) while keeping client-side operation and existing export/import fidelity intact.
+- [ ] Consolidate documentation, verify all tests/build/stylelint gates, and prepare for milestone close (Phase 6).
 
-Deferred backlog items tracked in `.planning/STATE.md` and `.planning/phases/03-project-consolidation/03-REVIEW.md`:
-- Pre-existing `npm run lint:styles` errors (29 errors in 5 unrelated files)
+Carried-forward backlog items (outside `v1.10.0` unless explicitly promoted):
+- Pre-existing `npm run lint:styles` errors in 4 other unrelated files (`src/styles.scss`, `src/app/app.scss`, `src/app/color-contrast/color-contrast.scss`, `src/app/svg-optimizer/svg-optimizer.scss`)
 - Full DST ambiguity picker for repeated fall-back wall-clock times
 - Per-city custom working-hour schedules
 - Optional bundled/lazy-loaded Temporal polyfill
@@ -95,4 +99,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-18 after Phase 3 project consolidation*
+*Last updated: 2026-12-19 — started Milestone v1.10.0 (Validation Rules Designer)*
