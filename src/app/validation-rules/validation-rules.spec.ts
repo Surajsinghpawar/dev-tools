@@ -1,4 +1,4 @@
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { FormArray, FormControl, FormGroup, Validators } from '@angular/forms';
 import { provideRouter } from '@angular/router';
 import { describe, expect, it } from 'vitest';
@@ -29,6 +29,24 @@ import {
 } from './validation-rules.util';
 
 describe('Visual Validation Rule Designer', () => {
+  async function waitForCodegen(
+    fixture: ComponentFixture<ValidationRulesTool>,
+    comp: ValidationRulesTool,
+  ): Promise<void> {
+    fixture.detectChanges();
+    const deadline = Date.now() + 5000;
+    while (comp.codegenPending() && Date.now() < deadline) {
+      await fixture.whenStable();
+      if (comp.codegenPending()) {
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+    }
+    if (comp.codegenPending()) {
+      throw new Error('Timed out waiting for lazy codegen to finish');
+    }
+    fixture.detectChanges();
+  }
+
   it('evaluates nested AND/OR groups across multiple driving fields and drives target required/disabled/hidden states', () => {
     const doc = structuredClone(BUILTIN_VALIDATION_PRESETS[0].doc);
 
@@ -240,15 +258,15 @@ describe('Visual Validation Rule Designer', () => {
 
     // SQL DB view updates dynamically (Full & Stored Procedure)
     comp.centerView.set('sql');
-    fixture.detectChanges();
+    await waitForCodegen(fixture, comp);
     expect(comp.generatedSqlScript()).toContain('CREATE TABLE dbo.vr_rule_sets');
     comp.sqlMode.set('sp');
-    fixture.detectChanges();
+    await waitForCodegen(fixture, comp);
     expect(comp.generatedSqlScript()).toContain('CREATE OR ALTER PROCEDURE dbo.usp_GetValidationRules');
 
     // Angular Service view renders exportable class
     comp.centerView.set('angular');
-    fixture.detectChanges();
+    await waitForCodegen(fixture, comp);
     expect(comp.generatedAngularService()).toContain('export class DynamicValidationRuleService');
 
     // Live test updates evaluation
@@ -354,13 +372,13 @@ describe('Visual Validation Rule Designer', () => {
 
     // Server & Spec tab renders backend validator & unit test suite
     comp.centerView.set('server');
-    fixture.detectChanges();
+    await waitForCodegen(fixture, comp);
     expect(comp.generatedServerOrSpecCode()).toContain('validate');
     comp.serverTarget.set('csharp');
-    fixture.detectChanges();
+    await waitForCodegen(fixture, comp);
     expect(comp.generatedServerOrSpecCode()).toContain('IValidatableObject');
     comp.serverTarget.set('spec');
-    fixture.detectChanges();
+    await waitForCodegen(fixture, comp);
     expect(comp.generatedServerOrSpecCode()).toContain("describe('");
   });
 
@@ -926,5 +944,499 @@ public class RootOrder {
     const effNode = comp.doc().nodes.find(n => n.kind === 'effect')!;
     comp.updateEffectPriority(effNode.id, '0');
     expect(comp.doc().nodes.find(n => n.id === effNode.id)!.effect!.priority).toBe(0);
+  });
+
+  async function createToolFixture(): Promise<{
+    fixture: ComponentFixture<ValidationRulesTool>;
+    comp: ValidationRulesTool;
+    hostEl: HTMLElement;
+  }> {
+    await TestBed.configureTestingModule({
+      imports: [ValidationRulesTool],
+      providers: [provideRouter([])],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(ValidationRulesTool);
+    const comp = fixture.componentInstance;
+    comp.loadPreset('enterprise-checkout');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    return { fixture, comp, hostEl: fixture.nativeElement as HTMLElement };
+  }
+
+  it('P1-02: does not hijack Ctrl+F, Cmd+F, or Alt+F and still toggles fullscreen on bare f / Esc', async () => {
+    const { fixture, comp } = await createToolFixture();
+    expect(comp.isFullscreen()).toBe(false);
+
+    for (const init of [
+      { key: 'f', ctrlKey: true },
+      { key: 'f', metaKey: true },
+      { key: 'f', altKey: true },
+    ]) {
+      window.dispatchEvent(new KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true }));
+      fixture.detectChanges();
+      expect(comp.isFullscreen()).toBe(false);
+    }
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', bubbles: true, cancelable: true }));
+    fixture.detectChanges();
+    expect(comp.isFullscreen()).toBe(true);
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    fixture.detectChanges();
+    expect(comp.isFullscreen()).toBe(false);
+  });
+
+  it('P1-03: scopes Delete and Backspace node removal strictly to focus inside .vr-canvas-viewport', async () => {
+    const { fixture, comp, hostEl } = await createToolFixture();
+    const initialCount = comp.doc().nodes.length;
+    const firstNode = comp.doc().nodes[0];
+    comp.selectNode(firstNode.id);
+    fixture.detectChanges();
+
+    const outsideBtn = hostEl.querySelector('button[aria-label="Undo"]') as HTMLButtonElement;
+    expect(outsideBtn).toBeTruthy();
+    outsideBtn.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true }));
+    outsideBtn.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true }));
+    fixture.detectChanges();
+    expect(comp.doc().nodes.length).toBe(initialCount);
+
+    const viewport = hostEl.querySelector('.vr-canvas-viewport') as HTMLElement;
+    expect(viewport).toBeTruthy();
+    viewport.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true }));
+    fixture.detectChanges();
+    expect(comp.doc().nodes.length).toBe(initialCount - 1);
+  });
+
+  it('P1-04: traps Tab focus inside pendingDelete alertdialog and restores focus to trigger on Escape', async () => {
+    const { fixture, comp, hostEl } = await createToolFixture();
+    comp.centerView.set('table');
+    fixture.detectChanges();
+
+    const effectNode = comp.doc().nodes.find(n => n.kind === 'effect')!;
+    const deleteBtns = Array.from(hostEl.querySelectorAll('.vr-table button')).filter(
+      b => b.textContent?.trim() === 'Delete'
+    ) as HTMLButtonElement[];
+    expect(deleteBtns.length).toBeGreaterThan(0);
+    const triggerBtn = deleteBtns[0];
+    triggerBtn.focus();
+    expect(document.activeElement).toBe(triggerBtn);
+
+    comp.requestDeleteRule(effectNode.id);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const dialog = hostEl.querySelector('.vr-confirm-dialog[role="alertdialog"][aria-modal="true"]') as HTMLElement;
+    expect(dialog).toBeTruthy();
+    expect(dialog.contains(document.activeElement)).toBe(true);
+
+    const dialogBtns = Array.from(dialog.querySelectorAll('button')) as HTMLButtonElement[];
+    expect(dialogBtns.length).toBe(2);
+
+    // Shift+Tab from first wraps to last
+    dialogBtns[0].focus();
+    const shiftTab = new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true });
+    dialogBtns[0].dispatchEvent(shiftTab);
+    expect(shiftTab.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(dialogBtns[1]);
+
+    // Tab from last wraps to first
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    dialogBtns[1].dispatchEvent(tab);
+    expect(tab.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(dialogBtns[0]);
+
+    // Escape closes and restores focus to trigger button
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    fixture.detectChanges();
+    expect(comp.pendingDelete()).toBeNull();
+    expect(document.activeElement).toBe(triggerBtn);
+  });
+
+  it('P1-05: makes canvas .vr-node blocks focusable/selectable via keyboard and anchors Shift+F10 context menu to node rect', async () => {
+    const { fixture, comp, hostEl } = await createToolFixture();
+    const nodeEls = Array.from(hostEl.querySelectorAll('.vr-node')) as HTMLElement[];
+    expect(nodeEls.length).toBeGreaterThanOrEqual(2);
+
+    for (const el of nodeEls) {
+      expect(el.getAttribute('tabindex')).toBe('0');
+      expect(el.getAttribute('role')).toBe('group');
+      expect((el.getAttribute('aria-label') ?? '').trim().length).toBeGreaterThan(0);
+      expect((el.getAttribute('data-node-id') ?? '').trim().length).toBeGreaterThan(0);
+    }
+
+    const secondEl = nodeEls[1];
+    const secondId = secondEl.getAttribute('data-node-id')!;
+    secondEl.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    fixture.detectChanges();
+    expect(comp.selectedNodeId()).toBe(secondId);
+
+    if (nodeEls.length > 2) {
+      const thirdEl = nodeEls[2];
+      const thirdId = thirdEl.getAttribute('data-node-id')!;
+      thirdEl.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
+      fixture.detectChanges();
+      expect(comp.selectedNodeId()).toBe(thirdId);
+    }
+
+    const activeEl = hostEl.querySelector(`.vr-node[data-node-id="${comp.selectedNodeId()}"]`) as HTMLElement;
+    const origRect = activeEl.getBoundingClientRect;
+    activeEl.getBoundingClientRect = () =>
+      ({ left: 150, top: 220, right: 390, bottom: 320, width: 240, height: 100, x: 150, y: 220, toJSON: () => ({}) }) as DOMRect;
+    try {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true, cancelable: true }));
+      fixture.detectChanges();
+      const menuEl = document.body.querySelector('.app-ctx-menu') as HTMLElement | null;
+      expect(menuEl).toBeTruthy();
+      const leftPx = parseFloat(menuEl!.style.left);
+      const topPx = parseFloat(menuEl!.style.top);
+      expect(leftPx).not.toBe(420);
+      expect(topPx).not.toBe(280);
+      expect(Math.abs(leftPx - 166)).toBeLessThanOrEqual(4);
+      expect(Math.abs(topPx - 236)).toBeLessThanOrEqual(4);
+    } finally {
+      activeEl.getBoundingClientRect = origRect;
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    }
+  });
+
+  it('P1-06 & P2-10: FieldSelectComponent implements valid ARIA combobox/listbox hierarchy, keyboard nav, sort aria-pressed, empty state sibling, and focus return', async () => {
+    const { fixture, comp, hostEl } = await createToolFixture();
+    comp.rightTab.set('inspector');
+    const condNode = comp.doc().nodes.find(n => n.kind === 'condition')!;
+    comp.selectNode(condNode.id);
+    fixture.detectChanges();
+
+    const trigger = hostEl.querySelector('app-field-select .vr-fs-trigger') as HTMLButtonElement;
+    expect(trigger).toBeTruthy();
+    expect(trigger.getAttribute('aria-haspopup')).toBe('listbox');
+
+    trigger.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const menu = document.body.querySelector('.vr-fs-menu') as HTMLElement;
+    const listbox = document.body.querySelector('.vr-fs-list') as HTMLElement;
+    const searchInput = document.body.querySelector('.vr-fs-search') as HTMLInputElement;
+    expect(menu).toBeTruthy();
+    expect(menu.getAttribute('role')).not.toBe('listbox');
+    expect(listbox.getAttribute('role')).toBe('listbox');
+    expect(listbox.id).toBeTruthy();
+    expect(trigger.getAttribute('aria-controls')).toBe(listbox.id);
+
+    expect(searchInput.getAttribute('role')).toBe('combobox');
+    expect(searchInput.getAttribute('aria-autocomplete')).toBe('list');
+    expect(searchInput.getAttribute('aria-controls')).toBe(listbox.id);
+
+    const optEls = Array.from(listbox.querySelectorAll('button')) as HTMLButtonElement[];
+    expect(optEls.length).toBeGreaterThan(1);
+    const optIds = new Set(optEls.map(o => o.id));
+    expect(optIds.size).toBe(optEls.length);
+    for (const child of Array.from(listbox.children)) {
+      expect(child.getAttribute('role')).toBe('option');
+    }
+
+    // Keyboard nav: End -> Home -> ArrowDown -> ArrowUp
+    searchInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true, cancelable: true }));
+    fixture.detectChanges();
+    expect(searchInput.getAttribute('aria-activedescendant')).toBe(optEls[optEls.length - 1].id);
+
+    searchInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true }));
+    fixture.detectChanges();
+    expect(searchInput.getAttribute('aria-activedescendant')).toBe(optEls[0].id);
+
+    searchInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
+    fixture.detectChanges();
+    expect(searchInput.getAttribute('aria-activedescendant')).toBe(optEls[1].id);
+
+    searchInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }));
+    fixture.detectChanges();
+    expect(searchInput.getAttribute('aria-activedescendant')).toBe(optEls[0].id);
+
+    // Sort buttons expose aria-pressed
+    const sortBtns = Array.from(menu.querySelectorAll('.vr-fs-sort-btn')) as HTMLButtonElement[];
+    expect(sortBtns.map(b => b.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false', 'false']);
+    sortBtns[1].click();
+    fixture.detectChanges();
+    expect(sortBtns.map(b => b.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false', 'false']);
+
+    // Empty state is a role="status" sibling outside role="listbox" with working Clear search
+    searchInput.value = '___no_such_field_xyz___';
+    searchInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(listbox.children.length).toBe(0);
+    expect(listbox.querySelector('.vr-fs-empty')).toBeNull();
+    const emptyEl = menu.querySelector('.vr-fs-empty[role="status"]') as HTMLElement;
+    expect(emptyEl).toBeTruthy();
+    const clearBtn = emptyEl.querySelector('button') as HTMLButtonElement;
+    expect(clearBtn).toBeTruthy();
+    clearBtn.click();
+    fixture.detectChanges();
+    expect(menu.querySelector('.vr-fs-empty')).toBeNull();
+    expect(listbox.children.length).toBeGreaterThan(0);
+
+    // Pick via Enter restores focus to trigger
+    searchInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('P2-03 & P1-07: uses colspan="8" on table empty row and labels every Live Test FormArray control', async () => {
+    const { fixture, comp, hostEl } = await createToolFixture();
+
+    // P2-03: table empty state colspan="8"
+    comp.centerView.set('table');
+    comp.tableSearch.set('__no_match_zz__');
+    fixture.detectChanges();
+    const emptyTd = hostEl.querySelector('.vr-empty-td') as HTMLTableCellElement;
+    expect(emptyTd).toBeTruthy();
+    expect(emptyTd.getAttribute('colspan')).toBe('8');
+
+    // P1-07: Live Test FormArray controls have matching label[for] or non-empty aria-label
+    comp.addField({ id: 'items[].name', name: 'items[].name', label: 'Item Name', type: 'string' });
+    comp.addField({ id: 'items[].taxable', name: 'items[].taxable', label: 'Taxable', type: 'boolean' });
+    comp.addField({ id: 'items[].category', name: 'items[].category', label: 'Category', type: 'enum', enumValues: ['goods', 'service'] });
+    comp.addArrayTestRow('items');
+    comp.rightTab.set('test');
+    fixture.detectChanges();
+
+    const rowCard = hostEl.querySelector('.vr-array-row-card') as HTMLElement;
+    expect(rowCard).toBeTruthy();
+    const controls = Array.from(rowCard.querySelectorAll('input, select')) as HTMLElement[];
+    expect(controls.length).toBeGreaterThanOrEqual(3);
+    for (const ctrl of controls) {
+      const ariaLabel = (ctrl.getAttribute('aria-label') ?? '').trim();
+      const id = ctrl.getAttribute('id');
+      const hasForLabel = Boolean(id && Array.from(rowCard.querySelectorAll('label')).some(l => l.getAttribute('for') === id));
+      expect(hasForLabel || ariaLabel.length > 0).toBe(true);
+    }
+  });
+
+  it('D-01: auto-focuses Quick Rule input, applies example chips with live preview without auto-commit, and flags invalid text', async () => {
+    const { fixture, comp, hostEl } = await createToolFixture();
+    const initialNodes = comp.doc().nodes.length;
+
+    comp.toggleQuickRuleBar();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const quickInput = hostEl.querySelector('#quickEnglishInput') as HTMLInputElement;
+    expect(quickInput).toBeTruthy();
+    expect(document.activeElement).toBe(quickInput);
+
+    const chips = Array.from(hostEl.querySelectorAll('.vr-quick-example-chip')) as HTMLButtonElement[];
+    expect(chips.length).toBeGreaterThanOrEqual(3);
+
+    const expectedExample = comp.quickRuleExamples()[0].text;
+    chips[0].click();
+    fixture.detectChanges();
+
+    expect(comp.quickEnglishText()).toBe(expectedExample);
+    expect(comp.quickEnglishPreview()?.ok).toBe(true);
+    const previewEl = hostEl.querySelector('.vr-quick-preview') as HTMLElement;
+    expect(previewEl).toBeTruthy();
+    expect(previewEl.classList.contains('invalid')).toBe(false);
+    expect(comp.doc().nodes.length).toBe(initialNodes);
+
+    comp.quickEnglishText.set('completely unparseable gibberish rule %%%');
+    fixture.detectChanges();
+    const invalidPreview = hostEl.querySelector('.vr-quick-preview.invalid') as HTMLElement;
+    expect(invalidPreview).toBeTruthy();
+    expect(invalidPreview.textContent?.trim().length).toBeGreaterThan(0);
+  });
+
+  it('D-02: renders enum and boolean value pickers in Quick Rule extra conditions and expanded compound table rows', async () => {
+    const { fixture, comp, hostEl } = await createToolFixture();
+
+    // Quick Rule extra condition pickers
+    comp.toggleQuickRuleBar();
+    comp.addQuickExtraCondition();
+    comp.updateQuickExtraCondition(0, { sourceFieldId: 'accountType', operator: 'equals' });
+    fixture.detectChanges();
+
+    const enumSelect = hostEl.querySelector('select[aria-label="Extra condition value"]') as HTMLSelectElement;
+    expect(enumSelect).toBeTruthy();
+    const enumOpts = Array.from(enumSelect.querySelectorAll('option')).map(o => o.value);
+    expect(enumOpts).toEqual(['personal', 'business', 'enterprise']);
+
+    comp.updateQuickExtraCondition(0, { sourceFieldId: 'taxExempt', operator: 'equals' });
+    fixture.detectChanges();
+
+    const boolSelect = hostEl.querySelector('select[aria-label="Extra condition value"]') as HTMLSelectElement;
+    expect(boolSelect).toBeTruthy();
+    const boolOpts = Array.from(boolSelect.querySelectorAll('option')).map(o => o.value);
+    expect(boolOpts).toEqual(['true', 'false']);
+
+    // Expanded compound table row: switch c1 from 'in' to 'equals' while leaving c2 as 'in'
+    comp.toggleQuickRuleBar();
+    comp.centerView.set('table');
+    fixture.detectChanges();
+
+    const compoundRow = comp.tableRows().find(r => r.effectNodeId === 'e_req_vat')!;
+    expect(compoundRow).toBeTruthy();
+    comp.toggleTableRowExpand(compoundRow.id);
+    comp.updateConditionNodeById('c1', { operator: 'equals', value: 'enterprise' });
+    fixture.detectChanges();
+
+    const compoundList = hostEl.querySelector('.vr-table-compound-list') as HTMLElement;
+    expect(compoundList).toBeTruthy();
+    const valueControls = Array.from(compoundList.querySelectorAll('[aria-label="Compound condition value"]')) as HTMLElement[];
+    expect(valueControls.length).toBeGreaterThanOrEqual(2);
+    expect(valueControls[0].tagName).toBe('SELECT');
+    expect(valueControls[1].tagName).toBe('INPUT');
+    expect((valueControls[1] as HTMLInputElement).type).toBe('text');
+  });
+
+  it('D-03: validates regex/ReDoS syntax inline and rejects invalid or decimal priorities with blur sync', async () => {
+    const { fixture, comp, hostEl } = await createToolFixture();
+    comp.rightTab.set('inspector');
+
+    // Condition matchesRegex syntax + ReDoS validation
+    const condNode = comp.doc().nodes.find(n => n.kind === 'condition' && n.condition?.fieldId === 'vatNumber')
+      ?? comp.doc().nodes.find(n => n.kind === 'condition')!;
+    comp.selectNode(condNode.id);
+    comp.updateSelectedCondition({ fieldId: 'vatNumber', operator: 'matchesRegex', value: '[unclosed' });
+    fixture.detectChanges();
+
+    let condErr = hostEl.querySelector('.vr-inline-err[role="alert"]') as HTMLElement;
+    expect(condErr).toBeTruthy();
+    let condInput = hostEl.querySelector('.vr-inspector-box input[aria-invalid="true"]') as HTMLInputElement;
+    expect(condInput).toBeTruthy();
+
+    comp.updateSelectedCondition({ value: '(a+)+$' });
+    fixture.detectChanges();
+    condErr = hostEl.querySelector('.vr-inline-err[role="alert"]') as HTMLElement;
+    expect(condErr).toBeTruthy();
+    expect(condErr.textContent?.toLowerCase()).toContain('unsafe');
+
+    comp.updateSelectedCondition({ value: '^[A-Z]+$' });
+    fixture.detectChanges();
+    expect(hostEl.querySelector('.vr-inline-err[role="alert"]')).toBeNull();
+
+    // Effect priority validation: blank, negative, too large, and decimal rejected + blur restores display
+    const effNode = comp.doc().nodes.find(n => n.kind === 'effect')!;
+    comp.selectNode(effNode.id);
+    comp.updateEffectPriority(effNode.id, '120');
+    fixture.detectChanges();
+    expect(comp.doc().nodes.find(n => n.id === effNode.id)!.effect!.priority).toBe(120);
+
+    const prioInput = hostEl.querySelector('.vr-inspector-box .vr-prio-input') as HTMLInputElement;
+    expect(prioInput).toBeTruthy();
+
+    for (const badVal of ['', '-1', '10000', '12.5']) {
+      prioInput.value = badVal;
+      prioInput.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+
+      const prioErr = hostEl.querySelector('.vr-inline-err[role="alert"]') as HTMLElement;
+      expect(prioErr).toBeTruthy();
+      expect(prioInput.getAttribute('aria-invalid')).toBe('true');
+      expect(comp.doc().nodes.find(n => n.id === effNode.id)!.effect!.priority).toBe(120);
+
+      prioInput.dispatchEvent(new Event('blur'));
+      fixture.detectChanges();
+      expect(prioInput.value).toBe('120');
+    }
+
+    prioInput.value = '250';
+    prioInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(comp.doc().nodes.find(n => n.id === effNode.id)!.effect!.priority).toBe(250);
+    expect(hostEl.querySelector('.vr-inline-err[role="alert"]')).toBeNull();
+  });
+
+  it('D-04 & D-05: shows live table filter counts, wire-disconnect undo toast, and keyboard-shortcuts legend', async () => {
+    const { fixture, comp, hostEl } = await createToolFixture();
+
+    // D-05: Keyboard shortcuts legend inside help <details>
+    const legend = hostEl.querySelector('details.vr-term-help .vr-shortcut-legend') as HTMLElement;
+    expect(legend).toBeTruthy();
+    const legendText = legend.textContent ?? '';
+    expect(legendText).toContain('Ctrl/Cmd+Z');
+    expect(legendText).toContain('Delete');
+    expect(legendText).toContain('Shift+F10');
+    expect(legendText).toContain('f');
+
+    // D-05: Disconnecting a wire triggers undo toast and undo restores it
+    const edgeCountBefore = comp.doc().edges.length;
+    const wireBtn = hostEl.querySelector('.vr-edge-del') as HTMLButtonElement | null;
+    const wirePath = hostEl.querySelector('.vr-wire') as SVGPathElement | null;
+    expect(wireBtn || wirePath).toBeTruthy();
+    if (wireBtn) {
+      wireBtn.click();
+    } else {
+      wirePath!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    }
+    fixture.detectChanges();
+
+    expect(comp.doc().edges.length).toBe(edgeCountBefore - 1);
+    expect(comp.copyNote()).toBe('Disconnected wire — Ctrl+Z to undo');
+    comp.undo();
+    fixture.detectChanges();
+    expect(comp.doc().edges.length).toBe(edgeCountBefore);
+
+    // D-04: Table status tabs display live counts and update when muting a rule
+    comp.centerView.set('table');
+    fixture.detectChanges();
+
+    const getTabTexts = () =>
+      Array.from(hostEl.querySelectorAll('.vr-table-toolbar [role="tab"]')).map(el => el.textContent?.trim() ?? '');
+
+    const c1 = comp.tableFilterCounts();
+    expect(getTabTexts()).toEqual([
+      `All (${c1.all})`,
+      `True (${c1.active})`,
+      `Muted (${c1.muted})`,
+      `Audit (${c1.warnings})`,
+    ]);
+
+    const effNode = comp.doc().nodes.find(n => n.kind === 'effect')!;
+    comp.updateEffectNode(effNode.id, { enabled: false });
+    fixture.detectChanges();
+
+    const c2 = comp.tableFilterCounts();
+    expect(c2.muted).toBe(c1.muted + 1);
+    expect(getTabTexts()).toEqual([
+      `All (${c2.all})`,
+      `True (${c2.active})`,
+      `Muted (${c2.muted})`,
+      `Audit (${c2.warnings})`,
+    ]);
+  });
+
+  it('D-06: styles muted table pills distinctly and avoids NG0956 warnings during repeated import previews', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const logSpy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    try {
+      const { fixture, comp, hostEl } = await createToolFixture();
+      comp.centerView.set('table');
+      fixture.detectChanges();
+
+      const effNode = comp.doc().nodes.find(n => n.kind === 'effect')!;
+      comp.updateEffectNode(effNode.id, { enabled: false });
+      fixture.detectChanges();
+
+      const pills = Array.from(hostEl.querySelectorAll('.vr-live-pill')) as HTMLElement[];
+      const mutedPill = pills.find(p => p.textContent?.trim() === 'MUTED');
+      expect(mutedPill).toBeTruthy();
+      expect(mutedPill!.classList.contains('muted')).toBe(true);
+      expect(mutedPill!.classList.contains('on')).toBe(false);
+
+      comp.openIoDrawer('import-fields');
+      comp.importText.set(`export interface Alpha {\n  orderId: string;\n  amount: number;\n}`);
+      await comp.previewImport();
+      fixture.detectChanges();
+
+      comp.importText.set(`export interface Beta {\n  customerEmail: string;\n  isVip: boolean;\n  tier: 'gold' | 'silver';\n}`);
+      await comp.previewImport();
+      fixture.detectChanges();
+
+      const allMessages = [...warnSpy.mock.calls, ...logSpy.mock.calls].flat().map(String);
+      expect(allMessages.some(m => m.includes('NG0956'))).toBe(false);
+    } finally {
+      warnSpy.mockRestore();
+      logSpy.mockRestore();
+    }
   });
 });

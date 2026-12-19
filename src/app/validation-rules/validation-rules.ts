@@ -1,4 +1,7 @@
+import { DOCUMENT } from '@angular/common';
 import {
+  afterNextRender,
+  AfterRenderRef,
   AfterViewInit,
   ChangeDetectionStrategy,
   Component,
@@ -8,6 +11,7 @@ import {
   ElementRef,
   HostListener,
   inject,
+  Injector,
   OnInit,
   signal,
   ViewChild,
@@ -51,6 +55,7 @@ import {
   duplicateRuleChain,
   evaluateValidationRules,
   indexValidationRuleGraph,
+  isSafeRegexPattern,
   getOperatorsForField,
   operatorNeedsValue,
   parseArrayFieldPath,
@@ -87,6 +92,8 @@ interface RenderedRuleWire {
   muted?: boolean;
   chainHit?: boolean;
   dimmed?: boolean;
+  fromLabel: string;
+  toLabel: string;
 }
 
 interface ValidationRuleHistoryEntry {
@@ -95,6 +102,9 @@ interface ValidationRuleHistoryEntry {
   snapshot: ValidationRuleDocument;
   time: number;
 }
+
+const MIN_RULE_PRIORITY = 0;
+const MAX_RULE_PRIORITY = 9999;
 
 @Component({
   selector: 'app-validation-rules',
@@ -110,9 +120,19 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
   private readonly handoff = inject(ToolHandoffService);
   private readonly ctxMenu = inject(ContextMenuService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly document = inject(DOCUMENT);
+  private readonly injector = inject(Injector);
+  private pendingDeleteTriggerEl: HTMLElement | null = null;
+  private pendingDeleteTrapRef: AfterRenderRef | null = null;
+  private quickRuleFocusRef: AfterRenderRef | null = null;
+  private deleteDialogKeydownHandler: ((ev: KeyboardEvent) => void) | null = null;
+  private readonly centerViews = ['canvas', 'table', 'sql', 'angular', 'server'] as const;
+  private readonly rightTabs = ['inspector', 'test', 'diagnostics'] as const;
+  private readonly tableFilters = ['all', 'active', 'muted', 'warnings'] as const;
 
   @ViewChild('fieldPanel') fieldPanel?: SchemaFieldPanelComponent;
   @ViewChild('quickRuleBuilder') private quickRuleBuilder?: ElementRef<HTMLElement>;
+  @ViewChild('quickEnglishInput') private quickEnglishInput?: ElementRef<HTMLInputElement>;
   @ViewChild('liveTestPanel') private liveTestPanel?: ElementRef<HTMLElement>;
 
   private _canvasViewport?: ElementRef<HTMLElement>;
@@ -196,6 +216,7 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
   readonly quickElseEffectType = signal<RuleEffectKind | ''>('');
   readonly quickElseSetValue = signal('');
   readonly quickRuleError = signal('');
+  readonly priorityError = signal<{ effectNodeId: string; message: string } | null>(null);
 
   readonly realFormMode = signal(true);
   readonly savedScenarios = computed<SavedTestScenario[]>(() => this.doc().scenarios ?? []);
@@ -217,6 +238,8 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
 
   private readonly history = new DesignerHistory<ValidationRuleDocument>(50);
   private saveStatusTimer?: ReturnType<typeof setTimeout>;
+  private copyNoteTimer?: ReturnType<typeof setTimeout>;
+  private suppressPortClickTimer?: ReturnType<typeof setTimeout>;
   readonly canUndo = signal(false);
   readonly canRedo = signal(false);
 
@@ -310,6 +333,15 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
   readonly versionDiff = computed(() => diffValidationRuleDocs(this.baselineDoc(), this.doc()));
   readonly ruleSummaries = computed(() => buildPlainEnglishRuleList(this.doc(), this.evalResult()));
   readonly tableRows = computed(() => buildRuleTableRows(this.doc(), this.evalResult(), this.diagnostics()));
+  readonly tableFilterCounts = computed(() => {
+    const rows = this.tableRows();
+    return {
+      all: rows.length,
+      active: rows.filter(r => r.enabled && r.active).length,
+      muted: rows.filter(r => !r.enabled).length,
+      warnings: rows.filter(r => r.warningCount > 0).length,
+    };
+  });
   readonly filteredTableRows = computed(() => {
     const q = this.tableSearch().trim().toLowerCase();
     const flt = this.tableFilter();
@@ -513,6 +545,54 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
   readonly quickSourceOperators = computed(() => getOperatorsForField(this.quickSourceField()));
   readonly quickNeedsValue = computed(() => operatorNeedsValue(this.quickOperator()));
 
+  readonly quickRuleExamples = computed(() => {
+    const fields = this.doc().fields;
+    if (fields.length === 0) return [];
+    const src = fields.find(f => f.enumValues?.length)
+      ?? fields.find(f => f.type === 'boolean')
+      ?? fields[0];
+    const tgt = fields.find(f => f.id !== src.id) ?? src;
+    const cond = src.enumValues?.length
+      ? `${src.id} is ${src.enumValues[0]}`
+      : src.type === 'boolean'
+        ? `${src.id} is true`
+        : `${src.id} is not empty`;
+    const numField = fields.find(f => f.type === 'number' || f.type === 'integer' || f.type === 'decimal');
+    const numTgt = numField ? (fields.find(f => f.id !== numField.id) ?? tgt) : tgt;
+    return [
+      { label: `Require ${tgt.label}`, text: `${tgt.id} is required when ${cond}` },
+      { label: `Hide ${tgt.label}`, text: `hide ${tgt.id} when ${cond}` },
+      { label: `Disable ${tgt.label}`, text: `disable ${tgt.id} when ${cond}` },
+      numField
+        ? { label: `When ${numField.label} > 100`, text: `${numTgt.id} is required when ${numField.id} > 100` }
+        : { label: `When ${src.label} filled`, text: `${tgt.id} is required when ${src.id} is not empty` },
+    ];
+  });
+
+  readonly quickEnglishPreview = computed(() => {
+    const text = this.quickEnglishText().trim();
+    if (!text) return null;
+    const fields = this.doc().fields;
+    const res = parseQuickRuleSentence(text, fields);
+    if (!res.ok || !res.spec) {
+      return { ok: false as const, message: res.error ?? 'Could not parse rule sentence.' };
+    }
+    const spec = res.spec;
+    const condParts = [this.formatQuickCondition(spec, fields)];
+    if (spec.additionalConditions?.length) {
+      const joiner = spec.combinator === 'OR' ? ' OR ' : ' AND ';
+      for (const extra of spec.additionalConditions) {
+        condParts.push(`${joiner}${this.formatQuickCondition(extra, fields)}`);
+      }
+    }
+    const tgtLabel = fields.find(f => f.id === spec.targetFieldId)?.label ?? spec.targetFieldId;
+    const effectVerb = this.formatEffectVerb(spec.effectType, spec.setValue);
+    return {
+      ok: true as const,
+      summary: `If ${condParts.join('')} then ${effectVerb} ${tgtLabel}`,
+    };
+  });
+
   readonly selectedEffectTargetField = computed(() => {
     const n = this.selectedNode();
     if (!n || n.kind !== 'effect') return undefined;
@@ -605,6 +685,8 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
         muted: isMuted,
         chainHit: chainEdges.has(e.id),
         dimmed: focusDim || searchDim,
+        fromLabel: this.nodeSummaryTitle(from),
+        toLabel: this.nodeSummaryTitle(to),
       });
     }
     return wires;
@@ -702,6 +784,23 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
       this.quickTargetFieldId.set(this.doc().fields[0]?.id ?? '');
     }
 
+    this.destroyRef.onDestroy(() => {
+      this.detachPendingDeleteTrap();
+      this.clearQuickRuleFocusRef();
+      if (this.saveStatusTimer !== undefined) {
+        clearTimeout(this.saveStatusTimer);
+        this.saveStatusTimer = undefined;
+      }
+      if (this.copyNoteTimer !== undefined) {
+        clearTimeout(this.copyNoteTimer);
+        this.copyNoteTimer = undefined;
+      }
+      if (this.suppressPortClickTimer !== undefined) {
+        clearTimeout(this.suppressPortClickTimer);
+        this.suppressPortClickTimer = undefined;
+      }
+    });
+
     if (typeof window !== 'undefined') {
       const onMove = (ev: PointerEvent) => this.handleWindowPointerMove(ev);
       const onUp = (ev: PointerEvent) => this.handleWindowPointerUp(ev);
@@ -725,40 +824,40 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
   @HostListener('window:keydown', ['$event'])
   onKeyDown(ev: KeyboardEvent): void {
     const target = ev.target as HTMLElement | null;
-    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) {
+    const isFormControl = Boolean(
+      target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)
+    );
+    if (isFormControl) {
+      if (ev.key === 'Escape') {
+        this.handleEscapeKey(ev);
+      }
       return;
     }
+    const isInCanvas = target instanceof Element && Boolean(target.closest('.vr-canvas-viewport'));
     if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'z' && !ev.shiftKey) {
       ev.preventDefault();
       this.undo();
     } else if ((ev.ctrlKey || ev.metaKey) && (ev.key.toLowerCase() === 'y' || (ev.key.toLowerCase() === 'z' && ev.shiftKey))) {
       ev.preventDefault();
       this.redo();
-    } else if (ev.key.toLowerCase() === 'f') {
+    } else if (ev.key.toLowerCase() === 'f' && !ev.ctrlKey && !ev.metaKey && !ev.altKey && !ev.repeat) {
       ev.preventDefault();
       this.toggleFullscreen();
     } else if (ev.key === 'Escape') {
-      this.ctxMenu.close();
-      if (this.pendingDelete()) {
-        this.pendingDelete.set(null);
+      if (this.handleEscapeKey(ev)) {
         return;
       }
       this.selectedNodeIds.set(new Set(this.selectedNodeId() ? [this.selectedNodeId()] : []));
-      if (this.wiringFromNodeId()) {
-        this.wiringFromNodeId.set(null);
-      } else if (this.isFullscreen()) {
-        this.isFullscreen.set(false);
-      }
-    } else if ((ev.key === 'Delete' || ev.key === 'Backspace') && this.centerView() === 'canvas') {
+    } else if ((ev.key === 'Delete' || ev.key === 'Backspace') && this.centerView() === 'canvas' && !this.pendingDelete() && isInCanvas) {
       const selected = this.selectedNodeIds();
       if (selected.size) {
         ev.preventDefault();
         this.removeNodes([...selected]);
       }
-    } else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'a' && target?.closest('.vr-canvas-viewport') && this.centerView() === 'canvas') {
+    } else if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'a' && isInCanvas && this.centerView() === 'canvas') {
       ev.preventDefault();
       this.selectedNodeIds.set(new Set(this.doc().nodes.map(node => node.id)));
-    } else if (target?.closest('.vr-canvas-viewport') && this.centerView() === 'canvas' && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(ev.key)) {
+    } else if (isInCanvas && this.centerView() === 'canvas' && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(ev.key)) {
       if (this.selectedNodeIds().size) {
         ev.preventDefault();
         const distance = ev.shiftKey ? 40 : 10;
@@ -771,16 +870,116 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
       const sel = this.selectedNode();
       if (sel) {
         ev.preventDefault();
-        const synth = new MouseEvent('contextmenu', { clientX: 420, clientY: 280, bubbles: true });
+        const nodeEl = Array.from(this.document.querySelectorAll<HTMLElement>('.vr-node[data-node-id]'))
+          .find(el => el.dataset['nodeId'] === sel.id);
+        const rect = nodeEl?.getBoundingClientRect();
+        let clientX: number;
+        let clientY: number;
+        if (rect && (rect.width > 0 || rect.height > 0 || rect.left !== 0 || rect.top !== 0)) {
+          clientX = Math.round(rect.left + 16);
+          clientY = Math.round(rect.top + 16);
+        } else {
+          const vpRect = this._canvasViewport?.nativeElement.getBoundingClientRect();
+          clientX = vpRect ? Math.round(vpRect.left + vpRect.width / 2) : 0;
+          clientY = vpRect ? Math.round(vpRect.top + vpRect.height / 2) : 0;
+        }
+        const synth = new MouseEvent('contextmenu', { clientX, clientY, bubbles: true });
         this.openNodeContextMenu(synth, sel);
       }
     }
+  }
+
+  private handleEscapeKey(ev: KeyboardEvent): boolean {
+    if (this.ctxMenu.isOpen) {
+      ev.preventDefault();
+      this.ctxMenu.close();
+      return true;
+    }
+    if (this.pendingDelete()) {
+      ev.preventDefault();
+      this.closePendingDelete();
+      return true;
+    }
+    if (this.wiringFromNodeId()) {
+      ev.preventDefault();
+      this.wiringFromNodeId.set(null);
+      return true;
+    }
+    if (this.historyOpen()) {
+      ev.preventDefault();
+      this.historyOpen.set(false);
+      return true;
+    }
+    if (this.examplesOpen()) {
+      ev.preventDefault();
+      this.examplesOpen.set(false);
+      return true;
+    }
+    if (this.ioDrawer() !== 'none') {
+      ev.preventDefault();
+      this.ioDrawer.set('none');
+      return true;
+    }
+    if (this.quickRuleOpen()) {
+      ev.preventDefault();
+      this.clearQuickRuleFocusRef();
+      this.quickRuleOpen.set(false);
+      return true;
+    }
+    if (this.isFullscreen()) {
+      ev.preventDefault();
+      this.isFullscreen.set(false);
+      return true;
+    }
+    return false;
+  }
+
+  onNodeKeyDown(node: ValidationBlockNode, ev: KeyboardEvent): void {
+    if (ev.target !== ev.currentTarget) return;
+    if (ev.key === 'Enter' || ev.key === ' ') {
+      ev.preventDefault();
+      ev.stopPropagation();
+      this.selectNode(node.id);
+    }
+  }
+
+  onCenterTabKeydown(ev: KeyboardEvent): void {
+    this.moveTabFocus(ev, this.centerViews.indexOf(this.centerView()), this.centerViews.length, idx => {
+      this.centerView.set(this.centerViews[idx]);
+    });
+  }
+
+  onRightTabKeydown(ev: KeyboardEvent): void {
+    this.moveTabFocus(ev, this.rightTabs.indexOf(this.rightTab()), this.rightTabs.length, idx => {
+      this.rightTab.set(this.rightTabs[idx]);
+    });
+  }
+
+  onTableFilterKeydown(ev: KeyboardEvent): void {
+    this.moveTabFocus(ev, this.tableFilters.indexOf(this.tableFilter()), this.tableFilters.length, idx => {
+      this.tableFilter.set(this.tableFilters[idx]);
+    });
+  }
+
+  private moveTabFocus(ev: KeyboardEvent, current: number, count: number, activate: (idx: number) => void): void {
+    let next = current;
+    if (ev.key === 'ArrowRight') next = (current + 1) % count;
+    else if (ev.key === 'ArrowLeft') next = (current - 1 + count) % count;
+    else if (ev.key === 'Home') next = 0;
+    else if (ev.key === 'End') next = count - 1;
+    else return;
+    ev.preventDefault();
+    activate(next);
+    const container = ev.currentTarget as HTMLElement | null;
+    const tabs = container ? Array.from(container.querySelectorAll<HTMLButtonElement>('[role="tab"]')) : [];
+    tabs[next]?.focus();
   }
 
   loadPreset(presetId: string): void {
     const preset = this.presets.find(p => p.id === presetId) ?? this.presets[0];
     this.selectedPresetId.set(preset.id);
     this.selectedRuleIds.set(new Set());
+    this.priorityError.set(null);
     this.hasRunTest.set(false);
     const snap = this.cloneDoc(preset.doc);
     this.syncSeqFromDoc(snap);
@@ -1046,6 +1245,10 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
     const cur = this.doc();
     const next = { ...cur, nodes: cur.nodes.filter(node => !ids.has(node.id)), edges: cur.edges.filter(edge => !ids.has(edge.fromNodeId) && !ids.has(edge.toNodeId)) };
     this.commitDoc(next);
+    const prioErr = this.priorityError();
+    if (prioErr && ids.has(prioErr.effectNodeId)) {
+      this.priorityError.set(null);
+    }
     const nextId = next.nodes[0]?.id ?? '';
     if (ids.has(this.selectedNodeId())) this.selectedNodeId.set(nextId);
     this.selectedNodeIds.set(nextId ? new Set([nextId]) : new Set());
@@ -1061,7 +1264,7 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
       .map(edge => doc.nodes.find(node => node.id === edge.toNodeId && node.kind === 'target'))
       .filter((node): node is ValidationBlockNode => Boolean(node))
       .filter(target => doc.edges.filter(edge => edge.toNodeId === target.id).every(edge => edge.fromNodeId === effectNodeId));
-    this.pendingDelete.set({
+    this.openPendingDelete({
       nodeIds: [effectNodeId, ...targets.map(target => target.id)],
       targetLabels: targets.map(target => this.getFieldById(target.target?.fieldId)?.label ?? target.target?.fieldId ?? 'field'),
       title: effect.effect?.effectType ? `${effect.effect.effectType} rule` : 'rule',
@@ -1077,11 +1280,94 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
       .map(edge => doc.nodes.find(node => node.id === edge.toNodeId && node.kind === 'target'))
       .filter((node): node is ValidationBlockNode => Boolean(node))
       .filter(target => doc.edges.filter(edge => edge.toNodeId === target.id).every(edge => effects.has(edge.fromNodeId)));
-    this.pendingDelete.set({
+    this.openPendingDelete({
       nodeIds: [...effects, ...targets.map(target => target.id)],
       targetLabels: targets.map(target => this.getFieldById(target.target?.fieldId)?.label ?? target.target?.fieldId ?? 'field'),
       title: `${effects.size} selected rule${effects.size === 1 ? '' : 's'}`,
     });
+  }
+
+  private openPendingDelete(payload: { nodeIds: string[]; targetLabels: string[]; title: string }): void {
+    this.pendingDeleteTriggerEl = this.document.activeElement instanceof HTMLElement ? this.document.activeElement : null;
+    this.pendingDelete.set(payload);
+    this.detachPendingDeleteTrap();
+    this.pendingDeleteTrapRef = afterNextRender(() => {
+      this.pendingDeleteTrapRef = null;
+      if (!this.pendingDelete()) return;
+      this.attachPendingDeleteTrap();
+    }, { injector: this.injector });
+  }
+
+  closePendingDelete(restoreFocus = true): void {
+    this.detachPendingDeleteTrap();
+    this.pendingDelete.set(null);
+    if (restoreFocus) {
+      const trigger = this.pendingDeleteTriggerEl;
+      this.pendingDeleteTriggerEl = null;
+      if (trigger?.isConnected) {
+        trigger.focus();
+      } else {
+        this.document.querySelector<HTMLElement>('.vr-table-wrap')?.focus();
+      }
+    } else {
+      this.pendingDeleteTriggerEl = null;
+    }
+  }
+
+  private attachPendingDeleteTrap(): void {
+    this.detachPendingDeleteTrap();
+    const dialog = this.document.querySelector<HTMLElement>('.vr-confirm-dialog');
+    if (!dialog) return;
+
+    const getComputedStyle = this.document.defaultView?.getComputedStyle?.bind(this.document.defaultView);
+    const focusables = (): HTMLElement[] =>
+      Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+        )
+      ).filter(el => {
+        if (el.hasAttribute('disabled') || el.hidden || el.getAttribute('aria-hidden') === 'true') {
+          return false;
+        }
+        if (getComputedStyle) {
+          const style = getComputedStyle(el);
+          if (style.display === 'none' || style.visibility === 'hidden') return false;
+        }
+        return true;
+      });
+
+    focusables()[0]?.focus();
+
+    this.deleteDialogKeydownHandler = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab') return;
+      const items = focusables();
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      const active = this.document.activeElement;
+      if (event.shiftKey) {
+        if (active === first || !dialog.contains(active)) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (active === last || !dialog.contains(active)) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    this.document.addEventListener('keydown', this.deleteDialogKeydownHandler, true);
+  }
+
+  private detachPendingDeleteTrap(): void {
+    if (this.pendingDeleteTrapRef) {
+      this.pendingDeleteTrapRef.destroy();
+      this.pendingDeleteTrapRef = null;
+    }
+    if (this.deleteDialogKeydownHandler) {
+      this.document.removeEventListener('keydown', this.deleteDialogKeydownHandler, true);
+      this.deleteDialogKeydownHandler = null;
+    }
   }
 
   confirmPendingDelete(): void {
@@ -1089,7 +1375,7 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
     if (!pending) return;
     this.removeNodes(pending.nodeIds);
     this.selectedRuleIds.set(new Set());
-    this.pendingDelete.set(null);
+    this.closePendingDelete(true);
     this.flashCopyNote(`Deleted ${pending.title}.`);
   }
 
@@ -1135,10 +1421,12 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
   removeEdge(edgeId: string, event?: Event): void {
     event?.stopPropagation();
     const cur = this.doc();
+    if (!cur.edges.some(e => e.id === edgeId)) return;
     this.commitDoc({
       ...cur,
       edges: cur.edges.filter(e => e.id !== edgeId),
     });
+    this.flashCopyNote('Disconnected wire — Ctrl+Z to undo');
   }
 
   startWiring(nodeId: string, event: Event): void {
@@ -1234,8 +1522,7 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
     ev.stopPropagation();
     const fromId = this.wireDragState.fromNodeId;
     this.wireDragState = null;
-    this.suppressNextPortClick = true;
-    setTimeout(() => (this.suppressNextPortClick = false), 0);
+    this.scheduleResetSuppressPortClick();
     this.wiringFromNodeId.set(fromId);
     this.completeWiring(targetNodeId, ev);
   }
@@ -1471,13 +1758,75 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
         this.quickTargetFieldId.set(tgt.id);
       }
       this.scrollToAfterRender(() => this.quickRuleBuilder?.nativeElement);
+      this.scheduleQuickRuleFocus();
+    } else {
+      this.clearQuickRuleFocusRef();
     }
   }
 
   openQuickRuleBuilder(): void {
     this.centerView.set('canvas');
-    if (!this.quickRuleOpen()) this.toggleQuickRuleBar();
-    else this.scrollToAfterRender(() => this.quickRuleBuilder?.nativeElement);
+    if (!this.quickRuleOpen()) {
+      this.toggleQuickRuleBar();
+    } else {
+      this.scrollToAfterRender(() => this.quickRuleBuilder?.nativeElement);
+      this.scheduleQuickRuleFocus();
+    }
+  }
+
+  applyQuickRuleExample(text: string): void {
+    this.quickEnglishText.set(text);
+    this.quickRuleError.set('');
+    this.quickEnglishInput?.nativeElement.focus();
+  }
+
+  private scheduleQuickRuleFocus(): void {
+    this.clearQuickRuleFocusRef();
+    this.quickRuleFocusRef = afterNextRender(() => {
+      this.quickRuleFocusRef = null;
+      if (this.quickRuleOpen()) {
+        this.quickEnglishInput?.nativeElement.focus();
+      }
+    }, { injector: this.injector });
+  }
+
+  private clearQuickRuleFocusRef(): void {
+    if (this.quickRuleFocusRef) {
+      this.quickRuleFocusRef.destroy();
+      this.quickRuleFocusRef = null;
+    }
+  }
+
+  private formatQuickCondition(cond: QuickConditionSpec, fields: readonly RuleFieldDef[]): string {
+    const srcLabel = fields.find(f => f.id === cond.sourceFieldId)?.label ?? cond.sourceFieldId;
+    const opLabel = RULE_OPERATORS.find(o => o.value === cond.operator)?.label ?? cond.operator;
+    if (!operatorNeedsValue(cond.operator)) {
+      return `${srcLabel} ${opLabel}`;
+    }
+    if (cond.compareMode === 'field' && cond.compareFieldId) {
+      const rhsLabel = fields.find(f => f.id === cond.compareFieldId)?.label ?? cond.compareFieldId;
+      return `${srcLabel} ${opLabel} ${rhsLabel}`;
+    }
+    return `${srcLabel} ${opLabel} ${cond.value}`;
+  }
+
+  private formatEffectVerb(effectType: RuleEffectKind, setValue?: string): string {
+    switch (effectType) {
+      case 'required': return 'require';
+      case 'optional': return 'make optional';
+      case 'disabled': return 'disable';
+      case 'readonly': return 'make read-only';
+      case 'hidden': return 'hide';
+      case 'clearValue': return 'clear';
+      case 'setValue': return setValue ? `set "${setValue}" on` : 'set value on';
+      case 'min': return setValue ? `set min ${setValue} on` : 'set min on';
+      case 'max': return setValue ? `set max ${setValue} on` : 'set max on';
+      case 'minLength': return setValue ? `set min length ${setValue} on` : 'set min length on';
+      case 'maxLength': return setValue ? `set max length ${setValue} on` : 'set max length on';
+      case 'pattern': return setValue ? `match /${setValue}/ on` : 'apply pattern on';
+      case 'warning': return setValue ? `warn "${setValue}" on` : 'warn on';
+      case 'customError': return setValue ? `error "${setValue}" on` : 'show error on';
+    }
   }
 
   openLiveTestPanel(): void {
@@ -1517,7 +1866,7 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
       {
         sourceFieldId: f.id,
         operator: ops[0]?.value ?? 'equals',
-        value: f.enumValues?.[0] ?? '',
+        value: f.enumValues?.[0] ?? (f.type === 'boolean' ? 'true' : ''),
         compareMode: 'constant',
       },
     ]);
@@ -1529,14 +1878,20 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
       list.map((c, i) => {
         if (i !== idx) return c;
         const merged = { ...c, ...patch };
-        if (patch.sourceFieldId && !patch.operator) {
+        if (patch.sourceFieldId) {
           const fld = fields.find(f => f.id === patch.sourceFieldId);
-          const ops = getOperatorsForField(fld);
-          if (!ops.some(o => o.value === merged.operator)) {
-            merged.operator = ops[0]?.value ?? 'equals';
+          if (!patch.operator) {
+            const ops = getOperatorsForField(fld);
+            if (!ops.some(o => o.value === merged.operator)) {
+              merged.operator = ops[0]?.value ?? 'equals';
+            }
           }
-          if (fld?.enumValues?.length && patch.value === undefined) {
-            merged.value = fld.enumValues[0];
+          if (patch.value === undefined) {
+            if (fld?.enumValues?.length) {
+              merged.value = fld.enumValues[0];
+            } else if (fld?.type === 'boolean' && merged.value !== 'true' && merged.value !== 'false') {
+              merged.value = 'true';
+            }
           }
         }
         if (patch.compareMode === 'field' && !merged.compareFieldId) {
@@ -1716,6 +2071,7 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
     if (this.centerView() !== 'canvas' && this.centerView() !== 'table') {
       this.centerView.set('canvas');
     }
+    this.scheduleQuickRuleFocus();
   }
 
   getRemapTargetForDiag(diag: RuleDiagnostic): string {
@@ -1809,12 +2165,48 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
     this.toggleGroupCombinatorInline(grp.id, new Event('click'));
   }
 
-  updateEffectPriority(effectNodeId: string, rawVal: string): void {
+  regexPatternError(raw: string | undefined): string | null {
+    if (!raw || !raw.trim()) return null;
+    if (isSafeRegexPattern(raw)) return null;
+    try {
+      // Only reached when isSafeRegexPattern returned false; never runs .test()/.match() (ReDoS-safe).
+      new RegExp(raw);
+    } catch {
+      return 'Invalid regular expression syntax.';
+    }
+    return 'Unsafe or overly complex regex pattern (risk of catastrophic backtracking / ReDoS).';
+  }
+
+  priorityErrorFor(effectNodeId: string): string | null {
+    const err = this.priorityError();
+    return err?.effectNodeId === effectNodeId ? err.message : null;
+  }
+
+  syncPriorityInput(effectNodeId: string, inputEl: HTMLInputElement): void {
+    if (this.priorityError()?.effectNodeId !== effectNodeId) return;
+    const curNode = this.doc().nodes.find(n => n.id === effectNodeId);
+    inputEl.value = String(curNode?.effect?.priority ?? 100);
+  }
+
+  updateEffectPriority(effectNodeId: string, rawVal: string, inputEl?: HTMLInputElement): void {
     const trimmed = String(rawVal ?? '').trim();
-    if (!trimmed) return;
+    const curNode = this.doc().nodes.find(n => n.id === effectNodeId);
+    const fallback = curNode?.effect?.priority ?? 100;
+    if (!trimmed) {
+      this.priorityError.set({ effectNodeId, message: 'Priority is required (enter 0–9999).' });
+      if (inputEl) inputEl.value = String(fallback);
+      return;
+    }
     const parsed = Number(trimmed);
-    if (!Number.isFinite(parsed)) return;
-    this.updateEffectNode(effectNodeId, { priority: Math.round(parsed) });
+    if (!Number.isFinite(parsed) || !Number.isInteger(parsed) || parsed < MIN_RULE_PRIORITY || parsed > MAX_RULE_PRIORITY) {
+      this.priorityError.set({ effectNodeId, message: 'Priority must be a whole number between 0 and 9999.' });
+      if (inputEl) inputEl.value = String(fallback);
+      return;
+    }
+    if (this.priorityError()?.effectNodeId === effectNodeId) {
+      this.priorityError.set(null);
+    }
+    this.updateEffectNode(effectNodeId, { priority: parsed });
   }
 
   fieldInputType(type?: RuleFieldType): string {
@@ -2968,7 +3360,20 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
 
   private flashCopyNote(msg: string): void {
     this.copyNote.set(msg);
-    setTimeout(() => this.copyNote.set(''), 2200);
+    if (this.copyNoteTimer !== undefined) clearTimeout(this.copyNoteTimer);
+    this.copyNoteTimer = setTimeout(() => {
+      this.copyNoteTimer = undefined;
+      this.copyNote.set('');
+    }, 2200);
+  }
+
+  private scheduleResetSuppressPortClick(): void {
+    this.suppressNextPortClick = true;
+    if (this.suppressPortClickTimer !== undefined) clearTimeout(this.suppressPortClickTimer);
+    this.suppressPortClickTimer = setTimeout(() => {
+      this.suppressPortClickTimer = undefined;
+      this.suppressNextPortClick = false;
+    }, 0);
   }
 
   private handleWindowPointerMove(ev: PointerEvent): void {
@@ -3038,8 +3443,7 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
         const inside =
           ev.clientX >= rect.left && ev.clientX <= rect.right && ev.clientY >= rect.top && ev.clientY <= rect.bottom;
         this.wiringFromNodeId.set(null);
-        this.suppressNextPortClick = true;
-        setTimeout(() => (this.suppressNextPortClick = false), 0);
+        this.scheduleResetSuppressPortClick();
         if (inside) {
           this.openDropWireMenu(drag.fromNodeId, ev, this.clientToStagePoint(ev));
         }
@@ -3085,8 +3489,11 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
   private persistDoc(d: ValidationRuleDocument): void {
     saveToolDraft('validation-rules', serializeValidationDoc(d));
     this.saveStatus.set('Saved locally just now');
-    if (this.saveStatusTimer) clearTimeout(this.saveStatusTimer);
-    this.saveStatusTimer = setTimeout(() => this.saveStatus.set('Draft autosaves locally'), 2600);
+    if (this.saveStatusTimer !== undefined) clearTimeout(this.saveStatusTimer);
+    this.saveStatusTimer = setTimeout(() => {
+      this.saveStatusTimer = undefined;
+      this.saveStatus.set('Draft autosaves locally');
+    }, 2600);
   }
 
   private syncSeqFromDoc(d: ValidationRuleDocument): void {
