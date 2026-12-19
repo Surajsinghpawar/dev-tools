@@ -3,7 +3,7 @@ gsd_state_version: "1.0"
 status: active
 last_updated: "2026-12-19"
 last_activity: 2026-12-19
-last_activity_desc: Phase 6 complete (06-01 executed, VR-08 + VR-09 satisfied); milestone ready for /gsd-complete-milestone
+last_activity_desc: Milestone v1.10.0 archived and shipped (tag v1.10.0); next: /gsd-new-milestone
 progress:
   total_phases: 3
   completed_phases: 3
@@ -14,21 +14,21 @@ progress:
 
 # State
 
-**Overall Status:** **PHASE 6 COMPLETE — MILESTONE v1.10.0 READY FOR CLOSE** (2026-12-19) — Phase 6 consolidation executed: `06-REVIEW.md` (zero blocking issues, zero sinks/debt markers, zero new deps, full deferred backlog), `PROJECT.md`/`ROADMAP.md`/`STATE.md` consolidated with validated VR-01..VR-07, and `06-ARCHIVE-READINESS.md` prepared. Automated gate metrics are cited from Phase 4/5 artifacts (not freshly re-run); the user performed a **manual live-browser verification — PASSED**.
+**Overall Status:** **MILESTONE v1.10.0 SHIPPED & ARCHIVED** (2026-12-19, tag `v1.10.0`) — Validation Rules Designer (Phases 4–6, 5 plans, 12 tasks) complete: 9/9 requirements (VR-01..VR-09) validated; archived to `milestones/v1.10.0-ROADMAP.md`, `milestones/v1.10.0-REQUIREMENTS.md`, `milestones/v1.10.0-phases/`. Automated gate metrics are cited from Phase 4/5 artifacts (not freshly re-run); the user performed a **manual live-browser verification — PASSED** (2026-12-19).
 
 ## Project Reference
 
 See: `.planning/PROJECT.md` (updated 2026-12-19)
 
 **Core value:** Developers can complete common data and code tasks quickly and reliably with tools that work locally in their browser.
-**Current focus:** Milestone `v1.10.0` Validation Rules Designer is complete (Phases 4–6). Next: review commit groups in `06-ARCHIVE-READINESS.md`, then `/gsd-complete-milestone`.
+**Current focus:** No active milestone — planning the next milestone via `/gsd-new-milestone` (questioning → research → requirements → roadmap). Candidate pool: the deferred backlog below.
 
 ## Current Position
 
-Phase: 6 of 6 (Phase 3 of 3 in `v1.10.0`) — Validation Rules Consolidation
-Plan: `06-01-PLAN.md` (wave 1) — **executed** (VR-08 code review & hygiene, VR-09 docs & archive readiness)
-Status: **Phase 6 complete** — `06-REVIEW.md`, `06-ARCHIVE-READINESS.md`, and consolidated docs written; milestone ready for `/gsd-complete-milestone`
-Last activity: 2026-12-19 — Phase 6 executed via `/gsd-execute-phase 6` (manual Codvian execution, Option 3: manual verification + cited automated metrics)
+Phase: — (milestone v1.10.0 closed; phase numbering continues at 7 in the next milestone)
+Plan: —
+Status: **Milestone v1.10.0 archived** — archives in `.planning/milestones/v1.10.0-*`; phase directories moved to `.planning/milestones/v1.10.0-phases/`; `REQUIREMENTS.md` removed (fresh for next milestone)
+Last activity: 2026-12-19 — `/gsd-complete-milestone` executed: archives created, ROADMAP collapsed, PROJECT.md evolved, MILESTONES.md entry added, RETROSPECTIVE.md updated, committed `chore: archive v1.10.0 milestone files`, tag `v1.10.0`
 
 ## Phase 6 Consolidation Metrics (cited from Phase 4/5 artifacts)
 
@@ -67,15 +67,18 @@ Last activity: 2026-12-19 — Phase 6 executed via `/gsd-execute-phase 6` (manua
 
 - ✅ **`v1.9.5` Timestamp Converter** (Phases 1–3, shipped 2026-12-19, tag `v1.9.5`) — Archived in `.planning/milestones/v1.9.5-*`.
 
+## Previous Milestone
+
+- ✅ **`v1.10.0` Validation Rules Designer** (Phases 4–6, shipped 2026-12-19, tag `v1.10.0`) — Archived in `.planning/milestones/v1.10.0-*`.
+
 ## Remaining Issues / Notes
 
 - `NG0956` resolved in Phase 5 (`track $index` fixes at `validation-rules.html:223,525`); suite reports 0 warnings (`05-02-SUMMARY.md`).
 - Pre-existing Node `--localstorage-file`/`localStorage` warning under jsdom remains unchanged (out of scope).
 - Pre-existing `lint:styles` errors in 4 unrelated files remain (see Deferred Backlog #1).
-- Working tree is uncommitted (no `git add` / `git commit` run) — intentional, for clean user review.
+- Milestone committed: `782df7e` (feat, 7 source/test files) + `9162ea2` (docs, 24 planning files) + `chore: archive v1.10.0 milestone files`; tag `v1.10.0`. Branch `main` is ahead of `origin/main` — push when ready.
 
 ## Next Step
 
-1. Review the uncommitted diff and choose a commit strategy in `06-ARCHIVE-READINESS.md` (Recommended Clean Commit Groups).
-2. Commit the chosen groups.
-3. Run `/gsd-complete-milestone` to archive Phases 4–6 and begin the next milestone.
+1. `/clear` then run `/gsd-new-milestone` to start the next milestone (questioning → research → requirements → roadmap).
+2. Optional: `git push --follow-tags` to publish the milestone commits and tag.

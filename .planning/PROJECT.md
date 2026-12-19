@@ -2,7 +2,7 @@
 
 ## What This Is
 
-Dev Tools is an Angular-based collection of developer utilities for working with JSON, text, SQL, APIs, security, configuration, and code generation. The tools run locally in the browser so developers can inspect and transform their data without sending it to a server. Milestone `v1.9.5` (Timestamp Converter) is shipped and archived; the current milestone **`v1.10.0`** focuses on auditing, fixing, and enhancing the **Validation Rules Designer** (`src/app/validation-rules/`).
+Dev Tools is an Angular-based collection of developer utilities for working with JSON, text, SQL, APIs, security, configuration, and code generation. The tools run locally in the browser so developers can inspect and transform their data without sending it to a server. Milestones `v1.9.5` (Timestamp Converter) and `v1.10.0` (Validation Rules Designer) are shipped and archived. The Validation Rules Designer (`src/app/validation-rules/`) has been fully audited, fixed, and enhanced; the next milestone scope is not yet defined.
 
 ## Core Value
 
@@ -34,7 +34,7 @@ Developers can complete common data and code tasks quickly and reliably with too
 
 ### Active
 
-**Milestone `v1.10.0` — Validation Rules Designer (Phases 4–6): COMPLETE** (consolidated 2026-12-19). All three phases finished: Phase 4 audit + fixes, Phase 5 targeted enhancements, Phase 6 consolidation (`06-REVIEW.md` zero blocking issues, docs consolidated, `06-ARCHIVE-READINESS.md` prepared). The project is ready for the next milestone; the deferred backlog below (also logged in `STATE.md` and `06-REVIEW.md`) is the candidate pool.
+**No active milestone.** Milestone `v1.10.0` (Validation Rules Designer, Phases 4–6) shipped 2026-12-19 and is archived (`milestones/v1.10.0-ROADMAP.md`, `milestones/v1.10.0-REQUIREMENTS.md`). The deferred backlog below (also logged in `milestones/v1.10.0-ROADMAP.md` and `06-REVIEW.md`) is the candidate pool for `/gsd-new-milestone`.
 
 Carried-forward backlog items (outside `v1.10.0` unless explicitly promoted):
 - Pre-existing `npm run lint:styles` errors in 4 other unrelated files (`src/styles.scss` outside lines 2992–3012, `src/app/app.scss`, `src/app/color-contrast/color-contrast.scss`, `src/app/svg-optimizer/svg-optimizer.scss`)
@@ -107,5 +107,11 @@ This document evolves at phase transitions and milestone boundaries.
 3. Audit Out of Scope — reasons still valid?
 4. Update Context with current state
 
+## Current State
+
+**Shipped:** v1.10.0 Validation Rules Designer (2026-12-19) — Phases 4–6, 5 plans, 12 tasks; 9/9 requirements (VR-01..VR-09) validated; tests 22/22 + 62/62 with 0 `NG0956`; build exit 0 with initial bundle `597.38 kB` / `600 kB`; zero new npm dependencies; both phases security-verified (`threats_open: 0`). Git tag `v1.10.0`.
+
+**Next Milestone Goals:** TBD via `/gsd-new-milestone` (questioning → research → requirements → roadmap). Candidate pool: the deferred backlog listed under Active above.
+
 ---
-*Last updated: 2026-12-19 — Milestone v1.10.0 (Validation Rules Designer) complete; Phases 4–6 consolidated, ready for `/gsd-complete-milestone`*
+*Last updated: 2026-12-19 — Milestone v1.10.0 (Validation Rules Designer) archived; ready for `/gsd-new-milestone`*

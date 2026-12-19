@@ -1,5 +1,30 @@
 # Milestones
 
+## v1.10.0 Validation Rules Designer (Shipped: 2026-12-19)
+
+**Phases completed:** 3 phases, 5 plans, 12 tasks
+**Closeout type:** `verified_closeout` *(all 3 phases verified: Phase 4 `04-VERIFICATION.md` 11/11 + UAT 4/4, Phase 5 `05-VERIFICATION.md` 12/12 + UAT 4/4, both security-verified with `threats_open: 0`; Phase 6 `06-REVIEW.md` zero blocking issues. Note: Phase 6 gate metrics are cited from Phase 4/5 artifacts, not re-executed; the user's manual live-browser verification PASSED 2026-12-19.)*
+
+**Key accomplishments:**
+- End-to-end UI/UX + a11y + design-token audit with all user-approved P1/P2 fixes: 7 `stylelint` errors + 10 hex fallbacks resolved, `:focus-visible` parity, 24px delete targets, scoped CDK overlay `z-index`, modifier-guarded shortcuts, `afterNextRender` alertdialog focus traps, ARIA 1.2 `FieldSelectComponent`, and tablist/tabpanel/radiogroup semantics (`04-RESEARCH.md`, `04-01-SUMMARY.md`, `04-02-SUMMARY.md`)
+- Quick Rule builder upgrades: schema-aware example chips with drawer auto-focus and live parsed preview, enum/boolean typed pickers for extra conditions and compound rows, and inline regex/ReDoS + priority bounds validation that never executes user-typed regex (`05-01-SUMMARY.md`)
+- Table/canvas polish: sticky headers with live filter counts, wire-disconnect undo toast, keyboard-shortcuts legend, muted pills, tokenized `_vr-panels.scss`, and `DestroyRef` timer cleanup (`05-02-SUMMARY.md`)
+- Test health: 22/22 + 62/62 passing with **zero `NG0956` warnings** suite-wide; 11 new TestBed tests added across Phases 4–5
+- Quality gates: build exit 0 with 0 warnings, initial bundle `597.38 kB` / `600 kB` budget, zero new npm dependencies, import/export utils untouched (`06-REVIEW.md`)
+- Consolidation: structured review with 7-group deferred backlog, `PROJECT.md`/`ROADMAP.md`/`STATE.md` consolidation, and archive readiness index (`06-01-SUMMARY.md`, `06-ARCHIVE-READINESS.md`)
+
+**Deferred Backlog:**
+- Pre-existing `lint:styles` errors in 4 unrelated files
+- `FieldSelectComponent` `sortMode` session persistence; keyboard node cycling; `P3-02`/`P3-07` polish; `send-to.ts` dead code
+- Carried from v1.9.5: DST ambiguity picker, per-city schedules, optional Temporal polyfill
+
+**Archives:**
+- [v1.10.0-ROADMAP.md](milestones/v1.10.0-ROADMAP.md)
+- [v1.10.0-REQUIREMENTS.md](milestones/v1.10.0-REQUIREMENTS.md)
+- [v1.10.0-phases/](milestones/v1.10.0-phases/)
+
+---
+
 ## v1.9.5 Timestamp Converter v1.9.5 (Shipped: 2026-12-19)
 
 **Phases completed:** 3 phases, 5 plans, 15 tasks

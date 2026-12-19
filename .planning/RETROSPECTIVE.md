@@ -39,8 +39,47 @@
 - Model mix: adaptive (planner: `opus`, executor/verifier: `sonnet`, checker: `haiku`)
 - Phases completed cleanly in 1 continuous consolidation & delivery cycle.
 
+## Milestone: v1.10.0 — Validation Rules Designer
+
+**Shipped:** 2026-12-19
+**Phases:** 3 | **Plans:** 5 | **Tasks:** 12
+
+### What Was Built
+- End-to-end UI/UX + a11y + design-token audit (`04-RESEARCH.md`) with all user-approved P1/P2 fixes: 7 `stylelint` errors + 10 hex fallbacks resolved, `:focus-visible` parity, 24px delete targets, scoped CDK overlay `z-index`, modifier-guarded shortcuts, `afterNextRender` alertdialog focus traps, ARIA 1.2 `FieldSelectComponent`, and tablist/tabpanel/radiogroup semantics.
+- Quick Rule builder upgrades (D-01..D-03): schema-aware example chips with drawer auto-focus and live parsed preview, enum/boolean typed pickers, and inline regex/ReDoS + priority bounds validation that never executes user-typed regex.
+- Table/canvas polish (D-04..D-06): sticky headers with live filter counts, wire-disconnect undo toast, keyboard-shortcuts legend, muted pills, tokenized `_vr-panels.scss`, and `DestroyRef` timer cleanup.
+- Test health: 22/22 + 62/62 passing with **zero `NG0956` warnings** suite-wide; 11 new TestBed tests added across Phases 4–5.
+- Consolidation (`06-REVIEW.md`): zero blocking issues, zero unsafe sinks, zero new dependencies; 7-group deferred backlog; docs consolidated and archive readiness index prepared.
+
+### What Worked
+- Audit-then-approve workflow: presenting prioritized P1/P2 findings before editing kept scope user-owned and avoided speculative changes.
+- Sequential Wave 1 → Wave 2 execution on shared files (`validation-rules.ts/html/scss`) again avoided merge conflicts and kept the 600 kB bundle budget green.
+- Reusing existing guarded utilities (`parseQuickRuleSentence`, `isSafeRegexPattern`) instead of duplicating parser/ReDoS logic.
+- Option 3 consolidation (manual verification + cited metrics) closed the milestone cleanly after the user manually verified all fixes in a live browser.
+
+### What Was Inefficient
+- Shell-semantics friction during Phase 6 gate re-runs (cmd-style `&`/`2>&1`/`*>` redirection vs PowerShell) produced stray files (`cls`, `test-run.log`, `vr-test-06.log`) and a locked log, costing several retries before switching to Option 3.
+- Wave 2 subagent handoff hit an HTTP 429 quota, forcing inline completion of `04-02` — recoverable but it delayed verification.
+
+### Patterns Established
+- Never execute user-typed regex: validate syntax/complexity via `isSafeRegexPattern` only; distinguish syntax vs ReDoS errors without `.test()`/`.match()`.
+- Keep all new CSS in the lazy `validation-rules.scss` chunk to protect the initial bundle budget; `_vr-panels.scss` is globally loaded.
+- Clear every `setTimeout` handle inside both its callback and `DestroyRef.onDestroy`, resetting handles to `undefined`.
+- Use `track $index` in `@for` loops to eliminate `NG0956` when item identity is unstable.
+- Route destructive single-click actions (wire disconnect) through a single guarded method with an undo toast.
+
+### Key Lessons
+- Match shell redirection syntax to the active shell (PowerShell vs cmd) before running test/build pipelines; prefer the project's own `npm test` script.
+- When a subagent handoff fails on quota, inline completion with the same verification gates is a safe fallback.
+- Cited (not re-run) automated metrics are acceptable at closeout when the tree changed only in docs — but label provenance explicitly.
+
+### Cost Observations
+- Model mix: adaptive (planner: `opus`, executor/verifier: `sonnet`, checker: `haiku`)
+- Notable: Phase 6 required zero source edits — pure documentation consolidation, keeping closeout cost minimal.
+
 ## Cross-Milestone Trends
 
 | Milestone | Date | Phases | Plans | Tasks | Tests | Warnings | New Deps |
 |-----------|------|--------|-------|-------|-------|----------|----------|
 | v1.9.5 | 2026-12-19 | 3 | 5 | 15 | 43/43 pass | 0 build / 0 `NG0955` | 0 |
+| v1.10.0 | 2026-12-19 | 3 | 5 | 12 | 84/84 pass (22/22 + 62/62) | 0 build / 0 `NG0956` | 0 |
