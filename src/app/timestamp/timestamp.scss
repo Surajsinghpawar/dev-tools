@@ -230,24 +230,52 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
-  transition: all 0.15s ease;
+  min-height: 28px;
+  padding: 0 8px;
+  border-radius: var(--dt-radius-pill);
+  border: 1px solid var(--dt-border);
+  background: var(--dt-surface-2);
+  color: var(--dt-text);
+  font: inherit;
+  font-size: var(--dt-font-xs);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
 
   mat-icon {
     font-size: 16px;
     width: 16px;
     height: 16px;
   }
+
+  &:hover:not(.active) {
+    background: var(--dt-surface);
+    color: var(--dt-text);
+  }
+
+  &.active {
+    background: var(--dt-accent-soft);
+    color: var(--dt-accent-text);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--dt-focus-color);
+    outline-offset: 2px;
+  }
 }
 
 .wc-time-format-toggle button {
-  min-width: 32px;
-  height: 26px;
+  min-height: 28px;
   padding: 0 7px;
+  border-radius: var(--dt-radius-pill);
+  border: 1px solid var(--dt-border);
+  background: var(--dt-surface-2);
+  color: var(--dt-text);
   font: inherit;
   font-size: var(--dt-font-xs);
   font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
 
   &:focus-visible {
     outline: 2px solid var(--dt-focus-color);
