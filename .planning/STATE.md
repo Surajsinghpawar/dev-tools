@@ -3,12 +3,12 @@ gsd_state_version: "1.0"
 status: active
 last_updated: "2026-12-19"
 last_activity: 2026-12-19
-last_activity_desc: Milestone v1.10.0 archived and shipped (tag v1.10.0); next: /gsd-new-milestone
+last_activity_desc: Phase 9 automated implementation & consolidation complete (84/84 tests, stylelint 0, build 597.45 kB, 0 hardcoded colors, threats_open 0); pending manual live-browser UAT (09-UAT.md) and git commit
 progress:
   total_phases: 3
   completed_phases: 3
-  total_plans: 5
-  completed_plans: 5
+  total_plans: 4
+  completed_plans: 4
   percent: 100
 ---
 
@@ -21,13 +21,27 @@ progress:
 See: `.planning/PROJECT.md` (updated 2026-12-19)
 
 **Core value:** Developers can complete common data and code tasks quickly and reliably with tools that work locally in their browser.
-**Current focus:** No active milestone — planning the next milestone via `/gsd-new-milestone` (questioning → research → requirements → roadmap). Candidate pool: the deferred backlog below.
+**Current focus:** Milestone **v1.11.0 — Visual Rule Builder UI/UX Improvements** (Phases 7–9, 14 requirements VB-01..VB-14). Planned 2026-12-19 via `/gsd-new-milestone` (manual execution — `gsd-tools` unavailable). Audit-then-approve workflow: Phase 7 audits `src/app/validation-rules/` and presents findings for approval before any implementation.
 
 ## Current Position
 
-Phase: — (milestone v1.10.0 closed; phase numbering continues at 7 in the next milestone)
-Plan: —
-Status: **Milestone v1.10.0 archived** — archives in `.planning/milestones/v1.10.0-*`; phase directories moved to `.planning/milestones/v1.10.0-phases/`; `REQUIREMENTS.md` removed (fresh for next milestone)
+Phase: 9 — Panels, Responsiveness, Accessibility & Consolidation
+Plan: `09-PLAN.md` — **AUTOMATED GATES PASSED** (`09-VERIFICATION.md`, `09-UAT.md`, `09-SECURITY.md` created; 84/84 tests, stylelint 0, build `597.45 kB < 600 kB`)
+Status: **Ready for manual live-browser UAT & git commit** (all changes currently uncommitted on top of `18e9c3e`)
+
+## Milestone v1.11.0 Overview
+
+**Goal:** Improve the existing Visual Rule Builder (`src/app/validation-rules/`) usability, readability, visual consistency, and UX across 10 scope areas (canvas nodes, toolbar, wire routing, Schema Fields, Inspector/Audit, evaluation visualization, zoom/navigation, responsiveness, a11y, dark theme).
+
+| Phase | Scope | Requirements |
+|-------|-------|--------------|
+| 7 | Visual Builder Audit & Design Baseline | VB-01, VB-02 |
+| 8 | Canvas, Toolbar & Interaction Improvements | VB-03..VB-07 |
+| 9 | Panels, Responsiveness, Accessibility & Consolidation | VB-08..VB-14 |
+
+**Audit correction recorded in REQUIREMENTS.md:** no `epic-core-*` components exist in this codebase; reusable assets are `FieldSelectComponent`, `EditorPanelComponent` (`.dt-panel-title`), `dag-canvas.util.ts`, and `--dt-*` design tokens.
+
+**Promoted from v1.10.0 backlog:** `FieldSelectComponent` sortMode persistence → VB-08; keyboard node cycling → VB-06.
 Last activity: 2026-12-19 — `/gsd-complete-milestone` executed: archives created, ROADMAP collapsed, PROJECT.md evolved, MILESTONES.md entry added, RETROSPECTIVE.md updated, committed `chore: archive v1.10.0 milestone files`, tag `v1.10.0`
 
 ## Phase 6 Consolidation Metrics (cited from Phase 4/5 artifacts)
@@ -80,5 +94,6 @@ Last activity: 2026-12-19 — `/gsd-complete-milestone` executed: archives creat
 
 ## Next Step
 
-1. `/clear` then run `/gsd-new-milestone` to start the next milestone (questioning → research → requirements → roadmap).
-2. Optional: `git push --follow-tags` to publish the milestone commits and tag.
+1. Run the manual live-browser checklist in `.planning/phases/09-visual-builder-panels-responsiveness-accessibility-consolidation/09-UAT.md`.
+2. Commit the verified `v1.11.0` changes from your terminal (sandbox blocked `.git/index.lock`).
+3. Close/archive milestone `v1.11.0` once UAT passes; optionally `git push --follow-tags`.
