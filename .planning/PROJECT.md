@@ -29,17 +29,18 @@ Developers can complete common data and code tasks quickly and reliably with too
 - ✓ **TS-13** (Phase 2): Internationalized relative time via `Intl.RelativeTimeFormat` with `'just now'` boundary (`abs < 5s`), `'en'` fallback on invalid BCP-47 tags, and SSR-safe `navigator` guard.
 - ✓ **TS-14** (Phase 2): Shared global work-schedule overlap reporting — `mergeSegments` + `computeOverlapHours` + `computeBusinessOverlapSummary` merge intervals before summing and report actual elapsed hours on 25h fall-back night shifts (`Full workday overlap · 9h (DST day)`).
 - ✓ **TS-15** (Phase 2): Zero-dependency TC39 Temporal feature-detection compatibility wrapper (`src/app/timestamp/temporal-compat.ts`) with `globalThis['Temporal']` bracket access, `Intl.DateTimeFormat`/`Date` fallbacks, and read-only World Clock header engine badge.
+- ✓ **VR-01..VR-04** (Phase 4 — Validation Rules UI, A11y & Token Audit): End-to-end UI/UX and a11y audit (`04-RESEARCH.md`, all P1 + P2-01..P2-12 findings approved), baseline tests fixed (17/17 + 62/62), all 7 `stylelint` errors in `validation-rules.scss` plus 10 `src/styles.scss:2992-3012` hex fallbacks resolved (0 errors/0 warnings), and approved P1/P2 fixes implemented (keyboard guards, `alertdialog` focus traps, ARIA 1.2 `FieldSelectComponent`, 24px targets, scoped overlay z-index) — `04-VERIFICATION.md` 11/11 automated checks, `04-UAT.md` 4/4 passed, `04-SECURITY.md` verified (`threats_open: 0`).
+- ✓ **VR-05..VR-07** (Phase 5 — Targeted Validation Rule Designer Enhancements): Approved enhancements D-01..D-06 (Quick Rule example chips + live parsed preview, enum/boolean typed pickers, inline regex/ReDoS + priority bounds validation, sticky table headers + live filter counts, wire-disconnect undo toast + shortcuts legend, muted pills + tokenization + `DestroyRef` timer cleanup) — `22/22` + `62/62` tests with zero `NG0956`, build exit 0 with 0 warnings (`597.38 kB` / `600 kB`), zero new npm dependencies — `05-VERIFICATION.md` 12/12, `05-UAT.md` 4/4 passed, `05-SECURITY.md` verified (`threats_open: 0`).
 
 ### Active
 
-**Milestone `v1.10.0` — Validation Rules Designer** (Phases 4–6):
-- [ ] Audit `src/app/validation-rules/` end to end (UI/UX, accessibility, design tokens, keyboard navigation, responsive layout, editor workflow, and test baseline) and present prioritized findings for approval before implementing fixes.
-- [ ] Fix all 7 pre-existing `stylelint` errors in `src/app/validation-rules/validation-rules.scss` (minimum 12px font size, `--dt-*` tokens replacing hardcoded hex/rgb/hsl colors) plus approved P1/P2 audit findings.
-- [ ] Implement approved targeted enhancements to the Validation Rules Designer workflow (Phase 5) while keeping client-side operation and existing export/import fidelity intact.
-- [ ] Consolidate documentation, verify all tests/build/stylelint gates, and prepare for milestone close (Phase 6).
+**Milestone `v1.10.0` — Validation Rules Designer (Phases 4–6): COMPLETE** (consolidated 2026-12-19). All three phases finished: Phase 4 audit + fixes, Phase 5 targeted enhancements, Phase 6 consolidation (`06-REVIEW.md` zero blocking issues, docs consolidated, `06-ARCHIVE-READINESS.md` prepared). The project is ready for the next milestone; the deferred backlog below (also logged in `STATE.md` and `06-REVIEW.md`) is the candidate pool.
 
 Carried-forward backlog items (outside `v1.10.0` unless explicitly promoted):
-- Pre-existing `npm run lint:styles` errors in 4 other unrelated files (`src/styles.scss`, `src/app/app.scss`, `src/app/color-contrast/color-contrast.scss`, `src/app/svg-optimizer/svg-optimizer.scss`)
+- Pre-existing `npm run lint:styles` errors in 4 other unrelated files (`src/styles.scss` outside lines 2992–3012, `src/app/app.scss`, `src/app/color-contrast/color-contrast.scss`, `src/app/svg-optimizer/svg-optimizer.scss`)
+- `FieldSelectComponent` `sortMode` session persistence
+- Keyboard node cycling (`[` / `]` / `Alt+Arrow`)
+- `P3-02` cross-file CSS selector consolidation; `P3-07` template memoization & `×` → `<mat-icon>` cleanup
 - Full DST ambiguity picker for repeated fall-back wall-clock times
 - Per-city custom working-hour schedules
 - Optional bundled/lazy-loaded Temporal polyfill
@@ -80,6 +81,14 @@ Carried-forward backlog items (outside `v1.10.0` unless explicitly promoted):
 | Non-throwing `parseScheduleTime` returning `-1` sentinel | Throwing inside Angular `computed()` signals breaks reactive evaluation on partial/invalid time strings | Validated — D-04 guarded across all 4 schedule computeds/helpers; verified by `timestamp.spec.ts` |
 | Shared global work schedule model + merged 23h/25h elapsed DST overlap reporting | Avoid per-city schedule complexity while accurately reporting merged segments and 25h fall-back night shifts (`Full workday overlap · 9h (DST day)`) | Validated — TS-14 verified in Vitest and TestBed; per-city schedules deferred to backlog |
 | Phase 3 hygiene: remove `formatBusinessOverlapLabel`, accept `formatScheduleTime` | Remove dead wrapper left after `worldClockCards` switched to `computeBusinessOverlapSummary`; avoid speculative dead code for regex-guarded inputs | Validated — 0 remaining callers; `formatScheduleTime` documented as T-03-01 accepted; all 6 gates pass |
+| v1.10.0: audit-then-approve workflow before implementing Validation Rules fixes | Brownfield designer with existing users; confirm findings and scope before editing | Validated — Phase 4 presented prioritized findings; user approved all P1 + P2-01..P2-12 before implementation |
+| v1.10.0: stylelint fixes with verified `--dt-*` token mapping (incl. `--dt-error*` for danger states) | Token compliance across light/dark themes without inventing new tokens | Validated — 7 errors + 10 hex fallbacks resolved; `04-UAT.md` Test 1 passed; `0` `--dt-danger` occurrences |
+| v1.10.0: `afterNextRender(..., { injector })` focus traps for `@if`-rendered alertdialog | Modal DOM renders asynchronously; synchronous attach missed the node and risked leaked listeners | Validated — `P1-04` TestBed + `04-UAT.md` Test 3 passed; `DestroyRef` cleanup; `T-04-05` closed |
+| v1.10.0: ARIA 1.2 combobox/listbox `FieldSelectComponent` with sibling `role="status"` empty state | Accessible field picker without stealing focus or nesting status inside listbox | Validated — `P1-06 & P2-10` test; `04-UAT.md` Test 4 passed; overlay scoped via `.vr-fs-overlay-pane` |
+| v1.10.0: all new CSS strictly in lazy `validation-rules.scss` (protect the `600 kB` initial bundle) | `_vr-panels.scss` is globally loaded; growth would push the initial bundle over budget | Validated — initial `597.38 kB` < `600 kB`, 0 build warnings; `T-05-06` closed |
+| v1.10.0: reuse `isSafeRegexPattern` with no regex execution for Inspector validation | User-typed regex must never be `.test()`/`.match()`-ed (ReDoS risk T-05-01) | Validated — syntax vs ReDoS errors distinguished without executing; `D-03` test; `T-05-01` closed |
+| v1.10.0: wire-disconnect undo toast via `flashCopyNote` | Single-click SVG wire delete is destructive; users need feedback and recovery | Validated — all 3 disconnect paths route through `removeEdge`; `D-04 & D-05` test; `T-05-04` closed |
+| v1.10.0: `DestroyRef` timer cleanup for all pending timers | Delayed `setTimeout` callbacks could fire after component destruction | Validated — 3 handles cleared + reset; `T-05-05` closed |
 
 ## Evolution
 
@@ -99,4 +108,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-19 — started Milestone v1.10.0 (Validation Rules Designer)*
+*Last updated: 2026-12-19 — Milestone v1.10.0 (Validation Rules Designer) complete; Phases 4–6 consolidated, ready for `/gsd-complete-milestone`*
