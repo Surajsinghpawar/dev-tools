@@ -155,6 +155,7 @@
             <dt><kbd>Arrow keys</kbd></dt><dd>Nudge selected blocks inside canvas; hold Shift for 40px</dd>
             <dt><kbd>Shift+F10</kbd></dt><dd>Open block context menu at selected block</dd>
             <dt><kbd>Enter</kbd> / <kbd>Space</kbd></dt><dd>Select focused rule block</dd>
+            <dt><kbd>[</kbd> / <kbd>]</kbd> / <kbd>Alt+Arrow</kbd></dt><dd>Cycle focus between rule blocks</dd>
           </dl>
         </div>
       </details>
@@ -720,24 +721,31 @@
             <button type="button" class="vr-add-chip cond" (click)="addBlock('condition')" title="Add a driving Condition block">
               + Condition
             </button>
+            <span class="divider"></span>
             <button type="button" class="vr-add-chip grp" (click)="addBlock('group', { combinator: 'AND' })" title="Add nested AND group">
               + AND Group
             </button>
+            <span class="divider"></span>
             <button type="button" class="vr-add-chip grp" (click)="addBlock('group', { combinator: 'OR' })" title="Add nested OR group">
               + OR Group
             </button>
+            <span class="divider"></span>
             <button type="button" class="vr-add-chip eff" (click)="addBlock('effect', { effectType: 'required' })" title="Add Required effect">
               + Required
             </button>
+            <span class="divider"></span>
             <button type="button" class="vr-add-chip eff" (click)="addBlock('effect', { effectType: 'disabled' })" title="Add Disabled effect">
               + Disabled
             </button>
+            <span class="divider"></span>
             <button type="button" class="vr-add-chip eff" (click)="addBlock('effect', { effectType: 'hidden' })" title="Add Hidden effect">
               + Hidden
             </button>
+            <span class="divider"></span>
             <button type="button" class="vr-add-chip eff" (click)="addBlock('effect', { effectType: 'setValue' })" title="Add Set Value effect">
               + Set Value
             </button>
+            <span class="divider"></span>
             <button type="button" class="vr-add-chip eff" (click)="addBlock('effect', { effectType: 'clearValue' })" title="Add Clear Value effect">
               + Clear
             </button>
@@ -791,7 +799,7 @@
             #canvasViewport
             class="vr-canvas-viewport graph-viewport"
             tabindex="0"
-            role="application"
+            role="group"
             aria-label="Validation rule canvas. Use arrow keys to move selected blocks, Shift plus arrow keys for larger moves, Control or Command plus A to select all, and Delete to remove selected blocks."
             [style.background-position]="panX() + 'px ' + panY() + 'px'"
             [style.background-size]="(20 * zoom()) + 'px ' + (20 * zoom()) + 'px'"
@@ -1055,6 +1063,7 @@
               <mat-icon>bolt</mat-icon>
               <span>{{ quickRuleOpen() ? 'Hide Quick Rule' : '+ Add Quick Rule' }}</span>
             </button>
+            <span class="divider"></span>
             <input
               type="search"
               class="vr-inline-input"
@@ -2291,8 +2300,22 @@
                 }
               </div>
 
+              @if (diagnostics().length > 0) {
+                <div class="seg-group" role="group" aria-label="Filter diagnostics by severity">
+                  <button type="button" class="seg-btn" [class.active]="diagSeverityFilter() === 'all'" (click)="diagSeverityFilter.set('all')">
+                    All ({{ diagSeverityCounts().all }})
+                  </button>
+                  <button type="button" class="seg-btn" [class.active]="diagSeverityFilter() === 'error'" (click)="diagSeverityFilter.set('error')">
+                    Errors ({{ diagSeverityCounts().error }})
+                  </button>
+                  <button type="button" class="seg-btn" [class.active]="diagSeverityFilter() === 'warning'" (click)="diagSeverityFilter.set('warning')">
+                    Warnings ({{ diagSeverityCounts().warning }})
+                  </button>
+                </div>
+              }
+
               <div class="vr-diag-list">
-                @for (diag of diagnostics(); track diag.id) {
+                @for (diag of filteredDiagnostics(); track diag.id) {
                   <div [class]="'vr-diag-card sev-' + diag.severity">
                     <div class="vr-diag-head">
                       <span class="vr-diag-badge">{{ diag.severity.toUpperCase() }}</span>

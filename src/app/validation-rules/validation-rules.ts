@@ -330,6 +330,21 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
       })),
     ];
   });
+  readonly diagSeverityFilter = signal<'all' | 'error' | 'warning'>('all');
+  readonly diagSeverityCounts = computed(() => {
+    const list = this.diagnostics();
+    return {
+      all: list.length,
+      error: list.filter(d => d.severity === 'error').length,
+      warning: list.filter(d => d.severity === 'warning').length,
+    };
+  });
+  readonly filteredDiagnostics = computed(() => {
+    const flt = this.diagSeverityFilter();
+    const list = this.diagnostics();
+    const filtered = flt === 'all' ? list : list.filter(d => d.severity === flt);
+    return [...filtered].sort((a, b) => (a.severity === b.severity ? 0 : a.severity === 'error' ? -1 : 1));
+  });
   readonly versionDiff = computed(() => diffValidationRuleDocs(this.baselineDoc(), this.doc()));
   readonly ruleSummaries = computed(() => buildPlainEnglishRuleList(this.doc(), this.evalResult()));
   readonly tableRows = computed(() => buildRuleTableRows(this.doc(), this.evalResult(), this.diagnostics()));
@@ -940,7 +955,45 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
       ev.preventDefault();
       ev.stopPropagation();
       this.selectNode(node.id);
+    } else if (ev.key === '[') {
+      ev.preventDefault();
+      ev.stopPropagation();
+      this.cycleNodeFocus(-1, node.id);
+    } else if (ev.key === ']') {
+      ev.preventDefault();
+      ev.stopPropagation();
+      this.cycleNodeFocus(1, node.id);
+    } else if (ev.altKey && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(ev.key)) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      this.cycleNodeFocusWithAlt(ev.key, node.id);
     }
+  }
+
+  private cycleNodeFocus(direction: -1 | 1, fromNodeId: string): void {
+    const nodes = this.doc().nodes;
+    const fromIndex = nodes.findIndex(n => n.id === fromNodeId);
+    if (fromIndex === -1) return;
+    const targetIndex = (fromIndex + direction + nodes.length) % nodes.length;
+    const targetNode = nodes[targetIndex];
+    this.selectNode(targetNode.id);
+  }
+
+  private cycleNodeFocusWithAlt(key: string, fromNodeId: string): void {
+    const nodes = this.doc().nodes;
+    const fromIndex = nodes.findIndex(n => n.id === fromNodeId);
+    if (fromIndex === -1) return;
+    // Alt+Arrow cycles in the direction of the arrow key
+    const dirMap: Record<string, -1 | 1> = {
+      ArrowUp: -1,
+      ArrowDown: 1,
+      ArrowLeft: -1,
+      ArrowRight: 1,
+    };
+    const direction = dirMap[key];
+    const targetIndex = (fromIndex + direction + nodes.length) % nodes.length;
+    const targetNode = nodes[targetIndex];
+    this.selectNode(targetNode.id);
   }
 
   onCenterTabKeydown(ev: KeyboardEvent): void {

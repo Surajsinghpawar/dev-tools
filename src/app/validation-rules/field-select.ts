@@ -11,6 +11,7 @@ import {
   output,
   signal,
   ViewChild,
+  effect,
 } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { RuleFieldDef } from './validation-rules.util';
@@ -26,9 +27,36 @@ const OVERLAY_POSITIONS: ConnectedPosition[] = [
   { originX: 'end', originY: 'top', overlayX: 'end', overlayY: 'bottom', offsetY: -4 },
 ];
 
+const LOCAL_STORAGE_KEY = 'vr-fs-sort-mode';
+const VALID_SORT_MODES: readonly FieldSelectSortMode[] = ['schema', 'asc', 'desc', 'type'];
+
+function loadSortModeFromStorage(): FieldSelectSortMode {
+  try {
+    if (typeof localStorage === 'undefined') return 'schema';
+    const stored = localStorage.getItem(LOCAL_STORAGE_KEY);
+    if (stored !== null && VALID_SORT_MODES.includes(stored as FieldSelectSortMode)) {
+      return stored as FieldSelectSortMode;
+    }
+  } catch {
+    // localStorage unavailable — fall back to default
+  }
+  return 'schema';
+}
+
+function saveSortModeToStorage(mode: FieldSelectSortMode): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    if (localStorage.getItem(LOCAL_STORAGE_KEY) === mode) return;
+    localStorage.setItem(LOCAL_STORAGE_KEY, mode);
+  } catch {
+    // localStorage unavailable — silently ignore
+  }
+}
+
 /**
  * Searchable and sortable field dropdown backed by CDK Overlay so popovers stay crisp
  * and unclipped inside transformed canvas nodes, scrollable tables, and inspector cards.
+ * Persists sortMode in localStorage under `vr-fs-sort-mode` (defaults to `'schema'`).
  */
 @Component({
   selector: 'app-field-select',
@@ -208,6 +236,13 @@ export class FieldSelectComponent {
 
   constructor() {
     this.destroyRef.onDestroy(() => this.clearFocusTimer());
+    const persistedMode = loadSortModeFromStorage();
+    if (persistedMode !== 'schema') {
+      this.sortMode.set(persistedMode);
+    }
+    effect(() => {
+      saveSortModeToStorage(this.sortMode());
+    });
   }
 
   readonly selectedField = computed(() => {
