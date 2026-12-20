@@ -2,6 +2,8 @@
 
 Everything in Dev Tools runs **100% client-side in the browser** using Angular 22 standalone components, signals, `OnPush` change detection, and Web Workers for large payloads. User inputs never leave the browser.
 
+> **Tool Lookup:** See [TOOLS.md](./TOOLS.md) for the complete living index of all 76 tools (features, files, entry points, storage keys, and known bugs). Update `TOOLS.md` whenever you modify a tool.
+
 ## Repository Structure
 
 ```text
