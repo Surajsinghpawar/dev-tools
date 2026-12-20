@@ -109,6 +109,10 @@ export const routes: Routes = [
   { path: 'data-shield', loadComponent: () => import('./data-shield/data-shield').then(m => m.DataShieldTool) },
   { path: 'sidecar', loadComponent: () => import('./sidecar/sidecar').then(m => m.SidecarStudioTool) },
   { path: 'sql-advisor', loadComponent: () => import('./sql-advisor/sql-advisor').then(m => m.SqlAdvisorTool) },
+  { path: 'graphql-studio', loadComponent: () => import('./graphql-studio/graphql-studio').then(m => m.GraphqlStudioTool) },
+  { path: 'migration-lint', loadComponent: () => import('./migration-lint/migration-lint').then(m => m.MigrationLintTool) },
+  { path: 'linq-sql', loadComponent: () => import('./linq-sql/linq-sql').then(m => m.LinqSqlTool) },
+  { path: 'git-studio', loadComponent: () => import('./git-studio/git-studio').then(m => m.GitStudioTool) },
 
   // Fallback for unknown or stale URLs
   { path: '**', redirectTo: () => resolveStartRoute() },

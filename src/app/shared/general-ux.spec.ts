@@ -72,13 +72,15 @@ describe('General User Experience Improvements', () => {
     fixture.detectChanges();
 
     const el = fixture.nativeElement as HTMLElement;
-    expect(el.querySelector('.hub-workflows')?.textContent).toContain('Clean & Fix JSON');
-
-    // Switch Quick Starts to Workbenches
     const tabs = Array.from(el.querySelectorAll('.hub-tier-btn')) as HTMLButtonElement[];
-    tabs[1].click();
-    fixture.detectChanges();
+
+    // Default experience mode is 'all', so Workbenches quick starts are active initially
     expect(el.querySelector('.hub-workflows')?.textContent).toContain('Visual Node Pipeline');
+
+    // Switch Quick Starts to Everyday Tasks
+    tabs[0].click();
+    fixture.detectChanges();
+    expect(el.querySelector('.hub-workflows')?.textContent).toContain('Clean & Fix JSON');
 
     // Toggle Everyday Essentials mode
     hub.toggleExperienceMode();

@@ -100,7 +100,7 @@
         class="pill-btn mode-pill"
         [class.active]="experienceMode() === 'essential'"
         (click)="toggleExperienceMode()"
-        title="Show curated everyday utilities or all 76 developer tools">
+        [title]="'Show curated everyday utilities or all ' + tools.length + ' developer tools'">
         {{ experienceMode() === 'essential' ? 'Everyday Essentials (' + essentialCount + ')' : 'View: All ' + tools.length + ' Tools' }}
       </button>
       <button type="button" [attr.aria-pressed]="selectedGroup() === 'all'" class="pill-btn" [class.active]="selectedGroup() === 'all'" (click)="selectedGroup.set('all')">

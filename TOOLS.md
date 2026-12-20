@@ -2,7 +2,7 @@
 
 > **Maintenance Rule:** When working on **any** tool, open its section below first to jump directly to the exact files, entry points, storage keys, and known quirks — **do not scan the whole repository**. After modifying, adding, or removing a tool's features, files, routes, shortcuts, or bugs, **update that tool's entry in this file** (and keep the `Last updated` line or bug status accurate).
 
-**Last full source audit:** 2026-12-20 · **Catalog count:** 76 tools across 6 categories (100% client-side, Angular 22 standalone + signals + `OnPush`, Vitest)
+**Last full source audit:** 2026-12-20 · **Catalog count:** 80 tools across 6 categories (100% client-side, Angular 22 standalone + signals + `OnPush`, Vitest)
 
 **Related docs:** [ARCHITECTURE.md](./ARCHITECTURE.md) · [src/app/shared/tool-catalog.ts](./src/app/shared/tool-catalog.ts) · [src/app/app.routes.ts](./src/app/app.routes.ts) · [src/app/tool-guide/tool-guides.data.ts](./src/app/tool-guide/tool-guides.data.ts)
 
@@ -12,12 +12,12 @@
 
 | Category | Count | Tools (route) |
 |---|---|---|
-| [JSON & Data](#json--data-16-tools) | 16 | [`/converter`](#key-converter-converter) · [`/diff`](#diff-viewer-diff-alias-text-diff) · [`/schema`](#json-schema-validator-schema-alias-json-schema) · [`/json-schema-designer`](#json-schema-designer-json-schema-designer) · [`/json-models`](#json--typescript--c--java-json-models-aliases-ts-csharp-java-entity) · [`/clean`](#clean--format-json-clean) · [`/flatten`](#flatten--unflatten-json-flatten) · [`/yaml`](#yaml--json-yaml) · [`/csv-xml`](#csv--xml--json-csv-xml) · [`/jsonpath`](#jsonpath-query-tester-jsonpath) · [`/mock-data`](#mock-data-generator-mock-data) · [`/markup-formatter`](#xml--html--css-formatter-markup-formatter) · [`/xpath-tester`](#xpath-query-tester-xpath-tester) · [`/node-pipeline`](#visual-node-pipeline-node-pipeline) · [`/validation-rules`](#validation-rule-designer-validation-rules) · [`/contract-diff`](#contract-diff-auditor-contract-diff) |
-| [SQL & Databases](#sql--databases-15-tools) | 15 | [`/schema-designer`](#database-schema-designer-schema-designer) · [`/sql-formatter`](#sql-formatter--linter-sql-formatter) · [`/sql-in`](#sql-in-clause-builder-sql-in) · [`/sql-insert`](#json--csv--sql--ddl-sql-insert) · [`/sql-ddl-model`](#ddl--c--typescript--java-sql-ddl-model) · [`/sql-params`](#sql-parameter-binder-sql-params) · [`/sql-conn`](#connection-string-builder-sql-conn) · [`/sql-dialect`](#sql-dialect-converter-sql-dialect) · [`/sql-sp-dapper`](#stored-procedure--c-dapper-sql-sp-dapper) · [`/sql-type-mapper`](#sql-data-type-mapper-sql-type-mapper) · [`/sql-cheatsheet`](#sql-dialect-cheat-sheet-sql-cheatsheet) · [`/sql-plan`](#execution-plan-viewer-sqlplan-sql-plan) · [`/sql-sp-crud`](#stored-proc-crud-generator-sql-sp-crud) · [`/sql-playground`](#in-browser-sql-playground-sql-playground) · [`/sql-advisor`](#sql-index-advisor--proc-linter-sql-advisor) |
+| [JSON & Data](#json--data-17-tools) | 17 | [`/converter`](#key-converter-converter) · [`/diff`](#diff-viewer-diff-alias-text-diff) · [`/schema`](#json-schema-validator-schema-alias-json-schema) · [`/json-schema-designer`](#json-schema-designer-json-schema-designer) · [`/json-models`](#json--typescript--c--java-json-models-aliases-ts-csharp-java-entity) · [`/clean`](#clean--format-json-clean) · [`/flatten`](#flatten--unflatten-json-flatten) · [`/yaml`](#yaml--json-yaml) · [`/csv-xml`](#csv--xml--json-csv-xml) · [`/jsonpath`](#jsonpath-query-tester-jsonpath) · [`/mock-data`](#mock-data-generator-mock-data) · [`/markup-formatter`](#xml--html--css-formatter-markup-formatter) · [`/xpath-tester`](#xpath-query-tester-xpath-tester) · [`/node-pipeline`](#visual-node-pipeline-node-pipeline) · [`/validation-rules`](#validation-rule-designer-validation-rules) · [`/contract-diff`](#contract-diff-auditor-contract-diff) · [`/graphql-studio`](#graphql-studio-graphql-studio) |
+| [SQL & Databases](#sql--databases-16-tools) | 16 | [`/schema-designer`](#database-schema-designer-schema-designer) · [`/sql-formatter`](#sql-formatter--linter-sql-formatter) · [`/sql-in`](#sql-in-clause-builder-sql-in) · [`/sql-insert`](#json--csv--sql--ddl-sql-insert) · [`/sql-ddl-model`](#ddl--c--typescript--java-sql-ddl-model) · [`/sql-params`](#sql-parameter-binder-sql-params) · [`/sql-conn`](#connection-string-builder-sql-conn) · [`/sql-dialect`](#sql-dialect-converter-sql-dialect) · [`/sql-sp-dapper`](#stored-procedure--c-dapper-sql-sp-dapper) · [`/sql-type-mapper`](#sql-data-type-mapper-sql-type-mapper) · [`/sql-cheatsheet`](#sql-dialect-cheat-sheet-sql-cheatsheet) · [`/sql-plan`](#execution-plan-viewer-sqlplan-sql-plan) · [`/sql-sp-crud`](#stored-proc-crud-generator-sql-sp-crud) · [`/sql-playground`](#in-browser-sql-playground-sql-playground) · [`/sql-advisor`](#sql-index-advisor--proc-linter-sql-advisor) · [`/migration-lint`](#database-migration-risk-checker-migration-lint) |
 | [Security & Encoding](#security--encoding-7-tools) | 7 | [`/jwt`](#jwt-decoder--signer-jwt) · [`/encode`](#encode--decode-encode-aliases-base64-url-encode-html-entities) · [`/hash`](#hash--checksum-hash) · [`/cert-decoder`](#x509-certificate-inspector-cert-decoder) · [`/totp`](#totp-authenticator--2fa-totp) · [`/password-tool`](#password--entropy-tool-password-tool) · [`/chmod`](#unix-chmod-calculator-chmod) |
 | [Text](#text-6-tools) | 6 | [`/text-format`](#text--line-formatter-text-format-alias-line-transformer) · [`/text-case`](#text-case-converter-text-case) · [`/regex`](#regex-tester-regex) · [`/lorem`](#lorem-ipsum-generator-lorem) · [`/text-counter`](#word-char--byte-counter-text-counter) · [`/markdown-preview`](#markdown-preview--html-markdown-preview) |
-| [Angular / .NET / Java](#angular--net--java-12-tools) | 12 | [`/csharp-ts`](#c-class--typescript-interface-csharp-ts) · [`/enum-converter`](#enum--typescript-options-enum-converter) · [`/ng-form`](#angular-reactive-form-generator-ng-form) · [`/api-client`](#curl--openapi--client-code-api-client) · [`/config-env`](#config--env--yaml-config-env) · [`/log-unescape`](#log--stack-trace-unescaper-log-unescape) · [`/maven-gradle`](#maven--gradle-converter-maven-gradle) · [`/dto-validator`](#dto--fluentvalidation--dataannotations-dto-validator) · [`/dotnet-endpoints`](#net-minimal-api--controller-scaffolder-dotnet-endpoints) · [`/date-format-tester`](#net--angular-date-format-tester-date-format-tester) · [`/ng-service-gen`](#c-controller--angular-httpclient-ng-service-gen) · [`/fullstack-slice`](#full-stack-slice-generator-zip-fullstack-slice) |
-| [Utilities](#utilities-20-tools) | 20 | [`/query-string`](#url--query-string--json-query-string) · [`/uuid`](#uuid--token-generator-uuid) · [`/timestamp`](#timestamp-converter-timestamp) · [`/cron`](#cron-schedule-parser-cron) · [`/cidr`](#cidr--ip-subnet-calculator-cidr) · [`/color-contrast`](#color--contrast-checker-color-contrast) · [`/number-byte-converter`](#number-base--byte-size-converter-number-byte-converter) · [`/http-reference`](#http-status--header-reference-http-reference) · [`/semver`](#semver-comparer--range-tester-semver) · [`/k8s-compose-validator`](#docker-compose--k8s-validator-k8s-compose-validator) · [`/qr-generator`](#qr-code-generator-svg-qr-generator) · [`/css-studio`](#css-token--gradient-studio-css-studio) · [`/svg-optimizer`](#svg-editor--token-studio-svg-optimizer-alias-svg-editor) · [`/xray`](#x-ray-omni-paste-xray) · [`/war-room`](#zero-server-p2p-war-room-war-room) · [`/webmcp`](#webmcp-agent-bridge-webmcp) · [`/time-travel`](#time-travel-history-time-travel) · [`/mock-api`](#har--mock-api-studio-mock-api) · [`/data-shield`](#pii-scrubber--seed-factory-data-shield) · [`/sidecar`](#embeddable-swiss-army-sidecar-sidecar) |
+| [Angular / .NET / Java](#angular--net--java-13-tools) | 13 | [`/csharp-ts`](#c-class--typescript-interface-csharp-ts) · [`/enum-converter`](#enum--typescript-options-enum-converter) · [`/ng-form`](#angular-reactive-form-generator-ng-form) · [`/api-client`](#curl--openapi--client-code-api-client) · [`/config-env`](#config--env--yaml-config-env) · [`/log-unescape`](#log--stack-trace-unescaper-log-unescape) · [`/maven-gradle`](#maven--gradle-converter-maven-gradle) · [`/dto-validator`](#dto--fluentvalidation--dataannotations-dto-validator) · [`/dotnet-endpoints`](#net-minimal-api--controller-scaffolder-dotnet-endpoints) · [`/date-format-tester`](#net--angular-date-format-tester-date-format-tester) · [`/ng-service-gen`](#c-controller--angular-httpclient-ng-service-gen) · [`/fullstack-slice`](#full-stack-slice-generator-zip-fullstack-slice) · [`/linq-sql`](#ef-core--linq--sql-helper-linq-sql) |
+| [Utilities](#utilities-21-tools) | 21 | [`/query-string`](#url--query-string--json-query-string) · [`/uuid`](#uuid--token-generator-uuid) · [`/timestamp`](#timestamp-converter-timestamp) · [`/cron`](#cron-schedule-parser-cron) · [`/cidr`](#cidr--ip-subnet-calculator-cidr) · [`/color-contrast`](#color--contrast-checker-color-contrast) · [`/number-byte-converter`](#number-base--byte-size-converter-number-byte-converter) · [`/http-reference`](#http-status--header-reference-http-reference) · [`/semver`](#semver-comparer--range-tester-semver) · [`/k8s-compose-validator`](#docker-compose--k8s-validator-k8s-compose-validator) · [`/qr-generator`](#qr-code-generator-svg-qr-generator) · [`/css-studio`](#css-token--gradient-studio-css-studio) · [`/svg-optimizer`](#svg-editor--token-studio-svg-optimizer-alias-svg-editor) · [`/xray`](#x-ray-omni-paste-xray) · [`/war-room`](#zero-server-p2p-war-room-war-room) · [`/webmcp`](#webmcp-agent-bridge-webmcp) · [`/time-travel`](#time-travel-history-time-travel) · [`/mock-api`](#har--mock-api-studio-mock-api) · [`/data-shield`](#pii-scrubber--seed-factory-data-shield) · [`/sidecar`](#embeddable-swiss-army-sidecar-sidecar) · [`/git-studio`](#git-command--gitignore-builder-git-studio) |
 
 Also see: [Shared SQL Infrastructure](#shared-sql-infrastructure) · [Core Shell & Shared Modules](#core-shell--shared-modules) · [Known Bugs Found in 2026-12-20 Audit](#known-bugs-found-in-2026-12-20-audit) · [Conventions & Budgets](#conventions--budgets)
 
@@ -35,7 +35,7 @@ Quick list of real bugs spotted during source review (fix when touching those to
 
 ---
 
-## JSON & Data (16 tools)
+## JSON & Data (17 tools)
 
 ### Key Converter (`/converter`)
 - **What it does:** Converts JSON object keys across 8 casing styles recursively or at top level, with acronym preservation, collision detection, syntax-highlighted editing, and Web Worker offloading for large payloads.
@@ -213,9 +213,15 @@ Quick list of real bugs spotted during source review (fix when touching those to
 - **Files:** `contract-diff/contract-diff.ts`, `contract-diff/contract-diff.html`, `contract-diff/contract-diff.scss`, `contract-diff/contract-diff.util.ts`, `contract-diff/contract-diff.spec.ts`
 - **Key entry points:** `ContractDiffTool`. Utils: `auditContractDiff()`, `detectContractFormat()`, `computeSemVerBump()`, `bumpSemVer()`, `CONTRACT_PRESETS`. Draft key: `dev-tools-draft:contract-diff`. `supportsEditorPrefs: false`.
 
+### GraphQL Studio (`/graphql-studio`)
+- **What it does:** Parses and validates GraphQL SDL schemas and optional Query/Mutation operations offline, formats SDL with 2-space indentation, and generates TypeScript interfaces, C# records, Zod schemas, or realistic mock JSON.
+- **Features:** SDL brace/field diagnostics (`type`, `input`, `interface`, `enum`), root operation field validation against `Query`/`Mutation`/`Subscription` (styled query box matching `--dt-code-bg`/`--dt-code-fg` tokens + valid indicator), 5 targets (`typescript`, `csharp`, `zod`, `mock-json`, `formatted`), Format SDL button, upload (`.graphql,.gql,.txt`), share URL, draft autosave, stats bar (`types`/`inputs`/`enums`/`ops`), payload auto-detection, Tools Hub Quick Workflow
+- **Files:** `graphql-studio/graphql-studio.ts` (inline), `graphql-studio/graphql-studio.util.ts`
+- **Key entry points:** `GraphqlStudioTool`; `parseGraphqlSchema()`, `validateGraphqlQuery()`, `formatGraphql()`, `generateGraphqlOutput()`, `SAMPLE_GRAPHQL_SDL`, `SAMPLE_GRAPHQL_QUERY`. Draft key: `dev-tools-draft:graphql-studio`.
+
 ---
 
-## SQL & Databases (15 tools)
+## SQL & Databases (16 tools)
 
 ### Database Schema Designer (`/schema-designer`)
 - **What it does:** Interactive ER diagram and database schema designer supporting visual table/column/index/FK modeling, multi-dialect DDL import (AST + Web Worker), live diagnostics with quick-fixes, snapshots/diff, and multi-format export (plus mode switch to Draft 2020-12 JSON Schema Designer).
@@ -353,6 +359,12 @@ Quick list of real bugs spotted during source review (fix when touching those to
 - **Files:** `sql-advisor/sql-advisor.{ts,html,scss,util.ts}`, `sql-advisor/sql-advisor.spec.ts`
 - **Key entry points:** `SqlAdvisorTool`; `analyzeSqlAdvisor`, `SQL_ADVISOR_PRESETS`. Draft key: `dev-tools-draft:sql-advisor`. `supportsEditorPrefs: false`.
 
+### Database Migration Risk Checker (`/migration-lint`)
+- **What it does:** Audits EF Core, Flyway, Liquibase, or raw SQL migration scripts for destructive data loss, table-locking DDL/index operations, missing defaults on `NOT NULL`, and rolling-deploy breaks with a 0–100 safety score and zero-downtime 2-step rewrite hints.
+- **Features:** 5 dialects (`postgres`, `tsql`, `mysql`, `oracle`, `sqlite`), severity-ranked findings (`critical`/`high`/`medium`/`info`) with line numbers, safe expand-and-contract rewrites, score/grade badge (`SAFE`/`CAUTION`/`HIGH RISK`), upload (`.sql,.txt`), downloadable report `migration-risk-report.txt`, share URL
+- **Files:** `migration-lint/migration-lint.ts` (inline), `migration-lint/migration-lint.util.ts`
+- **Key entry points:** `MigrationLintTool`; `lintMigrationSql()`, `SAMPLE_MIGRATION_SQL`. Draft key: `dev-tools-draft:migration-lint`.
+
 ### Shared SQL Infrastructure
 - `sql-tools/sql-dialect.registry.ts` — Single source of truth for all 8 SQL dialects (`SQL_DIALECTS`, `SQL_DIALECT_MAP`, `quoteIdentifierByDialect`, `quoteSqlLiteralByDialect`, `serializeLiteralByDialect`, `buildSqlOutputCopyVariants`).
 - `sql-tools/sql-dialect.service.ts` — Root service persisting preferred dialect under `dev-tools-sql-dialect` (default `'tsql'`).
@@ -458,7 +470,7 @@ Quick list of real bugs spotted during source review (fix when touching those to
 
 ---
 
-## Angular / .NET / Java (12 tools)
+## Angular / .NET / Java (13 tools)
 
 ### C# Class ↔ TypeScript Interface (`/csharp-ts`)
 - **What it does:** Bidirectionally converts C# classes, records, structs, interfaces, and enums into TypeScript interfaces/types and vice versa.
@@ -534,9 +546,15 @@ Quick list of real bugs spotted during source review (fix when touching those to
 - **Files:** `fullstack-slice/fullstack-slice.{ts,html,scss,util.ts,spec.ts}`
 - **Key entry points:** `FullstackSliceTool`; `detectSliceInputKind`, `generateFullStackSlice`, `SLICE_SAMPLES`. Draft key: `dev-tools-draft:fullstack-slice`. Shared deps: reuses 8 tool utils + `shared/zip.util.ts`. `supportsEditorPrefs: false`.
 
+### EF Core / LINQ ↔ SQL Helper (`/linq-sql`)
+- **What it does:** Translates common EF Core / LINQ method chains to SQL across 4 dialects or converts SQL `SELECT` queries back to C# LINQ while surfacing EF Core performance warnings.
+- **Features:** Bidirectional `linq-to-sql` / `sql-to-linq`, Swap Direction, 4 dialects (`tsql`, `postgres`, `mysql`, `sqlite`), EF Core perf checks (missing `AsNoTracking()`, client-side `.ToList().Where()`, `.Contains(ids)` parameter limits, non-SARGable `.ToLower()`/`.ToUpper()`, multiple `.Include()` without `.AsSplitQuery()`), syntax-highlighted output, share URL, download `query.sql`/`Query.cs`
+- **Files:** `linq-sql/linq-sql.ts` (inline), `linq-sql/linq-sql.util.ts`
+- **Key entry points:** `LinqSqlTool`; `convertLinqSql()`, `SAMPLE_LINQ`, `SAMPLE_SQL_FOR_LINQ`. Draft key: `dev-tools-draft:linq-sql`.
+
 ---
 
-## Utilities (20 tools)
+## Utilities (21 tools)
 
 ### URL / Query String ↔ JSON (`/query-string`)
 - **What it does:** Parses full URLs or raw query strings into editable grouped JSON and parameter tables, and serializes JSON objects back into encoded URLs or query strings.
@@ -661,6 +679,12 @@ Quick list of real bugs spotted during source review (fix when touching those to
 - **Features:** 4 host scaffolds (`vscode`, `chrome` MV3, `teams`, `widget` iframe/bookmarklet), live `?embed=1` URL bar & Preview, interactive Host↔Sidecar `postMessage` simulator w/ 9 micro-transforms & wire log, dual Monaco editors, scaffold file tabs, 3 palette actions
 - **Files:** `sidecar/sidecar.{ts,html,scss,util.ts,spec.ts}`
 - **Key entry points:** `SidecarStudioTool`; `SIDECAR_HOSTS`, `SIDECAR_QUICK_ACTIONS`, `buildSidecarEmbedUrl`, `runSidecarQuickTransform`, `generateHostScaffold`. Draft key: `dev-tools-draft:sidecar`. `supportsEditorPrefs: false`.
+
+### Git Command & .gitignore Builder (`/git-studio`)
+- **What it does:** Generates safe, parameterized Git commands for recovery/history/branching workflows, validates Conventional Commits 1.0.0 messages, and assembles deduplicated stack-based `.gitignore` files.
+- **Features:** 3 tabs (`Commands`, `Commit Lint`, `.gitignore`), 12 parameterized Git recipes (`undo-soft`, `undo-mixed`, `undo-hard`, `reflog-recover`, `squash-n`, `rebase-i`, `cherry-pick`, `bisect`, `branch-rename`, `tag-push`, `stash-ops`, `clean-untracked`) with safety ratings & notes, Conventional Commits linter (type/scope/breaking/length/blank-line/imperative checks, 0–100 score), 11-stack `.gitignore` builder (`node`, `angular`, `dotnet`, `java`, `python`, `vscode`, `jetbrains`, `macos`, `windows`, `docker`, `env`) with download, share URL
+- **Files:** `git-studio/git-studio.ts` (inline), `git-studio/git-studio.util.ts`
+- **Key entry points:** `GitStudioTool`; `buildGitCommand()`, `lintCommitMessage()`, `buildGitignore()`, `GIT_RECIPES`, `GITIGNORE_STACKS`. Draft key: `dev-tools-draft:git-studio`. `supportsEditorPrefs: false`. Included in `ESSENTIAL_TOOL_PATHS` & Tools Hub `everyday` Quick Workflows.
 
 ---
 

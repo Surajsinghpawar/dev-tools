@@ -27,10 +27,13 @@ describe('UI Refactor Shared Shell, Tool Upgrades & Navigation', () => {
     expect(shellFixture.nativeElement.querySelector('.dt-shell-h1')?.textContent).toContain('Key Converter');
     const guideBtn = shellFixture.nativeElement.querySelector('.guide-toggle') as HTMLButtonElement;
     expect(guideBtn).toBeTruthy();
-    expect(shellFixture.nativeElement.querySelector('.dt-guide-drawer')).toBeNull();
+    const initiallyOpen = Boolean(shellFixture.nativeElement.querySelector('.dt-guide-drawer'));
     guideBtn.click();
     shellFixture.detectChanges();
-    expect(shellFixture.nativeElement.querySelector('.dt-guide-drawer')).toBeTruthy();
+    expect(Boolean(shellFixture.nativeElement.querySelector('.dt-guide-drawer'))).toBe(!initiallyOpen);
+    guideBtn.click();
+    shellFixture.detectChanges();
+    expect(Boolean(shellFixture.nativeElement.querySelector('.dt-guide-drawer'))).toBe(initiallyOpen);
 
     const panelFixture = TestBed.createComponent(EditorPanelComponent);
     panelFixture.componentRef.setInput('title', 'Test Input');

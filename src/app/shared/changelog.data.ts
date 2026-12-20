@@ -7,6 +7,20 @@ export interface ChangelogEntry {
 
 export const CHANGELOG_ENTRIES: ChangelogEntry[] = [
   {
+    version: '1.10.0',
+    date: '2026-12-21',
+    title: '4 New Tools (80 Total), Validation Rule Designer Upgrades & Bug Fixes',
+    highlights: [
+      'Added GraphQL Studio (/graphql-studio): parse & validate GraphQL SDL and Query/Mutation operations offline, format SDL, and export TypeScript interfaces, C# records, Zod schemas, or mock JSON.',
+      'Added Database Migration Risk Checker (/migration-lint): score EF Core, Flyway, Liquibase, and raw SQL migrations across 5 dialects for lock & data-loss risks with zero-downtime 2-step rewrite hints.',
+      'Added EF Core / LINQ ↔ SQL Helper (/linq-sql): bidirectional LINQ ↔ SQL translation across 4 dialects with performance warnings for missing AsNoTracking(), client-side filtering, Contains() limits, ToLower(), and Cartesian Include() calls.',
+      'Added Git Command & .gitignore Builder (/git-studio): 12 parameterized Git recipes with safety notes, Conventional Commits 1.0.0 linter, and an 11-stack deduplicated .gitignore builder (also added to Everyday Essentials).',
+      'Added all 4 new tools to Tools Hub Quick Workflows, smart payload auto-detection, dynamic 80-tool catalog counts, and fixed Query Validation textarea styling in GraphQL Studio.',
+      'Includes Validation Rule Designer UX upgrades (lazy _vr-panels styles, rule packs, visual rule diff, boundary auto-scenarios, Zod/Yup/JSON Schema exports, saved local library) and audit fixes (ReDoS guard, SQL TOP/LIMIT masking, download signatures, RIGHT JOIN, umask).',
+      'Removed stale NEW badges from 37 older tools so only the 4 new v1.10.0 tools display NEW; bumped PWA service worker cache to dev-tools-pwa-v13.',
+    ],
+  },
+  {
     version: '1.9.5',
     date: '2026-12-17',
     title: 'World Clock, SQL Schema Picker & Startup Polish',

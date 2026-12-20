@@ -48,6 +48,7 @@ const FEATURED_WORKFLOWS: WorkflowShortcut[] = [
   { id: 'markdown-preview', label: 'Preview Markdown', desc: 'Write Markdown with live safe preview & HTML export', path: '/markdown-preview', icon: 'preview', tier: 'everyday' },
   { id: 'color-contrast', label: 'Check Color Contrast', desc: 'Convert HEX/RGB/HSL and verify readable text contrast', path: '/color-contrast', icon: 'palette', tier: 'everyday' },
   { id: 'xray-everyday', label: 'Decode Anything (X-Ray)', desc: 'Paste any messy log, link, Base64, or token to decode', path: '/xray', icon: 'biotech', tier: 'everyday' },
+  { id: 'git-studio', label: 'Git Commands & .gitignore', desc: 'Safe Git recipes, Conventional Commit linter & stack .gitignore', path: '/git-studio', icon: 'fork_right', tier: 'everyday' },
 
   { id: 'node-pipeline', label: 'Visual Node Pipeline', desc: 'Branching node graph chaining JSON, SQL, Regex & Codegen', path: '/node-pipeline', icon: 'device_hub', tier: 'workbench' },
   { id: 'fullstack-slice', label: 'Full-Stack .zip Slice', desc: 'One DDL or JSON → SQL + .NET + Angular .zip bundle', path: '/fullstack-slice', icon: 'folder_zip', tier: 'workbench' },
@@ -61,6 +62,9 @@ const FEATURED_WORKFLOWS: WorkflowShortcut[] = [
   { id: 'data-shield', label: 'PII Scrubber & Seed Factory', desc: 'Pseudonymize PII across JSON/SQL/CSV & synthesize FK seeds', path: '/data-shield', icon: 'enhanced_encryption', tier: 'workbench' },
   { id: 'sidecar', label: 'Swiss-Army Sidecar', desc: 'Embed in VS Code, Chrome DevTools & Teams with host SDKs', path: '/sidecar', icon: 'picture_in_picture', tier: 'workbench' },
   { id: 'sql-advisor', label: 'SQL Index Advisor', desc: 'Audit queries & procs for SARGability, FKs & CREATE INDEX', path: '/sql-advisor', icon: 'speed', tier: 'workbench' },
+  { id: 'graphql-studio', label: 'GraphQL Studio', desc: 'Validate SDL & queries, format, and generate TS/C#/Zod/Mock JSON', path: '/graphql-studio', icon: 'hub', tier: 'workbench' },
+  { id: 'migration-lint', label: 'Migration Risk Checker', desc: 'Score SQL migrations for locks & data loss with safe rewrites', path: '/migration-lint', icon: 'warning_amber', tier: 'workbench' },
+  { id: 'linq-sql', label: 'EF Core / LINQ ↔ SQL', desc: 'Translate LINQ ↔ SQL with AsNoTracking & Include perf hints', path: '/linq-sql', icon: 'join_inner', tier: 'workbench' },
 ];
 
 @Component({

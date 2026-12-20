@@ -1035,6 +1035,46 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
     formats: ['Composite & INCLUDE Index Advisor', 'SARGability Analyzer', 'Dynamic SQL & DML Guard', 'Stored-Proc Best Practices'],
     tip: 'Switch between T-SQL, PostgreSQL, MySQL, and SQLite to tailor INCLUDE columns and SET NOCOUNT / sp_executesql advice.'
   },
+  'graphql-studio': {
+    path: 'graphql-studio', category: 'JSON & Data', title: 'GraphQL Studio', icon: 'hub',
+    summary: 'Parse and validate GraphQL SDL definitions and optional Query/Mutation operations offline, format SDL with 2-space indentation, and generate TypeScript interfaces, C# records, Zod schemas, or realistic mock JSON payloads.',
+    howToUse: [
+      'Paste or upload a .graphql/.gql SDL schema on the left and optionally enter a Query or Mutation below to validate root fields and brace balance.',
+      'Pick TypeScript, C# Records, Zod, Mock JSON, or Format SDL at the top to copy, download, or share the generated output.'
+    ],
+    formats: ['GraphQL SDL Parser & Formatter', 'Query Root Validation', 'TypeScript / C# / Zod Codegen', 'Mock Data JSON'],
+    tip: 'Click Format SDL in the header to tidy pasted schemas in place without losing your draft.'
+  },
+  'migration-lint': {
+    path: 'migration-lint', category: 'SQL & Databases', title: 'Database Migration Risk Checker', icon: 'warning_amber',
+    summary: 'Audit EF Core, Flyway, Liquibase, or raw SQL migration scripts for destructive data loss, table-locking ALTER/INDEX operations, missing defaults on NOT NULL columns, and rolling-deploy breaks with a 0-100 risk score and zero-downtime 2-step rewrite suggestions.',
+    howToUse: [
+      'Select your target database engine (PostgreSQL, SQL Server, MySQL, Oracle, or SQLite) and paste or upload your .sql migration.',
+      'Inspect severity-ranked findings and copy the suggested expand-and-contract safe rewrites or full risk report.'
+    ],
+    formats: ['PostgreSQL / T-SQL / MySQL / Oracle / SQLite', '0-100 Safety Score', 'Lock & Data-Loss Rules', 'Zero-Downtime Rewrite Hints'],
+    tip: 'Run this check on every PR migration file before deploying behind zero-downtime rolling instances.'
+  },
+  'linq-sql': {
+    path: 'linq-sql', category: 'Angular / .NET', title: 'EF Core / LINQ ↔ SQL Helper', icon: 'join_inner',
+    summary: 'Translate common EF Core LINQ query chains to SQL across SQL Server, PostgreSQL, MySQL, and SQLite — or convert SQL SELECT statements back to C# LINQ — while flagging missing AsNoTracking(), client-side filtering, large Contains() lists, non-SARGable ToLower(), and Cartesian Include() calls.',
+    howToUse: [
+      'Pick LINQ → SQL or SQL → LINQ and choose your SQL dialect.',
+      'Paste your C# EF Core query or SQL SELECT on the left and review the translated output plus performance warnings on the right.'
+    ],
+    formats: ['EF Core LINQ → SQL', 'SQL SELECT → C# LINQ', '4 SQL Dialects', 'EF Performance Lint Hints'],
+    tip: 'Use Swap Direction to round-trip a translated query and inspect the generated syntax immediately.'
+  },
+  'git-studio': {
+    path: 'git-studio', category: 'Utilities', title: 'Git Command & .gitignore Builder', icon: 'fork_right',
+    summary: 'Generate safe, parameterized Git commands for undo, squash, interactive rebase, cherry-pick, bisect, reflog recovery, stash, clean, branch rename, and tags; validate Conventional Commits 1.0.0 messages; and assemble clean, deduplicated stack-based .gitignore files.',
+    howToUse: [
+      'Use Commands to pick a Git recipe, fill in branch/SHA/count/message inputs, and copy the command with its safety warning.',
+      'Switch to Commit Lint to validate Conventional Commits messages, or .gitignore to pick stacks and download a combined .gitignore file.'
+    ],
+    formats: ['12 Parameterized Git Recipes', 'Conventional Commits 1.0.0 Linter', '11-Stack .gitignore Builder'],
+    tip: 'Destructive recipes (reset --hard, clean -fd) always show a dry-run or backup-branch step first.'
+  },
   tools: {
     path: 'tools',
     category: 'JSON & Data',

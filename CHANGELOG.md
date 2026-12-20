@@ -4,6 +4,24 @@ All notable changes to **Dev Tools** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
+## [1.10.0] - 2026-12-21
+
+### Added
+- **GraphQL Studio (`/graphql-studio`)**: Offline SDL parser & brace/field diagnostics (`type`, `input`, `interface`, `enum`), root `Query`/`Mutation` field validation, 2-space SDL formatting, and TypeScript, C# record, Zod, and mock JSON generation.
+- **Database Migration Risk Checker (`/migration-lint`)**: Audits EF Core, Flyway, Liquibase, and raw SQL migrations across 5 dialects (`postgres`, `tsql`, `mysql`, `oracle`, `sqlite`) with comment/string masking, a 0–100 safety score/grade, and zero-downtime 2-step rewrite hints.
+- **EF Core / LINQ ↔ SQL Helper (`/linq-sql`)**: Bidirectional `LINQ → SQL` / `SQL → LINQ` translation across 4 dialects with performance warnings for missing `AsNoTracking()`, client-side `.ToList().Where()`, `.Contains(ids)`, non-SARGable `.ToLower()`/`.ToUpper()`, and multiple `.Include()` without `.AsSplitQuery()`.
+- **Git Command & `.gitignore` Builder (`/git-studio`)**: 12 parameterized Git recipes with safety guidance, Conventional Commits 1.0.0 linter (0–100 score), and an 11-stack deduplicated `.gitignore` generator (also surfaced in `Everyday Essentials`).
+- **Menu, Quick Workflows & Auto-Detection**: Added all 4 tools to Tools Hub `FEATURED_WORKFLOWS`, added payload auto-detection rules for GraphQL SDL/queries, SQL migrations, and EF Core/LINQ, and replaced the remaining hardcoded `76` tooltip count in Tools Hub with dynamic `tools.length` (`80` total).
+- **Validation Rule Designer (`validation-rules`)**: Lazy `_vr-panels` styles, mobile pane switcher, resizable panels, Rule Packs, Field Impact strip, Quick Rule recents, Visual Rule Diff, Auto-Generate boundary scenarios, Zod/Yup/JSON Schema exports, rule tags & Mute Tag, and Saved Local Library.
+
+### Fixed
+- **GraphQL Studio CSS**: Fixed `Query Validation (optional)` textarea styling inside `<app-editor-panel>` (previously lost `.dt-panel-body > textarea.text-area` direct-child styles).
+- **2026-12-20 Audit Fixes**: Added shared `isSafeRegexPattern()` ReDoS guard (`jsonpath`, `node-pipeline`), masked SQL comments/strings in `convertTopLimit()`, fixed swapped `downloadTextFile()` arguments (`contract-diff`, `data-shield`, `sidecar`, `sql-advisor`), `svg-optimizer` recursive deselect, `chmod` octal `umask`, `sql-playground` `RIGHT JOIN`, `http-reference` literal `\n`, `password-tool` passphrase word count, and `tools-hub` `workflowTier` default.
+
+### Changed
+- **New Badges**: Removed stale `isNew` badges from the 37 older tools so only the 4 new `v1.10.0` tools (`graphql-studio`, `migration-lint`, `linq-sql`, `git-studio`) display the `NEW` badge.
+- **Service Worker**: Bumped PWA cache version to `dev-tools-pwa-v13`.
+
 ## [1.9.5] - 2026-12-17
 
 ### Added
