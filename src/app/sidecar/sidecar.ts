@@ -253,7 +253,7 @@ export class SidecarStudioTool implements OnInit {
     const f = this.activeFile();
     if (!f) return;
     const baseName = f.path.split('/').pop() || 'sidecar-file.txt';
-    downloadTextFile(f.content, baseName, 'text/plain');
+    downloadTextFile(baseName, f.content, 'text/plain');
     this.flashStatus(`Downloaded ${baseName}.`);
   }
 
@@ -266,7 +266,7 @@ export class SidecarStudioTool implements OnInit {
       files: this.generatedFiles().map(f => ({ path: f.path, content: f.content })),
     };
     const name = `${this.selectedHostId()}-sidecar-scaffold.json`;
-    downloadTextFile(JSON.stringify(bundle, null, 2), name, 'application/json');
+    downloadTextFile(name, JSON.stringify(bundle, null, 2), 'application/json');
     this.flashStatus(`Downloaded complete ${name} bundle.`);
   }
 

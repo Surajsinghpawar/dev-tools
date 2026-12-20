@@ -264,7 +264,7 @@ export class SvgOptimizerTool implements OnInit {
 
   selectEditorElement(id: string | null, additive = false): void {
     if (id === null) {
-      this.selectEditorElement(null);
+      this.selectedElId.set(null);
       this.selectedElIds.set([]);
       return;
     }

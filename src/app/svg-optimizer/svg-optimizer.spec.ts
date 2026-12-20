@@ -304,5 +304,12 @@ describe('SVG Optimizer & Studio Engine', () => {
     expect(svgComp.importedTokens()?.light['--icon-primary']).toBe('#6366f1');
     expect(svgComp.designSystemPkg().icons.length).toBeGreaterThanOrEqual(2);
     expect(svgComp.resolvedTokenBindings()[0].lightHex).toBe('#6366f1');
+
+    // Regression: deselecting editor element must not recurse infinitely
+    svgComp.selectEditorElement('el-1');
+    expect(svgComp.selectedElId()).toBe('el-1');
+    svgComp.selectEditorElement(null);
+    expect(svgComp.selectedElId()).toBeNull();
+    expect(svgComp.selectedElIds()).toEqual([]);
   });
 });

@@ -745,9 +745,11 @@ function executeSelect(stmt: string, toks: SqlTok[], tables: Map<string, MemoryT
       const onExpr = joinKind !== 'CROSS' && p.matchWord('ON') ? p.parseExpr() : null;
       const nextContexts: RowCtx[] = [];
 
+      const matchedRightIndices = new Set<number>();
       for (const leftCtx of rowContexts) {
         let matchedAny = false;
-        for (const rightRow of joinTbl.rows) {
+        for (let rIdx = 0; rIdx < joinTbl.rows.length; rIdx++) {
+          const rightRow = joinTbl.rows[rIdx];
           const aliases = new Map(leftCtx.aliases);
           aliases.set(joinAlias.toLowerCase(), rightRow);
           aliases.set(joinTbl.name.toLowerCase(), rightRow);
@@ -756,6 +758,7 @@ function executeSelect(stmt: string, toks: SqlTok[], tables: Map<string, MemoryT
           if (!onExpr || Boolean(evalExpr(onExpr, candidate))) {
             nextContexts.push(candidate);
             matchedAny = true;
+            matchedRightIndices.add(rIdx);
           }
         }
         if (!matchedAny && joinKind === 'LEFT') {
@@ -764,6 +767,26 @@ function executeSelect(stmt: string, toks: SqlTok[], tables: Map<string, MemoryT
           const aliases = new Map(leftCtx.aliases);
           aliases.set(joinAlias.toLowerCase(), nullRow);
           nextContexts.push({ aliases, merged: { ...nullRow, ...leftCtx.merged } });
+        }
+      }
+      if (joinKind === 'RIGHT') {
+        const nullLeftBase: SqlRow = {};
+        for (const t of joinedTables.slice(0, -1)) {
+          for (const c of t.table.columns) nullLeftBase[c] = null;
+        }
+        for (let rIdx = 0; rIdx < joinTbl.rows.length; rIdx++) {
+          if (matchedRightIndices.has(rIdx)) continue;
+          const rightRow = joinTbl.rows[rIdx];
+          const aliases = new Map<string, SqlRow>();
+          for (const t of joinedTables.slice(0, -1)) {
+            const nullTblRow: SqlRow = {};
+            for (const c of t.table.columns) nullTblRow[c] = null;
+            aliases.set(t.alias.toLowerCase(), nullTblRow);
+            aliases.set(t.table.name.toLowerCase(), nullTblRow);
+          }
+          aliases.set(joinAlias.toLowerCase(), rightRow);
+          aliases.set(joinTbl.name.toLowerCase(), rightRow);
+          nextContexts.push({ aliases, merged: { ...nullLeftBase, ...rightRow } });
         }
       }
       rowContexts = nextContexts;

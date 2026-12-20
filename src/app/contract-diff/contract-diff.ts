@@ -244,7 +244,7 @@ export class ContractDiffTool implements OnInit {
     const tab = this.migrationTab();
     const ext = tab === 'sql' ? 'sql' : tab === 'ts' ? 'ts' : 'cs';
     const ver = this.report().recommendedVersion.replace(/[^A-Za-z0-9._-]/g, '_');
-    downloadTextFile(this.activeMigrationCode(), `contract-migration-v${ver}.${ext}`, 'text/plain');
+    downloadTextFile(`contract-migration-v${ver}.${ext}`, this.activeMigrationCode(), 'text/plain');
     this.flashStatus(`Downloaded contract-migration-v${ver}.${ext}.`);
   }
 
@@ -255,7 +255,7 @@ export class ContractDiffTool implements OnInit {
 
   downloadChangelog(): void {
     const ver = this.report().recommendedVersion.replace(/[^A-Za-z0-9._-]/g, '_');
-    downloadTextFile(this.report().migrations.changelogMarkdown, `CHANGELOG-v${ver}.md`, 'text/markdown');
+    downloadTextFile(`CHANGELOG-v${ver}.md`, this.report().migrations.changelogMarkdown, 'text/markdown');
     this.flashStatus(`Downloaded CHANGELOG-v${ver}.md.`);
   }
 

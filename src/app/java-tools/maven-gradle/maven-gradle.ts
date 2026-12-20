@@ -204,9 +204,7 @@ export class MavenGradleTool implements AfterViewInit {
   }
 
   download(): void {
-    const d = this.direction();
-    const filename = d === 'gradle-to-maven' ? 'pom-dependencies.xml' : d === 'maven-to-kotlin' ? 'build.gradle.kts' : 'build.gradle';
-    downloadTextFile(filename, this.output());
+    downloadTextFile(this.outputFilename(), this.output());
   }
 
   private convert(): void {

@@ -279,7 +279,7 @@ export class DataShieldTool implements OnInit {
               ? 'ts'
               : 'json';
     const prefix = this.mode() === 'scrub' ? 'sanitized-output' : 'relational-seed';
-    downloadTextFile(this.activeOutputText(), `${prefix}.${ext}`, 'text/plain');
+    downloadTextFile(`${prefix}.${ext}`, this.activeOutputText(), 'text/plain');
     this.flashStatus(`Downloaded ${prefix}.${ext}.`);
   }
 

@@ -91,7 +91,7 @@ export class ChmodTool {
     const o = this.octal();
     const sym = this.symbolic();
     const shortOct = o.startsWith('0') ? o.slice(1) : o;
-    const umaskVal = String(0o777 - (parseInt(shortOct.slice(-3), 8))).padStart(3, '0');
+    const umaskVal = (0o777 - parseInt(shortOct.slice(-3), 8)).toString(8).padStart(3, '0');
     return [
       `Octal:    ${o} (${shortOct})`,
       `Symbolic: ${sym}`,

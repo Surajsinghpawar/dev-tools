@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { shouldAutoLoadExample } from '../shared/app-preferences';
@@ -10,7 +11,7 @@ import { parseMarkdownAst, renderMarkdownToSafeHtml, SAMPLE_MARKDOWN } from './m
 @Component({
   selector: 'app-markdown-preview',
   standalone: true,
-  imports: [MatIconModule, SyntaxHighlightPipe, ToolShellComponent, EditorPanelComponent],
+  imports: [NgTemplateOutlet, MatIconModule, SyntaxHighlightPipe, ToolShellComponent, EditorPanelComponent],
   template: `
     <app-tool-shell toolPath="markdown-preview" [hasOptions]="true">
       <div shellHeaderActions class="dt-header-actions">
@@ -69,29 +70,32 @@ import { parseMarkdownAst, renderMarkdownToSafeHtml, SAMPLE_MARKDOWN } from './m
             <pre>@for (part of htmlOut() | syntaxHighlight:'xml'; track $index) {<span [class]="'syntax-' + part.type">{{ part.text }}</span>}</pre>
           } @else {
             <div style="padding:14px 18px; display:flex; flex-direction:column; gap:10px; line-height:1.6; color:var(--dt-text); font-size:var(--dt-font-sm);">
+              <ng-template #mdSpans let-spans>
+                @for (s of spans; track $index) {
+                  @switch (s.kind) {
+                    @case ('bold') { <strong>{{ s.text }}</strong> }
+                    @case ('italic') { <em>{{ s.text }}</em> }
+                    @case ('code') { <code style="padding:1px 5px; border-radius:4px; background:var(--dt-surface-2); font-family:var(--dt-code-font);">{{ s.text }}</code> }
+                    @case ('link') { <a class="md-preview-link" [href]="s.href" target="_blank" rel="noopener noreferrer" style="color:var(--dt-accent-text);">{{ s.text }}</a> }
+                    @default { {{ s.text }} }
+                  }
+                }
+              </ng-template>
               @for (b of blocks(); track $index) {
                 @switch (b.kind) {
                   @case ('heading') {
                     <div [style.font-size.px]="b.level === 1 ? 22 : b.level === 2 ? 18 : 15" style="font-weight:700; margin-top:4px;">
-                      @for (s of b.spans; track $index) { {{ s.text }} }
+                      <ng-container *ngTemplateOutlet="mdSpans; context: { $implicit: b.spans }" />
                     </div>
                   }
                   @case ('paragraph') {
                     <p style="margin:0;">
-                      @for (s of b.spans; track $index) {
-                        @switch (s.kind) {
-                          @case ('bold') { <strong>{{ s.text }}</strong> }
-                          @case ('italic') { <em>{{ s.text }}</em> }
-                          @case ('code') { <code style="padding:1px 5px; border-radius:4px; background:var(--dt-surface-2); font-family:var(--dt-code-font);">{{ s.text }}</code> }
-                          @case ('link') { <a class="md-preview-link" [href]="s.href" target="_blank" rel="noopener noreferrer" style="color:var(--dt-accent-text);">{{ s.text }}</a> }
-                          @default { {{ s.text }} }
-                        }
-                      }
+                      <ng-container *ngTemplateOutlet="mdSpans; context: { $implicit: b.spans }" />
                     </p>
                   }
                   @case ('quote') {
                     <blockquote style="margin:0; padding:8px 12px; border-left:3px solid var(--dt-accent); background:var(--dt-surface-2); color:var(--dt-text-muted);">
-                      @for (s of b.spans; track $index) { {{ s.text }} }
+                      <ng-container *ngTemplateOutlet="mdSpans; context: { $implicit: b.spans }" />
                     </blockquote>
                   }
                   @case ('hr') { <hr style="border:none; border-top:1px solid var(--dt-border); width:100%;" /> }
@@ -99,13 +103,13 @@ import { parseMarkdownAst, renderMarkdownToSafeHtml, SAMPLE_MARKDOWN } from './m
                     @if (b.ordered) {
                       <ol style="margin:0; padding-left:20px;">
                         @for (it of b.items; track $index) {
-                          <li>@for (s of it; track $index) { @if (s.kind === 'bold') { <strong>{{ s.text }}</strong> } @else if (s.kind === 'link') { <a class="md-preview-link" [href]="s.href" target="_blank" rel="noopener noreferrer" style="color:var(--dt-accent-text);">{{ s.text }}</a> } @else { {{ s.text }} } }</li>
+                          <li><ng-container *ngTemplateOutlet="mdSpans; context: { $implicit: it }" /></li>
                         }
                       </ol>
                     } @else {
                       <ul style="margin:0; padding-left:20px;">
                         @for (it of b.items; track $index) {
-                          <li>@for (s of it; track $index) { @if (s.kind === 'bold') { <strong>{{ s.text }}</strong> } @else if (s.kind === 'link') { <a class="md-preview-link" [href]="s.href" target="_blank" rel="noopener noreferrer" style="color:var(--dt-accent-text);">{{ s.text }}</a> } @else { {{ s.text }} } }</li>
+                          <li><ng-container *ngTemplateOutlet="mdSpans; context: { $implicit: it }" /></li>
                         }
                       </ul>
                     }

@@ -168,7 +168,7 @@ export class SqlAdvisorTool implements OnInit {
   }
 
   downloadIndexScript(): void {
-    downloadTextFile(this.report().indexMigrationScript, `recommended-indexes-${this.dialect()}.sql`, 'text/sql');
+    downloadTextFile(`recommended-indexes-${this.dialect()}.sql`, this.report().indexMigrationScript, 'text/sql');
     this.flashStatus(`Downloaded recommended-indexes-${this.dialect()}.sql.`);
   }
 

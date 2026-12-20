@@ -304,20 +304,7 @@ export class ConfigEnvTool implements OnInit, AfterViewInit {
 
   download(): void {
     if (!this.output()) return;
-    const o = this.outputMode();
-    const filename =
-      o === 'yaml'
-        ? 'application.yml'
-        : o === 'properties'
-          ? 'application.properties'
-          : o === 'spring-record'
-            ? 'AppProperties.java'
-            : o === 'json'
-              ? 'appsettings.json'
-              : o === 'azure-json'
-                ? 'azure-appsettings.json'
-                : '.env';
-    downloadTextFile(filename, this.output());
+    downloadTextFile(this.outputFilename(), this.output());
   }
 
   convert(): void {

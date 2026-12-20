@@ -402,8 +402,7 @@ export class SqlParamsTool implements AfterViewInit {
 
   download(): void {
     if (!this.output()) return;
-    const isDapper = this.outputMode() === 'dapper';
-    downloadTextFile(isDapper ? 'DapperQuery.cs' : 'bound-query.sql', this.output());
+    downloadTextFile(this.downloadFilename(), this.output());
   }
 
   private run(): void {

@@ -165,6 +165,7 @@ export class NgFormTool implements AfterViewInit {
     this.rawInput.set('');
     this.tsOutput.set('');
     this.htmlOutput.set('');
+    this.matTableOutput.set('');
     this.fieldCount.set(0);
     this.error.set('');
     if (this.inputPre?.nativeElement) this.inputPre.nativeElement.innerText = '';
@@ -180,7 +181,8 @@ export class NgFormTool implements AfterViewInit {
   download(): void {
     const out = this.activeOutput();
     if (!out) return;
-    downloadTextFile(this.outputMode() === 'ts' ? 'user-form.ts' : 'user-form.html', out);
+    const m = this.outputMode();
+    downloadTextFile(m === 'ts' ? 'user-form.ts' : m === 'mat-table' ? 'data-table.html' : 'user-form.html', out);
   }
 
   private run(): void {

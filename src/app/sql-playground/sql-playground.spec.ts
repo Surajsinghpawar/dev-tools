@@ -161,4 +161,20 @@ describe('In-Browser SQL Playground Engine & UI', () => {
     const inlineCtx = computeSqlSuggestions(inlineSql, inlineSql.indexOf('i.') + 2, tables);
     expect(inlineCtx.suggestions.map(s => s.label)).toEqual(['inv_id', 'amount']);
   });
+
+  it('preserves unmatched right-side rows in RIGHT OUTER JOIN', () => {
+    const res = executeSqlBatch(
+      `CREATE TABLE users (id INT, name TEXT);
+       INSERT INTO users VALUES (1, 'Ada');
+       CREATE TABLE orders (oid INT, user_id INT);
+       INSERT INTO orders VALUES (10, 1), (20, 99);
+       SELECT u.name, o.oid FROM users u RIGHT JOIN orders o ON u.id = o.user_id ORDER BY o.oid;`,
+      []
+    );
+    expect(res.error).toBeUndefined();
+    expect(res.lastResult?.rows).toEqual([
+      { name: 'Ada', oid: 10 },
+      { name: null, oid: 20 },
+    ]);
+  });
 });

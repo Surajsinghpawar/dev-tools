@@ -9,7 +9,7 @@ import { copyToClipboard, insertPlainTextAtSelection } from '../shared/clipboard
 import { downloadTextFile } from '../shared/download';
 import { EditorPanelComponent } from '../shared/editor-panel';
 import { formatJsonError, parseJsonWithLocation, tryFixRelaxedJson } from '../shared/text-metrics.util';
-import { HandoffTarget, readShareState, ToolHandoffService } from '../shared/tool-handoff';
+import { buildShareUrl, HandoffTarget, readShareState, ToolHandoffService } from '../shared/tool-handoff';
 import { ToolShellComponent } from '../shared/tool-shell';
 import { SyntaxHighlightInputDirective } from '../syntax-highlight/syntax-highlight-input.directive';
 import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
@@ -117,7 +117,8 @@ export class JsonModelsTool implements OnInit, AfterViewInit {
 
   async share(): Promise<void> {
     if (!this.rawInput().trim()) return;
-    if (await copyToClipboard(this.output() || this.rawInput())) {
+    const url = buildShareUrl('json-models', this.shareStateObj());
+    if (await copyToClipboard(url)) {
       this.shared.set(true);
       setTimeout(() => this.shared.set(false), 1800);
     }

@@ -45,7 +45,7 @@ import { HTTP_HEADERS_REF, HTTP_STATUS_CODES } from './http-reference.util';
               </thead>
               <tbody>
                 @for (s of filteredStatuses(); track s.code) {
-                  <tr (click)="selectedText.set(s.code + ' ' + s.name + '\\n// ' + s.dotnetConst + '\\n' + s.description)" style="border-bottom:1px solid var(--dt-border); cursor:pointer;">
+                  <tr (click)="selectStatus(s)" style="border-bottom:1px solid var(--dt-border); cursor:pointer;">
                     <td style="padding:8px 10px; font-weight:700; color:var(--dt-accent-text);">{{ s.code }}</td>
                     <td style="padding:8px 10px; font-weight:600;">{{ s.name }}</td>
                     <td style="padding:8px 10px; font-family:var(--dt-code-font);">{{ s.dotnetConst }}</td>
@@ -64,7 +64,7 @@ import { HTTP_HEADERS_REF, HTTP_STATUS_CODES } from './http-reference.util';
               </thead>
               <tbody>
                 @for (h of filteredHeaders(); track h.header) {
-                  <tr (click)="selectedText.set(h.header + ': ' + h.example + '\\n// ' + h.purpose)" style="border-bottom:1px solid var(--dt-border); cursor:pointer;">
+                  <tr (click)="selectHeader(h)" style="border-bottom:1px solid var(--dt-border); cursor:pointer;">
                     <td style="padding:8px 10px; font-weight:700; color:var(--dt-accent-text);">{{ h.header }}</td>
                     <td style="padding:8px 10px;">{{ h.direction }}</td>
                     <td style="padding:8px 10px; font-family:var(--dt-code-font);">{{ h.example }}</td>
@@ -111,4 +111,12 @@ export class HttpReferenceTool {
       h.header.toLowerCase().includes(q) || h.purpose.toLowerCase().includes(q) || h.example.toLowerCase().includes(q)
     );
   });
+
+  selectStatus(s: (typeof HTTP_STATUS_CODES)[number]): void {
+    this.selectedText.set(`${s.code} ${s.name}\n// ${s.dotnetConst}\n${s.description}`);
+  }
+
+  selectHeader(h: (typeof HTTP_HEADERS_REF)[number]): void {
+    this.selectedText.set(`${h.header}: ${h.example}\n// ${h.purpose}`);
+  }
 }
