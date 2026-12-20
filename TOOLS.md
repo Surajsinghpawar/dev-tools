@@ -29,12 +29,9 @@ Quick list of real bugs spotted during source review (fix when touching those to
 
 | Severity | Tool / File | Bug |
 |---|---|---|
-| Low | `tools-hub/tools-hub.ts:93-95` | `workflowTier` init evaluates to `'everyday'` in both ternary branches. |
-| Low | `password-tool/password-tool.ts` | Passphrase label says `Words`, yet `regenerate()` computes `round(length / 4)` clamped `4..10`. |
-| Low | `sql-tools/sql-dialect/sql-dialect.util.ts` | `convertTopLimit` runs across the whole SQL string (not restricted outside strings/comments; needs placeholder masking before scoping). |
-| Low | `jsonpath/jsonpath.util.ts` & `node-pipeline/node-pipeline.util.ts` | Regex filters/nodes construct `new RegExp()` directly without a ReDoS guard (unlike `validation-rules`). |
+| — | *(None open)* | All bugs found in the 2026-12-20 audit have been resolved. |
 
-*(Resolved 2026-12-20: `svg-optimizer` recursive deselect, `contract-diff`/`data-shield`/`sidecar`/`sql-advisor` swapped `downloadTextFile` args, `chmod` octal `umask`, `sql-playground` `RIGHT JOIN`, `http-reference` literal `\n`, `markdown-preview` inline span parity, `sql-params`/`config-env`/`maven-gradle`/`ng-form` download & clear fixes, `json-models` `buildShareUrl()`.)*
+*(Resolved 2026-12-20: `svg-optimizer` recursive deselect, `contract-diff`/`data-shield`/`sidecar`/`sql-advisor` swapped `downloadTextFile` args, `chmod` octal `umask`, `sql-playground` `RIGHT JOIN`, `http-reference` literal `\n`, `markdown-preview` inline span parity, `sql-params`/`config-env`/`maven-gradle`/`ng-form` download & clear fixes, `json-models` `buildShareUrl()`, `tools-hub` `workflowTier` default, `password-tool` passphrase word count, `sql-dialect` `convertTopLimit` string/comment masking, and shared `isSafeRegexPattern()` ReDoS guard in `jsonpath` & `node-pipeline`.)*
 
 ---
 
@@ -152,7 +149,7 @@ Quick list of real bugs spotted during source review (fix when touching those to
   - 3 result views: `code` (JSON), `tree` (`app-json-tree`), `paths` (click-to-copy + right-click menu: Use as Query, Copy JSONPath/Relative/All, Send-To)
   - Actions: paste, upload (`.json,.txt`), Format, relaxed JSON fix, download `jsonpath-matches.json`/`jsonpath-paths.txt`, share URL, handoff meta `{ expression }`, Send-To (4 targets); 3 palette actions
 - **Files:** `jsonpath/jsonpath.ts`, `jsonpath/jsonpath.html`, `jsonpath/jsonpath.scss`, `jsonpath/jsonpath.util.ts`
-- **Key entry points:** `JsonPathTool`. Util: `evaluateJsonPath()`. Draft key: `dev-tools-draft:jsonpath`. **Quirks:** `=~` regex predicate builds `new RegExp()` without a ReDoS guard.
+- **Key entry points:** `JsonPathTool`. Util: `evaluateJsonPath()` (guards `=~` regex filters with shared `isSafeRegexPattern()` from `shared/text-metrics.util.ts`). Draft key: `dev-tools-draft:jsonpath`.
 
 ### Mock Data Generator (`/mock-data`)
 - **What it does:** Generates deterministic multi-row seed fixtures in JSON, dialect-aware SQL INSERT, C# `List<T>`, TypeScript `as const`, or CSV from JSON templates, JSON Schema, C# DTOs, TypeScript interfaces, or SQL `CREATE TABLE` DDL.
@@ -190,7 +187,7 @@ Quick list of real bugs spotted during source review (fix when touching those to
   - Inspector tabs: `selected` (source/config/output/Open Tool/Copy/Download/Send-To) & `leaves` (All Outputs grid)
   - Compressed share URL (`buildCompressedShareUrl`), auto-saved draft, 3 palette actions
 - **Files:** `node-pipeline/node-pipeline.ts`, `node-pipeline/node-pipeline.html`, `node-pipeline/node-pipeline.scss`, `node-pipeline/node-pipeline.util.ts`, `node-pipeline/node-pipeline.spec.ts`
-- **Key entry points:** `NodePipelineTool`. Utils: `PIPELINE_NODE_CATEGORIES`, `PIPELINE_NODE_DEFS`, `BUILTIN_GRAPH_PRESETS`, `arePortsCompatible()`, `wouldCreateCycle()`, `executePipelineGraphSync()`, `executePipelineGraphAsync()`. Draft key: `dev-tools-draft:node-pipeline`. Shared deps: `shared/dag-canvas.util.ts` + imports utils from 17 other tools. **Quirks:** `supportsEditorPrefs: false`; `sha256-hash` resolves in async pass only; regex nodes lack ReDoS guard.
+- **Key entry points:** `NodePipelineTool`. Utils: `PIPELINE_NODE_CATEGORIES`, `PIPELINE_NODE_DEFS`, `BUILTIN_GRAPH_PRESETS`, `arePortsCompatible()`, `wouldCreateCycle()`, `executePipelineGraphSync()`, `executePipelineGraphAsync()`. Draft key: `dev-tools-draft:node-pipeline`. Shared deps: `shared/dag-canvas.util.ts` + imports utils from 17 other tools. **Quirks:** `supportsEditorPrefs: false`; `sha256-hash` resolves in async pass only; regex nodes guarded by shared `isSafeRegexPattern()`.
 
 ### Validation Rule Designer (`/validation-rules`)
 - **What it does:** Visual Condition → Group (`AND`/`OR`/negate) → Effect → Target DAG designer with nested rule simulation, conflict/cycle/coverage auditing, real-form testing, and multi-target code/SQL generation.
@@ -301,7 +298,7 @@ Quick list of real bugs spotted during source review (fix when touching those to
   - Rewrites quotes, PG `::cast`, `ILIKE`, `NOLOCK`, data types, null-coalescing, clock/UUID/length functions, `TOP`/`LIMIT`/`FETCH FIRST`
   - Applied rule chips + warnings for Oracle `(+)`, `CONNECT BY`, `APPLY`, `#temp`, `PIVOT`, `MERGE`, `ROWNUM`, `WITH TIES`, `LISTAGG`/`STRING_AGG`/`GROUP_CONCAT`, BigQuery auto-increment; Send-To (4 targets)
 - **Files:** `sql-tools/sql-dialect/sql-dialect.{ts,html,scss,util.ts}`
-- **Key entry points:** `SqlDialectTool`; `convertSqlDialect`. **Quirk:** `convertTopLimit` runs across the whole string (not restricted outside strings/comments).
+- **Key entry points:** `SqlDialectTool`; `convertSqlDialect` (masks strings/comments before `convertTopLimit()`).
 
 ### Stored Procedure → C# Dapper (`/sql-sp-dapper`)
 - **What it does:** Parses SQL stored procedures or functions across 5 dialects into C# Dapper repository methods (with `DynamicParameters`, DTO record, and output params) or test execution scripts.
@@ -411,7 +408,7 @@ Quick list of real bugs spotted during source review (fix when touching those to
 - **What it does:** Generates CSPRNG batches of 5 random passwords or hyphenated word passphrases and calculates pool size, entropy bits, strength rating, and actionable feedback for the first line.
 - **Features:** Modes: Random Password (symbols toggle, excludes `l`/`I`/`O`/`0`/`1`) & Word Passphrase (50-word list); length input (`4–64`); live strength/entropy/rating analyzer (`Weak`/`Fair`/`Strong`/`Very Strong`), download `passwords.txt`
 - **Files:** `password-tool/password-tool.ts` (inline), `password-tool/password-tool.util.ts` (spec: `new-tools-part6.spec.ts`)
-- **Key entry points:** `PasswordTool`; `generateCryptoPassword`, `generatePassphrase`, `analyzePasswordStrength`. **Quirks:** passphrase word count uses `round(length / 4)` clamped `4..10`; `shareTool` omits `[shareState]`.
+- **Key entry points:** `PasswordTool`; `generateCryptoPassword`, `generatePassphrase`, `analyzePasswordStrength`. **Quirks:** passphrase mode uses direct word count (`3–12`, default `5`); `shareTool` omits `[shareState]`.
 
 ### Unix chmod Calculator (`/chmod`)
 - **What it does:** Interactive owner/group/other `rwx` and special-bit (`setuid`, `setgid`, `sticky`) matrix converting bidirectionally between Unix octal modes, symbolic strings, and `chmod` command output.

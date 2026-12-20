@@ -15,7 +15,7 @@ import { formatMarkupOrCss, MarkupFormatLang, MarkupFormatMode } from '../markup
 import { parseQueryToJson } from '../query-string/query-string.util';
 import { DbSqlDialect } from '../schema-designer/db-schema.util';
 import { parseCsvRows } from '../shared/csv.util';
-import { sortKeysDeep, tryFixRelaxedJson } from '../shared/text-metrics.util';
+import { isSafeRegexPattern, sortKeysDeep, tryFixRelaxedJson } from '../shared/text-metrics.util';
 import { topologicalSortDag, wouldDagEdgeCreateCycle } from '../shared/dag-canvas.util';
 import { analyzeSqlAdvisor } from '../sql-advisor/sql-advisor.util';
 import { convertSqlDialect } from '../sql-tools/sql-dialect/sql-dialect.util';
@@ -999,6 +999,7 @@ function runNodeSyncTransform(
     case 'regex-extract': {
       const pattern = String(config['pattern'] ?? '');
       if (!pattern) throw new Error('Enter a regex pattern');
+      if (!isSafeRegexPattern(pattern)) throw new Error('Regex pattern is invalid or may cause catastrophic backtracking.');
       const re = new RegExp(pattern, 'g');
       const matches = Array.from(inputText.matchAll(re)).map(m => m[1] ?? m[0]);
       if (!matches.length) throw new Error('No regex matches found');
@@ -1008,6 +1009,7 @@ function runNodeSyncTransform(
     case 'regex-replace': {
       const pattern = String(config['pattern'] ?? '');
       if (!pattern) return inputText;
+      if (!isSafeRegexPattern(pattern)) throw new Error('Regex pattern is invalid or may cause catastrophic backtracking.');
       const flags = String(config['flags'] ?? 'g');
       const re = new RegExp(pattern, flags);
       return inputText.replace(re, String(config['replacement'] ?? ''));

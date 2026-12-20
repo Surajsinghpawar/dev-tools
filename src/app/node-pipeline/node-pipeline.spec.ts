@@ -138,4 +138,26 @@ describe('Visual Node Pipeline Engine & Canvas UI', () => {
     fixture.detectChanges();
     expect(comp.graph().nodes.every(n => n.x >= 24 && n.y >= 24)).toBe(true);
   });
+
+  it('rejects nested-quantifier ReDoS patterns in regex nodes and jsonpath filters', () => {
+    const graph: PipelineGraph = {
+      nodes: [
+        { id: 's', defId: 'source-input', x: 0, y: 0, config: { text: 'aaaaaaaaaa!' } },
+        { id: 're', defId: 'regex-extract', x: 100, y: 0, config: { pattern: '(a+)+$' } },
+      ],
+      edges: [{ id: 'e1', fromNodeId: 's', toNodeId: 're' }],
+    };
+    const res = executePipelineGraphSync(graph);
+    expect(res.results['re']?.error).toContain('catastrophic backtracking');
+
+    const jpGraph: PipelineGraph = {
+      nodes: [
+        { id: 's', defId: 'source-input', x: 0, y: 0, config: { text: '{"items":[{"name":"abc"}]}' } },
+        { id: 'jp', defId: 'jsonpath', x: 100, y: 0, config: { expression: '$.items[?(@.name =~ /(a+)+$/)]' } },
+      ],
+      edges: [{ id: 'e1', fromNodeId: 's', toNodeId: 'jp' }],
+    };
+    const jpRes = executePipelineGraphSync(jpGraph);
+    expect(jpRes.results['jp']?.error).toContain('Unsafe or invalid regex');
+  });
 });

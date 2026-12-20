@@ -312,7 +312,16 @@ export function convertSqlDialect(
     return next;
   });
 
-  out = convertTopLimit(out, from, to, notes);
+  const tokenRe = /--[^\r\n]*|\/\*[\s\S]*?\*\/|[NnEe]?'(?:''|\\.|[^'\\])*'/g;
+  const savedLiterals: string[] = [];
+  const masked = out.replace(tokenRe, match => {
+    const idx = savedLiterals.push(match) - 1;
+    return `\u0000__SQL_LIT_${idx}__\u0000`;
+  });
+  out = convertTopLimit(masked, from, to, notes).replace(
+    /\u0000__SQL_LIT_(\d+)__\u0000/g,
+    (_, idx) => savedLiterals[Number(idx)] ?? ''
+  );
 
   return {
     sql: pretty ? formatSql(out, { keywordCase: 'upper', indent: '2', blankLinesBetweenStatements: true }) : out.trim(),

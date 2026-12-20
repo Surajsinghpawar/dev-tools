@@ -19,13 +19,13 @@ import { analyzePasswordStrength, generateCryptoPassword, generatePassphrase } f
 
       <ng-container toolOptions>
         <div class="seg-group" role="radiogroup" aria-label="Password mode">
-          <button type="button" role="radio" [attr.aria-checked]="kind() === 'password'" class="seg-btn" [class.active]="kind() === 'password'" (click)="kind.set('password'); regenerate()">Random Password</button>
-          <button type="button" role="radio" [attr.aria-checked]="kind() === 'passphrase'" class="seg-btn" [class.active]="kind() === 'passphrase'" (click)="kind.set('passphrase'); regenerate()">Word Passphrase</button>
+          <button type="button" role="radio" [attr.aria-checked]="kind() === 'password'" class="seg-btn" [class.active]="kind() === 'password'" (click)="setKind('password')">Random Password</button>
+          <button type="button" role="radio" [attr.aria-checked]="kind() === 'passphrase'" class="seg-btn" [class.active]="kind() === 'passphrase'" (click)="setKind('passphrase')">Word Passphrase</button>
         </div>
 
         <label class="field-label">
           <span>{{ kind() === 'password' ? 'Length' : 'Words' }}</span>
-          <input type="number" min="4" max="64" class="text-input" style="width:78px;" [value]="length()" (input)="length.set(+$any($event.target).value || 16); regenerate()" />
+          <input type="number" [min]="kind() === 'password' ? 4 : 3" [max]="kind() === 'password' ? 64 : 12" class="text-input" style="width:78px;" [value]="length()" (input)="length.set(+$any($event.target).value || (kind() === 'password' ? 16 : 5)); regenerate()" />
         </label>
 
         @if (kind() === 'password') {
@@ -107,11 +107,18 @@ export class PasswordTool implements OnInit {
     this.regenerate();
   }
 
+  setKind(next: 'password' | 'passphrase'): void {
+    if (this.kind() === next) return;
+    this.kind.set(next);
+    this.length.set(next === 'password' ? 20 : 5);
+    this.regenerate();
+  }
+
   regenerate(): void {
     const list = Array.from({ length: 5 }, () =>
       this.kind() === 'password'
-        ? generateCryptoPassword({ length: this.length(), upper: true, lower: true, digits: true, symbols: this.symbols() })
-        : generatePassphrase(Math.max(4, Math.min(10, Math.round(this.length() / 4))), '-')
+        ? generateCryptoPassword({ length: Math.max(4, Math.min(64, this.length())), upper: true, lower: true, digits: true, symbols: this.symbols() })
+        : generatePassphrase(Math.max(3, Math.min(12, Math.round(this.length()))), '-')
     );
     this.batch.set(list.join('\n'));
   }

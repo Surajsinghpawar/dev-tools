@@ -333,3 +333,58 @@ export function tryFixRelaxedJson(raw: string): string | null {
     return null;
   }
 }
+
+const MAX_SAFE_REGEX_LENGTH = 512;
+
+/**
+ * Checks whether a regex pattern compiles cleanly and avoids nested quantifiers / catastrophic backtracking.
+ */
+export function isSafeRegexPattern(pattern: string): boolean {
+  if (typeof pattern !== 'string' || pattern.length === 0 || pattern.length > MAX_SAFE_REGEX_LENGTH) {
+    return false;
+  }
+  let inCharClass = false;
+  const groupHasQuantifier: boolean[] = [];
+  for (let i = 0; i < pattern.length; i++) {
+    const ch = pattern[i];
+    if (ch === '\\') {
+      i++;
+      continue;
+    }
+    if (ch === '[' && !inCharClass) {
+      inCharClass = true;
+      continue;
+    }
+    if (ch === ']' && inCharClass) {
+      inCharClass = false;
+      continue;
+    }
+    if (inCharClass) continue;
+
+    if (ch === '(') {
+      groupHasQuantifier.push(false);
+      continue;
+    }
+    if (ch === ')') {
+      const innerHadQuant = groupHasQuantifier.pop() ?? false;
+      const next = pattern[i + 1] ?? '';
+      const hasOuterQuant = next === '+' || next === '*' || next === '{';
+      if (hasOuterQuant) {
+        if (innerHadQuant) return false;
+        if (groupHasQuantifier.length > 0) {
+          groupHasQuantifier[groupHasQuantifier.length - 1] = true;
+        }
+      }
+      continue;
+    }
+    if ((ch === '+' || ch === '*' || ch === '{') && groupHasQuantifier.length > 0) {
+      groupHasQuantifier[groupHasQuantifier.length - 1] = true;
+    }
+  }
+  try {
+    new RegExp(pattern);
+    return true;
+  } catch {
+    return false;
+  }
+}

@@ -1,3 +1,5 @@
+import { isSafeRegexPattern } from '../shared/text-metrics.util';
+
 export interface JsonPathResult {
   paths: string[];
   values: unknown[];
@@ -171,6 +173,9 @@ function evalSimplePredicate(item: unknown, cond: string): boolean {
   if (regexMatch) {
     const val = resolveRelativeField(item, regexMatch[1]);
     if (val === undefined || val === null) return false;
+    if (!isSafeRegexPattern(regexMatch[2])) {
+      throw new Error('Unsafe or invalid regex pattern in JSONPath filter.');
+    }
     return new RegExp(regexMatch[2], regexMatch[3]).test(String(val));
   }
 

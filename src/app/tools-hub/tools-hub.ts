@@ -91,7 +91,7 @@ export class ToolsHubComponent {
   readonly essentialCount = ESSENTIAL_TOOL_PATHS.size;
   readonly experienceMode = this.prefs.experienceMode;
   readonly workflowTier = signal<'everyday' | 'workbench'>(
-    this.prefs.experienceMode() === 'essential' ? 'everyday' : 'everyday'
+    this.prefs.experienceMode() === 'essential' ? 'everyday' : 'workbench'
   );
   readonly visibleWorkflows = computed(() =>
     this.workflows.filter(w => w.tier === this.workflowTier())
