@@ -1439,4 +1439,140 @@ public class RootOrder {
       logSpy.mockRestore();
     }
   });
+
+  it('cycles selection and DOM focus across canvas nodes with [, ], and Alt+Arrow and resets zoom via readout button', async () => {
+    const { fixture, comp, hostEl } = await createToolFixture();
+    const nodes = comp.doc().nodes;
+    expect(nodes.length).toBeGreaterThanOrEqual(2);
+
+    const nodeEls = Array.from(hostEl.querySelectorAll<HTMLElement>('.vr-node[data-node-id]'));
+    expect(nodeEls.length).toBe(nodes.length);
+
+    nodeEls[0].focus();
+    nodeEls[0].dispatchEvent(new KeyboardEvent('keydown', { key: ']', bubbles: true, cancelable: true }));
+    fixture.detectChanges();
+    expect(comp.selectedNodeId()).toBe(nodes[1].id);
+    expect(document.activeElement).toBe(nodeEls[1]);
+
+    nodeEls[1].dispatchEvent(new KeyboardEvent('keydown', { key: '[', bubbles: true, cancelable: true }));
+    fixture.detectChanges();
+    expect(comp.selectedNodeId()).toBe(nodes[0].id);
+    expect(document.activeElement).toBe(nodeEls[0]);
+
+    nodeEls[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true, cancelable: true }));
+    fixture.detectChanges();
+    expect(comp.selectedNodeId()).toBe(nodes[1].id);
+    expect(document.activeElement).toBe(nodeEls[1]);
+
+    comp.adjustZoom(0.2);
+    fixture.detectChanges();
+    expect(comp.zoom()).not.toBe(1);
+    const zoomBtn = hostEl.querySelector<HTMLButtonElement>('button.vr-zoom-pct');
+    expect(zoomBtn).toBeTruthy();
+    zoomBtn!.click();
+    fixture.detectChanges();
+    expect(comp.zoom()).toBe(1);
+  });
+
+  it('supports mobile pane switcher, resizable panel handles, grouped Effect inspector, and aria-keyshortcuts', async () => {
+    const { fixture, comp, hostEl } = await createToolFixture();
+
+    // aria-keyshortcuts on Undo / Redo / Full Screen
+    expect(hostEl.querySelector('button[aria-label="Undo"]')?.getAttribute('aria-keyshortcuts')).toContain('Control+Z');
+    expect(hostEl.querySelector('button[aria-label="Redo"]')?.getAttribute('aria-keyshortcuts')).toContain('Control+Y');
+    expect(hostEl.querySelector('button[aria-keyshortcuts="f"]')).toBeTruthy();
+
+    // Mobile pane switcher
+    const paneTabs = Array.from(hostEl.querySelectorAll<HTMLButtonElement>('.vr-mobile-pane-tabs [role="tab"]'));
+    expect(paneTabs.length).toBe(3);
+    paneTabs[0].click();
+    fixture.detectChanges();
+    expect(comp.mobilePane()).toBe('fields');
+    expect(hostEl.querySelector('.vr-workspace')?.classList.contains('mp-fields')).toBe(true);
+
+    // Resize handles + keyboard adjust + clamp
+    const leftHandle = hostEl.querySelector<HTMLElement>('.vr-resize-left');
+    expect(leftHandle).toBeTruthy();
+    leftHandle!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+    fixture.detectChanges();
+    expect(comp.leftPanelWidth()).toBe(252);
+    leftHandle!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true }));
+    fixture.detectChanges();
+    expect(comp.leftPanelWidth()).toBeNull();
+
+    // Grouped Effect inspector sections + Plain-English <details>
+    const effNode = comp.doc().nodes.find(n => n.kind === 'effect')!;
+    comp.selectNode(effNode.id);
+    comp.rightTab.set('inspector');
+    fixture.detectChanges();
+    expect(hostEl.querySelectorAll('.vr-insp-section').length).toBe(3);
+    expect(hostEl.querySelector('details.vr-rules-english-list')).toBeTruthy();
+
+    // State badge includes redundant icon
+    const badgeText = hostEl.querySelector('.vr-state-badge')?.textContent?.trim() ?? '';
+    expect(/[✓✕⚠⏸○]/.test(badgeText)).toBe(true);
+  });
+
+  it('supports rule packs, tags, boundary scenario generation, Zod/Yup/JSON Schema export, keyboard wire delete, and palette More menu', async () => {
+    const { fixture, comp, hostEl } = await createToolFixture();
+
+    // Live summary strip + palette More toggle
+    expect(hostEl.querySelector('.vr-summary-strip')?.textContent).toContain('active');
+    const moreBtn = Array.from(hostEl.querySelectorAll<HTMLButtonElement>('.vr-add-chip')).find(b => b.textContent?.includes('More'));
+    expect(moreBtn).toBeTruthy();
+    moreBtn!.click();
+    fixture.detectChanges();
+    expect(comp.paletteMoreOpen()).toBe(true);
+    expect(hostEl.textContent).toContain('+ Disabled');
+
+    // Field impact strip
+    const firstFieldId = comp.doc().fields[0].id;
+    comp.selectedFieldId.set(firstFieldId);
+    fixture.detectChanges();
+    expect(hostEl.querySelector('.vr-impact-strip')?.textContent).toContain('impacts');
+
+    // Rule Pack + Tag + Mute Tag group
+    const nodesBefore = comp.doc().nodes.length;
+    comp.applyRulePack('date-range');
+    fixture.detectChanges();
+    expect(comp.doc().nodes.length).toBeGreaterThan(nodesBefore);
+    expect(comp.docTags()).toContain('range');
+    comp.muteTagGroup('range');
+    fixture.detectChanges();
+    const taggedEffect = comp.doc().nodes.find(n => n.kind === 'effect' && (n.effect?.tags ?? []).includes('range'))!;
+    expect(taggedEffect.effect?.enabled).toBe(false);
+
+    // Auto-generate boundary scenarios
+    const scenBefore = comp.savedScenarios().length;
+    comp.autoGenerateScenarios();
+    fixture.detectChanges();
+    expect(comp.savedScenarios().length).toBeGreaterThan(scenBefore);
+
+    // Zod / Yup / JSON Schema export
+    comp.centerView.set('server');
+    comp.serverTarget.set('zod');
+    fixture.detectChanges();
+    expect(comp.generatedServerOrSpecCode()).toContain('z.object(');
+    comp.serverTarget.set('yup');
+    fixture.detectChanges();
+    expect(comp.generatedServerOrSpecCode()).toContain('Yup.object(');
+    comp.serverTarget.set('json-schema');
+    fixture.detectChanges();
+    expect(comp.generatedServerOrSpecCode()).toContain('draft/2020-12/schema');
+
+    // Keyboard wire disconnect via Delete key
+    const edgesBefore = comp.doc().edges.length;
+    comp.onWireKeyDown(comp.doc().edges[0].id, new KeyboardEvent('keydown', { key: 'Delete', cancelable: true }));
+    fixture.detectChanges();
+    expect(comp.doc().edges.length).toBe(edgesBefore - 1);
+
+    // Visual rule diff detects change vs baseline
+    expect(comp.visualRuleDiff().length).toBeGreaterThan(0);
+
+    // Saved local library save / load / delete
+    comp.newLibraryName.set('My Saved Set');
+    comp.saveCurrentToLibrary();
+    expect(comp.savedLibrary().some(e => e.name === 'My Saved Set')).toBe(true);
+    comp.deleteFromLibrary(comp.savedLibrary()[0].id);
+  });
 });

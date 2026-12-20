@@ -6,6 +6,7 @@
       [disabled]="!canUndo()"
       (click)="undo()"
       aria-label="Undo"
+      aria-keyshortcuts="Control+Z Meta+Z"
       title="Undo (Ctrl+Z)">
       <mat-icon>undo</mat-icon>
       <span>Undo</span>
@@ -16,6 +17,7 @@
       [disabled]="!canRedo()"
       (click)="redo()"
       aria-label="Redo"
+      aria-keyshortcuts="Control+Y Meta+Shift+Z"
       title="Redo (Ctrl+Y)">
       <mat-icon>redo</mat-icon>
       <span>Redo</span>
@@ -101,6 +103,7 @@
             type="button"
             class="pill-btn"
             (click)="toggleFullscreen()"
+            aria-keyshortcuts="f"
             [title]="isFullscreen() ? 'Exit Full Screen (Esc or F)' : 'Expand Designer Full Screen (F)'">
             <mat-icon>{{ isFullscreen() ? 'fullscreen_exit' : 'fullscreen' }}</mat-icon>
             <span>{{ isFullscreen() ? 'Exit Full Screen' : 'Full Screen' }}</span>
@@ -137,6 +140,16 @@
               </button>
             } @empty { <p class="vr-muted-note">No examples match. Try a broader search.</p> }
           </div>
+          <div class="vr-pack-section">
+            <strong>Append Reusable Rule Pack (keeps current fields)</strong>
+            <div class="vr-row">
+              @for (pack of rulePacks; track pack.id) {
+                <button type="button" class="pill-btn" (click)="applyRulePack(pack.id)" [title]="pack.description">
+                  + {{ pack.name }}
+                </button>
+              }
+            </div>
+          </div>
         </section>
       }
 
@@ -171,6 +184,31 @@
           } @empty {
             <p class="vr-muted-note">Edits made in this session will appear here.</p>
           }
+          <div class="vr-library-section">
+            <div class="vr-row between">
+              <strong>Saved Local Library ({{ savedLibrary().length }})</strong>
+              <div class="vr-row">
+                <button type="button" class="pill-btn" [disabled]="!savedLibrary().length" (click)="exportLibraryBundle()">Export Bundle</button>
+                <label class="pill-btn vr-file-btn">
+                  Import Bundle
+                  <input type="file" accept=".json" hidden (change)="importLibraryBundleFile($event)" />
+                </label>
+              </div>
+            </div>
+            <div class="vr-row">
+              <input class="vr-ctrl vr-inline-input" type="text" [value]="newLibraryName()" (input)="newLibraryName.set($any($event.target).value)" placeholder="Save current rule set as…" aria-label="Rule set library name" />
+              <button type="button" class="pill-btn" (click)="saveCurrentToLibrary()">Save to Library</button>
+            </div>
+            @for (item of savedLibrary(); track item.id) {
+              <div class="vr-history-entry">
+                <span><strong>{{ item.name }}</strong> <small class="vr-muted-note">· {{ item.savedAt }}</small></span>
+                <div class="vr-row">
+                  <button type="button" class="pill-btn" (click)="loadFromLibrary(item.id)">Load</button>
+                  <button type="button" class="pill-btn" (click)="deleteFromLibrary(item.id)" [attr.aria-label]="'Delete saved rule set ' + item.name">×</button>
+                </div>
+              </div>
+            }
+          </div>
         </section>
       }
 
@@ -271,11 +309,23 @@
       </div>
     }
 
+    <!-- Mobile Pane Switcher (visible <=820px) -->
+    <div class="vr-mobile-pane-tabs seg-group" role="tablist" aria-label="Workspace pane">
+      <button type="button" role="tab" class="seg-btn" [class.active]="mobilePane() === 'fields'" [attr.aria-selected]="mobilePane() === 'fields'" (click)="fieldsCollapsed.set(false); mobilePane.set('fields')">Fields</button>
+      <button type="button" role="tab" class="seg-btn" [class.active]="mobilePane() === 'canvas'" [attr.aria-selected]="mobilePane() === 'canvas'" (click)="mobilePane.set('canvas')">Canvas</button>
+      <button type="button" role="tab" class="seg-btn" [class.active]="mobilePane() === 'inspector'" [attr.aria-selected]="mobilePane() === 'inspector'" (click)="inspectorCollapsed.set(false); mobilePane.set('inspector')">Inspector</button>
+    </div>
+
     <!-- Main Three-Pane Responsive Workspace -->
     <div
       class="vr-workspace"
       [class.fields-collapsed]="fieldsCollapsed()"
-      [class.inspector-collapsed]="inspectorCollapsed()">
+      [class.inspector-collapsed]="inspectorCollapsed()"
+      [class.mp-fields]="mobilePane() === 'fields'"
+      [class.mp-canvas]="mobilePane() === 'canvas'"
+      [class.mp-inspector]="mobilePane() === 'inspector'"
+      [style.--vr-l.px]="leftPanelWidth()"
+      [style.--vr-r.px]="rightPanelWidth()">
 
       @if (!fieldsCollapsed()) {
         <mat-card class="vr-fields-card">
@@ -303,7 +353,25 @@
             (removeField)="removeField($event)"
             (fieldDragStart)="draggedFieldId.set($event.id)"
             (fieldContextMenu)="openFieldContextMenu($event)" />
+          @if (selectedFieldImpact(); as impact) {
+            <div class="vr-impact-strip" role="status">
+              <span><strong>{{ impact.fieldLabel }}</strong> impacts <b>{{ impact.ruleCount }}</b> rule(s) · <b>{{ impact.targetCount }}</b> target(s)</span>
+              @if (impact.ruleCount > 0 || impact.targetCount > 0) {
+                <button type="button" class="pill-btn" (click)="highlightFieldImpact(impact.fieldId)">Highlight</button>
+              }
+            </div>
+          }
         </mat-card>
+        <div
+          class="vr-resize-handle vr-resize-left"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize Schema Fields panel"
+          tabindex="0"
+          title="Drag to resize Schema Fields panel (double-click or Home to reset)"
+          (pointerdown)="startPanelResize('left', $event)"
+          (keydown)="onPanelResizeKeydown('left', $event)"
+          (dblclick)="resetPanelWidth('left')"></div>
       }
 
       <!-- Center Panel: Visual Canvas | Table View | SQL DB | Angular Service | Server & Tests -->
@@ -397,12 +465,15 @@
               <button type="button" class="vr-mini-btn" (click)="adjustZoom(-0.1)" aria-label="Zoom out" title="Zoom out">
                 <mat-icon>remove</mat-icon>
               </button>
-              <span class="vr-zoom-pct">{{ (zoom() * 100).toFixed(0) }}%</span>
+              <button type="button" class="vr-zoom-pct" (click)="resetView()" aria-label="Reset zoom to 100%" title="Click to reset zoom & pan (100%)">{{ (zoom() * 100).toFixed(0) }}%</button>
               <button type="button" class="vr-mini-btn" (click)="adjustZoom(0.1)" aria-label="Zoom in" title="Zoom in">
                 <mat-icon>add</mat-icon>
               </button>
               <button type="button" class="vr-mini-btn" (click)="fitToView()" aria-label="Fit graph to view" title="Fit entire graph in view">
                 <mat-icon>fit_screen</mat-icon>
+              </button>
+              <button type="button" class="vr-mini-btn" (click)="fitToSelection()" aria-label="Fit selected block to view" title="Fit selected block(s) in view">
+                <mat-icon>crop_free</mat-icon>
               </button>
               <button type="button" class="vr-mini-btn" (click)="resetView()" aria-label="Reset zoom and pan" title="Reset zoom & pan (100%)">
                 <mat-icon>center_focus_strong</mat-icon>
@@ -445,17 +516,33 @@
                   #quickEnglishInput
                   id="quickEnglishInput"
                   type="text"
+                  list="vr-quick-field-hints"
                   class="vr-ctrl vr-quick-english-input"
                   [value]="quickEnglishText()"
                   (input)="quickEnglishText.set($any($event.target).value)"
                   (keydown.enter)="buildFromEnglishSentence()"
                   placeholder='Plain English: e.g. "billingCountry is required when accountType is current"'
                   aria-label="Plain English quick rule" />
+                <datalist id="vr-quick-field-hints">
+                  @for (fld of doc().fields; track fld.id) {
+                    <option [value]="fld.name + ' is required when '"></option>
+                  }
+                </datalist>
                 <button type="button" class="dt-btn-primary" (click)="buildFromEnglishSentence()">
                   <mat-icon>auto_fix_high</mat-icon>
                   <span>Build from Text</span>
                 </button>
               </div>
+              @if (quickRecentPhrases().length > 0) {
+                <div class="vr-quick-examples" role="group" aria-label="Recent quick rules">
+                  <span class="vr-q-word">Recent:</span>
+                  @for (phrase of quickRecentPhrases(); track phrase) {
+                    <button type="button" class="vr-quick-example-chip" (click)="applyQuickRuleExample(phrase)" [attr.title]="phrase">
+                      {{ phrase.length > 36 ? phrase.slice(0, 36) + '…' : phrase }}
+                    </button>
+                  }
+                </div>
+              }
               @if (quickRuleExamples().length > 0) {
                 <div class="vr-quick-examples" role="group" aria-label="Plain English examples">
                   <span class="vr-q-word">Examples:</span>
@@ -725,7 +812,6 @@
             <button type="button" class="vr-add-chip grp" (click)="addBlock('group', { combinator: 'AND' })" title="Add nested AND group">
               + AND Group
             </button>
-            <span class="divider"></span>
             <button type="button" class="vr-add-chip grp" (click)="addBlock('group', { combinator: 'OR' })" title="Add nested OR group">
               + OR Group
             </button>
@@ -733,22 +819,30 @@
             <button type="button" class="vr-add-chip eff" (click)="addBlock('effect', { effectType: 'required' })" title="Add Required effect">
               + Required
             </button>
-            <span class="divider"></span>
-            <button type="button" class="vr-add-chip eff" (click)="addBlock('effect', { effectType: 'disabled' })" title="Add Disabled effect">
-              + Disabled
+            <button
+              type="button"
+              class="vr-add-chip eff"
+              [class.active]="paletteMoreOpen()"
+              [attr.aria-expanded]="paletteMoreOpen()"
+              (click)="paletteMoreOpen.set(!paletteMoreOpen())"
+              title="Show more effect blocks">
+              ⋯ More
             </button>
+            @if (paletteMoreOpen()) {
+              <button type="button" class="vr-add-chip eff" (click)="addBlock('effect', { effectType: 'disabled' }); paletteMoreOpen.set(false)" title="Add Disabled effect">
+                + Disabled
+              </button>
+              <button type="button" class="vr-add-chip eff" (click)="addBlock('effect', { effectType: 'hidden' }); paletteMoreOpen.set(false)" title="Add Hidden effect">
+                + Hidden
+              </button>
+              <button type="button" class="vr-add-chip eff" (click)="addBlock('effect', { effectType: 'setValue' }); paletteMoreOpen.set(false)" title="Add Set Value effect">
+                + Set Value
+              </button>
+              <button type="button" class="vr-add-chip eff" (click)="addBlock('effect', { effectType: 'clearValue' }); paletteMoreOpen.set(false)" title="Add Clear Value effect">
+                + Clear
+              </button>
+            }
             <span class="divider"></span>
-            <button type="button" class="vr-add-chip eff" (click)="addBlock('effect', { effectType: 'hidden' })" title="Add Hidden effect">
-              + Hidden
-            </button>
-            <span class="divider"></span>
-            <button type="button" class="vr-add-chip eff" (click)="addBlock('effect', { effectType: 'setValue' })" title="Add Set Value effect">
-              + Set Value
-            </button>
-            <span class="divider"></span>
-            <button type="button" class="vr-add-chip eff" (click)="addBlock('effect', { effectType: 'clearValue' })" title="Add Clear Value effect">
-              + Clear
-            </button>
             <button type="button" class="vr-add-chip tgt" (click)="addBlock('target')" title="Add Target Field block">
               + Target
             </button>
@@ -779,11 +873,29 @@
                 }
               </select>
             }
-            <span class="vr-canvas-tip">
+            @if (docTags().length > 0) {
+              <select
+                class="vr-jump-select"
+                [value]="activeTagFilter()"
+                (change)="activeTagFilter.set($any($event.target).value)"
+                aria-label="Filter blocks by rule tag">
+                <option value="">All Tags</option>
+                @for (tag of docTags(); track tag) {
+                  <option [value]="tag">#{{ tag }}</option>
+                }
+              </select>
+              @if (activeTagFilter()) {
+                <button type="button" class="vr-add-chip" (click)="muteTagGroup(activeTagFilter())" title="Mute all rules with this tag">
+                  Mute #{{ activeTagFilter() }}
+                </button>
+              }
+            }
+            <span class="vr-canvas-tip vr-summary-strip">
               @if (wiringFromNodeId()) {
                 <strong>Wiring active:</strong> Click a highlighted ○ in port (or Esc)
               } @else {
-                Drag blocks · Click out → in to wire · {{ activeConditionCount() }}/{{ totalConditionCount() }} conditions active
+                @let sum = liveSummaryStrip();
+                {{ sum.active }} active · {{ sum.muted }} muted · {{ sum.conflicts }} conflicts · {{ sum.coveragePct }}% covered
               }
             </span>
           </div>
@@ -817,12 +929,18 @@
                 @for (wire of renderedWires(); track wire.id) {
                   <path
                     class="vr-wire"
+                    tabindex="0"
+                    role="button"
+                    [attr.aria-label]="'Wire from ' + wire.fromLabel + ' to ' + wire.toLabel + '. Press Delete to disconnect.'"
                     [class.active]="wire.active"
                     [class.error]="wire.error"
                     [class.muted]="wire.muted"
                     [class.chain-hit]="wire.chainHit"
                     [class.dimmed]="wire.dimmed"
                     [attr.d]="wire.path"
+                    (pointerenter)="hoveredEdgeId.set(wire.id)"
+                    (pointerleave)="hoveredEdgeId() === wire.id && hoveredEdgeId.set(null)"
+                    (keydown)="onWireKeyDown(wire.id, $event)"
                     (contextmenu)="openEdgeContextMenu($event, wire.id)"
                     (click)="removeEdge(wire.id, $event)" />
                 }
@@ -835,8 +953,11 @@
                 <button
                   type="button"
                   class="vr-edge-del"
+                  [class.revealed]="hoveredEdgeId() === wire.id"
                   [style.left.px]="wire.midX - 12"
                   [style.top.px]="wire.midY - 12"
+                  (pointerenter)="hoveredEdgeId.set(wire.id)"
+                  (pointerleave)="hoveredEdgeId() === wire.id && hoveredEdgeId.set(null)"
                   (contextmenu)="openEdgeContextMenu($event, wire.id)"
                   (click)="removeEdge(wire.id, $event)"
                   [attr.aria-label]="'Disconnect wire from ' + wire.fromLabel + ' to ' + wire.toLabel"
@@ -845,27 +966,23 @@
                 </button>
               }
 
-              @for (node of doc().nodes; track node.id) {
-                @let nState = evalResult().nodeStates[node.id];
-                @let inDiag = diagnosticNodeIds().has(node.id);
-                @let isInChain = selectedChainIds().nodes.has(node.id);
-                @let searchHits = searchMatchNodeIds();
-                @let isDimmed = (focusChainOnly() && selectedChainIds().nodes.size > 0 && !isInChain) || (searchHits !== null && !searchHits.has(node.id));
+              @for (vm of renderedNodes(); track vm.node.id) {
+                @let node = vm.node;
                 <div
                   tabindex="0"
                   role="group"
-                  [attr.aria-label]="nodeSummaryTitle(node) + ' (' + node.kind + ' block)'"
+                  [attr.aria-label]="vm.title + ' (' + node.kind + ' block)'"
                   [attr.data-node-id]="node.id"
                   [class]="'vr-node kind-' + node.kind"
-                  [class.selected]="selectedNodeId() === node.id || selectedNodeIds().has(node.id)"
-                  [class.chain-hit]="isInChain && selectedNodeId() !== node.id"
-                  [class.search-hit]="searchHits !== null && searchHits.has(node.id)"
-                  [class.dimmed]="isDimmed"
-                  [class.state-true]="nState?.evaluated && nState?.active"
-                  [class.state-false]="nState?.evaluated && !nState?.active"
-                  [class.state-error]="inDiag || nState?.inCycle"
-                  [class.state-muted]="node.kind === 'effect' && node.effect?.enabled === false"
-                  [class.wire-ready]="canAcceptWire(node)"
+                  [class.selected]="vm.isSelected"
+                  [class.chain-hit]="vm.isChainHit"
+                  [class.search-hit]="vm.isSearchHit"
+                  [class.dimmed]="vm.isDimmed"
+                  [class.state-true]="vm.isStateTrue"
+                  [class.state-false]="vm.isStateFalse"
+                  [class.state-error]="vm.isStateError"
+                  [class.state-muted]="vm.isMuted"
+                  [class.wire-ready]="vm.wireReady"
                   [style.left.px]="node.x"
                   [style.top.px]="node.y"
                   [style.width.px]="nodeWidth"
@@ -874,22 +991,18 @@
                   (contextmenu)="openNodeContextMenu($event, node)"
                   (click)="selectNode(node.id, $event)">
                   <div class="vr-node-head">
-                    <mat-icon class="vr-node-ico">{{ nodeIcon(node) }}</mat-icon>
-                    <span class="vr-node-title" [attr.title]="nodeSummaryTitle(node)">{{ nodeSummaryTitle(node) }}</span>
+                    <mat-icon class="vr-node-ico">{{ vm.icon }}</mat-icon>
+                    <span class="vr-node-title" [attr.title]="vm.title">{{ vm.title }}</span>
                     <span
                       class="vr-state-badge"
-                      [class.true]="nState?.active"
-                      [class.muted]="node.kind === 'effect' && node.effect?.enabled === false">
-                      @if (nState?.inCycle) { CYCLE }
-                      @else if (node.kind === 'effect' && node.effect?.enabled === false) { MUTED }
-                      @else if (node.kind === 'target') { {{ nState?.active ? 'APPLIED' : 'IDLE' }} }
-                      @else if (nState?.evaluated) { {{ nState?.active ? 'TRUE' : 'FALSE' }} }
-                      @else { UNWIRED }
+                      [class.true]="vm.isActiveBadge"
+                      [class.muted]="vm.isMuted">
+                      {{ vm.badgeText }}
                     </span>
                     <button
                       type="button"
                       class="vr-node-del"
-                      [attr.aria-label]="'Delete ' + nodeSummaryTitle(node)"
+                      [attr.aria-label]="'Delete ' + vm.title"
                       title="Delete block"
                       (click)="removeNode(node.id, $event)">
                       <mat-icon>close</mat-icon>
@@ -897,7 +1010,7 @@
                   </div>
 
                   <div class="vr-node-sub-row">
-                    <div class="vr-node-sub" [attr.title]="nodeSubtitle(node)">{{ nodeSubtitle(node) }}</div>
+                    <div class="vr-node-sub" [attr.title]="vm.subtitle">{{ vm.subtitle }}</div>
                     @if (node.kind === 'group' && node.group) {
                       <button
                         type="button"
@@ -1013,10 +1126,10 @@
                       <button
                         type="button"
                         class="vr-port in"
-                        [class.ready]="canAcceptWire(node)"
+                        [class.ready]="vm.wireReady"
                         (pointerup)="onInputPortPointerUp(node.id, $event)"
                         (click)="completeWiring(node.id, $event)"
-                        [attr.aria-label]="'Connect input to ' + nodeSummaryTitle(node)"
+                        [attr.aria-label]="'Connect input to ' + vm.title"
                         title="Input port (drop wire or click after selecting upstream output)">
                         <span class="vr-port-dot"></span>
                         <span>in</span>
@@ -1032,7 +1145,7 @@
                         [class.wiring]="wiringFromNodeId() === node.id"
                         (pointerdown)="onOutputPortPointerDown(node.id, $event)"
                         (click)="onOutputPortClick(node.id, $event)"
-                        [attr.aria-label]="'Start wire from ' + nodeSummaryTitle(node)"
+                        [attr.aria-label]="'Start wire from ' + vm.title"
                         title="Output port (drag to port/canvas or click to wire)">
                         <span>out</span>
                         <span class="vr-port-dot"></span>
@@ -1508,9 +1621,12 @@
           <div class="vr-codegen-pane">
             <div class="vr-codegen-bar">
               <div class="seg-group" role="radiogroup" aria-label="Server validator or unit test export target">
-                <button type="button" role="radio" [attr.aria-checked]="serverTarget() === 'typescript'" class="seg-btn" [class.active]="serverTarget() === 'typescript'" (click)="serverTarget.set('typescript')">TypeScript Server</button>
-                <button type="button" role="radio" [attr.aria-checked]="serverTarget() === 'csharp'" class="seg-btn" [class.active]="serverTarget() === 'csharp'" (click)="serverTarget.set('csharp')">C# Validator</button>
-                <button type="button" role="radio" [attr.aria-checked]="serverTarget() === 'spec'" class="seg-btn" [class.active]="serverTarget() === 'spec'" (click)="serverTarget.set('spec')">Form Tests (.spec.ts)</button>
+                <button type="button" role="radio" [attr.aria-checked]="serverTarget() === 'typescript'" class="seg-btn" [class.active]="serverTarget() === 'typescript'" (click)="serverTarget.set('typescript')">TypeScript</button>
+                <button type="button" role="radio" [attr.aria-checked]="serverTarget() === 'csharp'" class="seg-btn" [class.active]="serverTarget() === 'csharp'" (click)="serverTarget.set('csharp')">C#</button>
+                <button type="button" role="radio" [attr.aria-checked]="serverTarget() === 'spec'" class="seg-btn" [class.active]="serverTarget() === 'spec'" (click)="serverTarget.set('spec')">Spec</button>
+                <button type="button" role="radio" [attr.aria-checked]="serverTarget() === 'zod'" class="seg-btn" [class.active]="serverTarget() === 'zod'" (click)="serverTarget.set('zod')">Zod</button>
+                <button type="button" role="radio" [attr.aria-checked]="serverTarget() === 'yup'" class="seg-btn" [class.active]="serverTarget() === 'yup'" (click)="serverTarget.set('yup')">Yup</button>
+                <button type="button" role="radio" [attr.aria-checked]="serverTarget() === 'json-schema'" class="seg-btn" [class.active]="serverTarget() === 'json-schema'" (click)="serverTarget.set('json-schema')">JSON Schema</button>
               </div>
 
               @if (serverTarget() === 'csharp') {
@@ -1548,6 +1664,16 @@
       </mat-card>
 
       @if (!inspectorCollapsed()) {
+        <div
+          class="vr-resize-handle vr-resize-right"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize Inspector panel"
+          tabindex="0"
+          title="Drag to resize Inspector panel (double-click or Home to reset)"
+          (pointerdown)="startPanelResize('right', $event)"
+          (keydown)="onPanelResizeKeydown('right', $event)"
+          (dblclick)="resetPanelWidth('right')"></div>
         <mat-card class="vr-right-card">
           <div #liveTestPanel class="dt-panel-header vr-right-head">
             <div class="seg-group" role="tablist" aria-label="Rule inspector tabs" (keydown)="onRightTabKeydown($event)">
@@ -1785,84 +1911,104 @@
                       </button>
                     </div>
                   } @else if (sel.kind === 'effect' && sel.effect) {
-                    <div class="vr-field-ctrl">
-                      <span>Effect Applied to Target</span>
-                      <div class="vr-effect-grid" role="radiogroup" aria-label="Effect type">
-                        <button type="button" role="radio" [attr.aria-checked]="sel.effect.effectType === 'required'" class="vr-effect-chip" [class.active]="sel.effect.effectType === 'required'" (click)="updateEffectNode(sel.id, { effectType: 'required' })">Required</button>
-                        <button type="button" role="radio" [attr.aria-checked]="sel.effect.effectType === 'optional'" class="vr-effect-chip" [class.active]="sel.effect.effectType === 'optional'" (click)="updateEffectNode(sel.id, { effectType: 'optional' })">Optional</button>
-                        <button type="button" role="radio" [attr.aria-checked]="sel.effect.effectType === 'disabled'" class="vr-effect-chip" [class.active]="sel.effect.effectType === 'disabled'" (click)="updateEffectNode(sel.id, { effectType: 'disabled' })">Disabled</button>
-                        <button type="button" role="radio" [attr.aria-checked]="sel.effect.effectType === 'readonly'" class="vr-effect-chip" [class.active]="sel.effect.effectType === 'readonly'" (click)="updateEffectNode(sel.id, { effectType: 'readonly' })">Read-Only</button>
-                        <button type="button" role="radio" [attr.aria-checked]="sel.effect.effectType === 'hidden'" class="vr-effect-chip" [class.active]="sel.effect.effectType === 'hidden'" (click)="updateEffectNode(sel.id, { effectType: 'hidden' })">Hidden</button>
-                        <button type="button" role="radio" [attr.aria-checked]="sel.effect.effectType === 'setValue'" class="vr-effect-chip" [class.active]="sel.effect.effectType === 'setValue'" (click)="updateEffectNode(sel.id, { effectType: 'setValue' })">Set Value</button>
-                        <button type="button" role="radio" [attr.aria-checked]="sel.effect.effectType === 'clearValue'" class="vr-effect-chip" [class.active]="sel.effect.effectType === 'clearValue'" (click)="updateEffectNode(sel.id, { effectType: 'clearValue' })">Clear</button>
-                        <button type="button" role="radio" [attr.aria-checked]="sel.effect.effectType === 'min'" class="vr-effect-chip" [class.active]="sel.effect.effectType === 'min'" (click)="updateEffectNode(sel.id, { effectType: 'min' })">Min</button>
-                        <button type="button" role="radio" [attr.aria-checked]="sel.effect.effectType === 'max'" class="vr-effect-chip" [class.active]="sel.effect.effectType === 'max'" (click)="updateEffectNode(sel.id, { effectType: 'max' })">Max</button>
-                        <button type="button" role="radio" [attr.aria-checked]="sel.effect.effectType === 'minLength'" class="vr-effect-chip" [class.active]="sel.effect.effectType === 'minLength'" (click)="updateEffectNode(sel.id, { effectType: 'minLength' })">Min Len</button>
-                        <button type="button" role="radio" [attr.aria-checked]="sel.effect.effectType === 'maxLength'" class="vr-effect-chip" [class.active]="sel.effect.effectType === 'maxLength'" (click)="updateEffectNode(sel.id, { effectType: 'maxLength' })">Max Len</button>
-                        <button type="button" role="radio" [attr.aria-checked]="sel.effect.effectType === 'pattern'" class="vr-effect-chip" [class.active]="sel.effect.effectType === 'pattern'" (click)="updateEffectNode(sel.id, { effectType: 'pattern' })">Regex</button>
-                        <button type="button" role="radio" [attr.aria-checked]="sel.effect.effectType === 'warning'" class="vr-effect-chip" [class.active]="sel.effect.effectType === 'warning'" (click)="updateEffectNode(sel.id, { effectType: 'warning' })">Warning</button>
-                        <button type="button" role="radio" [attr.aria-checked]="sel.effect.effectType === 'customError'" class="vr-effect-chip" [class.active]="sel.effect.effectType === 'customError'" (click)="updateEffectNode(sel.id, { effectType: 'customError' })">Error</button>
-                      </div>
-                    </div>
-
-                    <div class="vr-row between">
-                      <label class="vr-check-row">
-                        <input
-                          type="checkbox"
-                          [checked]="sel.effect.enabled !== false"
-                          (change)="updateEffectNode(sel.id, { enabled: $any($event.target).checked })" />
-                        <span>Rule Enabled</span>
-                      </label>
-                      <label class="vr-inline-field">
-                        <span>Priority</span>
-                        <input
-                          class="vr-ctrl vr-prio-input"
-                          type="number"
-                          min="0"
-                          max="9999"
-                          step="1"
-                          [value]="sel.effect.priority ?? 100"
-                          [attr.aria-invalid]="!!priorityErrorFor(sel.id)"
-                          [attr.aria-describedby]="priorityErrorFor(sel.id) ? 'vr-prio-err-' + sel.id : null"
-                          (input)="updateEffectPriority(sel.id, $any($event.target).value)"
-                          (blur)="syncPriorityInput(sel.id, $any($event.target))" />
-                      </label>
-                    </div>
-                    @if (priorityErrorFor(sel.id); as pErr) {
-                      <span class="vr-inline-err" [id]="'vr-prio-err-' + sel.id" role="alert">{{ pErr }}</span>
-                    }
-                    <div class="vr-priority-controls">
-                      @let priority = priorityPosition(sel.id);
-                      <div class="vr-row between">
-                        <span>Order {{ priority.index }} of {{ priority.total }} · lower numbers run first</span>
-                        <div class="vr-row">
-                          <button type="button" class="pill-btn" [disabled]="priority.index <= 1" (click)="moveEffectPriority(sel.id, 'earlier')" aria-label="Run this rule earlier">↑ Earlier</button>
-                          <button type="button" class="pill-btn" [disabled]="priority.index >= priority.total" (click)="moveEffectPriority(sel.id, 'later')" aria-label="Run this rule later">↓ Later</button>
+                    <details class="vr-insp-section" open>
+                      <summary>Effect Type</summary>
+                      <div class="vr-insp-section-body">
+                        <div class="vr-effect-grid" role="radiogroup" aria-label="Effect type">
+                          <button type="button" role="radio" [attr.aria-checked]="sel.effect.effectType === 'required'" class="vr-effect-chip" [class.active]="sel.effect.effectType === 'required'" (click)="updateEffectNode(sel.id, { effectType: 'required' })">Required</button>
+                          <button type="button" role="radio" [attr.aria-checked]="sel.effect.effectType === 'optional'" class="vr-effect-chip" [class.active]="sel.effect.effectType === 'optional'" (click)="updateEffectNode(sel.id, { effectType: 'optional' })">Optional</button>
+                          <button type="button" role="radio" [attr.aria-checked]="sel.effect.effectType === 'disabled'" class="vr-effect-chip" [class.active]="sel.effect.effectType === 'disabled'" (click)="updateEffectNode(sel.id, { effectType: 'disabled' })">Disabled</button>
+                          <button type="button" role="radio" [attr.aria-checked]="sel.effect.effectType === 'readonly'" class="vr-effect-chip" [class.active]="sel.effect.effectType === 'readonly'" (click)="updateEffectNode(sel.id, { effectType: 'readonly' })">Read-Only</button>
+                          <button type="button" role="radio" [attr.aria-checked]="sel.effect.effectType === 'hidden'" class="vr-effect-chip" [class.active]="sel.effect.effectType === 'hidden'" (click)="updateEffectNode(sel.id, { effectType: 'hidden' })">Hidden</button>
+                          <button type="button" role="radio" [attr.aria-checked]="sel.effect.effectType === 'setValue'" class="vr-effect-chip" [class.active]="sel.effect.effectType === 'setValue'" (click)="updateEffectNode(sel.id, { effectType: 'setValue' })">Set Value</button>
+                          <button type="button" role="radio" [attr.aria-checked]="sel.effect.effectType === 'clearValue'" class="vr-effect-chip" [class.active]="sel.effect.effectType === 'clearValue'" (click)="updateEffectNode(sel.id, { effectType: 'clearValue' })">Clear</button>
+                          <button type="button" role="radio" [attr.aria-checked]="sel.effect.effectType === 'min'" class="vr-effect-chip" [class.active]="sel.effect.effectType === 'min'" (click)="updateEffectNode(sel.id, { effectType: 'min' })">Min</button>
+                          <button type="button" role="radio" [attr.aria-checked]="sel.effect.effectType === 'max'" class="vr-effect-chip" [class.active]="sel.effect.effectType === 'max'" (click)="updateEffectNode(sel.id, { effectType: 'max' })">Max</button>
+                          <button type="button" role="radio" [attr.aria-checked]="sel.effect.effectType === 'minLength'" class="vr-effect-chip" [class.active]="sel.effect.effectType === 'minLength'" (click)="updateEffectNode(sel.id, { effectType: 'minLength' })">Min Len</button>
+                          <button type="button" role="radio" [attr.aria-checked]="sel.effect.effectType === 'maxLength'" class="vr-effect-chip" [class.active]="sel.effect.effectType === 'maxLength'" (click)="updateEffectNode(sel.id, { effectType: 'maxLength' })">Max Len</button>
+                          <button type="button" role="radio" [attr.aria-checked]="sel.effect.effectType === 'pattern'" class="vr-effect-chip" [class.active]="sel.effect.effectType === 'pattern'" (click)="updateEffectNode(sel.id, { effectType: 'pattern' })">Regex</button>
+                          <button type="button" role="radio" [attr.aria-checked]="sel.effect.effectType === 'warning'" class="vr-effect-chip" [class.active]="sel.effect.effectType === 'warning'" (click)="updateEffectNode(sel.id, { effectType: 'warning' })">Warning</button>
+                          <button type="button" role="radio" [attr.aria-checked]="sel.effect.effectType === 'customError'" class="vr-effect-chip" [class.active]="sel.effect.effectType === 'customError'" (click)="updateEffectNode(sel.id, { effectType: 'customError' })">Error</button>
                         </div>
                       </div>
-                      <p>Rules run from lower to higher priority. Later Required/Optional rules and value assignments can override earlier ones; Min/Max constraints combine.</p>
-                    </div>
+                    </details>
 
-                    @if (sel.effect.effectType === 'setValue' || sel.effect.effectType === 'clearValue') {
-                      <div class="vr-row between">
-                        @if (sel.effect.effectType === 'setValue') {
+                    <details class="vr-insp-section" open>
+                      <summary>Behavior &amp; Priority</summary>
+                      <div class="vr-insp-section-body">
+                        <div class="vr-row between">
                           <label class="vr-check-row">
                             <input
                               type="checkbox"
-                              [checked]="!!sel.effect.onlyIfEmpty"
-                              (change)="updateEffectNode(sel.id, { onlyIfEmpty: $any($event.target).checked })" />
-                            <span>Only if empty</span>
+                              [checked]="sel.effect.enabled !== false"
+                              (change)="updateEffectNode(sel.id, { enabled: $any($event.target).checked })" />
+                            <span>Rule Enabled</span>
                           </label>
+                          <label class="vr-inline-field">
+                            <span>Priority</span>
+                            <input
+                              class="vr-ctrl vr-prio-input"
+                              type="number"
+                              min="0"
+                              max="9999"
+                              step="1"
+                              [value]="sel.effect.priority ?? 100"
+                              [attr.aria-invalid]="!!priorityErrorFor(sel.id)"
+                              [attr.aria-describedby]="priorityErrorFor(sel.id) ? 'vr-prio-err-' + sel.id : null"
+                              (input)="updateEffectPriority(sel.id, $any($event.target).value)"
+                              (blur)="syncPriorityInput(sel.id, $any($event.target))" />
+                          </label>
+                        </div>
+                        @if (priorityErrorFor(sel.id); as pErr) {
+                          <span class="vr-inline-err" [id]="'vr-prio-err-' + sel.id" role="alert">{{ pErr }}</span>
                         }
-                        <label class="vr-check-row">
+                        <div class="vr-priority-controls">
+                          @let priority = priorityPosition(sel.id);
+                          <div class="vr-row between">
+                            <span>Order {{ priority.index }} of {{ priority.total }} · lower numbers run first</span>
+                            <div class="vr-row">
+                              <button type="button" class="pill-btn" [disabled]="priority.index <= 1" (click)="moveEffectPriority(sel.id, 'earlier')" aria-label="Run this rule earlier">↑ Earlier</button>
+                              <button type="button" class="pill-btn" [disabled]="priority.index >= priority.total" (click)="moveEffectPriority(sel.id, 'later')" aria-label="Run this rule later">↓ Later</button>
+                            </div>
+                          </div>
+                          <p>Rules run from lower to higher priority. Later Required/Optional rules and value assignments can override earlier ones; Min/Max constraints combine.</p>
+                        </div>
+                        @if (sel.effect.effectType === 'setValue' || sel.effect.effectType === 'clearValue') {
+                          <div class="vr-row between">
+                            @if (sel.effect.effectType === 'setValue') {
+                              <label class="vr-check-row">
+                                <input
+                                  type="checkbox"
+                                  [checked]="!!sel.effect.onlyIfEmpty"
+                                  (change)="updateEffectNode(sel.id, { onlyIfEmpty: $any($event.target).checked })" />
+                                <span>Only if empty</span>
+                              </label>
+                            }
+                            <label class="vr-check-row">
+                              <input
+                                type="checkbox"
+                                [checked]="!!sel.effect.resetOnFalse"
+                                (change)="updateEffectNode(sel.id, { resetOnFalse: $any($event.target).checked })" />
+                              <span>Reset when rule turns false</span>
+                            </label>
+                          </div>
+                        }
+                        <label class="vr-field-ctrl">
+                          <span>Tags (comma-separated)</span>
                           <input
-                            type="checkbox"
-                            [checked]="!!sel.effect.resetOnFalse"
-                            (change)="updateEffectNode(sel.id, { resetOnFalse: $any($event.target).checked })" />
-                          <span>Reset when rule turns false</span>
+                            class="vr-ctrl"
+                            type="text"
+                            [value]="(sel.effect.tags ?? []).join(', ')"
+                            (change)="updateEffectTags(sel.id, $any($event.target).value)"
+                            placeholder="e.g. checkout, kyc, pricing"
+                            aria-label="Rule tags" />
                         </label>
                       </div>
-                    }
+                    </details>
+
+                    <details class="vr-insp-section" open>
+                      <summary>Value, Message &amp; Else</summary>
+                      <div class="vr-insp-section-body">
 
                     @if (sel.effect.effectType === 'min' || sel.effect.effectType === 'max' || sel.effect.effectType === 'minLength' || sel.effect.effectType === 'maxLength' || sel.effect.effectType === 'pattern' || sel.effect.effectType === 'warning' || sel.effect.effectType === 'customError') {
                       @let effTarget = selectedEffectTargetField();
@@ -1981,6 +2127,8 @@
                         Clone Rule
                       </button>
                     </div>
+                      </div>
+                    </details>
                   } @else if (sel.kind === 'target' && sel.target) {
                     <div class="vr-field-ctrl">
                       <span>Target Field</span>
@@ -1999,8 +2147,8 @@
                 </div>
               }
 
-              <div class="vr-rules-english-list">
-                <strong>All Rules in Plain English ({{ ruleSummaries().length }})</strong>
+              <details class="vr-rules-english-list" [open]="ruleSummaries().length <= 4">
+                <summary class="vr-rules-english-summary">All Rules in Plain English ({{ ruleSummaries().length }})</summary>
                 @for (summary of ruleSummaries(); track summary.id) {
                   <button
                     type="button"
@@ -2017,7 +2165,7 @@
                 } @empty {
                   <div class="vr-muted-note">Connect Condition/Group → Effect → Target blocks to generate plain-English rules.</div>
                 }
-              </div>
+              </details>
             } @else if (rightTab() === 'test') {
               <div class="vr-row between vr-muted-meta">
                 <span class="vr-live-pill" [class.on]="liveValidationSummary().valid" [class.err]="!liveValidationSummary().valid">
@@ -2058,6 +2206,7 @@
                   placeholder="Save test case name…"
                   aria-label="Test scenario name" />
                 <button type="button" class="pill-btn" (click)="saveCurrentScenario()">+ Save Case</button>
+                <button type="button" class="pill-btn" (click)="autoGenerateScenarios()" title="Auto-generate boundary test cases from your rule conditions">Auto-Generate</button>
                 @for (sc of savedScenarios(); track sc.id) {
                   <span class="vr-scenario-chip">
                     @let scCoverage = getScenarioCoverage(sc.id);
@@ -2287,6 +2436,19 @@
                     Contract Diff
                   </button>
                 </div>
+                @if (visualRuleDiff().length > 0) {
+                  <div class="vr-visual-diff-list">
+                    @for (vdiff of visualRuleDiff(); track vdiff.id) {
+                      <div [class]="'vr-diff-item vr-vdiff-' + vdiff.status">
+                        <span class="vr-diag-badge">{{ vdiff.status.toUpperCase() }}</span>
+                        <div class="vr-diff-copy">
+                          <strong>{{ vdiff.title }}</strong>
+                          <span>{{ vdiff.detail }}</span>
+                        </div>
+                      </div>
+                    }
+                  </div>
+                }
                 @for (item of versionDiff().items; track item.id) {
                   <div [class]="'vr-diff-item sev-' + item.severity">
                     <span class="vr-diag-badge">{{ item.severity.toUpperCase() }}</span>

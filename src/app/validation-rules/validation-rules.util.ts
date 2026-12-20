@@ -120,6 +120,7 @@ export interface EffectConfig {
   elseEffectType?: RuleEffectKind;
   elseSetValue?: string;
   elseMessage?: string;
+  tags?: string[];
 }
 
 export interface TargetConfig {
@@ -2790,6 +2791,7 @@ export interface QuickRuleSpec {
   elseEffectType?: RuleEffectKind;
   elseSetValue?: string;
   elseMessage?: string;
+  tags?: string[];
 }
 
 export type RulePatternId = 'conditional-required' | 'show-hide-else' | 'cross-field-range' | 'regex-format' | 'auto-default';

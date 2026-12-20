@@ -38,6 +38,25 @@ import { downloadTextFile } from '../shared/download';
 import { ToolActionsService } from '../shared/tool-actions.service';
 import { readToolDraft, saveToolDraft, ToolHandoffService } from '../shared/tool-handoff';
 import { ToolShellComponent } from '../shared/tool-shell';
+import {
+  appendRulePack,
+  buildVisualRuleDiff,
+  computeFieldImpact,
+  ExtraExportTarget,
+  generateBoundaryScenarios,
+  generateSchemaExportCode,
+  getDocTags,
+  loadQuickRecentPhrases,
+  loadSavedLibrary,
+  parseLibraryBundle,
+  parseTagInput,
+  persistSavedLibrary,
+  RULE_PACK_TEMPLATES,
+  RulePackTemplate,
+  SavedRuleLibraryEntry,
+  saveQuickRecentPhrase,
+  serializeLibraryBundle,
+} from './validation-rules-extras.util';
 import type { SqlRuleDialect, SqlScriptMode } from './validation-rules-export.util';
 import { slugifyRuleSetKey } from './validation-rules-names.util';
 import {
@@ -183,7 +202,33 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
   readonly remapTargetByDiag = signal<Record<string, string>>({});
 
   readonly centerView = signal<'canvas' | 'table' | 'sql' | 'angular' | 'server'>('canvas');
-  readonly serverTarget = signal<'typescript' | 'csharp' | 'spec'>('typescript');
+  readonly serverTarget = signal<'typescript' | 'csharp' | 'spec' | ExtraExportTarget>('typescript');
+  readonly paletteMoreOpen = signal(false);
+  readonly activeTagFilter = signal<string>('');
+  readonly rulePacks = RULE_PACK_TEMPLATES;
+  readonly savedLibrary = signal<SavedRuleLibraryEntry[]>(loadSavedLibrary());
+  readonly newLibraryName = signal('');
+  readonly quickRecentPhrases = signal<string[]>(loadQuickRecentPhrases());
+  readonly docTags = computed(() => getDocTags(this.doc()));
+  readonly selectedFieldImpact = computed(() => {
+    const fid = this.selectedFieldId();
+    if (!fid) return null;
+    return computeFieldImpact(this.doc(), fid, this.graphIndex());
+  });
+  readonly liveSummaryStrip = computed(() => {
+    const rows = this.tableRows();
+    const active = rows.filter(r => r.enabled && r.active).length;
+    const muted = rows.filter(r => !r.enabled).length;
+    const conflicts = this.diagnostics().filter(d => d.kind === 'contradiction' || d.kind === 'graph-cycle' || d.kind === 'field-cycle').length;
+    const cov = this.scenarioCoverage();
+    const pct = cov.totalCount > 0 ? Math.round((cov.coveredCount / cov.totalCount) * 100) : 0;
+    return { active, muted, conflicts, coveragePct: pct };
+  });
+  readonly visualRuleDiff = computed(() => {
+    const base = this.baselineDoc();
+    const baseEval = evaluateValidationRules(base, indexValidationRuleGraph(base));
+    return buildVisualRuleDiff(base, this.doc(), baseEval, this.evalResult());
+  });
   readonly csharpStyle = signal<'validatable' | 'fluent'>('validatable');
   readonly rightTab = signal<'inspector' | 'test' | 'diagnostics'>('inspector');
   readonly historyOpen = signal(false);
@@ -236,10 +281,19 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
   readonly importFieldMappings = signal<Record<string, string>>({});
   readonly wireFeedback = signal('');
 
+  readonly mobilePane = signal<'fields' | 'canvas' | 'inspector'>('canvas');
+  readonly leftPanelWidth = signal<number | null>(null);
+  readonly rightPanelWidth = signal<number | null>(null);
+  readonly hoveredEdgeId = signal<string | null>(null);
+  private resizeState: { side: 'left' | 'right'; startX: number; origWidth: number } | null = null;
+  private readonly activePointers = new Map<number, { x: number; y: number }>();
+  private pinchState: { startDist: number; startZoom: number } | null = null;
+
   private readonly history = new DesignerHistory<ValidationRuleDocument>(50);
   private saveStatusTimer?: ReturnType<typeof setTimeout>;
   private copyNoteTimer?: ReturnType<typeof setTimeout>;
   private suppressPortClickTimer?: ReturnType<typeof setTimeout>;
+  private fitToViewTimer?: ReturnType<typeof setTimeout>;
   readonly canUndo = signal(false);
   readonly canRedo = signal(false);
 
@@ -295,7 +349,7 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
   readonly scenarioCoverage = computed(() => {
     const doc = this.doc();
     const graph = this.graphIndex();
-    const rules = buildPlainEnglishRuleList(doc, evaluateValidationRules(doc, graph));
+    const rules = buildPlainEnglishRuleList(doc, this.evalResult());
     const scenarios = (doc.scenarios ?? []).map(scenario => {
       const result = evaluateValidationRules({ ...doc, testValues: scenario.values }, graph);
       const active = buildPlainEnglishRuleList({ ...doc, testValues: scenario.values }, result)
@@ -641,6 +695,11 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
       this.codegenPending.set(false);
       return;
     }
+    if (target === 'zod' || target === 'yup' || target === 'json-schema') {
+      this.generatedServerOrSpecCode.set(generateSchemaExportCode(doc, target, this.evalResult()));
+      this.codegenPending.set(false);
+      return;
+    }
     this.codegenPending.set(true);
     this.codegenError.set('');
     void import('./validation-rules-export.util')
@@ -654,7 +713,7 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
         }));
         else this.generatedServerOrSpecCode.set(target === 'spec'
           ? generator.generateRuleSpecCode(doc, scenarios)
-          : generator.generateServerValidatorCode(doc, { target, csharpStyle }));
+          : generator.generateServerValidatorCode(doc, { target: target as 'typescript' | 'csharp', csharpStyle }));
       })
       .catch(() => { if (version === this.codegenVersion) this.codegenError.set('Code generation could not be loaded. Please try again.'); })
       .finally(() => { if (version === this.codegenVersion) this.codegenPending.set(false); });
@@ -705,6 +764,53 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
       });
     }
     return wires;
+  });
+
+  readonly renderedNodes = computed(() => {
+    const d = this.doc();
+    const nodeStates = this.evalResult().nodeStates;
+    const diagNodes = this.diagnosticNodeIds();
+    const chainNodes = this.selectedChainIds().nodes;
+    const focusChain = this.focusChainOnly() && chainNodes.size > 0;
+    const searchHits = this.searchMatchNodeIds();
+    const selId = this.selectedNodeId();
+    const selIds = this.selectedNodeIds();
+    const activeTag = this.activeTagFilter();
+    const q = this.canvasSearch().trim().toLowerCase();
+    const isDimmedByTag = (node: ValidationBlockNode) =>
+      Boolean(activeTag) && node.kind === 'effect' && !(node.effect?.tags ?? []).includes(activeTag);
+    return d.nodes.map(node => {
+      const nState = nodeStates[node.id];
+      const isInChain = chainNodes.has(node.id);
+      const isMuted = node.kind === 'effect' && node.effect?.enabled === false;
+      const isSearchHit = searchHits !== null && searchHits.has(node.id);
+      const badgeText = nState?.inCycle
+        ? '⚠ CYCLE'
+        : isMuted
+          ? '⏸ MUTED'
+          : node.kind === 'target'
+            ? (nState?.active ? '✓ APPLIED' : '○ IDLE')
+            : nState?.evaluated
+              ? (nState?.active ? '✓ TRUE' : '✕ FALSE')
+              : '○ UNWIRED';
+      return {
+        node,
+        title: this.nodeSummaryTitle(node),
+        subtitle: this.nodeSubtitle(node),
+        icon: this.nodeIcon(node),
+        badgeText,
+        isSelected: selId === node.id || selIds.has(node.id),
+        isChainHit: isInChain && selId !== node.id,
+        isSearchHit,
+        isDimmed: (focusChain && !isInChain) || (searchHits !== null && !isSearchHit) || (q === '' && isDimmedByTag(node)),
+        isStateTrue: Boolean(nState?.evaluated && nState?.active),
+        isStateFalse: Boolean(nState?.evaluated && !nState?.active),
+        isStateError: Boolean(diagNodes.has(node.id) || nState?.inCycle),
+        isMuted,
+        isActiveBadge: Boolean(nState?.active),
+        wireReady: this.canAcceptWire(node),
+      };
+    });
   });
 
   readonly previewWirePath = computed(() => {
@@ -793,6 +899,7 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
       }
     }
 
+    this.restorePanelWidths();
     this.syncSeqFromDoc(this.doc());
 
     if (!this.quickTargetFieldId()) {
@@ -813,6 +920,10 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
       if (this.suppressPortClickTimer !== undefined) {
         clearTimeout(this.suppressPortClickTimer);
         this.suppressPortClickTimer = undefined;
+      }
+      if (this.fitToViewTimer !== undefined) {
+        clearTimeout(this.fitToViewTimer);
+        this.fitToViewTimer = undefined;
       }
     });
 
@@ -972,28 +1083,23 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
 
   private cycleNodeFocus(direction: -1 | 1, fromNodeId: string): void {
     const nodes = this.doc().nodes;
+    if (nodes.length === 0) return;
     const fromIndex = nodes.findIndex(n => n.id === fromNodeId);
     if (fromIndex === -1) return;
-    const targetIndex = (fromIndex + direction + nodes.length) % nodes.length;
-    const targetNode = nodes[targetIndex];
+    const targetNode = nodes[(fromIndex + direction + nodes.length) % nodes.length];
     this.selectNode(targetNode.id);
+    const viewport = this._canvasViewport?.nativeElement;
+    const targetEl = viewport
+      ? Array.from(viewport.querySelectorAll<HTMLElement>('[data-node-id]')).find(
+          el => el.dataset['nodeId'] === targetNode.id
+        )
+      : undefined;
+    targetEl?.focus();
   }
 
   private cycleNodeFocusWithAlt(key: string, fromNodeId: string): void {
-    const nodes = this.doc().nodes;
-    const fromIndex = nodes.findIndex(n => n.id === fromNodeId);
-    if (fromIndex === -1) return;
-    // Alt+Arrow cycles in the direction of the arrow key
-    const dirMap: Record<string, -1 | 1> = {
-      ArrowUp: -1,
-      ArrowDown: 1,
-      ArrowLeft: -1,
-      ArrowRight: 1,
-    };
-    const direction = dirMap[key];
-    const targetIndex = (fromIndex + direction + nodes.length) % nodes.length;
-    const targetNode = nodes[targetIndex];
-    this.selectNode(targetNode.id);
+    const direction: -1 | 1 = key === 'ArrowUp' || key === 'ArrowLeft' ? -1 : 1;
+    this.cycleNodeFocus(direction, fromNodeId);
   }
 
   onCenterTabKeydown(ev: KeyboardEvent): void {
@@ -1044,7 +1150,7 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
     this.wiringFromNodeId.set(null);
     this.centerView.set('canvas');
     this.examplesOpen.set(false);
-    setTimeout(() => this.fitToView(), 0);
+    this.scheduleFitToView();
   }
 
   updateRuleSetName(name: string): void {
@@ -1053,14 +1159,34 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
     this.persistDoc({ ...cur, name });
   }
 
+  private scheduleFitToView(delay = 0): void {
+    if (this.fitToViewTimer !== undefined) {
+      clearTimeout(this.fitToViewTimer);
+    }
+    this.fitToViewTimer = setTimeout(() => {
+      this.fitToViewTimer = undefined;
+      this.fitToView();
+    }, delay);
+  }
+
   toggleFullscreen(): void {
     this.isFullscreen.set(!this.isFullscreen());
-    setTimeout(() => this.fitToView(), 30);
+    this.scheduleFitToView(30);
   }
 
   fitToView(): void {
+    this.fitNodesToView(this.doc().nodes);
+  }
+
+  fitToSelection(): void {
+    const selIds = this.selectedNodeIds();
+    const singleId = this.selectedNodeId();
+    const chosen = this.doc().nodes.filter(n => selIds.has(n.id) || (selIds.size === 0 && n.id === singleId));
+    this.fitNodesToView(chosen.length > 0 ? chosen : this.doc().nodes);
+  }
+
+  private fitNodesToView(nodes: ValidationBlockNode[]): void {
     const viewport = this._canvasViewport?.nativeElement;
-    const nodes = this.doc().nodes;
     if (!viewport || nodes.length === 0) {
       this.resetView();
       return;
@@ -1118,7 +1244,7 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
   autoLayout(): void {
     const next = autoLayoutValidationGraph(this.doc());
     this.commitDoc(next);
-    setTimeout(() => this.fitToView(), 0);
+    this.scheduleFitToView();
   }
 
   addField(field: RuleFieldDef): void {
@@ -1712,12 +1838,89 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
   startCanvasPan(ev: PointerEvent): void {
     const target = ev.target as HTMLElement | null;
     if (target?.closest('.vr-node') || target?.closest('button')) return;
+    this.activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (this.activePointers.size === 2) {
+      const pts = Array.from(this.activePointers.values());
+      this.pinchState = {
+        startDist: Math.max(1, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y)),
+        startZoom: this.zoom(),
+      };
+      this.panCanvasState = null;
+      return;
+    }
     this.panCanvasState = {
       startX: ev.clientX,
       startY: ev.clientY,
       origPanX: this.panX(),
       origPanY: this.panY(),
     };
+  }
+
+  startPanelResize(side: 'left' | 'right', ev: PointerEvent): void {
+    ev.preventDefault();
+    ev.stopPropagation();
+    const origWidth = side === 'left' ? (this.leftPanelWidth() ?? 236) : (this.rightPanelWidth() ?? 316);
+    this.resizeState = { side, startX: ev.clientX, origWidth };
+  }
+
+  onPanelResizeKeydown(side: 'left' | 'right', ev: KeyboardEvent): void {
+    if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight' && ev.key !== 'Home') return;
+    ev.preventDefault();
+    if (ev.key === 'Home') {
+      this.resetPanelWidth(side);
+      return;
+    }
+    const delta = ev.key === 'ArrowRight' ? 16 : -16;
+    const signed = side === 'left' ? delta : -delta;
+    const cur = side === 'left' ? (this.leftPanelWidth() ?? 236) : (this.rightPanelWidth() ?? 316);
+    this.setPanelWidth(side, cur + signed);
+  }
+
+  resetPanelWidth(side: 'left' | 'right'): void {
+    if (side === 'left') this.leftPanelWidth.set(null);
+    else this.rightPanelWidth.set(null);
+    this.savePanelWidths();
+  }
+
+  private setPanelWidth(side: 'left' | 'right', width: number): void {
+    const clamped = side === 'left'
+      ? Math.max(180, Math.min(420, Math.round(width)))
+      : Math.max(260, Math.min(520, Math.round(width)));
+    if (side === 'left') this.leftPanelWidth.set(clamped);
+    else this.rightPanelWidth.set(clamped);
+    this.savePanelWidths();
+  }
+
+  private restorePanelWidths(): void {
+    try {
+      if (typeof localStorage === 'undefined') return;
+      const raw = localStorage.getItem('vr-panel-widths');
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as { left?: unknown; right?: unknown };
+      if (typeof parsed.left === 'number' && Number.isFinite(parsed.left)) {
+        this.leftPanelWidth.set(Math.max(180, Math.min(420, Math.round(parsed.left))));
+      }
+      if (typeof parsed.right === 'number' && Number.isFinite(parsed.right)) {
+        this.rightPanelWidth.set(Math.max(260, Math.min(520, Math.round(parsed.right))));
+      }
+    } catch {
+      // localStorage unavailable or invalid payload
+    }
+  }
+
+  private savePanelWidths(): void {
+    try {
+      if (typeof localStorage === 'undefined') return;
+      const left = this.leftPanelWidth();
+      const right = this.rightPanelWidth();
+      if (left === null && right === null) {
+        localStorage.removeItem('vr-panel-widths');
+        return;
+      }
+      localStorage.setItem('vr-panel-widths', JSON.stringify({ left, right }));
+    } catch {
+      // localStorage unavailable
+    }
   }
 
   onCanvasClick(): void {
@@ -1993,7 +2196,7 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
     this.quickElseEffectType.set('');
     this.quickElseSetValue.set('');
     this.flashCopyNote('Added & wired rule!');
-    setTimeout(() => this.fitToView(), 0);
+    this.scheduleFitToView();
   }
 
   insertRulePattern(patternId: RulePatternId): void {
@@ -2009,7 +2212,7 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
     this.selectedNodeIds.set(new Set([created.ids.effectId]));
     this.centerView.set('canvas');
     this.flashCopyNote('Inserted rule pattern!');
-    setTimeout(() => this.fitToView(), 0);
+    this.scheduleFitToView();
   }
 
   addConditionToRule(effectNodeId: string): void {
@@ -2164,11 +2367,13 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
   }
 
   buildFromEnglishSentence(): void {
-    const res = parseQuickRuleSentence(this.quickEnglishText(), this.doc().fields);
+    const phrase = this.quickEnglishText();
+    const res = parseQuickRuleSentence(phrase, this.doc().fields);
     if (!res.ok || !res.spec) {
       this.quickRuleError.set(res.error ?? 'Could not parse rule sentence.');
       return;
     }
+    this.quickRecentPhrases.set(saveQuickRecentPhrase(phrase, this.quickRecentPhrases()));
     this.quickRuleError.set('');
     this.quickSourceFieldId.set(res.spec.sourceFieldId);
     this.quickOperator.set(res.spec.operator);
@@ -2183,7 +2388,7 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
     this.selectedNodeId.set(created.ids.effectId);
     this.quickEnglishText.set('');
     this.flashCopyNote('Rule created from plain English!');
-    setTimeout(() => this.fitToView(), 0);
+    this.scheduleFitToView();
   }
 
   cloneRule(effectNodeId: string): void {
@@ -2531,6 +2736,7 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
       elseEffectType: RuleEffectKind | '';
       elseSetValue: string;
       elseMessage: string;
+      tags: string[];
     }>
   ): void {
     const cur = this.doc();
@@ -2809,7 +3015,7 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
     this.ioDrawer.set('none');
     this.importError.set('');
     this.flashCopyNote('Imported rule set cleanly');
-    setTimeout(() => this.fitToView(), 0);
+    this.scheduleFitToView();
   }
 
   async applyBaselineImport(): Promise<void> {
@@ -2972,7 +3178,13 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
         ? `${slug}.validator.cs`
         : tgt === 'spec'
           ? `${slug}.rules.spec.ts`
-          : `${slug}.server-validator.ts`;
+          : tgt === 'zod'
+            ? `${slug}.zod.ts`
+            : tgt === 'yup'
+              ? `${slug}.yup.ts`
+              : tgt === 'json-schema'
+                ? `${slug}.schema.json`
+                : `${slug}.server-validator.ts`;
     downloadTextFile(filename, this.generatedServerOrSpecCode(), 'text/plain;charset=utf-8');
   }
 
@@ -3087,6 +3299,144 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
     });
   }
 
+  applyRulePack(packId: RulePackTemplate['id']): void {
+    const res = appendRulePack(this.doc(), packId, () => this.nextUniqueId('vr'));
+    if (!res.addedEffectIds.length) {
+      this.flashCopyNote(res.label);
+      return;
+    }
+    this.commitDoc(res.doc);
+    this.selectedNodeId.set(res.addedEffectIds[0]);
+    this.centerView.set('canvas');
+    this.examplesOpen.set(false);
+    this.flashCopyNote(res.label);
+    this.scheduleFitToView();
+  }
+
+  autoGenerateScenarios(): void {
+    const added = generateBoundaryScenarios(this.doc());
+    if (added.length === 0) {
+      this.flashCopyNote('All boundary cases already exist.');
+      return;
+    }
+    const cur = this.doc();
+    this.commitDoc({ ...cur, scenarios: [...(cur.scenarios ?? []), ...added] });
+    this.hasRunTest.set(true);
+    this.flashCopyNote(`Generated ${added.length} boundary test scenario(s)!`);
+  }
+
+  updateEffectTags(effectNodeId: string, raw: string): void {
+    this.updateEffectNode(effectNodeId, { tags: parseTagInput(raw) });
+  }
+
+  muteTagGroup(tag: string): void {
+    if (!tag) return;
+    const cur = this.doc();
+    const nextNodes = cur.nodes.map(n =>
+      n.kind === 'effect' && n.effect && (n.effect.tags ?? []).includes(tag)
+        ? { ...n, effect: { ...n.effect, enabled: false } }
+        : n
+    );
+    this.commitDoc({ ...cur, nodes: nextNodes });
+    this.flashCopyNote(`Muted rules tagged #${tag}`);
+  }
+
+  highlightFieldImpact(fieldId: string): void {
+    const impact = computeFieldImpact(this.doc(), fieldId, this.graphIndex());
+    const ids = new Set([...impact.conditionNodeIds, ...impact.effectNodeIds, ...impact.targetNodeIds]);
+    if (ids.size === 0) {
+      this.flashCopyNote('Field is not used in any rule yet.');
+      return;
+    }
+    this.selectedNodeIds.set(ids);
+    const first = Array.from(ids)[0];
+    this.selectedNodeId.set(first);
+    this.focusChainOnly.set(true);
+    this.centerView.set('canvas');
+  }
+
+  saveCurrentToLibrary(): void {
+    const name = this.newLibraryName().trim() || this.doc().name.trim() || 'Untitled Rule Set';
+    const entry: SavedRuleLibraryEntry = {
+      id: `lib-${Date.now()}`,
+      name,
+      savedAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
+      doc: this.cloneDoc({ ...this.doc(), name }),
+    };
+    const next = [entry, ...this.savedLibrary().filter(e => e.name !== name)].slice(0, 25);
+    this.savedLibrary.set(next);
+    persistSavedLibrary(next);
+    this.newLibraryName.set('');
+    this.flashCopyNote(`Saved "${name}" to local library.`);
+  }
+
+  loadFromLibrary(id: string): void {
+    const entry = this.savedLibrary().find(e => e.id === id);
+    if (!entry) return;
+    const snap = this.cloneDoc(entry.doc);
+    this.syncSeqFromDoc(snap);
+    this.commitDoc(snap);
+    this.selectedNodeId.set(snap.nodes[0]?.id ?? '');
+    this.historyOpen.set(false);
+    this.flashCopyNote(`Loaded "${entry.name}".`);
+    this.scheduleFitToView();
+  }
+
+  deleteFromLibrary(id: string): void {
+    const next = this.savedLibrary().filter(e => e.id !== id);
+    this.savedLibrary.set(next);
+    persistSavedLibrary(next);
+  }
+
+  exportLibraryBundle(): void {
+    const payload = serializeLibraryBundle(this.savedLibrary());
+    downloadTextFile('validation-rules-library.rules-bundle.json', payload, 'application/json;charset=utf-8');
+    this.flashCopyNote('Exported .rules-bundle.json');
+  }
+
+  importLibraryBundleFile(ev: Event): void {
+    const input = ev.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const imported = parseLibraryBundle(String(reader.result ?? ''));
+        if (!imported.length) {
+          this.flashCopyNote('No rule sets found in bundle.');
+          return;
+        }
+        const merged = [...imported, ...this.savedLibrary()].slice(0, 25);
+        this.savedLibrary.set(merged);
+        persistSavedLibrary(merged);
+        this.flashCopyNote(`Imported ${imported.length} rule set(s) into library.`);
+      } catch {
+        this.flashCopyNote('Invalid .rules-bundle.json file.');
+      }
+      input.value = '';
+    };
+    reader.readAsText(file);
+  }
+
+  disconnectNodeWires(nodeId: string, direction: 'in' | 'out'): void {
+    const cur = this.doc();
+    const removed = cur.edges.filter(e => (direction === 'in' ? e.toNodeId === nodeId : e.fromNodeId === nodeId));
+    if (removed.length === 0) return;
+    this.commitDoc({
+      ...cur,
+      edges: cur.edges.filter(e => (direction === 'in' ? e.toNodeId !== nodeId : e.fromNodeId !== nodeId)),
+    });
+    this.flashCopyNote(`Disconnected ${removed.length} ${direction === 'in' ? 'incoming' : 'outgoing'} wire(s) — Undo to restore.`);
+  }
+
+  onWireKeyDown(wireId: string, ev: KeyboardEvent): void {
+    if (ev.key === 'Delete' || ev.key === 'Backspace') {
+      ev.preventDefault();
+      ev.stopPropagation();
+      this.removeEdge(wireId);
+    }
+  }
+
   openNodeContextMenu(event: MouseEvent, node: ValidationBlockNode): void {
     event.stopPropagation();
     this.selectedNodeId.set(node.id);
@@ -3197,6 +3547,14 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
         icon: 'cable',
         action: () => this.wiringFromNodeId.set(node.id),
       });
+    }
+    const hasIn = this.doc().edges.some(e => e.toNodeId === node.id);
+    const hasOut = this.doc().edges.some(e => e.fromNodeId === node.id);
+    if (hasIn) {
+      items.push({ label: 'Disconnect Incoming Wires', icon: 'link_off', action: () => this.disconnectNodeWires(node.id, 'in') });
+    }
+    if (hasOut) {
+      items.push({ label: 'Disconnect Outgoing Wires', icon: 'link_off', action: () => this.disconnectNodeWires(node.id, 'out') });
     }
     if (this.wiringFromNodeId() && node.kind !== 'condition' && this.wiringFromNodeId() !== node.id) {
       items.push({
@@ -3430,6 +3788,22 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
   }
 
   private handleWindowPointerMove(ev: PointerEvent): void {
+    if (this.resizeState) {
+      const dx = ev.clientX - this.resizeState.startX;
+      const signed = this.resizeState.side === 'left' ? dx : -dx;
+      this.setPanelWidth(this.resizeState.side, this.resizeState.origWidth + signed);
+      return;
+    }
+    if (this.activePointers.has(ev.pointerId)) {
+      this.activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+      if (this.pinchState && this.activePointers.size >= 2) {
+        const pts = Array.from(this.activePointers.values());
+        const dist = Math.max(1, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+        const nextZoom = clampCanvasZoom((this.pinchState.startZoom * dist) / this.pinchState.startDist, 0.25, 2);
+        this.zoom.set(nextZoom);
+        return;
+      }
+    }
     const z = this.zoom();
     if (this.dragNodeState) {
       const dx = (ev.clientX - this.dragNodeState.startX) / z;
@@ -3479,6 +3853,16 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
   }
 
   private handleWindowPointerUp(ev?: PointerEvent): void {
+    if (ev) {
+      this.activePointers.delete(ev.pointerId);
+      if (this.activePointers.size < 2) {
+        this.pinchState = null;
+      }
+    } else {
+      this.activePointers.clear();
+      this.pinchState = null;
+    }
+    this.resizeState = null;
     if (this.dragNodeState) {
       if (this.dragNodeState.moved) {
         this.history.push(this.dragNodeState.origDoc);
