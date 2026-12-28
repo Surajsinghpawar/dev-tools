@@ -1,4 +1,5 @@
 <div class="shell" [class.embed-mode]="embedMode()">
+  <a class="skip-to-tools" href="#main-tools-content">Skip to tools</a>
   <header class="top-bar">
     @if (!embedMode()) {
       <button type="button" class="dt-icon-btn nav-toggle"
@@ -18,7 +19,6 @@
         <mat-icon class="app-icon">data_object</mat-icon>
         <span>Dev Tools</span>
       </a>
-      <button type="button" class="app-version" style="cursor:pointer;font-family:inherit" [attr.title]="versionSummary() + ' · Click for changelog & feedback'" (click)="openChangelog()">v{{ version }}</button>
       @if (activeToolLabel(); as activeTool) {
         <span class="top-crumb" aria-hidden="true">/</span>
         <span class="top-active-tool" [attr.title]="activeTool">
@@ -27,10 +27,12 @@
         </span>
       }
     </span>
-    <a class="cmd-trigger top-hub-link" routerLink="/tools" routerLinkActive="active" title="Browse all tools by category">
-      <mat-icon>apps</mat-icon>
-      <span>All Tools</span>
-    </a>
+    @if (canonicalPath() !== 'tools') {
+      <a class="cmd-trigger top-hub-link" routerLink="/tools" routerLinkActive="active" title="Browse all tools by category">
+        <mat-icon>apps</mat-icon>
+        <span>All Tools</span>
+      </a>
+    }
     <button type="button" class="cmd-trigger stack-pill-btn" [class.filtered]="stackPrefs.isFilteringTools() || stackPrefs.isFilteringDialects()" [class.unset]="!stackPrefs.configured()" aria-haspopup="dialog" [attr.aria-label]="'Change tech stack preference: ' + stackPrefs.activePresetShortLabel()" title="Change your tech stack &amp; SQL dialect preferences" (click)="stackPrefs.openPicker()">
       <mat-icon>layers</mat-icon>
       <span class="stack-pill-label">{{ stackPrefs.configured() ? 'Stack: ' + stackPrefs.activePresetShortLabel() : 'Choose Stack' }}</span>
@@ -456,9 +458,7 @@
         <div class="sidebar-header">
           <div class="sidebar-title-wrap">
             <span class="sidebar-heading">TOOL LIBRARY</span>
-            <span class="sidebar-subheading">Browse your workspace</span>
           </div>
-          <span class="sidebar-tool-count" [attr.aria-label]="totalToolsCount() + ' tools available'">{{ totalToolsCount() }}</span>
           <div class="sidebar-header-actions">
             <button type="button" class="dt-icon-btn sidebar-density-btn"
               [attr.aria-label]="allGroupsExpanded() ? 'Collapse all tool groups' : 'Expand all tool groups'"
@@ -591,9 +591,9 @@
     }
 
     @defer (on immediate) {
-      <app-route-content [toolPath]="currentPath()" [wrapEnabled]="wrapEnabled()" />
+      <app-route-content id="main-tools-content" tabindex="-1" [toolPath]="currentPath()" [wrapEnabled]="wrapEnabled()" />
     } @placeholder {
-      <main class="outlet" aria-busy="true"></main>
+      <main id="main-tools-content" class="outlet" aria-busy="true"></main>
     }
   </div>
 

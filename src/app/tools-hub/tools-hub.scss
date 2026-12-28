@@ -1,6 +1,6 @@
 :host { display: block; font-family: var(--dt-font, sans-serif); color: var(--dt-text-muted); }
 .hub-page { max-width: 1200px; width: 100%; box-sizing: border-box; margin: 0 auto; padding: 14px 24px 22px; display: flex; flex-direction: column; gap: 16px; @media (max-width: 760px) { padding: 12px; gap: 10px; } }
-.hub-header-card { padding: 18px 20px !important; gap: 12px; }
+.hub-header-card { padding: 14px 18px !important; gap: 10px; }
 .hub-header-card, .hub-search-col, .hub-card, .hub-quick-copy, .hub-empty { display: flex; flex-direction: column; }
 .hub-top-row, .hub-card-foot { display: flex; justify-content: space-between; }
 .hub-top-row { align-items: flex-start; flex-wrap: wrap; gap: 14px; }
@@ -28,6 +28,9 @@
 .hub-tier-switch { display: inline-flex; padding: 2px; border-radius: 999px; border: 1px solid var(--dt-border); background: var(--dt-surface-2); gap: 2px; }
 .hub-tier-btn { padding: 3px 10px; border: 0; border-radius: 999px; background: transparent; color: var(--dt-text-muted); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; &.active { background: var(--dt-accent-soft); color: var(--dt-accent-text); } }
 .hub-workflow-pill { padding: 4px 10px; border-radius: 9px; color: var(--dt-text); font-size: 12px; font-weight: 500; mat-icon { color: var(--dt-accent-text); } &:hover { border-color: var(--dt-accent-border); background: var(--dt-accent-soft); color: var(--dt-accent-text); } }
+.hub-workflow-more { padding: 4px 10px; border-radius: 9px; border: 1px dashed var(--dt-border-strong); background: transparent; color: var(--dt-text-muted); font: inherit; font-size: var(--dt-font-xs); font-weight: 600; cursor: pointer; &:hover { border-color: var(--dt-accent); color: var(--dt-accent-text); } }
+.hub-tab-strip { border-bottom: 1px solid var(--dt-border); padding-bottom: 4px; gap: 4px; .pill-btn { border: 0; border-bottom: 2px solid transparent; border-radius: 6px 6px 0 0; background: transparent; padding: 6px 10px; &.active { background: transparent; border-color: transparent; border-bottom-color: var(--dt-accent); color: var(--dt-accent-text); } &:hover { background: var(--dt-surface-2); } } }
+@media (max-width: 760px) { .hub-workflow-more { min-height: var(--dt-touch-min); } }
 .hub-chips .pill-btn { padding: 5px 11px; border-radius: 999px; color: inherit; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; &.active { background: var(--dt-accent-soft); border-color: var(--dt-accent-border); color: var(--dt-accent-text); } &.mode-pill { border-style: dashed; } }
 .hub-section-title { gap: 8px; margin: 0 0 10px; font-size: 12.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; mat-icon { font-size: 17px; width: 17px; height: 17px; color: var(--dt-accent-text); } }
 .hub-count { padding: 1px 7px; border-radius: 999px; font-size: 12px; }

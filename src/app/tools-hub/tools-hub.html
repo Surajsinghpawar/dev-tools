@@ -3,10 +3,6 @@
     <div class="hub-top-row">
       <div class="hub-title-block">
         <div class="hub-eyebrow-row">
-          <span class="hub-badge privacy">
-            <mat-icon>lock</mat-icon>
-            100% Client-Side · Zero Server Calls
-          </span>
           <span class="hub-badge count">
             @if (stackPrefs.isFilteringTools()) {
               {{ totalShown() }} of {{ tools.length }} Tools · {{ groups.length }} Categories
@@ -89,7 +85,7 @@
           </div>
         </div>
         <div class="hub-stack-actions">
-          <button type="button" class="hub-workflow-pill primary" (click)="stackPrefs.applyPreset('angular-dotnet-sql')">Angular + .NET + SQL Server</button>
+          <button type="button" class="hub-workflow-pill" (click)="stackPrefs.applyPreset('angular-dotnet-sql')">Angular + .NET + SQL Server</button>
           <button type="button" class="hub-workflow-pill" (click)="stackPrefs.applyPreset('java-spring-postgres')">Java + Spring + PG</button>
           <button type="button" class="hub-workflow-pill" (click)="stackPrefs.applyPreset('essentials')">Everyday Essentials</button>
           <button type="button" class="hub-workflow-pill" (click)="stackPrefs.openPicker()">Customize…</button>
@@ -107,7 +103,7 @@
             class="hub-tier-btn"
             [class.active]="workflowTier() === 'everyday'"
             [attr.aria-selected]="workflowTier() === 'everyday'"
-            (click)="workflowTier.set('everyday')">
+            (click)="workflowTier.set('everyday'); showAllWorkflows.set(false)">
             Everyday Tasks
           </button>
           <button
@@ -116,7 +112,7 @@
             class="hub-tier-btn"
             [class.active]="workflowTier() === 'workbench'"
             [attr.aria-selected]="workflowTier() === 'workbench'"
-            (click)="workflowTier.set('workbench')">
+            (click)="workflowTier.set('workbench'); showAllWorkflows.set(false)">
             Workbenches
           </button>
         </div>
@@ -126,10 +122,15 @@
             <span>{{ wf.label }}</span>
           </a>
         }
+        @if (hiddenWorkflowCount() > 0) {
+          <button type="button" class="hub-workflow-more" [attr.aria-expanded]="showAllWorkflows()" (click)="showAllWorkflows.set(!showAllWorkflows())">
+            {{ showAllWorkflows() ? 'Show less' : '+ ' + hiddenWorkflowCount() + ' More' }}
+          </button>
+        }
       </div>
     }
 
-    <div class="hub-chips" role="group" aria-label="Filter tools by category">
+    <div class="hub-chips hub-tab-strip" role="group" aria-label="Filter tools by category">
       <button
         type="button"
         [attr.aria-pressed]="experienceMode() === 'essential'"

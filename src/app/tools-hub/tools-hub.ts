@@ -99,8 +99,15 @@ export class ToolsHubComponent {
   readonly workflowTier = signal<'everyday' | 'workbench'>(
     this.prefs.experienceMode() === 'essential' ? 'everyday' : 'workbench'
   );
-  readonly visibleWorkflows = computed(() =>
+  readonly showAllWorkflows = signal(false);
+  readonly tierWorkflows = computed(() =>
     this.workflows.filter(w => w.tier === this.workflowTier())
+  );
+  readonly visibleWorkflows = computed(() =>
+    this.showAllWorkflows() ? this.tierWorkflows() : this.tierWorkflows().slice(0, 4)
+  );
+  readonly hiddenWorkflowCount = computed(() =>
+    Math.max(0, this.tierWorkflows().length - 4)
   );
 
   readonly query = signal('');

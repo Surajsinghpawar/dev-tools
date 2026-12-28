@@ -406,6 +406,14 @@ export class App implements OnInit {
       ? new Map(this.fullCatalog()!.map(c => [c.path, c]))
       : null;
 
+    const stackPriority = (groupId: ToolGroupId): number => {
+      if (!filteringStacks) return 1;
+      const selected = this.stackPrefs.stacks();
+      if (groupId === 'dotnet' && selected.includes('dotnet')) return 0;
+      if (groupId === 'sql' && selected.includes('sql')) return 0;
+      return 1;
+    };
+
     return this.groups
       .map(group => {
         const items = this.allTabs
@@ -432,7 +440,8 @@ export class App implements OnInit {
           });
         return { ...group, items };
       })
-      .filter(sec => (!query && !favsOnly && !essentialOnly && !filteringStacks) || sec.items.length > 0);
+      .filter(sec => (!query && !favsOnly && !essentialOnly && !filteringStacks) || sec.items.length > 0)
+      .sort((a, b) => stackPriority(a.id) - stackPriority(b.id));
   });
 
   readonly totalMatchingTools = computed(() =>
