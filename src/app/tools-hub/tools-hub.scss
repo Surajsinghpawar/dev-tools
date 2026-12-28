@@ -24,6 +24,7 @@
 .hub-stack-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .hub-workflow-pill.primary { background: var(--dt-primary-bg); border-color: transparent; color: var(--dt-primary-fg); &:hover { color: var(--dt-primary-fg); opacity: 0.92; } }
 .hub-stack-skip { border: 0; background: transparent; color: var(--dt-text-muted); font: inherit; font-size: var(--dt-font-xs); font-weight: 600; cursor: pointer; padding: 4px 8px; text-decoration: underline; }
+@media (max-width: 760px) { .hub-stack-actions .hub-workflow-pill, .hub-stack-skip, .hub-stack-edit-badge { min-height: var(--dt-touch-min); } }
 .hub-tier-switch { display: inline-flex; padding: 2px; border-radius: 999px; border: 1px solid var(--dt-border); background: var(--dt-surface-2); gap: 2px; }
 .hub-tier-btn { padding: 3px 10px; border: 0; border-radius: 999px; background: transparent; color: var(--dt-text-muted); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; &.active { background: var(--dt-accent-soft); color: var(--dt-accent-text); } }
 .hub-workflow-pill { padding: 4px 10px; border-radius: 9px; color: var(--dt-text); font-size: 12px; font-weight: 500; mat-icon { color: var(--dt-accent-text); } &:hover { border-color: var(--dt-accent-border); background: var(--dt-accent-soft); color: var(--dt-accent-text); } }

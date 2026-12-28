@@ -299,8 +299,8 @@
   padding: 8px 10px;
   border: 1px solid var(--dt-danger-border, var(--dt-border));
   border-radius: var(--dt-radius-sm);
-  background: var(--dt-danger-bg, #fff1f0);
-  color: var(--dt-danger, #b42318);
+  background: var(--dt-error-bg);
+  color: var(--dt-error);
   font-size: var(--dt-font-xs);
 }
 

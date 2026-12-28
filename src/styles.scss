@@ -1284,7 +1284,7 @@ pre, textarea {
 
 .sidebar-subheading {
   color: var(--dt-text-muted);
-  font-size: 11px;
+  font-size: var(--dt-font-xs);
   line-height: 1.2;
 }
 
@@ -1312,7 +1312,7 @@ pre, textarea {
   border-radius: var(--dt-radius-sm);
   background: var(--dt-accent-soft);
   color: var(--dt-accent-text);
-  font-size: 11px;
+  font-size: var(--dt-font-xs);
   font-variant-numeric: tabular-nums;
   font-weight: 700;
 }
@@ -1335,7 +1335,7 @@ pre, textarea {
   border-radius: var(--dt-radius-md);
   border: 1px solid var(--dt-border);
   background: color-mix(in srgb, var(--dt-input-bg) 82%, var(--dt-surface));
-  box-shadow: 0 1px 2px color-mix(in srgb, #000 14%, transparent);
+  box-shadow: var(--dt-shadow-sm);
 
   mat-icon { width: 16px; height: 16px; font-size: 16px; color: var(--dt-text-muted); flex-shrink: 0; }
   &:focus-within { border-color: var(--dt-accent-border); box-shadow: 0 0 0 3px var(--dt-accent-soft); }
@@ -2779,7 +2779,7 @@ pre, textarea {
   border-radius: var(--dt-radius-md, 10px);
   border: 1px solid var(--dt-border-strong, var(--dt-border));
   background: var(--dt-popover-bg, var(--dt-surface));
-  box-shadow: var(--dt-shadow-lg, 0 12px 28px rgba(0, 0, 0, 0.28));
+  box-shadow: var(--dt-shadow-popover);
   color: var(--dt-text);
   display: flex;
   flex-direction: column;
