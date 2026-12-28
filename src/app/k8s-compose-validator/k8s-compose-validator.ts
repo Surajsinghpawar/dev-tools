@@ -1,4 +1,4 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { shouldAutoLoadExample } from '../shared/app-preferences';
 import { EditorPanelComponent } from '../shared/editor-panel';
@@ -12,6 +12,7 @@ import {
 } from './k8s-compose-validator.util';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-k8s-compose-validator',
   standalone: true,
   imports: [MatIconModule, SyntaxHighlightPipe, ToolShellComponent, EditorPanelComponent],

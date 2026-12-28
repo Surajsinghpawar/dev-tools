@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { shouldAutoLoadExample } from '../shared/app-preferences';
 import { EditorPanelComponent } from '../shared/editor-panel';
@@ -9,6 +9,7 @@ import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
 import { parseMarkdownAst, renderMarkdownToSafeHtml, SAMPLE_MARKDOWN } from './markdown-preview.util';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-markdown-preview',
   standalone: true,
   imports: [NgTemplateOutlet, MatIconModule, SyntaxHighlightPipe, ToolShellComponent, EditorPanelComponent],

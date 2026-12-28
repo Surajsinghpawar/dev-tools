@@ -23,6 +23,13 @@ import {
     @media (max-width: 640px) {
       input[type='color'] { min-height: var(--dt-touch-min); min-width: var(--dt-touch-min); }
     }
+    .css-num-sm { width: 68px; }
+    .css-num-md { width: 76px; }
+    .css-shadow-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 8px; }
+    .css-surface-lbl { font-size: var(--dt-font-xs); }
+    .css-grad-preview { padding: 14px 10px; border-radius: var(--dt-radius-md); color: var(--dt-primary-fg); font-weight: 700; font-size: var(--dt-font-xs); text-align: center; }
+    .css-swatch-row { display: flex; align-items: center; gap: 8px; font-size: var(--dt-font-xs); }
+    .css-swatch-dot { width: 14px; height: 14px; border-radius: 4px; display: inline-block; }
   `],
   template: `
     <app-tool-shell toolPath="css-studio" [hasOptions]="true">
@@ -44,18 +51,18 @@ import {
           <button type="button" role="radio" [attr.aria-checked]="gradType() === 'radial'" class="seg-btn" [class.active]="gradType() === 'radial'" (click)="gradType.set('radial')">Radial</button>
         </div>
         @if (gradType() === 'linear') {
-          <label class="field-label"><span>Angle</span><input type="number" class="text-input" style="width:72px;" [value]="angle()" (input)="angle.set(+$any($event.target).value || 0)" /></label>
+          <label class="field-label"><span>Angle</span><input type="number" class="text-input css-num-sm" [value]="angle()" (input)="angle.set(+$any($event.target).value || 0)" /></label>
         }
         <label class="field-label"><span>Primary</span><input type="color" aria-label="Primary accent color" [value]="color1()" (input)="color1.set($any($event.target).value)" /></label>
         <label class="field-label"><span>Secondary</span><input type="color" aria-label="Secondary accent color" [value]="color2()" (input)="color2.set($any($event.target).value)" /></label>
-        <label class="field-label"><span>Root px</span><input type="number" min="8" max="32" class="text-input" style="width:68px;" [value]="rootPx()" (input)="rootPx.set(+$any($event.target).value || 16)" /></label>
-        <label class="field-label"><span>px</span><input type="number" class="text-input" style="width:74px;" [value]="pxVal()" (input)="onPxInput(+$any($event.target).value)" /></label>
-        <label class="field-label"><span>rem</span><input type="number" step="0.0625" class="text-input" style="width:78px;" [value]="remVal()" (input)="onRemInput(+$any($event.target).value)" /></label>
+        <label class="field-label"><span>Root px</span><input type="number" min="8" max="32" class="text-input css-num-sm" [value]="rootPx()" (input)="rootPx.set(+$any($event.target).value || 16)" /></label>
+        <label class="field-label"><span>px</span><input type="number" class="text-input css-num-md" [value]="pxVal()" (input)="onPxInput(+$any($event.target).value)" /></label>
+        <label class="field-label"><span>rem</span><input type="number" step="0.0625" class="text-input css-num-md" [value]="remVal()" (input)="onRemInput(+$any($event.target).value)" /></label>
       </ng-container>
 
       <div class="dt-workspace-grid">
         <div class="svg-ds-card">
-          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(112px, 1fr)); gap:8px;">
+          <div class="css-shadow-grid">
             <label class="field-label"><span>Shadow X</span><input type="number" class="text-input" [value]="shadowX()" (input)="shadowX.set(+$any($event.target).value || 0)" /></label>
             <label class="field-label"><span>Shadow Y</span><input type="number" class="text-input" [value]="shadowY()" (input)="shadowY.set(+$any($event.target).value || 0)" /></label>
             <label class="field-label"><span>Blur</span><input type="number" min="0" class="text-input" [value]="shadowBlur()" (input)="shadowBlur.set(+$any($event.target).value || 0)" /></label>
@@ -66,27 +73,27 @@ import {
 
           <div class="svg-ds-theme-split">
             <div class="svg-ds-surface light" [style.background]="lightSurface()" [style.color]="lightInk()">
-              <strong style="font-size:var(--dt-font-xs)">Light Surface (:root)</strong>
-              <div [style.background]="gradientCss()" [style.box-shadow]="shadowCss()" style="padding:14px 10px; border-radius:10px; color:#ffffff; font-weight:700; font-size:12px; text-align:center;">
+              <strong class="css-surface-lbl">Light Surface (:root)</strong>
+              <div class="css-grad-preview" [style.background]="gradientCss()" [style.box-shadow]="shadowCss()">
                 {{ pxVal() }}px = {{ remVal() }}rem
               </div>
-              <div style="display:flex; align-items:center; gap:8px; font-size:var(--dt-font-xs);">
-                <span style="width:14px;height:14px;border-radius:4px;display:inline-block" [style.background]="color1()"></span>
+              <div class="css-swatch-row">
+                <span class="css-swatch-dot" [style.background]="color1()"></span>
                 <code>{{ color1() }}</code>
-                <span style="width:14px;height:14px;border-radius:4px;display:inline-block" [style.background]="color2()"></span>
+                <span class="css-swatch-dot" [style.background]="color2()"></span>
                 <code>{{ color2() }}</code>
               </div>
             </div>
 
             <div class="svg-ds-surface dark" [style.background]="darkSurface()" [style.color]="darkInk()">
-              <strong style="font-size:var(--dt-font-xs)">Dark Surface (.dark-theme)</strong>
-              <div [style.background]="gradientCss()" [style.box-shadow]="shadowCss()" style="padding:14px 10px; border-radius:10px; color:#ffffff; font-weight:700; font-size:12px; text-align:center;">
+              <strong class="css-surface-lbl">Dark Surface (.dark-theme)</strong>
+              <div class="css-grad-preview" [style.background]="gradientCss()" [style.box-shadow]="shadowCss()">
                 {{ pxVal() }}px = {{ remVal() }}rem
               </div>
-              <div style="display:flex; align-items:center; gap:8px; font-size:var(--dt-font-xs);">
-                <span style="width:14px;height:14px;border-radius:4px;display:inline-block" [style.background]="darkPrimary()"></span>
+              <div class="css-swatch-row">
+                <span class="css-swatch-dot" [style.background]="darkPrimary()"></span>
                 <code>{{ darkPrimary() }}</code>
-                <span style="width:14px;height:14px;border-radius:4px;display:inline-block" [style.background]="darkAccent()"></span>
+                <span class="css-swatch-dot" [style.background]="darkAccent()"></span>
                 <code>{{ darkAccent() }}</code>
               </div>
             </div>

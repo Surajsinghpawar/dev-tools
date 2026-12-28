@@ -25,11 +25,11 @@ import { buildOtpAuthUri, generateTotpCode, TotpAlgorithm } from './totp.util';
         </div>
         <label class="field-label">
           <span>Base32 Secret</span>
-          <input type="text" class="text-input" style="min-width:220px; max-width:100%;" [value]="secret()" (input)="secret.set($any($event.target).value); refresh()" />
+          <input type="text" class="text-input totp-secret-input" [value]="secret()" (input)="secret.set($any($event.target).value); refresh()" />
         </label>
         <label class="field-label">
           <span>Verify Code</span>
-          <input type="text" class="text-input" style="width:110px;" [value]="verifyCandidate()" (input)="verifyCandidate.set($any($event.target).value)" placeholder="123456" />
+          <input type="text" class="text-input totp-verify-input" [value]="verifyCandidate()" (input)="verifyCandidate.set($any($event.target).value)" placeholder="123456" />
         </label>
       </ng-container>
 
@@ -46,11 +46,11 @@ import { buildOtpAuthUri, generateTotpCode, TotpAlgorithm } from './totp.util';
           [outputPayload]="code()"
           downloadFilename="totp-code.txt"
           shareTool="totp">
-          <div style="padding:18px; display:flex; flex-direction:column; gap:10px; align-items:flex-start;">
-            <div style="font-family:var(--dt-code-font); font-size:32px; font-weight:800; letter-spacing:6px; color:var(--dt-accent-text);">
+          <div class="totp-code-box">
+            <div class="totp-code-val">
               {{ code() || '------' }}
             </div>
-            <div style="font-size:var(--dt-font-xs); color:var(--dt-text-muted);">
+            <div class="totp-code-meta">
               Refreshes in <strong>{{ remaining() }}s</strong> · 6 digits · 30s period · {{ alg() }}
             </div>
           </div>
@@ -71,6 +71,13 @@ import { buildOtpAuthUri, generateTotpCode, TotpAlgorithm } from './totp.util';
       </div>
     </app-tool-shell>
   `,
+  styles: [`
+    .totp-secret-input { min-width: 220px; max-width: 100%; }
+    .totp-verify-input { width: 110px; }
+    .totp-code-box { padding: 18px; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+    .totp-code-val { font-family: var(--dt-code-font); font-size: 32px; font-weight: 800; letter-spacing: 6px; color: var(--dt-accent-text); }
+    .totp-code-meta { font-size: var(--dt-font-xs); color: var(--dt-text-muted); }
+  `],
 })
 export class TotpTool implements OnInit {
   private readonly destroyRef = inject(DestroyRef);

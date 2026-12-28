@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { EditorPanelComponent } from '../../shared/editor-panel';
 import { ToolShellComponent } from '../../shared/tool-shell';
@@ -8,6 +8,7 @@ import { SqlDialectService } from '../sql-dialect.service';
 import { buildSqlCheatsheetCards } from './sql-cheatsheet.util';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-sql-cheatsheet',
   standalone: true,
   imports: [MatIconModule, ToolShellComponent, EditorPanelComponent, SqlDialectSelectorComponent],

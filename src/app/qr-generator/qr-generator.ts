@@ -1,4 +1,4 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { shouldAutoLoadExample } from '../shared/app-preferences';
 import { EditorPanelComponent } from '../shared/editor-panel';
@@ -7,6 +7,7 @@ import { ToolShellComponent } from '../shared/tool-shell';
 import { generateQrSvg } from './qr-generator.util';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-qr-generator',
   standalone: true,
   imports: [MatIconModule, ToolShellComponent, EditorPanelComponent],
@@ -57,9 +58,9 @@ import { generateQrSvg } from './qr-generator.util';
           shareTool="qr-generator"
           [shareState]="{ payload: payload(), darkColor: darkColor(), lightColor: lightColor() }">
           @if (res().data; as q) {
-            <div style="padding:20px; display:flex; flex-direction:column; align-items:center; gap:10px; background:var(--dt-surface-2);">
-              <img [src]="q.dataUri" alt="Generated QR code" style="width:220px; height:220px; border-radius:var(--dt-radius-sm); border:1px solid var(--dt-border); background:#ffffff;" />
-              <span style="font-size:var(--dt-font-xs); color:var(--dt-text-muted);">Version {{ q.version }} · {{ q.size }}×{{ q.size }} modules · ECC Level L</span>
+            <div class="qr-preview-box">
+              <img [src]="q.dataUri" alt="Generated QR code" class="qr-preview-img" />
+              <span class="qr-preview-meta">Version {{ q.version }} · {{ q.size }}×{{ q.size }} modules · ECC Level L</span>
             </div>
           } @else {
             <div class="dt-empty-state">
@@ -71,6 +72,11 @@ import { generateQrSvg } from './qr-generator.util';
       </div>
     </app-tool-shell>
   `,
+  styles: [`
+    .qr-preview-box { padding: 20px; display: flex; flex-direction: column; align-items: center; gap: 10px; background: var(--dt-surface-2); }
+    .qr-preview-img { width: 220px; height: 220px; border-radius: var(--dt-radius-sm); border: 1px solid var(--dt-border); background: var(--dt-primary-fg); }
+    .qr-preview-meta { font-size: var(--dt-font-xs); color: var(--dt-text-muted); }
+  `],
 })
 export class QrGeneratorTool implements OnInit {
   private readonly handoff = inject(ToolHandoffService);

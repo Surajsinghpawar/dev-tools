@@ -1,4 +1,4 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { EditorPanelComponent } from '../../shared/editor-panel';
 import { readShareState, ToolHandoffService } from '../../shared/tool-handoff';
@@ -9,6 +9,7 @@ import { SqlDialectService } from '../sql-dialect.service';
 import { buildTypeComparisonSnippet, filterSqlTypeMatrix, SQL_TYPE_MATRIX, SqlTypeRow } from './sql-type-mapper.util';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-sql-type-mapper',
   standalone: true,
   imports: [MatIconModule, ToolShellComponent, EditorPanelComponent, SqlDialectSelectorComponent],

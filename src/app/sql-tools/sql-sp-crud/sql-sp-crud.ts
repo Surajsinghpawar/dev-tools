@@ -1,4 +1,4 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { shouldAutoLoadExample } from '../../shared/app-preferences';
 import { EditorPanelComponent } from '../../shared/editor-panel';
@@ -11,6 +11,7 @@ import { SqlDialectService } from '../sql-dialect.service';
 import { generateStoredProcedureCrud, SAMPLE_CRUD_DDL } from './sql-sp-crud.util';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-sql-sp-crud',
   standalone: true,
   imports: [MatIconModule, SyntaxHighlightPipe, ToolShellComponent, EditorPanelComponent, SqlDialectSelectorComponent],

@@ -79,12 +79,12 @@ import {
           [shareState]="{ input: input(), direction: direction(), dialect: dialect() }">
           <pre class="code-output">@for (tok of res().output | syntaxHighlight:(direction() === 'linq-to-sql' ? 'sql' : 'csharp'); track $index) {<span [class]="'syntax-' + tok.type">{{ tok.text }}</span>}</pre>
           @if (res().warnings.length || res().notes.length) {
-            <div style="border-top:1px solid var(--dt-border); padding:8px 12px; display:flex; flex-direction:column; gap:5px; font-size:var(--dt-font-xs);">
+            <div class="linq-notes-box">
               @for (w of res().warnings; track w) {
-                <div style="color:var(--dt-warning); font-weight:600;">⚠ {{ w }}</div>
+                <div class="linq-warn">⚠ {{ w }}</div>
               }
               @for (n of res().notes; track n) {
-                <div style="color:var(--dt-text-muted);">ℹ {{ n }}</div>
+                <div class="linq-note">ℹ {{ n }}</div>
               }
             </div>
           }
@@ -92,6 +92,11 @@ import {
       </div>
     </app-tool-shell>
   `,
+  styles: [`
+    .linq-notes-box { border-top: 1px solid var(--dt-border); padding: 8px 12px; display: flex; flex-direction: column; gap: 5px; font-size: var(--dt-font-xs); }
+    .linq-warn { color: var(--dt-warning); font-weight: 600; }
+    .linq-note { color: var(--dt-text-muted); }
+  `],
 })
 export class LinqSqlTool implements OnInit {
   private readonly handoff = inject(ToolHandoffService);

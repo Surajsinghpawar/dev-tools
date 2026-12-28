@@ -1,4 +1,4 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { shouldAutoLoadExample } from '../shared/app-preferences';
 import { EditorPanelComponent } from '../shared/editor-panel';
@@ -11,6 +11,7 @@ const SAMPLE_COUNTER_TEXT = `Clean architecture separates core domain logic from
 When tools remain deterministic, typed, and 100% offline, developers verify payloads quickly without leaking production tokens or database schemas.`;
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-text-counter',
   standalone: true,
   imports: [MatIconModule, ToolShellComponent, EditorPanelComponent],
@@ -63,29 +64,29 @@ When tools remain deterministic, typed, and 100% offline, developers verify payl
           downloadFilename="text-stats.txt"
           shareTool="text-counter"
           [shareState]="{ text: text(), excludeStopWords: excludeStopWords() }">
-          <div style="padding:12px 14px; display:flex; flex-direction:column; gap:12px;">
-            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:8px;">
-              <div style="padding:8px 10px; border:1px solid var(--dt-border); border-radius:var(--dt-radius-sm); background:var(--dt-surface-2);">
-                <div style="font-size:var(--dt-font-xs); color:var(--dt-text-muted);">Words</div>
-                <strong style="font-size:16px;">{{ metrics().words }}</strong>
+          <div class="tc-body">
+            <div class="tc-grid">
+              <div class="tc-tile">
+                <div class="tc-tile-lbl">Words</div>
+                <strong class="tc-tile-val">{{ metrics().words }}</strong>
               </div>
-              <div style="padding:8px 10px; border:1px solid var(--dt-border); border-radius:var(--dt-radius-sm); background:var(--dt-surface-2);">
-                <div style="font-size:var(--dt-font-xs); color:var(--dt-text-muted);">Chars (No Spaces)</div>
-                <strong style="font-size:16px;">{{ metrics().characters }} ({{ metrics().charactersNoSpaces }})</strong>
+              <div class="tc-tile">
+                <div class="tc-tile-lbl">Chars (No Spaces)</div>
+                <strong class="tc-tile-val">{{ metrics().characters }} ({{ metrics().charactersNoSpaces }})</strong>
               </div>
-              <div style="padding:8px 10px; border:1px solid var(--dt-border); border-radius:var(--dt-radius-sm); background:var(--dt-surface-2);">
-                <div style="font-size:var(--dt-font-xs); color:var(--dt-text-muted);">Lines / Paragraphs</div>
-                <strong style="font-size:16px;">{{ metrics().lines }} / {{ metrics().paragraphs }}</strong>
+              <div class="tc-tile">
+                <div class="tc-tile-lbl">Lines / Paragraphs</div>
+                <strong class="tc-tile-val">{{ metrics().lines }} / {{ metrics().paragraphs }}</strong>
               </div>
-              <div style="padding:8px 10px; border:1px solid var(--dt-border); border-radius:var(--dt-radius-sm); background:var(--dt-surface-2);">
-                <div style="font-size:var(--dt-font-xs); color:var(--dt-text-muted);">Sentences / Read</div>
-                <strong style="font-size:16px;">{{ metrics().sentences }} · {{ metrics().readingTimeLabel }}</strong>
+              <div class="tc-tile">
+                <div class="tc-tile-lbl">Sentences / Read</div>
+                <strong class="tc-tile-val">{{ metrics().sentences }} · {{ metrics().readingTimeLabel }}</strong>
               </div>
             </div>
             @if (metrics().topWords.length) {
               <div>
-                <div style="font-size:var(--dt-font-xs); font-weight:700; color:var(--dt-text-muted); margin-bottom:6px;">TOP WORDS ({{ metrics().uniqueWords }} UNIQUE)</div>
-                <div style="display:flex; flex-wrap:wrap; gap:6px;">
+                <div class="tc-top-lbl">TOP WORDS ({{ metrics().uniqueWords }} UNIQUE)</div>
+                <div class="tc-top-list">
                   @for (tw of metrics().topWords; track tw.word) {
                     <span class="status-badge info">{{ tw.word }} ({{ tw.count }})</span>
                   }
@@ -97,6 +98,15 @@ When tools remain deterministic, typed, and 100% offline, developers verify payl
       </div>
     </app-tool-shell>
   `,
+  styles: [`
+    .tc-body { padding: 12px 14px; display: flex; flex-direction: column; gap: 12px; }
+    .tc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+    .tc-tile { padding: 8px 10px; border: 1px solid var(--dt-border); border-radius: var(--dt-radius-sm); background: var(--dt-surface-2); }
+    .tc-tile-lbl { font-size: var(--dt-font-xs); color: var(--dt-text-muted); }
+    .tc-tile-val { font-size: 16px; }
+    .tc-top-lbl { font-size: var(--dt-font-xs); font-weight: 700; color: var(--dt-text-muted); margin-bottom: 6px; }
+    .tc-top-list { display: flex; flex-wrap: wrap; gap: 6px; }
+  `],
 })
 export class TextCounterTool implements OnInit {
   private readonly handoff = inject(ToolHandoffService);

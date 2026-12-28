@@ -1,10 +1,11 @@
-import { Component, computed, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { EditorPanelComponent } from '../shared/editor-panel';
 import { ToolShellComponent } from '../shared/tool-shell';
 import { ChmodState, chmodToOctal, chmodToSymbolic, parseChmodOctal } from './chmod.util';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-chmod',
   standalone: true,
   imports: [MatIconModule, ToolShellComponent, EditorPanelComponent],

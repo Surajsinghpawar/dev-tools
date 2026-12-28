@@ -31,7 +31,7 @@ import { lintMigrationSql, MigrationDialect, SAMPLE_MIGRATION_SQL } from './migr
             {{ showAllDialects() ? 'Stack only' : '+ All (' + dialects.length + ')' }}
           </button>
         }
-        <span style="margin-left:auto; font-weight:700; font-size:var(--dt-font-xs);" [style.color]="report().grade === 'SAFE' ? 'var(--dt-success)' : report().grade === 'CAUTION' ? 'var(--dt-warning)' : 'var(--dt-error)'">
+        <span class="mig-score" [style.color]="report().grade === 'SAFE' ? 'var(--dt-success)' : report().grade === 'CAUTION' ? 'var(--dt-warning)' : 'var(--dt-error)'">
           Score {{ report().score }}/100 · {{ report().grade }}
         </span>
       </ng-container>
@@ -68,18 +68,18 @@ import { lintMigrationSql, MigrationDialect, SAMPLE_MIGRATION_SQL } from './migr
           downloadFilename="migration-risk-report.txt"
           shareTool="migration-lint"
           [shareState]="{ sql: sql(), dialect: dialect() }">
-          <div style="display:flex; flex-direction:column; gap:8px; padding:12px;">
+          <div class="mig-findings">
             @for (f of report().findings; track f.id) {
-              <div style="padding:10px; border-radius:var(--dt-radius-md); border:1px solid var(--dt-border); background:var(--dt-surface-2); display:flex; flex-direction:column; gap:5px; font-size:var(--dt-font-xs);"
+              <div class="mig-card"
                    [style.border-left]="'4px solid ' + (f.severity === 'critical' ? 'var(--dt-error)' : f.severity === 'high' ? 'var(--dt-warning)' : 'var(--dt-accent)')">
-                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                  <strong style="text-transform:uppercase;">{{ f.severity }}</strong>
+                <div class="mig-card-head">
+                  <strong class="mig-sev">{{ f.severity }}</strong>
                   <span>Line {{ f.line }}</span>
                   <strong>{{ f.title }}</strong>
                 </div>
-                <code style="font-family:var(--dt-code-font); color:var(--dt-text-muted);">{{ f.snippet }}</code>
+                <code class="mig-snippet">{{ f.snippet }}</code>
                 <div>{{ f.detail }}</div>
-                <div style="padding:6px 8px; border-radius:var(--dt-radius-sm); background:var(--dt-surface); border:1px dashed var(--dt-success-border); color:var(--dt-success); font-family:var(--dt-code-font); white-space:pre-wrap;">Safe: {{ f.safeRewrite }}</div>
+                <div class="mig-rewrite">Safe: {{ f.safeRewrite }}</div>
               </div>
             } @empty {
               <div class="dt-empty-state">
@@ -92,6 +92,15 @@ import { lintMigrationSql, MigrationDialect, SAMPLE_MIGRATION_SQL } from './migr
       </div>
     </app-tool-shell>
   `,
+  styles: [`
+    .mig-score { margin-left: auto; font-weight: 700; font-size: var(--dt-font-xs); }
+    .mig-findings { display: flex; flex-direction: column; gap: 8px; padding: 12px; }
+    .mig-card { padding: 10px; border-radius: var(--dt-radius-md); border: 1px solid var(--dt-border); background: var(--dt-surface-2); display: flex; flex-direction: column; gap: 5px; font-size: var(--dt-font-xs); }
+    .mig-card-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .mig-sev { text-transform: uppercase; }
+    .mig-snippet { font-family: var(--dt-code-font); color: var(--dt-text-muted); }
+    .mig-rewrite { padding: 6px 8px; border-radius: var(--dt-radius-sm); background: var(--dt-surface); border: 1px dashed var(--dt-success-border); color: var(--dt-success); font-family: var(--dt-code-font); white-space: pre-wrap; }
+  `],
 })
 export class MigrationLintTool implements OnInit {
   private readonly handoff = inject(ToolHandoffService);

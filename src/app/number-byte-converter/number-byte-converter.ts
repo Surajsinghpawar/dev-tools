@@ -1,4 +1,4 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { EditorPanelComponent } from '../shared/editor-panel';
 import { readShareState, ToolHandoffService } from '../shared/tool-handoff';
@@ -13,6 +13,7 @@ import {
 } from './number-byte-converter.util';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-number-byte-converter',
   standalone: true,
   imports: [MatIconModule, ToolShellComponent, EditorPanelComponent],

@@ -1,4 +1,4 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { shouldAutoLoadExample } from '../shared/app-preferences';
 import { EditorPanelComponent } from '../shared/editor-panel';
@@ -69,6 +69,7 @@ export function evaluateXPathQuery(rawXml: string, expr: string): {
 }
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-xpath-tester',
   standalone: true,
   imports: [MatIconModule, SyntaxHighlightPipe, ToolShellComponent, EditorPanelComponent],

@@ -2314,128 +2314,32 @@
                 }
               </div>
             } @else {
-              <div class="vr-version-diff-box">
-                <div class="vr-row between">
-                  <strong>Version Diff vs Baseline</strong>
-                  <span class="vr-muted-note">
-                    {{ versionDiff().breakingCount }} breaking · {{ versionDiff().items.length }} total
-                  </span>
-                </div>
-                <div class="vr-row">
-                  <input class="vr-inline-input" [value]="newVersionName()" (input)="newVersionName.set($any($event.target).value)" placeholder="Name this version (optional)" aria-label="Saved version name" />
-                  <button type="button" class="pill-btn" (click)="saveNamedVersion()">Save version</button>
-                  <select class="vr-ctrl vr-inline-select" [value]="selectedVersionId()" (change)="compareSavedVersion($any($event.target).value)" aria-label="Compare with saved version">
-                  <option value="">Current baseline</option>
-                    @for (version of doc().savedVersions ?? []; track version.id) {
-                      <option [value]="version.id">{{ version.name }} · {{ version.createdAt }}</option>
-                    }
-                  </select>
-                  @if (selectedVersionId()) { <button type="button" class="pill-btn" (click)="deleteSavedVersion(selectedVersionId())" aria-label="Delete selected saved version">Delete version</button> }
-                </div>
-                <div class="vr-row">
-                  <button type="button" class="pill-btn" (click)="captureBaseline()" title="Save current rules as the comparison baseline">
-                    Set Baseline
-                  </button>
-                  <button type="button" class="pill-btn" (click)="openIoDrawer('import-baseline')" title="Paste older v1 rule JSON to compare">
-                    Load v1 JSON
-                  </button>
-                  <button type="button" class="pill-btn" (click)="openVersionDiffInContractDiff()" title="Open baseline & current rule set side-by-side in Contract Diff">
-                    Contract Diff
-                  </button>
-                </div>
-                @if (visualRuleDiff().length > 0) {
-                  <div class="vr-visual-diff-list">
-                    @for (vdiff of visualRuleDiff(); track vdiff.id) {
-                      <div [class]="'vr-diff-item vr-vdiff-' + vdiff.status">
-                        <span class="vr-diag-badge">{{ vdiff.status.toUpperCase() }}</span>
-                        <div class="vr-diff-copy">
-                          <strong>{{ vdiff.title }}</strong>
-                          <span>{{ vdiff.detail }}</span>
-                        </div>
-                      </div>
-                    }
-                  </div>
-                }
-                @for (item of versionDiff().items; track item.id) {
-                  <div [class]="'vr-diff-item sev-' + item.severity">
-                    <span class="vr-diag-badge">{{ item.severity.toUpperCase() }}</span>
-                    <div class="vr-diff-copy">
-                      <strong>{{ item.title }}</strong>
-                      <span>{{ item.detail }}</span>
-                    </div>
-                  </div>
-                } @empty {
-                  <div class="vr-muted-note">Matches baseline "{{ versionDiff().baseName }}" with 0 breaking changes.</div>
-                }
-              </div>
-
-              @if (diagnostics().length > 0) {
-                <div class="seg-group" role="group" aria-label="Filter diagnostics by severity">
-                  <button type="button" class="seg-btn" [class.active]="diagSeverityFilter() === 'all'" (click)="diagSeverityFilter.set('all')">
-                    All ({{ diagSeverityCounts().all }})
-                  </button>
-                  <button type="button" class="seg-btn" [class.active]="diagSeverityFilter() === 'error'" (click)="diagSeverityFilter.set('error')">
-                    Errors ({{ diagSeverityCounts().error }})
-                  </button>
-                  <button type="button" class="seg-btn" [class.active]="diagSeverityFilter() === 'warning'" (click)="diagSeverityFilter.set('warning')">
-                    Warnings ({{ diagSeverityCounts().warning }})
-                  </button>
-                </div>
-              }
-
-              <div class="vr-diag-list">
-                @for (diag of filteredDiagnostics(); track diag.id) {
-                  <div [class]="'vr-diag-card sev-' + diag.severity">
-                    <div class="vr-diag-head">
-                      <span class="vr-diag-badge">{{ diag.severity.toUpperCase() }}</span>
-                      <strong>{{ diag.title }}</strong>
-                    </div>
-                    <p>{{ diag.detail }}</p>
-                    @if (diag.suggestedFix) {
-                      <p class="vr-diag-suggestion"><strong>Suggested fix:</strong> {{ diag.suggestedFix }}</p>
-                    } @else if (diag.kind === 'contradiction') {
-                      <p class="vr-diag-suggestion"><strong>Suggested fix:</strong> Make the conditions mutually exclusive, adjust rule priority, or mute one effect if it should not apply.</p>
-                    }
-                    <div class="vr-row">
-                      @if (diag.nodeIds.length > 0) {
-                        <button type="button" class="pill-btn" (click)="focusNodeFromOutside(diag.nodeIds[0])">
-                          Jump to Block
-                        </button>
-                      }
-                      @if (diag.kind === 'unconnected' && diag.nodeIds.length > 0) {
-                        <button type="button" class="pill-btn" (click)="removeNode(diag.nodeIds[0])">
-                          Remove Orphan
-                        </button>
-                      }
-                      @if (diag.kind === 'contradiction' && diag.nodeIds.length > 0) {
-                        <button type="button" class="pill-btn" (click)="muteConflictingEffect(diag)">
-                          Mute Conflicting
-                        </button>
-                      }
-                      @if (diag.kind === 'uncovered-rule' && diag.nodeIds.length > 0) {
-                        <button type="button" class="pill-btn" (click)="focusNodeFromOutside(diag.nodeIds[0])">Review Conditions</button>
-                        <button type="button" class="pill-btn" (click)="openRuleScenario(diag.nodeIds[0])">Open Live Test</button>
-                      }
-                      @if (diag.kind === 'unmapped-field' && diag.fieldIds.length > 0 && doc().fields.length > 0) {
-                        <app-field-select
-                          [fields]="doc().fields"
-                          [value]="getRemapTargetForDiag(diag)"
-                          [compact]="true"
-                          ariaLabel="Select replacement field"
-                          (valueChange)="setRemapTargetForDiag(diag.id, $event)" />
-                        <button
-                          type="button"
-                          class="pill-btn"
-                          (click)="remapMissingField(diag.fieldIds[0], getRemapTargetForDiag(diag))">
-                          Remap Field
-                        </button>
-                      }
-                    </div>
-                  </div>
-                } @empty {
-                  <div class="vr-muted-note">No conflicts, circular dependencies, or unwired blocks found.</div>
-                }
-              </div>
+              <app-vr-diagnostics-panel
+                [versionDiff]="versionDiff()"
+                [visualRuleDiff]="visualRuleDiff()"
+                [savedVersions]="doc().savedVersions ?? []"
+                [newVersionName]="newVersionName()"
+                [selectedVersionId]="selectedVersionId()"
+                [diagnosticsCount]="diagnostics().length"
+                [severityFilter]="diagSeverityFilter()"
+                [severityCounts]="diagSeverityCounts()"
+                [filteredDiagnostics]="filteredDiagnostics()"
+                [fields]="doc().fields"
+                [getRemapTarget]="getRemapTargetFn"
+                (newVersionNameChange)="newVersionName.set($event)"
+                (saveVersion)="saveNamedVersion()"
+                (compareVersion)="compareSavedVersion($event)"
+                (deleteVersion)="deleteSavedVersion($event)"
+                (captureBaseline)="captureBaseline()"
+                (loadBaselineJson)="openIoDrawer('import-baseline')"
+                (openContractDiff)="openVersionDiffInContractDiff()"
+                (severityFilterChange)="diagSeverityFilter.set($event)"
+                (jumpToNode)="focusNodeFromOutside($event)"
+                (removeOrphan)="removeNode($event)"
+                (muteConflict)="muteConflictingEffect($event)"
+                (openLiveTest)="openRuleScenario($event)"
+                (setRemapTarget)="setRemapTargetForDiag($event.diagId, $event.fieldId)"
+                (remapField)="remapMissingField($event.fromFieldId, $event.toFieldId)" />
             }
           </div>
         </mat-card>

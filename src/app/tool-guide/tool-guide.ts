@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { ToolActionsService } from '../shared/tool-actions.service';
 import type { ToolGuideInfo } from './tool-guides.data';
@@ -17,6 +17,7 @@ function readStoredOpenState(): boolean {
 }
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-tool-guide',
   imports: [MatIconModule],
   standalone: true,

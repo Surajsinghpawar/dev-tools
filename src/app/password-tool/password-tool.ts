@@ -1,4 +1,4 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { EditorPanelComponent } from '../shared/editor-panel';
 import { readShareState, ToolHandoffService } from '../shared/tool-handoff';
@@ -6,6 +6,7 @@ import { ToolShellComponent } from '../shared/tool-shell';
 import { analyzePasswordStrength, generateCryptoPassword, generatePassphrase } from './password-tool.util';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-password-tool',
   standalone: true,
   imports: [MatIconModule, ToolShellComponent, EditorPanelComponent],

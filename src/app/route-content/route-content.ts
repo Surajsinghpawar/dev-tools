@@ -1,10 +1,11 @@
-import { Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { LineNumberManagerDirective } from '../line-numbers/line-number-manager.directive';
 import { EditorAssistDirective } from '../shared/editor-assist.directive';
 
 /** Hosts the active route and the app-wide editor helpers in a deferred chunk. */
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-route-content',
   standalone: true,
   imports: [RouterOutlet, LineNumberManagerDirective, EditorAssistDirective],

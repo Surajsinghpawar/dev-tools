@@ -42,7 +42,7 @@ import {
             {{ showAllTargets() ? 'Stack only' : '+ All (5)' }}
           </button>
         }
-        <span style="font-size:var(--dt-font-xs); color:var(--dt-text-muted); margin-left:auto;">
+        <span class="gql-stats">
           {{ parsed().stats.types }} types · {{ parsed().stats.inputs }} inputs · {{ parsed().stats.enums }} enums · {{ parsed().stats.operations }} ops
         </span>
       </ng-container>
@@ -64,24 +64,24 @@ import {
           (fileLoad)="updateSdl($event.content)"
           (clearClick)="updateSdl(''); query.set('')"
           (exampleClick)="loadSample()">
-          <textarea class="text-area" spellcheck="false" style="min-height:220px; flex:1 1 auto; resize:vertical;" [value]="sdl()" (input)="updateSdl($any($event.target).value)" placeholder="Paste GraphQL SDL (type, input, enum, Query, Mutation)..." aria-label="GraphQL SDL input"></textarea>
-          <div style="border-top:1px solid var(--dt-border); padding:10px 12px; background:var(--dt-surface-2); display:flex; flex-direction:column; gap:6px; flex-shrink:0;">
-            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
-              <label for="gql-query-input" style="font-size:var(--dt-font-xs); font-weight:700; color:var(--dt-text-muted); text-transform:uppercase; letter-spacing:0.04em;">Query Validation (optional)</label>
+          <textarea class="text-area gql-sdl-input" spellcheck="false" [value]="sdl()" (input)="updateSdl($any($event.target).value)" placeholder="Paste GraphQL SDL (type, input, enum, Query, Mutation)..." aria-label="GraphQL SDL input"></textarea>
+          <div class="gql-query-box">
+            <div class="gql-query-head">
+              <label for="gql-query-input" class="gql-query-label">Query Validation (optional)</label>
               @if (queryIssues().length === 0 && query().trim()) {
-                <span style="font-size:var(--dt-font-xs); font-weight:600; color:var(--dt-success);">Query valid</span>
+                <span class="gql-query-valid">Query valid</span>
               }
             </div>
             <textarea
               id="gql-query-input"
+              class="gql-query-input"
               spellcheck="false"
-              style="width:100%; min-height:110px; margin:0; padding:10px 12px; box-sizing:border-box; background:var(--dt-code-bg); color:var(--dt-code-fg); font-family:var(--dt-code-font); font-size:var(--dt-font-sm); line-height:1.55; border:1px solid var(--dt-border); border-radius:var(--dt-radius-sm); outline:none; resize:vertical; display:block;"
               [value]="query()"
               (input)="query.set($any($event.target).value)"
               placeholder="query GetOrder { order(id: 1) { id } }"
               aria-label="GraphQL query input"></textarea>
             @for (issue of allIssues(); track issue) {
-              <div style="font-size:var(--dt-font-xs); color:var(--dt-error); font-weight:600;">{{ issue }}</div>
+              <div class="gql-issue">{{ issue }}</div>
             }
           </div>
         </app-editor-panel>
@@ -103,6 +103,16 @@ import {
       </div>
     </app-tool-shell>
   `,
+  styles: [`
+    .gql-stats { font-size: var(--dt-font-xs); color: var(--dt-text-muted); margin-left: auto; }
+    .gql-sdl-input { min-height: 220px; flex: 1 1 auto; resize: vertical; }
+    .gql-query-box { border-top: 1px solid var(--dt-border); padding: 10px 12px; background: var(--dt-surface-2); display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
+    .gql-query-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .gql-query-label { font-size: var(--dt-font-xs); font-weight: 700; color: var(--dt-text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .gql-query-valid { font-size: var(--dt-font-xs); font-weight: 600; color: var(--dt-success); }
+    .gql-query-input { width: 100%; min-height: 110px; margin: 0; padding: 10px 12px; box-sizing: border-box; background: var(--dt-code-bg); color: var(--dt-code-fg); font-family: var(--dt-code-font); font-size: var(--dt-font-sm); line-height: 1.55; border: 1px solid var(--dt-border); border-radius: var(--dt-radius-sm); outline: none; resize: vertical; display: block; }
+    .gql-issue { font-size: var(--dt-font-xs); color: var(--dt-error); font-weight: 600; }
+  `],
 })
 export class GraphqlStudioTool implements OnInit {
   private readonly handoff = inject(ToolHandoffService);

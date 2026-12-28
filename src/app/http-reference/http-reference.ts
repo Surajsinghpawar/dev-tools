@@ -1,10 +1,11 @@
-import { Component, computed, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { EditorPanelComponent } from '../shared/editor-panel';
 import { ToolShellComponent } from '../shared/tool-shell';
 import { HTTP_HEADERS_REF, HTTP_STATUS_CODES } from './http-reference.util';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-http-reference',
   standalone: true,
   imports: [MatIconModule, ToolShellComponent, EditorPanelComponent],

@@ -1,4 +1,4 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { shouldAutoLoadExample } from '../../shared/app-preferences';
 import { EditorPanelComponent } from '../../shared/editor-panel';
@@ -8,6 +8,7 @@ import { SyntaxHighlightPipe } from '../../syntax-highlight/syntax-highlight.pip
 import { DotnetApiStyle, generateDotnetEndpoints, SAMPLE_ENDPOINT_DTO } from './dotnet-endpoints.util';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-dotnet-endpoints',
   standalone: true,
   imports: [MatIconModule, SyntaxHighlightPipe, ToolShellComponent, EditorPanelComponent],

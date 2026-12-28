@@ -1,4 +1,4 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { shouldAutoLoadExample } from '../../shared/app-preferences';
 import { EditorPanelComponent } from '../../shared/editor-panel';
@@ -7,6 +7,7 @@ import { ToolShellComponent } from '../../shared/tool-shell';
 import { parseSqlExecutionPlanXml, SAMPLE_SQLPLAN_XML, SqlPlanSummary } from './sql-plan.util';
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-sql-plan',
   standalone: true,
   imports: [MatIconModule, ToolShellComponent, EditorPanelComponent],

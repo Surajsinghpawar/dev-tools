@@ -1,4 +1,4 @@
-import { Component, computed, ElementRef, HostListener, inject, input, signal, effect, OnDestroy } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, ElementRef, HostListener, inject, input, signal, effect, OnDestroy } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { Router } from '@angular/router';
 import { normalizeToolPath } from './favorites';
@@ -8,6 +8,7 @@ import { HandoffTarget, ToolHandoffService } from './tool-handoff';
 const ECOSYSTEM_TARGET_PATHS = ['xray', 'node-pipeline', 'diff', 'data-shield', 'war-room'] as const;
 
 @Component({
+  changeDetection: ChangeDetectionStrategy.OnPush,
   selector: 'app-send-to',
   standalone: true,
   imports: [MatIconModule],

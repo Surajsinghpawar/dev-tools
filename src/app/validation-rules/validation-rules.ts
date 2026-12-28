@@ -101,6 +101,7 @@ import {
 } from './validation-rules.util';
 import { FieldSelectComponent } from './field-select';
 import { VrCodegenPaneComponent } from './vr-codegen-pane';
+import { VrDiagnosticsPanelComponent } from './vr-diagnostics-panel';
 
 interface RenderedRuleWire {
   id: string;
@@ -129,7 +130,7 @@ const MAX_RULE_PRIORITY = 9999;
 @Component({
   selector: 'app-validation-rules',
   standalone: true,
-  imports: [MatCardModule, MatIconModule, ToolShellComponent, SchemaFieldPanelComponent, CodeEditorComponent, FieldSelectComponent, VrCodegenPaneComponent],
+  imports: [MatCardModule, MatIconModule, ToolShellComponent, SchemaFieldPanelComponent, CodeEditorComponent, FieldSelectComponent, VrCodegenPaneComponent, VrDiagnosticsPanelComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './validation-rules.html',
   styleUrl: './validation-rules.scss',
@@ -386,6 +387,7 @@ export class ValidationRulesTool implements OnInit, AfterViewInit {
     ];
   });
   readonly diagSeverityFilter = signal<'all' | 'error' | 'warning'>('all');
+  readonly getRemapTargetFn = (diag: RuleDiagnostic): string => this.getRemapTargetForDiag(diag);
   readonly diagSeverityCounts = computed(() => {
     const list = this.diagnostics();
     return {
