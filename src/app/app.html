@@ -31,9 +31,9 @@
       <mat-icon>apps</mat-icon>
       <span>All Tools</span>
     </a>
-    <button type="button" class="cmd-trigger stack-pill-btn" [class.filtered]="stackPrefs.isFilteringTools() || stackPrefs.isFilteringDialects()" aria-haspopup="dialog" [attr.aria-label]="'Tech stack filter: ' + stackPrefs.activePresetShortLabel()" title="Filter tools &amp; SQL dialects by your tech stack" (click)="stackPrefs.openPicker()">
+    <button type="button" class="cmd-trigger stack-pill-btn" [class.filtered]="stackPrefs.isFilteringTools() || stackPrefs.isFilteringDialects()" [class.unset]="!stackPrefs.configured()" aria-haspopup="dialog" [attr.aria-label]="'Change tech stack preference: ' + stackPrefs.activePresetShortLabel()" title="Change your tech stack &amp; SQL dialect preferences" (click)="stackPrefs.openPicker()">
       <mat-icon>layers</mat-icon>
-      <span class="stack-pill-label">{{ stackPrefs.activePresetShortLabel() }}</span>
+      <span class="stack-pill-label">{{ stackPrefs.configured() ? 'Stack: ' + stackPrefs.activePresetShortLabel() : 'Choose Stack' }}</span>
     </button>
     <button type="button" class="cmd-trigger" aria-label="Quick jump to tool (Ctrl+K)" title="Quick jump to tool (Ctrl+K)" (click)="openCommandPalette()">
       <mat-icon>search</mat-icon>

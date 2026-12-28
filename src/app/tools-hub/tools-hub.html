@@ -7,7 +7,24 @@
             <mat-icon>lock</mat-icon>
             100% Client-Side · Zero Server Calls
           </span>
-          <span class="hub-badge count">{{ tools.length }} Tools · {{ groups.length }} Categories</span>
+          <span class="hub-badge count">
+            @if (stackPrefs.isFilteringTools()) {
+              {{ totalShown() }} of {{ tools.length }} Tools · {{ groups.length }} Categories
+            } @else {
+              {{ tools.length }} Tools · {{ groups.length }} Categories
+            }
+          </span>
+          @if (stackPrefs.configured()) {
+            <button
+              type="button"
+              class="hub-stack-edit-badge"
+              [class.filtered]="stackPrefs.isFilteringTools() || stackPrefs.isFilteringDialects()"
+              title="Change your tech stack, SQL dialects, and language preferences"
+              (click)="stackPrefs.openPicker()">
+              <mat-icon>layers</mat-icon>
+              <span>Stack: {{ stackPrefs.activePresetShortLabel() }} · Change</span>
+            </button>
+          }
         </div>
         <h1>Developer Toolbox</h1>
         <p>Fast browser-local utilities for JSON, Text, SQL, Auth/Crypto, APIs, DevOps configs &amp; Spring/Angular codegen.</p>

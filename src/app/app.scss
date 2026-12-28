@@ -221,6 +221,16 @@ $font: var(--dt-font);
   .theme-toggle:hover { background: var(--dt-accent-soft); mat-icon { transform: rotate(22deg) scale(1.1); } }
   .theme-toggle:active mat-icon { transform: rotate(-18deg) scale(0.9); }
 
+  .stack-pill-btn.filtered {
+    border-color: var(--dt-accent-border);
+    background: var(--dt-accent-soft);
+    color: var(--dt-accent-text);
+  }
+  .stack-pill-btn.unset {
+    border-style: dashed;
+    border-color: var(--dt-accent-border);
+  }
+
   @media (max-width: 900px) {
     padding: 0 14px;
     gap: 6px;

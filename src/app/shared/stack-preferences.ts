@@ -196,7 +196,7 @@ export const STACK_PRESETS: StackPresetMeta[] = [
   {
     id: 'all',
     label: 'All 80 Tools',
-    shortLabel: 'All Tools',
+    shortLabel: 'All Stacks',
     description: 'Show every tool, SQL dialect, language, and framework option.',
     stacks: [...ALL_STACK_IDS],
     sqlDialects: [...ALL_SQL_DIALECTS],
@@ -351,11 +351,14 @@ export class StackPreferencesService {
   readonly isFilteringFrameworks = computed(() => this.profile().frameworks.length < ALL_FRAMEWORK_TARGETS.length);
 
   readonly activePresetShortLabel = computed(() => {
+    if (!this.profile().configured) {
+      return 'Choose Stack';
+    }
     const p = this.profile().preset;
     if (p === 'custom') {
       return `${this.profile().stacks.length} stacks`;
     }
-    return STACK_PRESETS.find(m => m.id === p)?.shortLabel ?? 'All Tools';
+    return STACK_PRESETS.find(m => m.id === p)?.shortLabel ?? 'All Stacks';
   });
 
   private commit(next: StackProfile): void {
