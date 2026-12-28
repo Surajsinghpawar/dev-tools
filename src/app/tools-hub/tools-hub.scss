@@ -18,6 +18,11 @@
 .hub-clear-btn { width: 22px; height: 22px; padding: 0; border-radius: 50%; cursor: pointer; }
 .hub-resume-btn { align-self: flex-end; padding: 6px 13px; border-radius: 999px; background: var(--dt-primary-bg); color: var(--dt-primary-fg); font-size: 12px; font-weight: 600; @media (max-width: 760px) { align-self: flex-start; } }
 .hub-workflows { padding-top: 10px; border-top: 1px solid var(--dt-border); }
+.hub-stack-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--dt-accent-border); background: var(--dt-accent-soft); }
+.hub-stack-copy { display: flex; align-items: flex-start; gap: 8px; flex: 1 1 260px; color: var(--dt-text); mat-icon { color: var(--dt-accent-text); margin-top: 1px; flex-shrink: 0; } strong { display: block; font-size: var(--dt-font-sm); } span { display: block; font-size: var(--dt-font-xs); color: var(--dt-text-muted); } }
+.hub-stack-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.hub-workflow-pill.primary { background: var(--dt-primary-bg); border-color: transparent; color: var(--dt-primary-fg); &:hover { color: var(--dt-primary-fg); opacity: 0.92; } }
+.hub-stack-skip { border: 0; background: transparent; color: var(--dt-text-muted); font: inherit; font-size: var(--dt-font-xs); font-weight: 600; cursor: pointer; padding: 4px 8px; text-decoration: underline; }
 .hub-tier-switch { display: inline-flex; padding: 2px; border-radius: 999px; border: 1px solid var(--dt-border); background: var(--dt-surface-2); gap: 2px; }
 .hub-tier-btn { padding: 3px 10px; border: 0; border-radius: 999px; background: transparent; color: var(--dt-text-muted); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; &.active { background: var(--dt-accent-soft); color: var(--dt-accent-text); } }
 .hub-workflow-pill { padding: 4px 10px; border-radius: 9px; color: var(--dt-text); font-size: 12px; font-weight: 500; mat-icon { color: var(--dt-accent-text); } &:hover { border-color: var(--dt-accent-border); background: var(--dt-accent-soft); color: var(--dt-accent-text); } }

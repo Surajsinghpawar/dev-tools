@@ -4,6 +4,7 @@ import { shouldAutoLoadExample } from '../shared/app-preferences';
 import { EditorPanelComponent } from '../shared/editor-panel';
 import { readShareState, readToolDraft, saveToolDraft, ToolHandoffService } from '../shared/tool-handoff';
 import { ToolShellComponent } from '../shared/tool-shell';
+import { StackPreferencesService } from '../shared/stack-preferences';
 import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
 import {
   convertLinqSql,
@@ -36,11 +37,15 @@ import {
         </div>
 
         <div class="seg-group" role="radiogroup" aria-label="SQL dialect">
-          <button type="button" role="radio" [attr.aria-checked]="dialect() === 'tsql'" class="seg-btn" [class.active]="dialect() === 'tsql'" (click)="dialect.set('tsql')">SQL Server</button>
-          <button type="button" role="radio" [attr.aria-checked]="dialect() === 'postgres'" class="seg-btn" [class.active]="dialect() === 'postgres'" (click)="dialect.set('postgres')">PostgreSQL</button>
-          <button type="button" role="radio" [attr.aria-checked]="dialect() === 'mysql'" class="seg-btn" [class.active]="dialect() === 'mysql'" (click)="dialect.set('mysql')">MySQL</button>
-          <button type="button" role="radio" [attr.aria-checked]="dialect() === 'sqlite'" class="seg-btn" [class.active]="dialect() === 'sqlite'" (click)="dialect.set('sqlite')">SQLite</button>
+          @for (d of visibleDialects(); track d.id) {
+            <button type="button" role="radio" [attr.aria-checked]="dialect() === d.id" class="seg-btn" [class.active]="dialect() === d.id" (click)="dialect.set(d.id)">{{ d.label }}</button>
+          }
         </div>
+        @if (canExpandDialects()) {
+          <button type="button" class="dt-btn-ghost" (click)="showAllDialects.set(!showAllDialects())">
+            {{ showAllDialects() ? 'Stack only' : '+ All (4)' }}
+          </button>
+        }
       </ng-container>
 
       <div class="io-row">
@@ -90,8 +95,25 @@ import {
 })
 export class LinqSqlTool implements OnInit {
   private readonly handoff = inject(ToolHandoffService);
+  private readonly stackPrefs = inject(StackPreferencesService);
+  readonly allDialects: ReadonlyArray<{ id: LinqSqlDialect; label: string }> = [
+    { id: 'tsql', label: 'SQL Server' },
+    { id: 'postgres', label: 'PostgreSQL' },
+    { id: 'mysql', label: 'MySQL' },
+    { id: 'sqlite', label: 'SQLite' },
+  ];
+  readonly showAllDialects = signal(false);
   readonly direction = signal<LinqSqlDirection>('linq-to-sql');
-  readonly dialect = signal<LinqSqlDialect>('tsql');
+  readonly dialect = signal<LinqSqlDialect>(this.stackPrefs.pickAllowedDialect('tsql', ['tsql', 'postgres', 'mysql', 'sqlite']));
+  readonly visibleDialects = computed(() => {
+    if (this.showAllDialects()) return this.allDialects;
+    const allowed = this.allDialects.filter(d => this.stackPrefs.isDialectAllowed(d.id) || d.id === this.dialect());
+    return allowed.length > 0 ? allowed : this.allDialects;
+  });
+  readonly canExpandDialects = computed(() =>
+    this.stackPrefs.optionFilterMode() === 'soft' &&
+    this.allDialects.some(d => !this.stackPrefs.isDialectAllowed(d.id))
+  );
   readonly input = signal('');
   readonly res = computed(() => convertLinqSql(this.input(), this.direction(), this.dialect()));
 

@@ -20,12 +20,17 @@
 
   <ng-container toolOptions>
     <div class="seg-group" role="radiogroup" aria-label="Database engine">
-      @for (p of providers; track p.value) {
+      @for (p of visibleProviders(); track p.value) {
         <button type="button" role="radio" [attr.aria-checked]="config().provider === p.value" class="seg-btn" [class.active]="config().provider === p.value" (click)="setProvider(p.value)">
           {{ p.label }}
         </button>
       }
     </div>
+    @if (canToggleAllProviders()) {
+      <button type="button" class="dt-btn-ghost" (click)="showAllProviders.set(!showAllProviders())">
+        {{ showAllProviders() ? 'Stack only' : '+ All (' + providers.length + ')' }}
+      </button>
+    }
 
     <label class="dt-toggle" title="Mask password inside generated connection strings and share links">
       <input type="checkbox" [checked]="maskOutputs()" (change)="toggleMaskOutputs()" />

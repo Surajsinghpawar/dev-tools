@@ -244,6 +244,7 @@ $font: var(--dt-font);
     gap: 4px;
     .top-hub-link,
     .help-toggle,
+    .stack-pill-label,
     .top-toggle-btn:not(.theme-toggle),
     .theme-toggle .toggle-text { display: none; }
     .theme-toggle {

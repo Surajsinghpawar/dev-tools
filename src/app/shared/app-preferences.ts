@@ -319,6 +319,7 @@ export interface WorkspaceSettingsBundle {
   sidebarCollapsed?: boolean;
   sidebarCompact?: boolean;
   expandedGroups?: Record<string, boolean>;
+  stackProfile?: unknown;
   drafts?: Record<string, string>;
 }
 
@@ -350,6 +351,13 @@ export function exportWorkspaceSettingsBundle(
     sidebarCollapsed: storage?.getItem('dev-tools-sidebar-collapsed') === 'true',
     sidebarCompact: storage?.getItem('dev-tools-sidebar-compact') === 'true',
   };
+
+  try {
+    const rawStack = storage?.getItem('dev-tools-stack-profile');
+    if (rawStack) bundle.stackProfile = JSON.parse(rawStack);
+  } catch {
+    // Ignore malformed stack profile.
+  }
 
   try {
     const rawSec = storage?.getItem('dev-tools-sections-v2');
@@ -406,6 +414,9 @@ export function importWorkspaceSettingsBundle(
     }
     if (typeof parsed.sidebarCollapsed === 'boolean') storage.setItem('dev-tools-sidebar-collapsed', String(parsed.sidebarCollapsed));
     if (typeof parsed.sidebarCompact === 'boolean') storage.setItem('dev-tools-sidebar-compact', String(parsed.sidebarCompact));
+    if (parsed.stackProfile && typeof parsed.stackProfile === 'object' && !Array.isArray(parsed.stackProfile)) {
+      storage.setItem('dev-tools-stack-profile', JSON.stringify(parsed.stackProfile));
+    }
     if (parsed.defaultIndent === 2 || parsed.defaultIndent === 4) storage.setItem(DEFAULT_INDENT_STORAGE_KEY, String(parsed.defaultIndent));
     if (parsed.defaultLineEnding === '\r\n' || parsed.defaultLineEnding === '\n') storage.setItem(DEFAULT_EOL_STORAGE_KEY, parsed.defaultLineEnding === '\r\n' ? 'crlf' : 'lf');
     if (parsed.expandedGroups && typeof parsed.expandedGroups === 'object') {

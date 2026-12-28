@@ -4,6 +4,7 @@ import { shouldAutoLoadExample } from '../shared/app-preferences';
 import { EditorPanelComponent } from '../shared/editor-panel';
 import { readShareState, readToolDraft, saveToolDraft, ToolHandoffService } from '../shared/tool-handoff';
 import { ToolShellComponent } from '../shared/tool-shell';
+import { StackPreferencesService } from '../shared/stack-preferences';
 import { lintMigrationSql, MigrationDialect, SAMPLE_MIGRATION_SQL } from './migration-lint.util';
 
 @Component({
@@ -21,10 +22,15 @@ import { lintMigrationSql, MigrationDialect, SAMPLE_MIGRATION_SQL } from './migr
 
       <ng-container toolOptions>
         <div class="seg-group" role="radiogroup" aria-label="Target SQL engine">
-          @for (d of dialects; track d.id) {
+          @for (d of visibleDialects(); track d.id) {
             <button type="button" role="radio" [attr.aria-checked]="dialect() === d.id" class="seg-btn" [class.active]="dialect() === d.id" (click)="dialect.set(d.id)">{{ d.label }}</button>
           }
         </div>
+        @if (canExpandDialects()) {
+          <button type="button" class="dt-btn-ghost" (click)="showAllDialects.set(!showAllDialects())">
+            {{ showAllDialects() ? 'Stack only' : '+ All (' + dialects.length + ')' }}
+          </button>
+        }
         <span style="margin-left:auto; font-weight:700; font-size:var(--dt-font-xs);" [style.color]="report().grade === 'SAFE' ? 'var(--dt-success)' : report().grade === 'CAUTION' ? 'var(--dt-warning)' : 'var(--dt-error)'">
           Score {{ report().score }}/100 · {{ report().grade }}
         </span>
@@ -89,6 +95,8 @@ import { lintMigrationSql, MigrationDialect, SAMPLE_MIGRATION_SQL } from './migr
 })
 export class MigrationLintTool implements OnInit {
   private readonly handoff = inject(ToolHandoffService);
+  private readonly stackPrefs = inject(StackPreferencesService);
+  readonly showAllDialects = signal(false);
   readonly dialects: Array<{ id: MigrationDialect; label: string }> = [
     { id: 'postgres', label: 'PostgreSQL' },
     { id: 'tsql', label: 'SQL Server' },
@@ -96,7 +104,16 @@ export class MigrationLintTool implements OnInit {
     { id: 'oracle', label: 'Oracle' },
     { id: 'sqlite', label: 'SQLite' },
   ];
-  readonly dialect = signal<MigrationDialect>('postgres');
+  readonly dialect = signal<MigrationDialect>(this.stackPrefs.pickAllowedDialect('postgres', ['postgres', 'tsql', 'mysql', 'oracle', 'sqlite']));
+  readonly visibleDialects = computed(() => {
+    if (this.showAllDialects()) return this.dialects;
+    const allowed = this.dialects.filter(d => this.stackPrefs.isDialectAllowed(d.id) || d.id === this.dialect());
+    return allowed.length > 0 ? allowed : this.dialects;
+  });
+  readonly canExpandDialects = computed(() =>
+    this.stackPrefs.optionFilterMode() === 'soft' &&
+    this.dialects.some(d => !this.stackPrefs.isDialectAllowed(d.id))
+  );
   readonly sql = signal('');
   readonly report = computed(() => lintMigrationSql(this.sql(), this.dialect()));
 

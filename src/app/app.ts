@@ -23,6 +23,8 @@ import { FavoritesService, normalizeToolPath } from './shared/favorites';
 import { ToolActionsService } from './shared/tool-actions.service';
 import { openToolNavContextMenu } from './shared/tool-context-menu';
 import { SidecarBridgeService } from './shared/sidecar-bridge.service';
+import { StackPickerComponent } from './shared/stack-picker/stack-picker';
+import { StackPreferencesService } from './shared/stack-preferences';
 import {
   getFuzzyHighlightSegments,
   HighlightSegment,
@@ -45,6 +47,7 @@ import { isValidSidecarMessage, SIDECAR_CHANNEL, SidecarHostId } from './shared/
     RouterLinkActive,
     RouteContentComponent,
     MatIconModule,
+    StackPickerComponent,
   ],
   templateUrl: './app.html',
   styleUrl: './app.scss'
@@ -91,6 +94,7 @@ export class App implements OnInit {
   );
   readonly copyToast = signal<{ id: number; meta: string; leaving: boolean } | null>(null);
   readonly prefs = inject(AppPreferencesService);
+  readonly stackPrefs = inject(StackPreferencesService);
   readonly toolActions = inject(ToolActionsService);
   readonly recentPaths = this.prefs.recentPaths;
   readonly pinnedPaths = this.prefs.pinnedPaths;
@@ -357,18 +361,21 @@ export class App implements OnInit {
       const scoreFn = this.scoreFuzzyFn();
       const matchedTools = (full && scoreFn
         ? full
-            .map(t => ({ tool: t, score: scoreFn(t, q) }))
+            .map(t => ({ tool: t, score: scoreFn(t, q), inStack: this.stackPrefs.isToolVisible(t.stacks) }))
             .filter(x => x.score > 0)
-            .sort((a, b) => b.score - a.score)
-            .map(x => x.tool)
-        : tabs.filter(t => t.label.toLowerCase().includes(q) || t.path.toLowerCase().includes(q) || t.category.toLowerCase().includes(q))
-      ).map(tool => ({
+            .sort((a, b) => (Number(b.inStack) - Number(a.inStack)) || (b.score - a.score))
+            .map(x => ({ tool: x.tool, inStack: x.inStack }))
+        : tabs
+            .filter(t => t.label.toLowerCase().includes(q) || t.path.toLowerCase().includes(q) || t.category.toLowerCase().includes(q))
+            .map(tool => ({ tool, inStack: this.stackPrefs.isToolVisible(tool.stacks) }))
+            .sort((a, b) => Number(b.inStack) - Number(a.inStack))
+      ).map(({ tool, inStack }) => ({
           kind: 'tool' as const,
           section: 'All Tools',
           key: tool.path,
           ...tool,
           segments: hl(tool.label),
-          badge: tool.category,
+          badge: inStack ? tool.category : `${tool.category} · Outside stack`,
           shortcut: undefined,
           disabled: false,
           run: undefined,
@@ -388,8 +395,11 @@ export class App implements OnInit {
     const favsOnly = this.favoritesOnly() && this.favoritePaths().length > 0;
     const favSet = favsOnly ? new Set(this.favoritePaths()) : null;
     const hiddenSet = new Set(this.hiddenPaths());
-    const essentialOnly = this.prefs.experienceMode() === 'essential';
     const pinnedList = this.pinnedPaths();
+    const pinnedSet = new Set(pinnedList);
+    const favAlwaysSet = new Set(this.favoritePaths());
+    const filteringStacks = this.stackPrefs.isFilteringTools();
+    const essentialOnly = !filteringStacks && this.prefs.experienceMode() === 'essential';
     const pinRank = new Map(pinnedList.map((p, idx) => [p, idx]));
     const query = this.toolQuery().trim().toLowerCase();
     const fullByPath = query && this.fullCatalog()
@@ -403,6 +413,9 @@ export class App implements OnInit {
             if (tab.group !== group.id) return false;
             if (!query && !favsOnly && hiddenSet.has(tab.path)) return false;
             if (!query && !favsOnly && essentialOnly && !isEssentialTool(tab.path)) return false;
+            if (!query && !favsOnly && filteringStacks && !pinnedSet.has(tab.path) && !favAlwaysSet.has(tab.path) && !this.stackPrefs.isToolVisible(tab.stacks)) {
+              return false;
+            }
             if (favSet && !favSet.has(tab.path)) return false;
             if (!query) return true;
             if (tab.label.toLowerCase().includes(query) || tab.path.toLowerCase().includes(query)) return true;
@@ -419,7 +432,7 @@ export class App implements OnInit {
           });
         return { ...group, items };
       })
-      .filter(sec => (!query && !favsOnly && !essentialOnly) || sec.items.length > 0);
+      .filter(sec => (!query && !favsOnly && !essentialOnly && !filteringStacks) || sec.items.length > 0);
   });
 
   readonly totalMatchingTools = computed(() =>
@@ -746,6 +759,7 @@ export class App implements OnInit {
       try {
         const res = importWorkspaceSettingsBundle(String(reader.result ?? ''));
         this.prefs.reloadFromStorage();
+        this.stackPrefs.reloadFromStorage();
         this.favoritesService.reload();
         if (res.bundle.theme === 'light' || res.bundle.theme === 'dark') {
           this.setTheme(res.bundle.theme === 'dark', false);

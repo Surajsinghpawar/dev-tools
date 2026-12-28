@@ -3,6 +3,7 @@ import { Router, RouterLink } from '@angular/router';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { AppPreferencesService } from '../shared/app-preferences';
+import { StackPreferencesService } from '../shared/stack-preferences';
 import { copyToClipboard } from '../shared/clipboard';
 import { ContextMenuService } from '../shared/context-menu.service';
 import { FavoritesService } from '../shared/favorites';
@@ -77,6 +78,7 @@ const FEATURED_WORKFLOWS: WorkflowShortcut[] = [
 export class ToolsHubComponent {
   private readonly favoritesService = inject(FavoritesService);
   private readonly prefs = inject(AppPreferencesService);
+  readonly stackPrefs = inject(StackPreferencesService);
   private readonly router = inject(Router);
   private readonly ctxMenu = inject(ContextMenuService);
   private readonly toolActions = inject(ToolActionsService);
@@ -178,11 +180,14 @@ export class ToolsHubComponent {
     const sel = this.selectedGroup();
     const favSet = new Set(this.favoritePaths());
     const hiddenSet = new Set(this.hiddenPaths());
+    const pinnedSet = new Set(this.pinnedPaths());
+    const filteringStacks = this.stackPrefs.isFilteringTools();
     const pinRank = new Map(this.pinnedPaths().map((p, idx) => [p, idx]));
 
     const matches = (t: ToolCatalogEntry) => {
       if (!q && sel !== 'starred' && hiddenSet.has(t.path)) return false;
-      if (!q && sel !== 'starred' && this.experienceMode() === 'essential' && !isEssentialTool(t.path)) return false;
+      if (!q && sel !== 'starred' && !filteringStacks && this.experienceMode() === 'essential' && !isEssentialTool(t.path)) return false;
+      if (!q && sel !== 'starred' && filteringStacks && !pinnedSet.has(t.path) && !favSet.has(t.path) && !this.stackPrefs.isToolVisible(t.stacks)) return false;
       if (sel === 'starred' && !favSet.has(t.path)) return false;
       if (sel !== 'all' && sel !== 'starred' && t.group !== sel) return false;
       if (!q) return true;

@@ -1,6 +1,7 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { CodeEditorComponent } from '../shared/code-editor';
+import { StackPreferencesService } from '../shared/stack-preferences';
 import type { SqlRuleDialect, SqlScriptMode } from './validation-rules-export-sql.util';
 
 export type VrServerTarget = 'typescript' | 'csharp' | 'spec' | 'zod' | 'yup' | 'json-schema';
@@ -16,10 +17,15 @@ export type VrCsharpStyle = 'validatable' | 'fluent';
       <div class="vr-codegen-pane">
         <div class="vr-codegen-bar">
           <div class="seg-group" role="radiogroup" aria-label="SQL dialect">
-            <button type="button" role="radio" [attr.aria-checked]="sqlDialect() === 'sqlserver'" class="seg-btn" [class.active]="sqlDialect() === 'sqlserver'" (click)="sqlDialectChange.emit('sqlserver')">SQL Server</button>
-            <button type="button" role="radio" [attr.aria-checked]="sqlDialect() === 'postgresql'" class="seg-btn" [class.active]="sqlDialect() === 'postgresql'" (click)="sqlDialectChange.emit('postgresql')">PostgreSQL</button>
-            <button type="button" role="radio" [attr.aria-checked]="sqlDialect() === 'mysql'" class="seg-btn" [class.active]="sqlDialect() === 'mysql'" (click)="sqlDialectChange.emit('mysql')">MySQL</button>
+            @for (d of visibleSqlDialects(); track d.id) {
+              <button type="button" role="radio" [attr.aria-checked]="sqlDialect() === d.id" class="seg-btn" [class.active]="sqlDialect() === d.id" (click)="sqlDialectChange.emit(d.id)">{{ d.label }}</button>
+            }
           </div>
+          @if (canExpandSqlDialects()) {
+            <button type="button" class="dt-btn-ghost" (click)="showAllSqlDialects.set(!showAllSqlDialects())">
+              {{ showAllSqlDialects() ? 'Stack only' : '+ All (3)' }}
+            </button>
+          }
 
           <div class="seg-group" role="radiogroup" aria-label="SQL script scope">
             <button type="button" role="radio" [attr.aria-checked]="sqlMode() === 'full'" class="seg-btn" [class.active]="sqlMode() === 'full'" (click)="sqlModeChange.emit('full')">DDL + Upsert</button>
@@ -142,6 +148,15 @@ export type VrCsharpStyle = 'validatable' | 'fluent';
   `,
 })
 export class VrCodegenPaneComponent {
+  private readonly stackPrefs = inject(StackPreferencesService);
+
+  readonly sqlDialectsAll: ReadonlyArray<{ id: SqlRuleDialect; label: string }> = [
+    { id: 'sqlserver', label: 'SQL Server' },
+    { id: 'postgresql', label: 'PostgreSQL' },
+    { id: 'mysql', label: 'MySQL' },
+  ];
+  readonly showAllSqlDialects = signal(false);
+
   readonly mode = input.required<'sql' | 'angular' | 'server'>();
   readonly code = input('');
   readonly pending = input(false);
@@ -152,6 +167,19 @@ export class VrCodegenPaneComponent {
   readonly includePreset = input(true);
   readonly serverTarget = input<VrServerTarget>('typescript');
   readonly csharpStyle = input<VrCsharpStyle>('validatable');
+
+  readonly visibleSqlDialects = computed(() => {
+    if (this.showAllSqlDialects()) return this.sqlDialectsAll;
+    const allowed = this.sqlDialectsAll.filter(
+      d => this.stackPrefs.isDialectAllowed(d.id) || d.id === this.sqlDialect()
+    );
+    return allowed.length > 0 ? allowed : this.sqlDialectsAll;
+  });
+
+  readonly canExpandSqlDialects = computed(() =>
+    this.stackPrefs.optionFilterMode() === 'soft' &&
+    this.sqlDialectsAll.some(d => !this.stackPrefs.isDialectAllowed(d.id))
+  );
 
   readonly sqlDialectChange = output<SqlRuleDialect>();
   readonly sqlModeChange = output<SqlScriptMode>();

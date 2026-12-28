@@ -62,6 +62,25 @@
       </div>
     }
 
+    @if (!stackPrefs.configured() && !query().trim()) {
+      <div class="hub-stack-banner" role="region" aria-label="Personalize your tech stack">
+        <div class="hub-stack-copy">
+          <mat-icon>layers</mat-icon>
+          <div>
+            <strong>Personalize your workspace</strong>
+            <span>Focus on your tech stack and hide unused SQL dialects — changeable anytime from the top bar.</span>
+          </div>
+        </div>
+        <div class="hub-stack-actions">
+          <button type="button" class="hub-workflow-pill primary" (click)="stackPrefs.applyPreset('angular-dotnet-sql')">Angular + .NET + SQL Server</button>
+          <button type="button" class="hub-workflow-pill" (click)="stackPrefs.applyPreset('java-spring-postgres')">Java + Spring + PG</button>
+          <button type="button" class="hub-workflow-pill" (click)="stackPrefs.applyPreset('essentials')">Everyday Essentials</button>
+          <button type="button" class="hub-workflow-pill" (click)="stackPrefs.openPicker()">Customize…</button>
+          <button type="button" class="hub-stack-skip" (click)="stackPrefs.skipSetup()">Show all {{ tools.length }}</button>
+        </div>
+      </div>
+    }
+
     @if (!query().trim() && selectedGroup() === 'all') {
       <div class="hub-workflows" aria-label="Popular developer workflows">
         <div class="hub-tier-switch" role="tablist" aria-label="Quick start audience">

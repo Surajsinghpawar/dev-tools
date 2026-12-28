@@ -31,6 +31,10 @@
       <mat-icon>apps</mat-icon>
       <span>All Tools</span>
     </a>
+    <button type="button" class="cmd-trigger stack-pill-btn" [class.filtered]="stackPrefs.isFilteringTools() || stackPrefs.isFilteringDialects()" aria-haspopup="dialog" [attr.aria-label]="'Tech stack filter: ' + stackPrefs.activePresetShortLabel()" title="Filter tools &amp; SQL dialects by your tech stack" (click)="stackPrefs.openPicker()">
+      <mat-icon>layers</mat-icon>
+      <span class="stack-pill-label">{{ stackPrefs.activePresetShortLabel() }}</span>
+    </button>
     <button type="button" class="cmd-trigger" aria-label="Quick jump to tool (Ctrl+K)" title="Quick jump to tool (Ctrl+K)" (click)="openCommandPalette()">
       <mat-icon>search</mat-icon>
       <span>Quick Jump</span>
@@ -153,6 +157,14 @@
               <button type="button" role="radio" [attr.aria-checked]="prefs.defaultLineEnding() === '\n'" [class.active]="prefs.defaultLineEnding() === '\n'" (click)="setDefaultLineEnding('\n')">LF (\n)</button>
               <button type="button" role="radio" [attr.aria-checked]="prefs.defaultLineEnding() === '\r\n'" [class.active]="prefs.defaultLineEnding() === '\r\n'" (click)="setDefaultLineEnding('\r\n')">CRLF</button>
             </div>
+          </div>
+
+          <div class="prefs-section">
+            <span class="prefs-label">Tech Stack &amp; SQL Dialects</span>
+            <button type="button" class="prefs-clear-btn" (click)="closePrefsMenu(); stackPrefs.openPicker()">
+              <mat-icon>layers</mat-icon>
+              <span>{{ stackPrefs.activePresetShortLabel() }} · Customize…</span>
+            </button>
           </div>
 
           <div class="prefs-section">
@@ -584,4 +596,10 @@
       <main class="outlet" aria-busy="true"></main>
     }
   </div>
+
+  @defer (when stackPrefs.pickerOpen()) {
+    @if (stackPrefs.pickerOpen()) {
+      <app-stack-picker (closePicker)="stackPrefs.closePicker()" />
+    }
+  }
 </div>

@@ -6,11 +6,11 @@
   </div>
 
   <ng-container toolOptions>
-    <app-sql-dialect-selector label="From" ariaLabel="Source SQL dialect" [dialect]="fromDialect()" (dialectChange)="setFrom($event)" />
+    <app-sql-dialect-selector label="From" ariaLabel="Source SQL dialect" [requireMultiple]="true" [dialect]="fromDialect()" (dialectChange)="setFrom($event)" />
 
     <span class="arrow-sep" aria-hidden="true">→</span>
 
-    <app-sql-dialect-selector label="To" ariaLabel="Target SQL dialect" [dialect]="toDialect()" (dialectChange)="setTo($event)" />
+    <app-sql-dialect-selector label="To" ariaLabel="Target SQL dialect" [requireMultiple]="true" [dialect]="toDialect()" (dialectChange)="setTo($event)" />
 
     <label class="dt-toggle">
       <input type="checkbox" [checked]="formatOutput()" (change)="toggleFormat()" />

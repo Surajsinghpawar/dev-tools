@@ -1,16 +1,21 @@
 import { computed, Injectable, signal } from '@angular/core';
 import { getSafeStorage } from '../shared/clipboard';
+import { readStackProfile } from '../shared/stack-preferences';
 import { normalizeSqlDialect, SQL_DIALECT_MAP, SqlDialect, SqlDialectMeta } from './sql-dialect.registry';
 
 const SQL_DIALECT_STORAGE_KEY = 'dev-tools-sql-dialect';
 
 function readStoredSqlDialect(): SqlDialect {
   try {
-    const raw = getSafeStorage()?.getItem(SQL_DIALECT_STORAGE_KEY);
-    return raw ? normalizeSqlDialect(raw) : 'tsql';
+    const storage = getSafeStorage();
+    const raw = storage?.getItem(SQL_DIALECT_STORAGE_KEY);
+    if (raw) return normalizeSqlDialect(raw);
+    const stack = readStackProfile(storage);
+    if (stack.sqlDialects.length > 0) return stack.sqlDialects[0];
   } catch {
-    return 'tsql';
+    // Ignore storage read errors.
   }
+  return 'tsql';
 }
 
 @Injectable({ providedIn: 'root' })

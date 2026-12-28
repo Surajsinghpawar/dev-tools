@@ -6,6 +6,7 @@ import { copyToClipboard } from '../../shared/clipboard';
 import { OutputActionsComponent } from '../../shared/output-actions';
 import { buildShareUrl, HandoffTarget, readShareState, ToolHandoffService } from '../../shared/tool-handoff';
 import { ToolShellComponent } from '../../shared/tool-shell';
+import { StackPreferencesService } from '../../shared/stack-preferences';
 import {
   CONN_DOTNET_PROVIDERS,
   ConnConfig,
@@ -27,6 +28,8 @@ import {
 })
 export class SqlConnectionBuilder implements OnInit {
   private readonly handoff = inject(ToolHandoffService);
+  readonly stackPrefs = inject(StackPreferencesService);
+  readonly showAllProviders = signal(false);
 
   readonly config = signal<ConnConfig>(defaultConnConfig('sqlserver'));
   readonly showPassword = signal(false);
@@ -65,6 +68,17 @@ export class SqlConnectionBuilder implements OnInit {
     { value: 'mongodb',   label: 'MongoDB' },
     { value: 'redis',     label: 'Redis' },
   ];
+
+  readonly visibleProviders = computed(() => {
+    const allowed = this.providers.filter(p => this.stackPrefs.isDialectAllowed(p.value) || p.value === this.config().provider);
+    if (this.showAllProviders() || allowed.length === 0) return this.providers;
+    return allowed;
+  });
+
+  readonly canToggleAllProviders = computed(() =>
+    this.stackPrefs.optionFilterMode() === 'soft' &&
+    this.providers.some(p => !this.stackPrefs.isDialectAllowed(p.value))
+  );
 
   readonly dotnetProvider = computed(() => CONN_DOTNET_PROVIDERS[this.config().provider]);
 
