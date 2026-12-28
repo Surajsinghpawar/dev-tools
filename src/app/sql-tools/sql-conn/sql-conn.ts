@@ -30,7 +30,7 @@ export class SqlConnectionBuilder implements OnInit {
 
   readonly config = signal<ConnConfig>(defaultConnConfig('sqlserver'));
   readonly showPassword = signal(false);
-  readonly maskOutputs = signal(false);
+  readonly maskOutputs = signal(true);
   readonly parseInput = signal('');
   readonly parseStatus = signal('');
   readonly copiedId = signal('');

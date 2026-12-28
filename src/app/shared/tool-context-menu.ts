@@ -1,14 +1,14 @@
 import { Router } from '@angular/router';
 import { copyToClipboard } from './clipboard';
 import { ContextMenuItem, ContextMenuService } from './context-menu.service';
-import { ToolCatalogEntry } from './tool-catalog';
+import type { ToolNavEntry } from './tool-catalog-nav';
 import { HandoffTarget, ToolHandoffService } from './tool-handoff';
 
 export interface ToolNavContextMenuParams {
   event: MouseEvent;
   ctxMenu: ContextMenuService;
   router: Router;
-  tool: Pick<ToolCatalogEntry, 'label' | 'path' | 'icon'>;
+  tool: Pick<ToolNavEntry, 'label' | 'path' | 'icon'>;
   isFavorite: boolean;
   onToggleFavorite: () => void;
   isPinned?: boolean;

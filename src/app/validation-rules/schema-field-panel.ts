@@ -5,7 +5,7 @@ import {
   formatFieldLabel,
   RuleFieldDef,
   RuleFieldType,
-} from '../validation-rules/validation-rules.util';
+} from './validation-rules.util';
 
 @Component({
   selector: 'app-schema-field-panel',

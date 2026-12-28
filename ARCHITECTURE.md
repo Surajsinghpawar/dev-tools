@@ -2,7 +2,7 @@
 
 Everything in Dev Tools runs **100% client-side in the browser** using Angular 22 standalone components, signals, `OnPush` change detection, and Web Workers for large payloads. User inputs never leave the browser.
 
-> **Tool Lookup:** See [TOOLS.md](./TOOLS.md) for the complete living index of all 76 tools (features, files, entry points, storage keys, and known bugs). Update `TOOLS.md` whenever you modify a tool.
+> **Tool Lookup:** See [TOOLS.md](./TOOLS.md) for the complete living index of all 80 tools (features, files, entry points, storage keys, and known bugs). Update `TOOLS.md` whenever you modify a tool.
 
 ## Repository Structure
 
@@ -57,6 +57,6 @@ Adding a new client-side tool takes 5 small steps:
 
 ## Conventions
 
-- **Styling & Overlays**: Component styles must stay under the `angular.json` budget (`6kB` warning / `12kB` error). Global overlays (`app-ctx-menu`, modals) mount in `src/styles.scss` or directly on `document.body` so ancestor transforms/backdrop filters on routed views never shift `position: fixed` placement.
+- **Styling & Overlays**: Component styles must stay under the `angular.json` budget (`40kB` warning / `44kB` error), and the initial bundle under `600kB` warning / `1MB` error. Global overlays (`app-ctx-menu`, modals) mount in `src/styles.scss` or directly on `document.body` so ancestor transforms/backdrop filters on routed views never shift `position: fixed` placement.
 - **Privacy & Offline PWA**: Never send user payloads to external endpoints. Share state belongs strictly in URL `#fragment` parameters (`#/<tool>?s=...` or `#/<tool>?z=...`). Bump `CACHE_NAME` in [public/sw.js](public/sw.js) when changing cached app shell assets.
 - **Verification**: Run `npx tsc -p tsconfig.app.json --noEmit`, `npx ng test --watch=false`, and `npx ng build --configuration production --base-href /dev-tools/`.

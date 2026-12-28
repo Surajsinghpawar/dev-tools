@@ -11,6 +11,31 @@ $font: var(--dt-font);
   font-family: $font;
 }
 
+.dt-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, color 0.15s ease;
+
+  &:hover {
+    background: var(--dt-accent-soft);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--dt-accent);
+    outline-offset: 1px;
+  }
+}
+
 .shell {
   height: 100vh;
   height: 100dvh;
@@ -207,7 +232,7 @@ $font: var(--dt-font);
   @media (max-width: 760px) {
     padding: 0 10px;
     gap: 4px;
-    button[mat-icon-button],
+    .dt-icon-btn,
     .brand-home,
     .top-toggle-btn,
     .cmd-trigger { min-width: var(--dt-touch-min); min-height: var(--dt-touch-min); }

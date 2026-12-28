@@ -29,7 +29,7 @@ import {
   zoomCanvasAtPoint,
 } from '../schema-designer/canvas-viewport.util';
 import { DesignerHistory } from '../schema-designer/history.util';
-import { SchemaFieldPanelComponent } from '../schema-designer/schema-field-panel';
+import { SchemaFieldPanelComponent } from './schema-field-panel';
 import { copyToClipboard } from '../shared/clipboard';
 import { CodeEditorComponent } from '../shared/code-editor';
 import { ContextMenuItem, ContextMenuService } from '../shared/context-menu.service';
@@ -100,6 +100,7 @@ import {
   ValidationRuleDocument,
 } from './validation-rules.util';
 import { FieldSelectComponent } from './field-select';
+import { VrCodegenPaneComponent } from './vr-codegen-pane';
 
 interface RenderedRuleWire {
   id: string;
@@ -128,7 +129,7 @@ const MAX_RULE_PRIORITY = 9999;
 @Component({
   selector: 'app-validation-rules',
   standalone: true,
-  imports: [MatCardModule, MatIconModule, ToolShellComponent, SchemaFieldPanelComponent, CodeEditorComponent, FieldSelectComponent],
+  imports: [MatCardModule, MatIconModule, ToolShellComponent, SchemaFieldPanelComponent, CodeEditorComponent, FieldSelectComponent, VrCodegenPaneComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './validation-rules.html',
   styleUrl: './validation-rules.scss',

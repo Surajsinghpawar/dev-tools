@@ -1,6 +1,6 @@
 import { Injectable, signal } from '@angular/core';
 import { getSafeStorage } from './clipboard';
-import { TOOL_CATALOG } from './tool-catalog';
+import { TOOL_NAV_ITEMS } from './tool-catalog-nav';
 
 export const FAVORITES_STORAGE_KEY = 'dev-tools-favorites';
 
@@ -79,7 +79,7 @@ function getDefaultStorage(): StorageLike | null {
   return getSafeStorage();
 }
 
-const VALID_TOOL_PATHS = new Set(TOOL_CATALOG.map(t => t.path));
+const VALID_TOOL_PATHS = new Set(TOOL_NAV_ITEMS.map(t => t.path));
 
 /** Shared reactive favorites store synchronized between sidebar, top bar, and directory hub. */
 @Injectable({ providedIn: 'root' })

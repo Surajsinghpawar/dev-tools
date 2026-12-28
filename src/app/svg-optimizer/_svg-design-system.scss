@@ -124,8 +124,7 @@
     grid-template-columns: minmax(0, 1fr);
   }
   .svg-ds-shell button,
-  .svg-ds-shell input,
-  app-css-studio input[type='color'] {
+  .svg-ds-shell input {
     min-height: var(--dt-touch-min);
     min-width: var(--dt-touch-min);
   }
