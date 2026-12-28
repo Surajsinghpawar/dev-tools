@@ -50,7 +50,12 @@ describe('General User Experience Improvements', () => {
 
     // Does NOT hijack route immediately
     expect(navSpy).not.toHaveBeenCalled();
-    const toast = fixture.nativeElement.querySelector('.paste-detect-toast') as HTMLElement;
+    const toast = await vi.waitFor(() => {
+      fixture.detectChanges();
+      const el = fixture.nativeElement.querySelector('.paste-detect-toast') as HTMLElement | null;
+      if (!el) throw new Error('Waiting for lazy payload-detect toast');
+      return el;
+    });
     expect(toast).toBeTruthy();
     expect(toast.textContent).toContain('Looks like JSON');
     expect(toast.textContent).toContain('Open in Key Converter');

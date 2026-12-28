@@ -182,7 +182,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
     icon: 'swap_vert',
     summary: 'Convert Kubernetes/Docker/CI YAML configs to JSON or serialize JSON back into clean 2-space YAML.',
     howToUse: [
-      'Choose YAML → JSON or JSON → YAML (or click Example to test right away).',
+      'Choose YAML → JSON or JSON → YAML (or click Load Sample to test right away).',
       'Use Swap to feed the converted output straight back into the input for round-trip checks.'
     ],
     formats: ['Nested Mappings', 'Lists & Flow []/{}', 'Block Scalars (| / >)', 'Safe Key Quoting'],
@@ -394,7 +394,7 @@ export const TOOL_GUIDES: Record<string, ToolGuideInfo> = {
     summary: 'Beautify or minify SQL (SQL Server default, PostgreSQL, MySQL, SQLite) with syntax highlighting and comment safety.',
     howToUse: [
       'Pick your SQL dialect (defaults to SQL Server), Beautify/Minify mode, keyword case, and indentation.',
-      'Paste SQL (or click Example) on the left to inspect and copy formatted syntax-highlighted SQL.'
+      'Paste SQL (or click Load Sample) on the left to inspect and copy formatted syntax-highlighted SQL.'
     ],
     formats: ['SQL Server (Default)', 'PostgreSQL', 'MySQL', 'SQLite', 'CTEs & DDL'],
     tip: 'Minify automatically strips "--" line comments before collapsing whitespace so remaining clauses never get commented out.'

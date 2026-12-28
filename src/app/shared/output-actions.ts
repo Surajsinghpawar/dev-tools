@@ -147,17 +147,7 @@ export class OutputActionsComponent {
   });
 
   readonly hasPayload = computed(() => Boolean(this.payload()));
-  readonly hasSharePayload = computed(() => {
-    const state = this.shareState();
-    if (state !== null && state !== undefined) {
-      if (typeof state === 'string') return state.trim().length > 0;
-      if (typeof state === 'object') {
-        return Object.values(state as Record<string, unknown>).some(v => typeof v === 'string' ? v.trim().length > 0 : Boolean(v));
-      }
-      return true;
-    }
-    return this.hasPayload();
-  });
+  readonly hasSharePayload = computed(() => this.hasPayload());
 
   @HostListener('document:click', ['$event'])
   onDocClick(event: Event): void {

@@ -171,13 +171,13 @@ function readStoredGuideOpen(): boolean {
     .dt-guide-drawer {
       display: grid;
       grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
-      gap: 16px;
-      padding: 12px 16px 14px;
+      gap: 12px;
+      padding: 8px 14px 10px;
       border-top: 1px solid var(--dt-border);
       background: var(--dt-surface-2);
     }
     @media (max-width: 820px) {
-      .dt-guide-drawer { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+      .dt-guide-drawer { grid-template-columns: minmax(0, 1fr); gap: 8px; }
     }
     .dt-guide-sub {
       font-size: var(--dt-font-xs);
@@ -185,30 +185,30 @@ function readStoredGuideOpen(): boolean {
       text-transform: uppercase;
       letter-spacing: 0.4px;
       color: var(--dt-text-muted);
-      margin-bottom: 6px;
+      margin-bottom: 4px;
     }
     .dt-guide-steps {
       margin: 0;
-      padding-left: 18px;
+      padding-left: 16px;
       display: flex;
       flex-direction: column;
-      gap: 4px;
-      li { font-size: var(--dt-font-sm); line-height: 1.45; color: var(--dt-text); }
+      gap: 2px;
+      li { font-size: var(--dt-font-xs); line-height: 1.35; color: var(--dt-text); }
     }
-    .dt-guide-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .dt-guide-chips { display: flex; flex-wrap: wrap; gap: 4px; }
     .dt-guide-recovery {
       display: flex;
       align-items: flex-start;
-      gap: 7px;
-      margin-top: 10px;
+      gap: 6px;
+      margin-top: 6px;
       color: var(--dt-text-muted);
       font-size: var(--dt-font-xs);
-      line-height: 1.45;
-      mat-icon { width: 16px; height: 16px; font-size: 16px; flex: 0 0 auto; }
+      line-height: 1.35;
+      mat-icon { width: 15px; height: 15px; font-size: 15px; flex: 0 0 auto; }
       strong { color: var(--dt-text); }
     }
     .dt-guide-chip {
-      padding: 2px 9px;
+      padding: 1px 8px;
       border-radius: var(--dt-radius-pill);
       border: 1px solid var(--dt-border);
       background: var(--dt-surface);
@@ -217,16 +217,16 @@ function readStoredGuideOpen(): boolean {
       font-weight: 500;
     }
     .dt-guide-tip {
-      margin-top: 8px;
+      margin-top: 6px;
       display: flex;
       align-items: flex-start;
       gap: 6px;
-      padding: 8px 10px;
+      padding: 6px 8px;
       border-radius: var(--dt-radius-sm);
       background: var(--dt-accent-soft);
       color: var(--dt-text);
       font-size: var(--dt-font-xs);
-      line-height: 1.45;
+      line-height: 1.35;
       mat-icon { font-size: 16px; width: 16px; height: 16px; color: var(--dt-accent-text); flex-shrink: 0; margin-top: 1px; }
     }
     .dt-toolbar-more { margin-left: auto; }

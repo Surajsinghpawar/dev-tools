@@ -31,7 +31,7 @@ import { HandoffTarget } from './tool-handoff';
       (dragleave)="onDragLeave($event)"
       (drop)="onDrop($event)">
       <div class="dt-panel-header">
-        <span class="dt-panel-title">{{ title() }}</span>
+        <h2 class="dt-panel-title">{{ title() }}</h2>
         <ng-content select="[panelMeta]" />
 
         <div class="btn-group">

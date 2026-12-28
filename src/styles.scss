@@ -708,6 +708,13 @@ pre.editable {
   overflow-x: auto !important;
 }
 
+.outlet:not(.editor-wrap-on) pre.line-numbered:empty,
+.outlet.editor-wrap-on pre.line-numbered:empty,
+pre.editable:empty {
+  white-space: pre-wrap !important;
+  overflow-wrap: break-word !important;
+}
+
 /* Soft focus outline inside editors (no harsh bright blue border) */
 textarea.text-area:not(.token-input):focus,
 textarea.code-textarea:focus,
@@ -872,6 +879,45 @@ pre, textarea {
   justify-content: flex-end;
   gap: 5px;
   margin-left: auto;
+}
+
+.dt-panel-title {
+  margin: 0;
+  font-size: inherit;
+  font-weight: inherit;
+  line-height: 1.2;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (min-width: 960px) {
+  .dt-editor-panel .dt-panel-header {
+    flex-wrap: nowrap;
+    padding: var(--dt-space-1) var(--dt-space-3);
+    gap: 6px;
+  }
+
+  .dt-editor-panel .dt-panel-header .btn-group {
+    flex-wrap: nowrap;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .dt-editor-panel .dt-panel-header .copy-btn {
+    padding: 0 8px;
+    font-size: var(--dt-font-xs);
+  }
+}
+
+.copy-btn:disabled {
+  background: transparent !important;
+  border-style: dashed !important;
+  border-color: var(--dt-border) !important;
+  color: var(--dt-text-muted) !important;
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .card-title .auto-input-actions,
