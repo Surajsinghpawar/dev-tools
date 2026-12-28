@@ -1,7 +1,7 @@
 <div class="shell" [class.embed-mode]="embedMode()">
   <header class="top-bar">
     @if (!embedMode()) {
-      <button mat-icon-button class="nav-toggle"
+      <button type="button" class="dt-icon-btn nav-toggle"
         [attr.aria-expanded]="sidebarOpen()"
         aria-controls="tool-sidebar"
         [attr.aria-label]="sidebarOpen() ? 'Close tool navigation' : 'Open tool navigation'"
@@ -37,7 +37,7 @@
       <kbd>Ctrl K</kbd>
     </button>
     @if (isToolRoute()) {
-      <button mat-icon-button class="favorite-toggle" [class.favorited]="isCurrentFavorite()"
+      <button type="button" class="dt-icon-btn favorite-toggle" [class.favorited]="isCurrentFavorite()"
         [attr.aria-label]="isCurrentFavorite() ? 'Remove current tool from favorites' : 'Add current tool to favorites'"
         [attr.aria-pressed]="isCurrentFavorite()"
         [attr.title]="isCurrentFavorite() ? 'Remove from favorites' : 'Add to favorites'"
@@ -75,7 +75,7 @@
       <span class="state-dot" [class.on]="rememberDrafts()" aria-hidden="true"></span>
     </button>
     <div class="prefs-wrap">
-      <button mat-icon-button class="prefs-toggle" [class.active]="prefsOpen()"
+      <button type="button" class="dt-icon-btn prefs-toggle" [class.active]="prefsOpen()"
         aria-haspopup="dialog"
         [attr.aria-expanded]="prefsOpen()"
         aria-label="Workspace preferences"
@@ -192,6 +192,20 @@
             <span class="prefs-pill-state" [class.on]="prefs.smartTooltips()">{{ prefs.smartTooltips() ? 'ON' : 'OFF' }}</span>
           </button>
 
+          @if (topUsedTabs().length > 0) {
+            <div class="prefs-section">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+                <span class="prefs-label">Most used (local only)</span>
+                <button type="button" class="prefs-clear-btn" style="width:auto;min-height:24px;padding:2px 8px;font-size:var(--dt-font-xs)" (click)="prefs.resetUsageCounts()">Reset</button>
+              </div>
+              <div class="prefs-hint" style="display:flex;flex-wrap:wrap;gap:6px">
+                @for (item of topUsedTabs(); track item.path) {
+                  <span>{{ item.label }} ({{ item.count }})</span>
+                }
+              </div>
+            </div>
+          }
+
           <div class="prefs-actions-row">
             <button type="button" class="prefs-clear-btn" (click)="clearAllDrafts()">
               <mat-icon>delete_sweep</mat-icon>
@@ -223,7 +237,7 @@
         </div>
       }
     </div>
-    <button mat-icon-button class="help-toggle"
+    <button type="button" class="dt-icon-btn help-toggle"
       aria-label="Keyboard shortcuts &amp; context actions cheat sheet (?)"
       title="Keyboard shortcuts &amp; context actions (?)"
       (click)="toolActions.toggleShortcutSheet()">
@@ -434,13 +448,13 @@
           </div>
           <span class="sidebar-tool-count" [attr.aria-label]="totalToolsCount() + ' tools available'">{{ totalToolsCount() }}</span>
           <div class="sidebar-header-actions">
-            <button mat-icon-button class="sidebar-density-btn"
+            <button type="button" class="dt-icon-btn sidebar-density-btn"
               [attr.aria-label]="allGroupsExpanded() ? 'Collapse all tool groups' : 'Expand all tool groups'"
               [attr.title]="allGroupsExpanded() ? 'Collapse all groups' : 'Expand all groups'"
               (click)="toggleAllGroups()">
               <mat-icon>{{ allGroupsExpanded() ? 'unfold_less' : 'unfold_more' }}</mat-icon>
             </button>
-            <button mat-icon-button class="sidebar-density-btn"
+            <button type="button" class="dt-icon-btn sidebar-density-btn"
               [class.active]="sidebarCompact()"
               [attr.aria-pressed]="sidebarCompact()"
               [attr.aria-label]="sidebarCompact() ? 'Switch to comfortable sidebar density' : 'Switch to compact sidebar density'"
@@ -448,7 +462,7 @@
               (click)="toggleSidebarCompact()">
               <mat-icon>format_line_spacing</mat-icon>
             </button>
-            <button mat-icon-button class="sidebar-collapse-button"
+            <button type="button" class="dt-icon-btn sidebar-collapse-button"
               [attr.aria-label]="sidebarCollapsed() ? 'Expand side menu' : 'Collapse side menu'"
               [attr.title]="sidebarCollapsed() ? 'Expand side menu' : 'Collapse side menu'"
               [attr.aria-expanded]="!sidebarCollapsed()"

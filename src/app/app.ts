@@ -2,7 +2,6 @@ import { Component, computed, DestroyRef, ElementRef, inject, Injector, OnInit, 
 import { NgTemplateOutlet } from '@angular/common';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
-import { MatButtonModule } from '@angular/material/button';
 import { RouteContentComponent } from './route-content/route-content';
 import { filter } from 'rxjs';
 import { APP_BUILD_DATE, APP_VERSION } from './app-version';
@@ -25,17 +24,16 @@ import { ToolActionsService } from './shared/tool-actions.service';
 import { openToolNavContextMenu } from './shared/tool-context-menu';
 import { SidecarBridgeService } from './shared/sidecar-bridge.service';
 import {
-  detectPayloadToolSuggestions,
   getFuzzyHighlightSegments,
   HighlightSegment,
   isEssentialTool,
-  scoreFuzzyToolMatch,
-  TOOL_CATALOG,
   TOOL_CATEGORY_GROUPS,
-  ToolCatalogEntry,
+  TOOL_NAV_ITEMS,
   ToolGroupId,
+  ToolNavEntry,
   toolSupportsEditorPrefs,
-} from './shared/tool-catalog';
+} from './shared/tool-catalog-nav';
+import type { ToolCatalogEntry } from './shared/tool-catalog';
 import { onDraftSaved, isDraftMemoryEnabled, setDraftMemoryEnabled, ToolHandoffService } from './shared/tool-handoff';
 import { isValidSidecarMessage, SIDECAR_CHANNEL, SidecarHostId } from './shared/sidecar-protocol';
 
@@ -47,7 +45,6 @@ import { isValidSidecarMessage, SIDECAR_CHANNEL, SidecarHostId } from './shared/
     RouterLinkActive,
     RouteContentComponent,
     MatIconModule,
-    MatButtonModule,
   ],
   templateUrl: './app.html',
   styleUrl: './app.scss'
@@ -57,7 +54,10 @@ export class App implements OnInit {
   readonly version = APP_VERSION;
   readonly buildDate = APP_BUILD_DATE;
   readonly groups = TOOL_CATEGORY_GROUPS;
-  readonly allTabs = TOOL_CATALOG;
+  readonly allTabs = TOOL_NAV_ITEMS;
+  private readonly fullCatalog = signal<ToolCatalogEntry[] | null>(null);
+  private readonly scoreFuzzyFn = signal<((tool: ToolCatalogEntry, rawQuery: string) => number) | null>(null);
+  private catalogLoadStarted = false;
   readonly totalToolsCount = computed(() => this.allTabs.length);
   readonly versionSummary = computed(() => `v${this.version} · ${this.totalToolsCount()} tools · Updated ${this.buildDate}`);
 
@@ -147,6 +147,17 @@ export class App implements OnInit {
     return this.favoritePaths()
       .map(path => byPath.get(path))
       .filter((tab): tab is NonNullable<typeof tab> => Boolean(tab));
+  });
+
+  readonly topUsedTabs = computed(() => {
+    const byPath = new Map(this.allTabs.map(tab => [tab.path, tab]));
+    return this.prefs
+      .topUsedTools(5)
+      .map(({ path, count }) => {
+        const tab = byPath.get(path);
+        return tab ? { path, label: tab.label, count } : null;
+      })
+      .filter((item): item is { path: string; label: string; count: number } => Boolean(item));
   });
 
   readonly paletteResults = computed(() => {
@@ -342,17 +353,22 @@ export class App implements OnInit {
         }));
       rawList = [...matchedActions, ...favItems, ...recentItems, ...matchedQuickActions, ...otherItems];
     } else {
-      const matchedTools = tabs
-        .map(t => ({ tool: t, score: scoreFuzzyToolMatch(t, q) }))
-        .filter(x => x.score > 0)
-        .sort((a, b) => b.score - a.score)
-        .map(x => ({
+      const full = this.fullCatalog();
+      const scoreFn = this.scoreFuzzyFn();
+      const matchedTools = (full && scoreFn
+        ? full
+            .map(t => ({ tool: t, score: scoreFn(t, q) }))
+            .filter(x => x.score > 0)
+            .sort((a, b) => b.score - a.score)
+            .map(x => x.tool)
+        : tabs.filter(t => t.label.toLowerCase().includes(q) || t.path.toLowerCase().includes(q) || t.category.toLowerCase().includes(q))
+      ).map(tool => ({
           kind: 'tool' as const,
           section: 'All Tools',
-          key: x.tool.path,
-          ...x.tool,
-          segments: hl(x.tool.label),
-          badge: x.tool.category,
+          key: tool.path,
+          ...tool,
+          segments: hl(tool.label),
+          badge: tool.category,
           shortcut: undefined,
           disabled: false,
           run: undefined,
@@ -376,6 +392,9 @@ export class App implements OnInit {
     const pinnedList = this.pinnedPaths();
     const pinRank = new Map(pinnedList.map((p, idx) => [p, idx]));
     const query = this.toolQuery().trim().toLowerCase();
+    const fullByPath = query && this.fullCatalog()
+      ? new Map(this.fullCatalog()!.map(c => [c.path, c]))
+      : null;
 
     return this.groups
       .map(group => {
@@ -386,11 +405,9 @@ export class App implements OnInit {
             if (!query && !favsOnly && essentialOnly && !isEssentialTool(tab.path)) return false;
             if (favSet && !favSet.has(tab.path)) return false;
             if (!query) return true;
-            return (
-              tab.label.toLowerCase().includes(query) ||
-              tab.path.toLowerCase().includes(query) ||
-              tab.keywords.toLowerCase().includes(query)
-            );
+            if (tab.label.toLowerCase().includes(query) || tab.path.toLowerCase().includes(query)) return true;
+            const meta = fullByPath?.get(tab.path);
+            return Boolean(meta && (meta.keywords.toLowerCase().includes(query) || (meta.aliases ?? []).some(a => a.toLowerCase().includes(query))));
           })
           .sort((a, b) => {
             const ra = pinRank.get(a.path);
@@ -534,8 +551,20 @@ export class App implements OnInit {
     this.sidebarOpen.set(false);
   }
 
+  private ensureFullCatalogLoaded(): void {
+    if (this.catalogLoadStarted) return;
+    this.catalogLoadStarted = true;
+    void import('./shared/tool-catalog').then(m => {
+      if (this.destroyed) return;
+      this.fullCatalog.set(m.TOOL_CATALOG);
+      this.scoreFuzzyFn.set(m.scoreFuzzyToolMatch);
+    });
+  }
+
   onToolQueryInput(event: Event): void {
-    this.toolQuery.set((event.target as HTMLInputElement).value);
+    const val = (event.target as HTMLInputElement).value;
+    if (val.trim()) this.ensureFullCatalogLoaded();
+    this.toolQuery.set(val);
   }
 
   clearToolQuery(): void {
@@ -597,6 +626,7 @@ export class App implements OnInit {
   }
 
   openCommandPalette(): void {
+    this.ensureFullCatalogLoaded();
     if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
       this.previousFocusEl = document.activeElement;
     }
@@ -955,16 +985,19 @@ export class App implements OnInit {
           this.handoff.send('xray', text);
           return;
         }
-        const detected = detectPayloadToolSuggestions(text);
-        const top = detected?.tools[0] ?? null;
-        const primaryTool = top && top.path !== 'xray' ? { path: top.path, label: top.label, icon: top.icon } : null;
-        this.pasteSuggestion.set({
-          text,
-          kindLabel: detected ? `${detected.kindLabel} (${text.trim().length.toLocaleString()} chars)` : `Clipboard snippet ready (${text.trim().length.toLocaleString()} chars)`,
-          primaryTool,
+        void import('./shared/payload-detect.util').then(({ detectPayloadToolSuggestions }) => {
+          if (this.destroyed) return;
+          const detected = detectPayloadToolSuggestions(text);
+          const top = detected?.tools[0] ?? null;
+          const primaryTool = top && top.path !== 'xray' ? { path: top.path, label: top.label, icon: top.icon } : null;
+          this.pasteSuggestion.set({
+            text,
+            kindLabel: detected ? `${detected.kindLabel} (${text.trim().length.toLocaleString()} chars)` : `Clipboard snippet ready (${text.trim().length.toLocaleString()} chars)`,
+            primaryTool,
+          });
+          if (this.pasteSuggestionTimer) clearTimeout(this.pasteSuggestionTimer);
+          this.pasteSuggestionTimer = setTimeout(() => this.pasteSuggestion.set(null), 12000);
         });
-        if (this.pasteSuggestionTimer) clearTimeout(this.pasteSuggestionTimer);
-        this.pasteSuggestionTimer = setTimeout(() => this.pasteSuggestion.set(null), 12000);
       };
       const onSwUpdate = (ev: Event) => {
         const detail = (ev as CustomEvent<ServiceWorker>).detail;

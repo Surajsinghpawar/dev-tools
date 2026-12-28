@@ -18,6 +18,12 @@ import {
   selector: 'app-css-studio',
   standalone: true,
   imports: [MatIconModule, ToolShellComponent, EditorPanelComponent],
+  styleUrl: '../svg-optimizer/_svg-design-system.scss',
+  styles: [`
+    @media (max-width: 640px) {
+      input[type='color'] { min-height: var(--dt-touch-min); min-width: var(--dt-touch-min); }
+    }
+  `],
   template: `
     <app-tool-shell toolPath="css-studio" [hasOptions]="true">
       <div shellHeaderActions class="dt-header-actions">

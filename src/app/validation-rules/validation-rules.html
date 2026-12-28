@@ -1531,134 +1531,41 @@
             </table>
           </div>
         } @else if (centerView() === 'sql') {
-          <!-- Dynamic Database Table Structure + INSERT / UPDATE / MERGE SQL View -->
-          <div class="vr-codegen-pane">
-            <div class="vr-codegen-bar">
-              <div class="seg-group" role="radiogroup" aria-label="SQL dialect">
-                <button type="button" role="radio" [attr.aria-checked]="sqlDialect() === 'sqlserver'" class="seg-btn" [class.active]="sqlDialect() === 'sqlserver'" (click)="sqlDialect.set('sqlserver')">SQL Server</button>
-                <button type="button" role="radio" [attr.aria-checked]="sqlDialect() === 'postgresql'" class="seg-btn" [class.active]="sqlDialect() === 'postgresql'" (click)="sqlDialect.set('postgresql')">PostgreSQL</button>
-                <button type="button" role="radio" [attr.aria-checked]="sqlDialect() === 'mysql'" class="seg-btn" [class.active]="sqlDialect() === 'mysql'" (click)="sqlDialect.set('mysql')">MySQL</button>
-              </div>
-
-              <div class="seg-group" role="radiogroup" aria-label="SQL script scope">
-                <button type="button" role="radio" [attr.aria-checked]="sqlMode() === 'full'" class="seg-btn" [class.active]="sqlMode() === 'full'" (click)="sqlMode.set('full')">DDL + Upsert</button>
-                <button type="button" role="radio" [attr.aria-checked]="sqlMode() === 'ddl'" class="seg-btn" [class.active]="sqlMode() === 'ddl'" (click)="sqlMode.set('ddl')">CREATE Tables</button>
-                <button type="button" role="radio" [attr.aria-checked]="sqlMode() === 'upsert'" class="seg-btn" [class.active]="sqlMode() === 'upsert'" (click)="sqlMode.set('upsert')">INSERT / UPDATE</button>
-                <button type="button" role="radio" [attr.aria-checked]="sqlMode() === 'sp'" class="seg-btn" [class.active]="sqlMode() === 'sp'" (click)="sqlMode.set('sp')" title="Stored procedure / function to fetch 1, multiple, or all rule sets in an API endpoint">Get Rule SP (API)</button>
-              </div>
-
-              <div class="vr-row push-right">
-                <button type="button" class="dt-btn-secondary" [disabled]="codegenPending() || !generatedSqlScript()" (click)="copySqlScript()">
-                  <mat-icon>content_copy</mat-icon>
-                  <span>Copy SQL</span>
-                </button>
-                <button type="button" class="dt-btn-primary" [disabled]="codegenPending() || !generatedSqlScript()" (click)="downloadSqlScript()">
-                  <mat-icon>download</mat-icon>
-                  <span>Download .sql</span>
-                </button>
-              </div>
-            </div>
-
-            @if (codegenPending()) { <p class="vr-codegen-status" role="status">Preparing SQL generator…</p> }
-            @if (codegenError()) { <p class="vr-codegen-status" role="alert">{{ codegenError() }}</p> }
-            <div class="vr-codegen-editor">
-              <app-code-editor
-                [value]="generatedSqlScript()"
-                [readOnly]="true"
-                language="sql"
-                height="clamp(280px, calc(100dvh - 420px), 520px)"
-                ariaLabel="Generated SQL schema and dynamic upsert queries" />
-            </div>
-          </div>
+          <app-vr-codegen-pane
+            mode="sql"
+            [code]="generatedSqlScript()"
+            [pending]="codegenPending()"
+            [error]="codegenError()"
+            [sqlDialect]="sqlDialect()"
+            [sqlMode]="sqlMode()"
+            (sqlDialectChange)="sqlDialect.set($event)"
+            (sqlModeChange)="sqlMode.set($event)"
+            (copyCode)="copySqlScript()"
+            (downloadCode)="downloadSqlScript()" />
         } @else if (centerView() === 'angular') {
-          <!-- Generic Angular Service (.ts) Generator View -->
-          <div class="vr-codegen-pane">
-            <div class="vr-codegen-bar">
-              <label class="vr-inline-field">
-                <span>Service Class</span>
-                <input
-                  type="text"
-                  class="vr-name-input"
-                  [value]="serviceClassName()"
-                  (input)="serviceClassName.set($any($event.target).value)"
-                  placeholder="DynamicValidationRuleService"
-                  aria-label="Angular service class name" />
-              </label>
-
-              <label class="vr-check-row">
-                <input
-                  type="checkbox"
-                  [checked]="includePresetInService()"
-                  (change)="includePresetInService.set($any($event.target).checked)" />
-                <span>Embed current rule set constant</span>
-              </label>
-
-              <div class="vr-row push-right">
-                <button type="button" class="dt-btn-secondary" [disabled]="codegenPending() || !generatedAngularService()" (click)="copyAngularService()">
-                  <mat-icon>content_copy</mat-icon>
-                  <span>Copy Service (.ts)</span>
-                </button>
-                <button type="button" class="dt-btn-primary" [disabled]="codegenPending() || !generatedAngularService()" (click)="downloadAngularService()">
-                  <mat-icon>download</mat-icon>
-                  <span>Download .ts</span>
-                </button>
-              </div>
-            </div>
-
-            @if (codegenPending()) { <p class="vr-codegen-status" role="status">Preparing code generator…</p> }
-            @if (codegenError()) { <p class="vr-codegen-status" role="alert">{{ codegenError() }}</p> }
-            <div class="vr-codegen-editor">
-              <app-code-editor
-                [value]="generatedAngularService()"
-                [readOnly]="true"
-                language="typescript"
-                height="clamp(280px, calc(100dvh - 420px), 520px)"
-                ariaLabel="Generated generic Angular validation rule service" />
-            </div>
-          </div>
+          <app-vr-codegen-pane
+            mode="angular"
+            [code]="generatedAngularService()"
+            [pending]="codegenPending()"
+            [error]="codegenError()"
+            [serviceClassName]="serviceClassName()"
+            [includePreset]="includePresetInService()"
+            (serviceClassNameChange)="serviceClassName.set($event)"
+            (includePresetChange)="includePresetInService.set($event)"
+            (copyCode)="copyAngularService()"
+            (downloadCode)="downloadAngularService()" />
         } @else {
-          <!-- Backend Server Validators (TS / C#) & Unit Test Spec Export -->
-          <div class="vr-codegen-pane">
-            <div class="vr-codegen-bar">
-              <div class="seg-group" role="radiogroup" aria-label="Server validator or unit test export target">
-                <button type="button" role="radio" [attr.aria-checked]="serverTarget() === 'typescript'" class="seg-btn" [class.active]="serverTarget() === 'typescript'" (click)="serverTarget.set('typescript')">TypeScript</button>
-                <button type="button" role="radio" [attr.aria-checked]="serverTarget() === 'csharp'" class="seg-btn" [class.active]="serverTarget() === 'csharp'" (click)="serverTarget.set('csharp')">C#</button>
-                <button type="button" role="radio" [attr.aria-checked]="serverTarget() === 'spec'" class="seg-btn" [class.active]="serverTarget() === 'spec'" (click)="serverTarget.set('spec')">Spec</button>
-                <button type="button" role="radio" [attr.aria-checked]="serverTarget() === 'zod'" class="seg-btn" [class.active]="serverTarget() === 'zod'" (click)="serverTarget.set('zod')">Zod</button>
-                <button type="button" role="radio" [attr.aria-checked]="serverTarget() === 'yup'" class="seg-btn" [class.active]="serverTarget() === 'yup'" (click)="serverTarget.set('yup')">Yup</button>
-                <button type="button" role="radio" [attr.aria-checked]="serverTarget() === 'json-schema'" class="seg-btn" [class.active]="serverTarget() === 'json-schema'" (click)="serverTarget.set('json-schema')">JSON Schema</button>
-              </div>
-
-              @if (serverTarget() === 'csharp') {
-                <div class="seg-group" role="radiogroup" aria-label="C# validator style">
-                  <button type="button" role="radio" [attr.aria-checked]="csharpStyle() === 'validatable'" class="seg-btn" [class.active]="csharpStyle() === 'validatable'" (click)="csharpStyle.set('validatable')">IValidatableObject</button>
-                  <button type="button" role="radio" [attr.aria-checked]="csharpStyle() === 'fluent'" class="seg-btn" [class.active]="csharpStyle() === 'fluent'" (click)="csharpStyle.set('fluent')">+ FluentValidation</button>
-                </div>
-              }
-
-              <div class="vr-row push-right">
-                <button type="button" class="dt-btn-secondary" [disabled]="codegenPending() || !generatedServerOrSpecCode()" (click)="copyServerOrSpecCode()">
-                  <mat-icon>content_copy</mat-icon>
-                  <span>Copy Code</span>
-                </button>
-                <button type="button" class="dt-btn-primary" [disabled]="codegenPending() || !generatedServerOrSpecCode()" (click)="downloadServerOrSpecCode()">
-                  <mat-icon>download</mat-icon>
-                  <span>Download</span>
-                </button>
-              </div>
-            </div>
-
-            @if (codegenPending()) { <p class="vr-codegen-status" role="status">Preparing code generator…</p> }
-            @if (codegenError()) { <p class="vr-codegen-status" role="alert">{{ codegenError() }}</p> }
-            <div class="vr-codegen-editor">
-              <app-code-editor
-                [value]="generatedServerOrSpecCode()"
-                [readOnly]="true"
-                [language]="serverTarget() === 'csharp' ? 'csharp' : 'typescript'"
-                height="clamp(280px, calc(100dvh - 420px), 520px)"
-                ariaLabel="Generated backend validator or unit test suite" />
-            </div>
-          </div>
+          <app-vr-codegen-pane
+            mode="server"
+            [code]="generatedServerOrSpecCode()"
+            [pending]="codegenPending()"
+            [error]="codegenError()"
+            [serverTarget]="serverTarget()"
+            [csharpStyle]="csharpStyle()"
+            (serverTargetChange)="serverTarget.set($event)"
+            (csharpStyleChange)="csharpStyle.set($event)"
+            (copyCode)="copyServerOrSpecCode()"
+            (downloadCode)="downloadServerOrSpecCode()" />
         }
         </div>
       </mat-card>

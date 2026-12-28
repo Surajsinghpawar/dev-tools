@@ -1,7 +1,7 @@
 import { Injectable, signal } from '@angular/core';
 import { getSafeStorage } from './clipboard';
 import { normalizeToolPath } from './favorites';
-import { TOOL_CATALOG } from './tool-catalog';
+import { TOOL_NAV_ITEMS } from './tool-catalog-nav';
 import { isDraftMemoryEnabled } from './tool-handoff';
 
 export type StartPageMode = 'resume' | 'hub' | 'converter';
@@ -18,6 +18,25 @@ export const PINNED_TOOLS_STORAGE_KEY = 'dev-tools-pinned';
 export const HIDDEN_TOOLS_STORAGE_KEY = 'dev-tools-hidden';
 export const DEFAULT_INDENT_STORAGE_KEY = 'dev-tools-default-indent';
 export const DEFAULT_EOL_STORAGE_KEY = 'dev-tools-default-eol';
+export const USAGE_COUNTS_STORAGE_KEY = 'dev-tools-usage-counts';
+
+export function readUsageCounts(storage: Pick<Storage, 'getItem'> | null = getSafeStorage()): Record<string, number> {
+  try {
+    const raw = storage?.getItem(USAGE_COUNTS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: Record<string, number> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      if (VALID_TOOL_PATHS.has(k) && typeof v === 'number' && Number.isFinite(v) && v > 0) {
+        out[k] = Math.floor(v);
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
 
 export const LARGE_INPUT_WARN_CHARS = 200_000;
 export const MAX_SAFE_INPUT_CHARS = 2_000_000;
@@ -46,7 +65,7 @@ export function getDefaultLineEnding(storage: Pick<Storage, 'getItem'> | null = 
   return storage?.getItem(DEFAULT_EOL_STORAGE_KEY) === 'crlf' ? '\r\n' : '\n';
 }
 
-const VALID_TOOL_PATHS = new Set(TOOL_CATALOG.map(t => t.path));
+const VALID_TOOL_PATHS = new Set(TOOL_NAV_ITEMS.map(t => t.path));
 
 /** Reads the preferred start-page behavior when visiting '/'. */
 export function getStartPageMode(storage: Pick<Storage, 'getItem'> | null = getSafeStorage()): StartPageMode {
@@ -417,6 +436,7 @@ export class AppPreferencesService {
   readonly recentPaths = signal<string[]>(readRecentTools());
   readonly pinnedPaths = signal<string[]>(readToolPathList(PINNED_TOOLS_STORAGE_KEY));
   readonly hiddenPaths = signal<string[]>(readToolPathList(HIDDEN_TOOLS_STORAGE_KEY));
+  readonly usageCounts = signal<Record<string, number>>(readUsageCounts());
   readonly defaultIndent = signal<2 | 4>(getDefaultIndent());
   readonly defaultLineEnding = signal<'\n' | '\r\n'>(getDefaultLineEnding());
 
@@ -507,6 +527,7 @@ export class AppPreferencesService {
     this.recentPaths.set(readRecentTools());
     this.pinnedPaths.set(readToolPathList(PINNED_TOOLS_STORAGE_KEY));
     this.hiddenPaths.set(readToolPathList(HIDDEN_TOOLS_STORAGE_KEY));
+    this.usageCounts.set(readUsageCounts());
     this.defaultIndent.set(getDefaultIndent());
     this.defaultLineEnding.set(getDefaultLineEnding());
   }
@@ -516,8 +537,28 @@ export class AppPreferencesService {
     if (!VALID_TOOL_PATHS.has(canonical)) return;
     const next = [canonical, ...this.recentPaths().filter(p => p !== canonical)].slice(0, 6);
     this.recentPaths.set(next);
+    const nextCounts = { ...this.usageCounts(), [canonical]: (this.usageCounts()[canonical] ?? 0) + 1 };
+    this.usageCounts.set(nextCounts);
     try {
-      getSafeStorage()?.setItem(RECENT_TOOLS_STORAGE_KEY, JSON.stringify(next));
+      const storage = getSafeStorage();
+      storage?.setItem(RECENT_TOOLS_STORAGE_KEY, JSON.stringify(next));
+      storage?.setItem(USAGE_COUNTS_STORAGE_KEY, JSON.stringify(nextCounts));
+    } catch {
+      // Ignore storage errors.
+    }
+  }
+
+  topUsedTools(limit = 5): Array<{ path: string; count: number }> {
+    return Object.entries(this.usageCounts())
+      .map(([path, count]) => ({ path, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, limit);
+  }
+
+  resetUsageCounts(): void {
+    this.usageCounts.set({});
+    try {
+      getSafeStorage()?.removeItem(USAGE_COUNTS_STORAGE_KEY);
     } catch {
       // Ignore storage errors.
     }

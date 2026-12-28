@@ -1,6 +1,5 @@
 import { AfterViewInit, Component, computed, DestroyRef, effect, ElementRef, HostListener, inject, signal, ViewChild } from '@angular/core';
 import { MatCardModule } from '@angular/material/card';
-import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { SyntaxHighlightPipe } from '../syntax-highlight/syntax-highlight.pipe';
 import { SyntaxHighlightInputDirective } from '../syntax-highlight/syntax-highlight-input.directive';
@@ -43,7 +42,7 @@ const SAMPLE_CONVERTER_JSON = `[
 
 @Component({
   selector: 'app-json-converter',
-  imports: [MatCardModule, MatButtonModule, MatIconModule, SyntaxHighlightInputDirective, JsonTreeComponent, ToolShellComponent, EditorPanelComponent],
+  imports: [MatCardModule, MatIconModule, SyntaxHighlightInputDirective, JsonTreeComponent, ToolShellComponent, EditorPanelComponent],
   standalone: true,
   templateUrl: './json-converter.html',
   styleUrl: './json-converter.scss'
