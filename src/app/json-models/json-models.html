@@ -7,10 +7,15 @@
 
   <ng-container toolOptions>
     <div class="seg-group" role="radiogroup" aria-label="Target language">
-      <button type="button" role="radio" [attr.aria-checked]="lang() === 'typescript'" class="seg-btn" [class.active]="lang() === 'typescript'" (click)="setLang('typescript')">TypeScript</button>
-      <button type="button" role="radio" [attr.aria-checked]="lang() === 'csharp'" class="seg-btn" [class.active]="lang() === 'csharp'" (click)="setLang('csharp')">C#</button>
-      <button type="button" role="radio" [attr.aria-checked]="lang() === 'java'" class="seg-btn" [class.active]="lang() === 'java'" (click)="setLang('java')">Java 21 / JPA</button>
+      @for (l of visibleLangs(); track l.id) {
+        <button type="button" role="radio" [attr.aria-checked]="lang() === l.id" class="seg-btn" [class.active]="lang() === l.id" (click)="setLang(l.id)">{{ l.label }}</button>
+      }
     </div>
+    @if (canExpandLangs()) {
+      <button type="button" class="dt-btn-ghost" (click)="showAllLangs.set(!showAllLangs())">
+        {{ showAllLangs() ? 'Stack only' : '+ All (3)' }}
+      </button>
+    }
 
     <label class="field-label">
       <span>Root</span>

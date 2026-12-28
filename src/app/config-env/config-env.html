@@ -22,11 +22,16 @@
     <label class="field-pair">
       <span>Output Format</span>
       <select class="dt-select" aria-label="Target config format" [value]="outputMode()" (change)="setOutputMode($any($event.target).value)">
-        @for (o of outputs; track o.value) {
+        @for (o of visibleOutputs(); track o.value) {
           <option [value]="o.value">{{ o.label }}</option>
         }
       </select>
     </label>
+    @if (canExpandOutputs()) {
+      <button type="button" class="dt-btn-ghost" (click)="showAllOutputs.set(!showAllOutputs())">
+        {{ showAllOutputs() ? 'Stack only' : '+ All (' + outputs.length + ')' }}
+      </button>
+    }
 
     <label class="dt-toggle" title="Redact values of secrets, keys, tokens, and connection strings">
       <input type="checkbox" [checked]="maskSecrets()" (change)="toggleMaskSecrets()" />

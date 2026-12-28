@@ -3,6 +3,7 @@ import { ActivatedRoute } from '@angular/router';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { shouldAutoLoadExample } from '../shared/app-preferences';
+import { StackPreferencesService } from '../shared/stack-preferences';
 import { copyToClipboard, insertPlainTextAtSelection } from '../shared/clipboard';
 import { downloadTextFile } from '../shared/download';
 import { OutputActionsComponent } from '../shared/output-actions';
@@ -58,6 +59,8 @@ Cors__Origins__0=http://localhost:4200`;
 export class ConfigEnvTool implements OnInit, AfterViewInit {
   private readonly route = inject(ActivatedRoute, { optional: true });
   private readonly handoff = inject(ToolHandoffService);
+  readonly stackPrefs = inject(StackPreferencesService);
+  readonly showAllOutputs = signal(false);
   @ViewChild('inputPre') inputPre?: ElementRef<HTMLElement>;
 
   readonly sendTargets: HandoffTarget[] = [
@@ -94,6 +97,27 @@ export class ConfigEnvTool implements OnInit, AfterViewInit {
     { value: 'docker-compose', label: 'Compose env' },
     { value: 'spring-record', label: '@ConfigurationProperties' },
   ];
+
+  private isConfigOutputAllowed(o: ConfigOutputMode): boolean {
+    if (o === 'env-dotnet' || o === 'azure-json' || o === 'keyvault') {
+      return this.stackPrefs.isStackSelected('dotnet') || this.stackPrefs.isLanguageAllowed('csharp');
+    }
+    if (o === 'properties' || o === 'spring-record') {
+      return this.stackPrefs.isStackSelected('java') || this.stackPrefs.isFrameworkAllowed('spring') || this.stackPrefs.isLanguageAllowed('java');
+    }
+    return true;
+  }
+
+  readonly visibleOutputs = computed(() => {
+    if (this.showAllOutputs()) return this.outputs;
+    const allowed = this.outputs.filter(o => this.isConfigOutputAllowed(o.value) || o.value === this.outputMode());
+    return allowed.length > 0 ? allowed : this.outputs;
+  });
+
+  readonly canExpandOutputs = computed(() =>
+    this.stackPrefs.optionFilterMode() === 'soft' &&
+    this.outputs.some(o => !this.isConfigOutputAllowed(o.value))
+  );
 
   readonly inputLang = computed<SyntaxLanguage>(() => {
     const m = this.inputMode();

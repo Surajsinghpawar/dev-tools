@@ -4,6 +4,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { SyntaxHighlightInputDirective } from '../../syntax-highlight/syntax-highlight-input.directive';
 import { SyntaxHighlightPipe, SyntaxLanguage } from '../../syntax-highlight/syntax-highlight.pipe';
 import { shouldAutoLoadExample } from '../../shared/app-preferences';
+import { StackPreferencesService } from '../../shared/stack-preferences';
 import { insertPlainTextAtSelection, pasteFromClipboard } from '../../shared/clipboard';
 import { EditorPanelComponent } from '../../shared/editor-panel';
 import { HandoffTarget, readShareState, ToolHandoffService } from '../../shared/tool-handoff';
@@ -60,6 +61,8 @@ const DDL_SAMPLES: Record<DdlSampleDialect, string> = {
 })
 export class SqlDdlModelTool implements AfterViewInit {
   private readonly handoff = inject(ToolHandoffService);
+  readonly stackPrefs = inject(StackPreferencesService);
+  readonly showAllTargets = signal(false);
   @ViewChild('ddlPre') ddlPre?: ElementRef<HTMLElement>;
 
   readonly sendTargets: HandoffTarget[] = [
@@ -113,6 +116,24 @@ export class SqlDdlModelTool implements AfterViewInit {
     { value: 'java-lombok',      label: 'Java Lombok' },
     { value: 'json',             label: 'Sample JSON' },
   ];
+
+  private isDdlTargetAllowed(t: DdlTargetMode): boolean {
+    if (t === 'json') return true;
+    if (t === 'typescript') return this.stackPrefs.isLanguageAllowed('typescript');
+    if (t.startsWith('java')) return this.stackPrefs.isLanguageAllowed('java');
+    return this.stackPrefs.isLanguageAllowed('csharp');
+  }
+
+  readonly visibleTargets = computed(() => {
+    if (this.showAllTargets()) return this.targets;
+    const allowed = this.targets.filter(t => this.isDdlTargetAllowed(t.value) || t.value === this.target());
+    return allowed.length > 0 ? allowed : this.targets;
+  });
+
+  readonly canExpandTargets = computed(() =>
+    this.stackPrefs.optionFilterMode() === 'soft' &&
+    this.targets.some(t => !this.isDdlTargetAllowed(t.value))
+  );
 
   readonly outputSyntax = computed<SyntaxLanguage>(() => {
     const t = this.target();

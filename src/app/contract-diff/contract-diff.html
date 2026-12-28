@@ -80,12 +80,16 @@
               [value]="dialect()"
               (change)="dialect.set($any($event.target).value)"
               aria-label="Target SQL migration dialect">
-              <option value="postgres">PostgreSQL</option>
-              <option value="tsql">SQL Server (T-SQL)</option>
-              <option value="mysql">MySQL</option>
-              <option value="sqlite">SQLite</option>
+              @for (d of visibleDialects(); track d.id) {
+                <option [value]="d.id">{{ d.label }}</option>
+              }
             </select>
           </label>
+          @if (canExpandDialects()) {
+            <button type="button" class="dt-btn-ghost" (click)="showAllDialects.set(!showAllDialects())">
+              {{ showAllDialects() ? 'Stack only' : '+ All (4)' }}
+            </button>
+          }
 
           <label class="cd-inline-field">
             <span>Base Version</span>

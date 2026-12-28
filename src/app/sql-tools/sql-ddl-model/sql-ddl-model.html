@@ -13,12 +13,17 @@
 
   <ng-container toolOptions>
     <div class="seg-group" role="radiogroup" aria-label="Target code language">
-      @for (t of targets; track t.value) {
+      @for (t of visibleTargets(); track t.value) {
         <button type="button" role="radio" [attr.aria-checked]="target() === t.value" class="seg-btn" [class.active]="target() === t.value" (click)="setTarget(t.value)">
           {{ t.label }}
         </button>
       }
     </div>
+    @if (canExpandTargets()) {
+      <button type="button" class="dt-btn-ghost" (click)="showAllTargets.set(!showAllTargets())">
+        {{ showAllTargets() ? 'Stack only' : '+ All (' + targets.length + ')' }}
+      </button>
+    }
   </ng-container>
 
   <ng-container toolExtraOptions>

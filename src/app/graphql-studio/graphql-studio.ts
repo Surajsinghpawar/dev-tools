@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { shouldAutoLoadExample } from '../shared/app-preferences';
+import { StackPreferencesService } from '../shared/stack-preferences';
 import { EditorPanelComponent } from '../shared/editor-panel';
 import { readShareState, readToolDraft, saveToolDraft, ToolHandoffService } from '../shared/tool-handoff';
 import { ToolShellComponent } from '../shared/tool-shell';
@@ -32,12 +33,15 @@ import {
 
       <ng-container toolOptions>
         <div class="seg-group" role="radiogroup" aria-label="GraphQL output target">
-          <button type="button" role="radio" [attr.aria-checked]="target() === 'typescript'" class="seg-btn" [class.active]="target() === 'typescript'" (click)="target.set('typescript')">TypeScript</button>
-          <button type="button" role="radio" [attr.aria-checked]="target() === 'csharp'" class="seg-btn" [class.active]="target() === 'csharp'" (click)="target.set('csharp')">C# Records</button>
-          <button type="button" role="radio" [attr.aria-checked]="target() === 'zod'" class="seg-btn" [class.active]="target() === 'zod'" (click)="target.set('zod')">Zod</button>
-          <button type="button" role="radio" [attr.aria-checked]="target() === 'mock-json'" class="seg-btn" [class.active]="target() === 'mock-json'" (click)="target.set('mock-json')">Mock JSON</button>
-          <button type="button" role="radio" [attr.aria-checked]="target() === 'formatted'" class="seg-btn" [class.active]="target() === 'formatted'" (click)="target.set('formatted')">Format SDL</button>
+          @for (t of visibleTargets(); track t.id) {
+            <button type="button" role="radio" [attr.aria-checked]="target() === t.id" class="seg-btn" [class.active]="target() === t.id" (click)="target.set(t.id)">{{ t.label }}</button>
+          }
         </div>
+        @if (canExpandTargets()) {
+          <button type="button" class="dt-btn-ghost" (click)="showAllTargets.set(!showAllTargets())">
+            {{ showAllTargets() ? 'Stack only' : '+ All (5)' }}
+          </button>
+        }
         <span style="font-size:var(--dt-font-xs); color:var(--dt-text-muted); margin-left:auto;">
           {{ parsed().stats.types }} types · {{ parsed().stats.inputs }} inputs · {{ parsed().stats.enums }} enums · {{ parsed().stats.operations }} ops
         </span>
@@ -102,9 +106,37 @@ import {
 })
 export class GraphqlStudioTool implements OnInit {
   private readonly handoff = inject(ToolHandoffService);
+  private readonly stackPrefs = inject(StackPreferencesService);
+  readonly allTargets: ReadonlyArray<{ id: GraphqlOutputTarget; label: string }> = [
+    { id: 'typescript', label: 'TypeScript' },
+    { id: 'csharp', label: 'C# Records' },
+    { id: 'zod', label: 'Zod' },
+    { id: 'mock-json', label: 'Mock JSON' },
+    { id: 'formatted', label: 'Format SDL' },
+  ];
+  readonly showAllTargets = signal(false);
   readonly sdl = signal('');
   readonly query = signal('');
-  readonly target = signal<GraphqlOutputTarget>('typescript');
+  readonly target = signal<GraphqlOutputTarget>(
+    this.stackPrefs.isLanguageAllowed('typescript') ? 'typescript' : (this.stackPrefs.isLanguageAllowed('csharp') ? 'csharp' : 'mock-json')
+  );
+
+  private isTargetAllowed(t: GraphqlOutputTarget): boolean {
+    if (t === 'typescript' || t === 'zod') return this.stackPrefs.isLanguageAllowed('typescript');
+    if (t === 'csharp') return this.stackPrefs.isLanguageAllowed('csharp');
+    return true;
+  }
+
+  readonly visibleTargets = computed(() => {
+    if (this.showAllTargets()) return this.allTargets;
+    const allowed = this.allTargets.filter(t => this.isTargetAllowed(t.id) || t.id === this.target());
+    return allowed.length > 0 ? allowed : this.allTargets;
+  });
+
+  readonly canExpandTargets = computed(() =>
+    this.stackPrefs.optionFilterMode() === 'soft' &&
+    this.allTargets.some(t => !this.isTargetAllowed(t.id))
+  );
 
   readonly parsed = computed(() => parseGraphqlSchema(this.sdl()));
   readonly queryIssues = computed(() => validateGraphqlQuery(this.query(), this.parsed()));

@@ -348,6 +348,7 @@ export class StackPreferencesService {
   readonly isFilteringTools = computed(() => this.profile().stacks.length < ALL_STACK_IDS.length);
   readonly isFilteringDialects = computed(() => this.profile().sqlDialects.length < ALL_SQL_DIALECTS.length);
   readonly isFilteringLanguages = computed(() => this.profile().languages.length < ALL_CODE_LANGS.length);
+  readonly isFilteringFrameworks = computed(() => this.profile().frameworks.length < ALL_FRAMEWORK_TARGETS.length);
 
   readonly activePresetShortLabel = computed(() => {
     const p = this.profile().preset;
@@ -462,6 +463,20 @@ export class StackPreferencesService {
   pickAllowedDialect<T extends string>(current: T, all: readonly T[]): T {
     if (this.isDialectAllowed(current)) return current;
     const allowed = this.filterDialects(all);
+    return allowed[0] ?? current;
+  }
+
+  isLanguageAllowed(lang: CodeLang): boolean {
+    return !this.isFilteringLanguages() || this.profile().languages.includes(lang);
+  }
+
+  isFrameworkAllowed(framework: FrameworkTarget): boolean {
+    return !this.isFilteringFrameworks() || this.profile().frameworks.includes(framework);
+  }
+
+  pickAllowedLanguage(current: CodeLang, all: readonly CodeLang[] = ALL_CODE_LANGS): CodeLang {
+    if (this.isLanguageAllowed(current)) return current;
+    const allowed = all.filter(l => this.isLanguageAllowed(l));
     return allowed[0] ?? current;
   }
 }

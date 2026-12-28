@@ -15,6 +15,7 @@ import { CodeEditorComponent } from '../shared/code-editor';
 import { ContextMenuService } from '../shared/context-menu.service';
 import { downloadTextFile } from '../shared/download';
 import { DbSqlDialect } from '../schema-designer/db-schema.util';
+import { StackPreferencesService } from '../shared/stack-preferences';
 import { ToolActionsService } from '../shared/tool-actions.service';
 import { buildSendToSubmenu } from '../shared/tool-context-menu';
 import { HandoffTarget, readToolDraft, saveToolDraft, ToolHandoffService } from '../shared/tool-handoff';
@@ -65,7 +66,24 @@ export class ContractDiffTool implements OnInit {
 
   readonly selectedPresetId = signal(CONTRACT_PRESETS[0].id);
   readonly mode = signal<ContractFormatMode>('auto');
-  readonly dialect = signal<DbSqlDialect>('postgres');
+  private readonly stackPrefs = inject(StackPreferencesService);
+  readonly allDialects: ReadonlyArray<{ id: DbSqlDialect; label: string }> = [
+    { id: 'postgres', label: 'PostgreSQL' },
+    { id: 'tsql', label: 'SQL Server (T-SQL)' },
+    { id: 'mysql', label: 'MySQL' },
+    { id: 'sqlite', label: 'SQLite' },
+  ];
+  readonly showAllDialects = signal(false);
+  readonly dialect = signal<DbSqlDialect>(this.stackPrefs.pickAllowedDialect('postgres', ['postgres', 'tsql', 'mysql', 'sqlite']));
+  readonly visibleDialects = computed(() => {
+    if (this.showAllDialects()) return this.allDialects;
+    const allowed = this.allDialects.filter(d => this.stackPrefs.isDialectAllowed(d.id) || d.id === this.dialect());
+    return allowed.length > 0 ? allowed : this.allDialects;
+  });
+  readonly canExpandDialects = computed(() =>
+    this.stackPrefs.optionFilterMode() === 'soft' &&
+    this.allDialects.some(d => !this.stackPrefs.isDialectAllowed(d.id))
+  );
   readonly baseVersion = signal(CONTRACT_PRESETS[0].baseVersion);
   readonly v1Text = signal(CONTRACT_PRESETS[0].v1);
   readonly v2Text = signal(CONTRACT_PRESETS[0].v2);

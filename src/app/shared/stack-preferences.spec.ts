@@ -89,4 +89,22 @@ describe('stack-preferences', () => {
     expect(svc.isFilteringTools()).toBe(false);
     expect(svc.isFilteringDialects()).toBe(false);
   });
+
+  it('filters languages and frameworks and falls back to an allowed language', () => {
+    const svc = new StackPreferencesService();
+    svc.applyPreset('java-spring-postgres');
+
+    expect(svc.isLanguageAllowed('java')).toBe(true);
+    expect(svc.isLanguageAllowed('typescript')).toBe(false);
+    expect(svc.isLanguageAllowed('csharp')).toBe(false);
+    expect(svc.pickAllowedLanguage('typescript')).toBe('java');
+
+    expect(svc.isFrameworkAllowed('spring')).toBe(true);
+    expect(svc.isFrameworkAllowed('http-file')).toBe(true);
+    expect(svc.isFrameworkAllowed('angular')).toBe(false);
+    expect(svc.isFrameworkAllowed('dotnet-minimal')).toBe(false);
+
+    svc.toggleLanguage('java');
+    expect(svc.languages()).toEqual(['java']);
+  });
 });

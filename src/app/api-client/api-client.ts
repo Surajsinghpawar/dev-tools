@@ -3,6 +3,7 @@ import { ActivatedRoute } from '@angular/router';
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { shouldAutoLoadExample } from '../shared/app-preferences';
+import { StackPreferencesService } from '../shared/stack-preferences';
 import { copyToClipboard } from '../shared/clipboard';
 import { downloadTextFile } from '../shared/download';
 import { OutputCopyVariant } from '../shared/output-actions';
@@ -110,6 +111,8 @@ const SAMPLE_OPENAPI_JSON = JSON.stringify({
 export class ApiClientTool implements OnInit {
   private readonly route = inject(ActivatedRoute, { optional: true });
   private readonly handoff = inject(ToolHandoffService);
+  readonly stackPrefs = inject(StackPreferencesService);
+  readonly showAllTargets = signal(false);
 
   readonly sendTargets: HandoffTarget[] = [
     { path: 'json-models', label: 'JSON → Models', icon: 'code' },
@@ -143,6 +146,25 @@ export class ApiClientTool implements OnInit {
     { value: 'spring-webclient', label: 'WebClient' },
     { value: 'spring-controller', label: '@RestController' },
   ];
+
+  private isApiTargetAllowed(t: ApiTarget): boolean {
+    if (t === 'angular') return this.stackPrefs.isFrameworkAllowed('angular');
+    if (t === 'fetch') return this.stackPrefs.isFrameworkAllowed('fetch');
+    if (t === 'csharp') return this.stackPrefs.isLanguageAllowed('csharp');
+    if (t === 'dothttp') return this.stackPrefs.isFrameworkAllowed('http-file');
+    return this.stackPrefs.isFrameworkAllowed('spring') || this.stackPrefs.isLanguageAllowed('java');
+  }
+
+  readonly visibleTargets = computed(() => {
+    if (this.showAllTargets()) return this.targets;
+    const allowed = this.targets.filter(t => this.isApiTargetAllowed(t.value) || t.value === this.target());
+    return allowed.length > 0 ? allowed : this.targets;
+  });
+
+  readonly canExpandTargets = computed(() =>
+    this.stackPrefs.optionFilterMode() === 'soft' &&
+    this.targets.some(t => !this.isApiTargetAllowed(t.value))
+  );
 
   readonly displayedOutput = computed(() => {
     if (this.inputMode() === 'openapi' && this.target() === 'angular') {

@@ -106,13 +106,15 @@ export type VrCsharpStyle = 'validatable' | 'fluent';
       <div class="vr-codegen-pane">
         <div class="vr-codegen-bar">
           <div class="seg-group" role="radiogroup" aria-label="Server validator or unit test export target">
-            <button type="button" role="radio" [attr.aria-checked]="serverTarget() === 'typescript'" class="seg-btn" [class.active]="serverTarget() === 'typescript'" (click)="serverTargetChange.emit('typescript')">TypeScript</button>
-            <button type="button" role="radio" [attr.aria-checked]="serverTarget() === 'csharp'" class="seg-btn" [class.active]="serverTarget() === 'csharp'" (click)="serverTargetChange.emit('csharp')">C#</button>
-            <button type="button" role="radio" [attr.aria-checked]="serverTarget() === 'spec'" class="seg-btn" [class.active]="serverTarget() === 'spec'" (click)="serverTargetChange.emit('spec')">Spec</button>
-            <button type="button" role="radio" [attr.aria-checked]="serverTarget() === 'zod'" class="seg-btn" [class.active]="serverTarget() === 'zod'" (click)="serverTargetChange.emit('zod')">Zod</button>
-            <button type="button" role="radio" [attr.aria-checked]="serverTarget() === 'yup'" class="seg-btn" [class.active]="serverTarget() === 'yup'" (click)="serverTargetChange.emit('yup')">Yup</button>
-            <button type="button" role="radio" [attr.aria-checked]="serverTarget() === 'json-schema'" class="seg-btn" [class.active]="serverTarget() === 'json-schema'" (click)="serverTargetChange.emit('json-schema')">JSON Schema</button>
+            @for (t of visibleServerTargets(); track t.id) {
+              <button type="button" role="radio" [attr.aria-checked]="serverTarget() === t.id" class="seg-btn" [class.active]="serverTarget() === t.id" (click)="serverTargetChange.emit(t.id)">{{ t.label }}</button>
+            }
           </div>
+          @if (canExpandServerTargets()) {
+            <button type="button" class="dt-btn-ghost" (click)="showAllServerTargets.set(!showAllServerTargets())">
+              {{ showAllServerTargets() ? 'Stack only' : '+ All (6)' }}
+            </button>
+          }
 
           @if (serverTarget() === 'csharp') {
             <div class="seg-group" role="radiogroup" aria-label="C# validator style">
@@ -156,6 +158,15 @@ export class VrCodegenPaneComponent {
     { id: 'mysql', label: 'MySQL' },
   ];
   readonly showAllSqlDialects = signal(false);
+  readonly serverTargetsAll: ReadonlyArray<{ id: VrServerTarget; label: string }> = [
+    { id: 'typescript', label: 'TypeScript' },
+    { id: 'csharp', label: 'C#' },
+    { id: 'spec', label: 'Spec' },
+    { id: 'zod', label: 'Zod' },
+    { id: 'yup', label: 'Yup' },
+    { id: 'json-schema', label: 'JSON Schema' },
+  ];
+  readonly showAllServerTargets = signal(false);
 
   readonly mode = input.required<'sql' | 'angular' | 'server'>();
   readonly code = input('');
@@ -179,6 +190,25 @@ export class VrCodegenPaneComponent {
   readonly canExpandSqlDialects = computed(() =>
     this.stackPrefs.optionFilterMode() === 'soft' &&
     this.sqlDialectsAll.some(d => !this.stackPrefs.isDialectAllowed(d.id))
+  );
+
+  private isServerTargetAllowed(t: VrServerTarget): boolean {
+    if (t === 'typescript' || t === 'zod' || t === 'yup') return this.stackPrefs.isLanguageAllowed('typescript');
+    if (t === 'csharp') return this.stackPrefs.isLanguageAllowed('csharp');
+    return true;
+  }
+
+  readonly visibleServerTargets = computed(() => {
+    if (this.showAllServerTargets()) return this.serverTargetsAll;
+    const allowed = this.serverTargetsAll.filter(
+      t => this.isServerTargetAllowed(t.id) || t.id === this.serverTarget()
+    );
+    return allowed.length > 0 ? allowed : this.serverTargetsAll;
+  });
+
+  readonly canExpandServerTargets = computed(() =>
+    this.stackPrefs.optionFilterMode() === 'soft' &&
+    this.serverTargetsAll.some(t => !this.isServerTargetAllowed(t.id))
   );
 
   readonly sqlDialectChange = output<SqlRuleDialect>();

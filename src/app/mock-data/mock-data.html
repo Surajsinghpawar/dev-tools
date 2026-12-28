@@ -10,12 +10,17 @@
 
   <ng-container toolOptions>
     <div class="seg-group" role="radiogroup" aria-label="Generated data format">
-      @for (f of formats; track f.value) {
+      @for (f of visibleFormats(); track f.value) {
         <button type="button" role="radio" [attr.aria-checked]="format() === f.value" class="seg-btn" [class.active]="format() === f.value" (click)="setFormat(f.value)">
           {{ f.label }}
         </button>
       }
     </div>
+    @if (canExpandFormats()) {
+      <button type="button" class="dt-btn-ghost" (click)="showAllFormats.set(!showAllFormats())">
+        {{ showAllFormats() ? 'Stack only' : '+ All (' + formats.length + ')' }}
+      </button>
+    }
 
     <label class="field-label">
       <span>Rows</span>

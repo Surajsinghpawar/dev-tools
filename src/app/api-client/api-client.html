@@ -14,11 +14,16 @@
     <label class="target-field">
       <span>Target</span>
       <select class="dt-select" aria-label="Generated code target" [value]="target()" (change)="setTarget($any($event.target).value)">
-        @for (t of targets; track t.value) {
+        @for (t of visibleTargets(); track t.value) {
           <option [value]="t.value">{{ t.label }}</option>
         }
       </select>
     </label>
+    @if (canExpandTargets()) {
+      <button type="button" class="dt-btn-ghost" (click)="showAllTargets.set(!showAllTargets())">
+        {{ showAllTargets() ? 'Stack only' : '+ All (' + targets.length + ')' }}
+      </button>
+    }
 
     @if (inputMode() === 'openapi' && target() === 'angular') {
       <div class="seg-group" role="radiogroup" aria-label="Angular output view">

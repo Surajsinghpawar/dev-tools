@@ -2,6 +2,7 @@ import { Component, computed, DestroyRef, inject, OnInit, signal } from '@angula
 import { MatCardModule } from '@angular/material/card';
 import { MatIconModule } from '@angular/material/icon';
 import { shouldAutoLoadExample } from '../shared/app-preferences';
+import { StackPreferencesService } from '../shared/stack-preferences';
 import { copyToClipboard } from '../shared/clipboard';
 import { downloadTextFile } from '../shared/download';
 import { EditorPanelComponent } from '../shared/editor-panel';
@@ -55,6 +56,8 @@ const PRESETS: Record<'json' | 'csharp' | 'ddl', string> = {
 export class MockDataTool implements OnInit {
   private readonly handoff = inject(ToolHandoffService);
   private readonly dialectService = inject(SqlDialectService);
+  private readonly stackPrefs = inject(StackPreferencesService);
+  readonly showAllFormats = signal(false);
   private readonly destroyRef = inject(DestroyRef);
   private readonly workerClient = createMockDataWorkerClient();
   readonly viewMode = signal<'code' | 'tree'>('code');
@@ -82,6 +85,23 @@ export class MockDataTool implements OnInit {
     { value: 'typescript', label: 'TypeScript' },
     { value: 'csv', label: 'CSV' },
   ];
+
+  private isFormatAllowed(f: MockOutputFormat): boolean {
+    if (f === 'csharp') return this.stackPrefs.isLanguageAllowed('csharp');
+    if (f === 'typescript') return this.stackPrefs.isLanguageAllowed('typescript');
+    return true;
+  }
+
+  readonly visibleFormats = computed(() => {
+    if (this.showAllFormats()) return this.formats;
+    const allowed = this.formats.filter(f => this.isFormatAllowed(f.value) || f.value === this.format());
+    return allowed.length > 0 ? allowed : this.formats;
+  });
+
+  readonly canExpandFormats = computed(() =>
+    this.stackPrefs.optionFilterMode() === 'soft' &&
+    this.formats.some(f => !this.isFormatAllowed(f.value))
+  );
 
   readonly outputLang = computed<SyntaxLanguage>(() => {
     const f = this.format();

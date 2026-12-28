@@ -5,6 +5,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { generateCSharp, generateTypeScript } from './models-gen.util';
 import { generateJavaModels, JavaModelStyle } from '../java-tools/java-entity/java-entity.util';
 import { shouldAutoLoadExample } from '../shared/app-preferences';
+import { CodeLang, StackPreferencesService } from '../shared/stack-preferences';
 import { copyToClipboard, insertPlainTextAtSelection } from '../shared/clipboard';
 import { downloadTextFile } from '../shared/download';
 import { EditorPanelComponent } from '../shared/editor-panel';
@@ -35,9 +36,25 @@ const SAMPLE_JSON = `{
 export class JsonModelsTool implements OnInit, AfterViewInit {
   private readonly route = inject(ActivatedRoute, { optional: true });
   private readonly handoff = inject(ToolHandoffService);
+  readonly stackPrefs = inject(StackPreferencesService);
   @ViewChild('inputPre') inputPre?: ElementRef<HTMLElement>;
 
-  readonly lang = signal<'typescript' | 'csharp' | 'java'>('typescript');
+  readonly allLangs: ReadonlyArray<{ id: CodeLang; label: string }> = [
+    { id: 'typescript', label: 'TypeScript' },
+    { id: 'csharp', label: 'C#' },
+    { id: 'java', label: 'Java 21 / JPA' },
+  ];
+  readonly showAllLangs = signal(false);
+  readonly lang = signal<'typescript' | 'csharp' | 'java'>(this.stackPrefs.pickAllowedLanguage('typescript'));
+  readonly visibleLangs = computed(() => {
+    if (this.showAllLangs()) return this.allLangs;
+    const allowed = this.allLangs.filter(l => this.stackPrefs.isLanguageAllowed(l.id) || l.id === this.lang());
+    return allowed.length > 0 ? allowed : this.allLangs;
+  });
+  readonly canExpandLangs = computed(() =>
+    this.stackPrefs.optionFilterMode() === 'soft' &&
+    this.allLangs.some(l => !this.stackPrefs.isLanguageAllowed(l.id))
+  );
   readonly rootName = signal('Root');
   readonly namespace = signal('MyApp.Models');
   readonly javaPackage = signal('com.example.model');

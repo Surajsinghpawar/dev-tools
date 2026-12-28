@@ -58,5 +58,6 @@ Adding a new client-side tool takes 5 small steps:
 ## Conventions
 
 - **Styling & Overlays**: Component styles must stay under the `angular.json` budget (`40kB` warning / `44kB` error), and the initial bundle under `600kB` warning / `1MB` error. Global overlays (`app-ctx-menu`, modals) mount in `src/styles.scss` or directly on `document.body` so ancestor transforms/backdrop filters on routed views never shift `position: fixed` placement.
+- **Tech Stack & Option Filtering**: `StackPreferencesService` (`shared/stack-preferences.ts`, key `dev-tools-stack-profile`) stores user-selected stacks, SQL dialects, code languages, frameworks, and soft/strict option mode. Tool navigation uses slim `shared/tool-catalog-nav.ts` (each entry tagged with `stacks: StackId[]`), the Stack Picker modal loads lazily via `@defer`, and `Ctrl+K` always searches all 80 tools with in-stack ranking.
 - **Privacy & Offline PWA**: Never send user payloads to external endpoints. Share state belongs strictly in URL `#fragment` parameters (`#/<tool>?s=...` or `#/<tool>?z=...`). Bump `CACHE_NAME` in [public/sw.js](public/sw.js) when changing cached app shell assets.
 - **Verification**: Run `npx tsc -p tsconfig.app.json --noEmit`, `npx ng test --watch=false`, and `npx ng build --configuration production --base-href /dev-tools/`.
